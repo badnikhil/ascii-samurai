@@ -9,6 +9,7 @@
 
 static GLuint bones_buffer;
 
+static void send_all_of_her(MeshBuffers *buffers, const LookScene *look);
 static bool is_sent(MeshBuffers *buffers, const SolidMesh *mesh);
 
 void glr_mesh_init(MeshBuffers *buffers) {
@@ -50,9 +51,18 @@ void glr_mesh_init(MeshBuffers *buffers) {
     }
 }
 
+void glr_mesh_split(MeshBuffers *buffers) {
+    glGenBuffers(1, &buffers->motion);
+    glBindVertexArray(buffers->mesh_vao);
+    glBindBuffer(GL_ARRAY_BUFFER, buffers->motion);
+    const GLsizei stride = sizeof(MeshMotion);
+    glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, stride, (void *)offsetof(MeshMotion, pos));
+    glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, stride, (void *)offsetof(MeshMotion, normal));
+}
+
 void glr_mesh_shutdown(MeshBuffers *buffers) {
     const GLuint held[] = { buffers->vertices, buffers->indices, buffers->letters,
-                            buffers->letter_lamps };
+                            buffers->letter_lamps, buffers->motion };
     glDeleteBuffers(sizeof held / sizeof held[0], held);
     glDeleteVertexArrays(1, &buffers->mesh_vao);
     glDeleteVertexArrays(1, &buffers->letter_vao);
@@ -85,6 +95,26 @@ void glr_mesh_upload(MeshBuffers *buffers, const SolidMesh *mesh) {
                  mesh->letters, GL_STREAM_DRAW);
 }
 
+/* PERF: of the men half of each vertex, and no triangles: 1.6 MB a picture become 0.8. */
+void glr_mesh_upload_folk(MeshBuffers *buffers, const LookScene *look) {
+    const SolidMesh *mesh = &look->folk;
+    if (mesh->vertex_count == 0) {
+        return;
+    }
+    glBindVertexArray(buffers->mesh_vao);
+    if (buffers->made != look->folk_places.made) {
+        buffers->made = look->folk_places.made;
+        glBindBuffer(GL_ARRAY_BUFFER, buffers->vertices);
+        glBufferData(GL_ARRAY_BUFFER, mesh->vertex_count * (GLsizeiptr)sizeof(MeshVertex),
+                     mesh->vertices, GL_STATIC_DRAW);
+        glBufferData(GL_ELEMENT_ARRAY_BUFFER, mesh->index_count * (GLsizeiptr)sizeof(uint32_t),
+                     mesh->indices, GL_STATIC_DRAW);
+    }
+    glBindBuffer(GL_ARRAY_BUFFER, buffers->motion);
+    glBufferData(GL_ARRAY_BUFFER, mesh->vertex_count * (GLsizeiptr)sizeof(MeshMotion),
+                 look->folk_motion, GL_STREAM_DRAW);
+}
+
 /* PERF: her forms go to the card once, and both sets of their triangles with them. A picture brings
  * their bones and the points of what bends freely: a quarter of her, and none of the triangles. */
 void glr_mesh_upload_her(MeshBuffers *buffers, const LookScene *look) {
@@ -96,17 +126,27 @@ void glr_mesh_upload_her(MeshBuffers *buffers, const LookScene *look) {
     const FormBones *bones = &look->bones;
     glBindBuffer(GL_UNIFORM_BUFFER, bones_buffer);
     glBufferData(GL_UNIFORM_BUFFER, sizeof bones->of, bones->of, GL_STREAM_DRAW);
-    glBindVertexArray(buffers->mesh_vao);
-    glBindBuffer(GL_ARRAY_BUFFER, buffers->vertices);
-    const GLsizeiptr one = sizeof(MeshVertex), index = sizeof(uint32_t);
+    const GLsizeiptr one = sizeof(MeshMotion);
     if (buffers->sent_count == mesh->vertex_count) {
+        glBindBuffer(GL_ARRAY_BUFFER, buffers->motion);
         glBufferSubData(GL_ARRAY_BUFFER, bones->moving_first * one,
                         (bones->moving_end - bones->moving_first) * one,
-                        mesh->vertices + bones->moving_first);
+                        look->hero_motion + bones->moving_first);
         return;
     }
     buffers->sent_count = mesh->vertex_count;
-    glBufferData(GL_ARRAY_BUFFER, mesh->vertex_count * one, mesh->vertices, GL_DYNAMIC_DRAW);
+    send_all_of_her(buffers, look);
+}
+
+static void send_all_of_her(MeshBuffers *buffers, const LookScene *look) {
+    const GLsizeiptr count = look->hero.vertex_count, index = sizeof(uint32_t);
+    glBindVertexArray(buffers->mesh_vao);
+    glBindBuffer(GL_ARRAY_BUFFER, buffers->vertices);
+    glBufferData(GL_ARRAY_BUFFER, count * (GLsizeiptr)sizeof(MeshVertex), look->hero.vertices,
+                 GL_STATIC_DRAW);
+    glBindBuffer(GL_ARRAY_BUFFER, buffers->motion);
+    glBufferData(GL_ARRAY_BUFFER, count * (GLsizeiptr)sizeof(MeshMotion), look->hero_motion,
+                 GL_DYNAMIC_DRAW);
     int32_t near_count, far_count;
     const uint32_t *near = forms_indices(false, &near_count);
     const uint32_t *far = forms_indices(true, &far_count);

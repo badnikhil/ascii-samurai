@@ -31,6 +31,7 @@ typedef struct { /* where a blade is deepest in a body */
 } Deepest;
 
 static void limbs_give_way(Fighter *f, const BladeShape *blade, const BodyShape *body, bool is_own);
+static void limb_gives(Fighter *f, int32_t part, Vec3 by);
 static Deepest deepest_in(const BladeShape *blade, const BodyShape *body);
 static void gives_way(Fighter *f, const Deepest *deepest, bool is_hers, const Terrain *terrain);
 static void steps_off(Fighter *f, int32_t side, Vec2 way, const Terrain *terrain);
@@ -76,40 +77,49 @@ void fight_give_way(Fight *fight, const SteelFighter steel[], const Terrain *ter
  * and arm open where a blade is between them. */
 static void limbs_give_way(Fighter *f, const BladeShape *blade, const BodyShape *body,
                            bool is_own) {
-    Fall *limbs = f->rises ? &f->rise.limbs : &f->fall;
-    for (int32_t n = 0; n < SOLID_COUNT * BLADE_PIECES; n++) {
-        const int32_t part = n / BLADE_PIECES;
-        if (is_own && part >= SOLID_ARM && part < SOLID_THIGH) {
-            continue; /* they hold it */
-        }
-        if (blade_is_far(blade, body->part[part].a, body->part[part].b,
-                         body->part[part].radius_m)) {
+    const bool is_near = !blade_misses_body(blade, body, 0);
+    for (int32_t i = 0; is_near && i < SOLID_COUNT; i++) {
+        const Rounded *part = &body->part[i];
+        const bool holds_it = is_own && i >= SOLID_ARM && i < SOLID_THIGH;
+        if (holds_it || blade_misses(blade, part->a, part->b, part->radius_m, 0)) {
             continue;
         }
-        const BladeGap gap = blade_to_part(blade, n % BLADE_PIECES, &body->part[part]);
-        for (int32_t end = 0; gap.gap_m < 0 && end < 2; end++) {
-            const int32_t joint = SOLID_ENDS[part][end];
-            const Vec3 by = vec3_scale(gap.normal, fmaxf(LIMB_GIVES * gap.gap_m, -LIMB_MOST_M));
-            limbs->at[joint] = vec3_add(limbs->at[joint], by);
-            limbs->was[joint] = vec3_add(limbs->was[joint], by); /* it is moved, not thrown */
-            f->body.joint[joint] = vec3_add(f->body.joint[joint], by);
-            f->rise.pelvis.x += f->rises ? by.x : 0; /* he gets up beside it */
-            f->rise.pelvis.y += f->rises ? by.y : 0;
+        for (int32_t piece = 0; piece < BLADE_PIECES; piece++) {
+            const BladeGap gap = blade_to_part(blade, piece, part);
+            if (gap.gap_m < 0) {
+                limb_gives(f, i,
+                           vec3_scale(gap.normal, fmaxf(LIMB_GIVES * gap.gap_m, -LIMB_MOST_M)));
+            }
         }
+    }
+}
+
+static void limb_gives(Fighter *f, int32_t part, Vec3 by) {
+    Fall *limbs = f->rises ? &f->rise.limbs : &f->fall;
+    for (int32_t end = 0; end < 2; end++) {
+        const int32_t joint = SOLID_ENDS[part][end];
+        limbs->at[joint] = vec3_add(limbs->at[joint], by);
+        limbs->was[joint] = vec3_add(limbs->was[joint], by); /* it is moved, not thrown */
+        f->body.joint[joint] = vec3_add(f->body.joint[joint], by);
+        f->rise.pelvis.x += f->rises ? by.x : 0; /* he gets up beside it */
+        f->rise.pelvis.y += f->rises ? by.y : 0;
     }
 }
 
 static Deepest deepest_in(const BladeShape *blade, const BodyShape *body) {
     Deepest deepest = { { 0, 0 }, 0 };
-    for (int32_t n = 0; n < SOLID_COUNT * BLADE_PIECES; n++) {
-        const Rounded *part = &body->part[n / BLADE_PIECES];
-        if (blade_is_far(blade, part->a, part->b, part->radius_m)) {
+    const bool is_near = !blade_misses_body(blade, body, 0);
+    for (int32_t i = 0; is_near && i < SOLID_COUNT; i++) {
+        const Rounded *part = &body->part[i];
+        if (blade_misses(blade, part->a, part->b, part->radius_m, 0)) {
             continue;
         }
-        const BladeGap gap = blade_to_part(blade, n % BLADE_PIECES, part);
-        if (gap.gap_m < 0 && -gap.gap_m > vec2_len(deepest.out)) {
-            const Vec2 way = vec2_norm((Vec2){ -gap.normal.x, -gap.normal.y });
-            deepest = (Deepest){ vec2_scale(way, -gap.gap_m), n / BLADE_PIECES };
+        for (int32_t piece = 0; piece < BLADE_PIECES; piece++) {
+            const BladeGap gap = blade_to_part(blade, piece, part);
+            if (gap.gap_m < 0 && -gap.gap_m > vec2_len(deepest.out)) {
+                const Vec2 way = vec2_norm((Vec2){ -gap.normal.x, -gap.normal.y });
+                deepest = (Deepest){ vec2_scale(way, -gap.gap_m), i };
+            }
         }
     }
     return deepest;

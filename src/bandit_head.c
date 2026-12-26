@@ -1,9 +1,15 @@
 #include "bandit_parts.h"
+
+#include <assert.h>
+
 #include "hash.h"
 #include "hero_shape.h"
 
 #define HAIR_SALT 0x70f2u
 #define NECK_COLS 24
+#define FACE_ROWS 28
+#define FACE_COLS 28
+#define MASK_ROWS 18
 #define BREAST_DEEP_M 0.050f
 #define LOCKS 36
 #define FRINGE 8  /* of them fall over his face */
@@ -12,6 +18,8 @@
 
 static void add_neck(BanditFigure *f);
 static void add_face(BanditFigure *f);
+static void carve_face(bool is_rough, Vec3 out[FACE_ROWS * FACE_COLS]);
+static void add_carved(BanditFigure *f, const NetCut *cut, const Vec3 *carved);
 static void add_strand(BanditFigure *f, const Vec3 way[5], float widest_m, float down_body);
 static void add_long_hair(BanditFigure *f);
 static void lock_before(const BanditFigure *f, float aside, float own, Vec3 way[5]);
@@ -20,6 +28,7 @@ static void add_beard(BanditFigure *f);
 static void add_knot(BanditFigure *f);
 static void add_hood(BanditFigure *f);
 static void add_mask(BanditFigure *f);
+static void carve_mask(Vec3 out[MASK_ROWS * FACE_COLS]);
 static void add_egg(BanditFigure *f, Vec3 at, Vec3 half_m, BanditStuff stuff);
 
 void bandit_head(BanditFigure *f) {
@@ -82,19 +91,30 @@ static void add_neck(BanditFigure *f) {
 /* A lean hard face: brows that stand over deep sockets, a nose, cheekbones, a jaw. Its front is at
  * place.x 0.25, its middle at place.y 0.5; the paint (bandit_face) lies by the same numbers. */
 static void add_face(BanditFigure *f) {
-    enum { ROWS = 28, COLS = 28 };
+    static Vec3 carved[2][FACE_ROWS * FACE_COLS];
+    static bool is_carved[2];
     const bool is_rough = f->man->kind == BANDIT_HEAVY;
-    const BodyAxes *head = &f->pose.axes[TURNS_WITH_HEAD];
-    Vec3 points[ROWS * COLS];
-    for (int32_t row = 0; row < ROWS; row++) {
-        const float turn = PI_F * (0.004f + 0.992f * (float)row / (ROWS - 1));
+    if (!is_carved[is_rough]) {
+        carve_face(is_rough, carved[is_rough]);
+        is_carved[is_rough] = true;
+    }
+    add_carved(f,
+               &(NetCut){ FACE_ROWS, FACE_COLS, BANDIT_FACE, 0.37f, 0.50f,
+                          is_rough ? BANDIT_MARK_ROUGH : 0 },
+               carved[is_rough]);
+}
+
+/* forward, left and up from the head */
+static void carve_face(bool is_rough, Vec3 out[FACE_ROWS * FACE_COLS]) {
+    for (int32_t row = 0; row < FACE_ROWS; row++) {
+        const float turn = PI_F * (0.004f + 0.992f * (float)row / (FACE_ROWS - 1));
         /* a skull is rounder above than an egg */
         const bool above = turn < 0.5f * PI_F;
         const float up_m = (above ? 0.110f : 0.118f) * cosf(turn);
         const float wide = above ? powf(sinf(turn), 0.78f) : sinf(turn);
         const float jaw = shape_smooth(-0.02f, -0.10f, up_m) * (is_rough ? 0.02f : 0.14f);
-        for (int32_t col = 0; col < COLS; col++) {
-            const float round_ = TAU_F * (float)col / COLS, front = sinf(round_);
+        for (int32_t col = 0; col < FACE_COLS; col++) {
+            const float round_ = TAU_F * (float)col / FACE_COLS, front = sinf(round_);
             const float right_m = 0.079f * cosf(round_) * wide * (1 + 0.10f * is_rough - jaw);
             const float ahead_m = 0.094f * front * powf(wide, 0.85f), off_m = fabsf(right_m);
             float out_m = 0;
@@ -118,14 +138,19 @@ static void add_face(BanditFigure *f) {
                         (is_rough ? 0.017f : 0.013f) * socket + 0.024f * nose + 0.006f * cheek -
                         0.007f * hollow + 0.004f * lips + 0.010f * chin;
             }
-            points[col + row * COLS] =
-                vec3_add(f->pose.joint[JOINT_HEAD],
-                         body_axes_vector(head, (Vec3){ ahead_m + out_m, -right_m, up_m }));
+            out[col + row * FACE_COLS] = (Vec3){ ahead_m + out_m, -right_m, up_m };
         }
     }
-    bandit_net(f,
-               &(NetCut){ ROWS, COLS, BANDIT_FACE, 0.37f, 0.50f, is_rough ? BANDIT_MARK_ROUGH : 0 },
-               points);
+}
+
+/* a net in the measures of the head, that goes with it */
+static void add_carved(BanditFigure *f, const NetCut *cut, const Vec3 *carved) {
+    Vec3 points[HOOPS_MAX * TAIL_COLS];
+    assert(cut->rows * cut->cols <= HOOPS_MAX * TAIL_COLS);
+    for (int32_t i = 0; i < cut->rows * cut->cols; i++) {
+        points[i] = bandit_on_head(f, carved[i]);
+    }
+    bandit_net(f, cut, points);
 }
 
 /* Loose locks from the crown over face, shoulders and back. They lie on his body, whichever way
@@ -214,13 +239,20 @@ static void add_hood(BanditFigure *f) {
 /* A wolf's jaw of iron from the bridge of the nose to under the chin; behind, it goes in under the
  * hood. */
 static void add_mask(BanditFigure *f) {
-    enum { ROWS = 18, COLS = 28 };
-    const BodyAxes *head = &f->pose.axes[TURNS_WITH_HEAD];
-    Vec3 points[ROWS * COLS];
-    for (int32_t row = 0; row < ROWS; row++) {
-        const float t = (float)row / (ROWS - 1);
-        for (int32_t col = 0; col < COLS; col++) {
-            const float round_ = TAU_F * (float)col / COLS, front = sinf(round_);
+    static Vec3 carved[MASK_ROWS * FACE_COLS];
+    static bool is_carved;
+    if (!is_carved) {
+        carve_mask(carved);
+        is_carved = true;
+    }
+    add_carved(f, &(NetCut){ MASK_ROWS, FACE_COLS, BANDIT_MASK, 0.14f, 0.54f, 0 }, carved);
+}
+
+static void carve_mask(Vec3 out[MASK_ROWS * FACE_COLS]) {
+    for (int32_t row = 0; row < MASK_ROWS; row++) {
+        const float t = (float)row / (MASK_ROWS - 1);
+        for (int32_t col = 0; col < FACE_COLS; col++) {
+            const float round_ = TAU_F * (float)col / FACE_COLS, front = sinf(round_);
             const float beside = fabsf(cosf(round_));
             /* its upper edge rises over the nose and to the ears */
             const float top_m = -0.022f + 0.022f * shape_bell(beside, 0.22f) +
@@ -237,12 +269,9 @@ static void add_mask(BanditFigure *f) {
                     0.012f * shape_bell(up_m + 0.072f, 0.007f) * shape_bell(off_m, 0.040f) +
                     0.012f * shape_bell(up_m + 0.095f, 0.016f) * shape_bell(off_m, 0.026f);
             }
-            points[col + row * COLS] =
-                vec3_add(f->pose.joint[JOINT_HEAD],
-                         body_axes_vector(head, (Vec3){ ahead_m, -right_m, up_m }));
+            out[col + row * FACE_COLS] = (Vec3){ ahead_m, -right_m, up_m };
         }
     }
-    bandit_net(f, &(NetCut){ ROWS, COLS, BANDIT_MASK, 0.14f, 0.54f, 0 }, points);
 }
 
 /* half its size to the side, ahead and up, turned with the head */

@@ -1,6 +1,5 @@
 #include "fight_steel.h"
 
-#include <float.h>
 #include <stddef.h>
 
 #include "physics_constants.h"
@@ -21,6 +20,7 @@
 #define FASTEST_MENDS_MPS 1.5f
 #define JUMP_NEAR_M 0.12f
 #define HELD_RADPS 36.0f
+#define FARTHEST 1.2f /* times its length, from the guard to where anything meets a blade */
 
 typedef struct {
     int32_t a, b;    /* whose sword; whose other sword, or -1 */
@@ -93,11 +93,17 @@ static float least_speed(float gap_m, float dt_s) {
 
 static void meet(Rows *rows, const SteelFighter all[], int32_t a, int32_t b, bool is_blade,
                  const BladeGap *gap, FightMeets with, BodySolid part, float dt_s) {
+    const Vec3 ra = vec3_sub(gap->at, all[a].pose.guard), rb = vec3_sub(gap->at, all[b].pose.guard);
+    const Vec3 other_mps = is_blade ? speed_at(&all[b], rb) : gap->other_mps;
+    const float nears_mps = -vec3_dot(vec3_sub(speed_at(&all[a], ra), other_mps), gap->normal);
+    if (gap->gap_m > NEAR_M + fmaxf(nears_mps, 0) * dt_s) {
+        return;
+    }
     Row row = { .a = a,
                 .b = is_blade ? b : -1,
                 .n = gap->normal,
-                .ra = vec3_sub(gap->at, all[a].pose.guard),
-                .rb = vec3_sub(gap->at, all[b].pose.guard),
+                .ra = ra,
+                .rb = rb,
                 .other_mps = gap->other_mps,
                 .least_mps = least_speed(gap->gap_m, dt_s),
                 .slips = with == MEETS_STEEL && (all[a].is_hers || all[b].is_hers) ? BITES_HERS
@@ -111,10 +117,6 @@ static void meet(Rows *rows, const SteelFighter all[], int32_t a, int32_t b, boo
                            .normal = gap->normal,
                            .along = { gap->along, gap->over },
                            .part = part } };
-    const float nears_mps = -vec3_dot(row_speed(all, &row), row.n);
-    if (gap->gap_m > NEAR_M + fmaxf(nears_mps, 0) * dt_s) {
-        return;
-    }
     if (is_blade && !all[a].is_hers && !all[b].is_hers && nears_mps > BOUNCES_FROM_MPS &&
         gap->gap_m < nears_mps * dt_s) {
         row.least_mps = fmaxf(row.least_mps, BOUNCES * nears_mps);
@@ -126,19 +128,18 @@ static bool is_own_solid(int32_t part) {
     return part < SOLID_ARM || part >= SOLID_THIGH;
 }
 
-static bool blades_are_far(const BladeShape *a, const BladeShape *b) {
-    return blade_is_far(a, b->at[0], b->at[BLADE_PIECES], 0.05f);
+/* no point of his blade is faster, against what lies still */
+static float fastest_mps(const SteelFighter *f) {
+    return vec3_len(f->vel_mps) + FARTHEST * f->long_m * vec3_len(f->spin_radps);
 }
 
-static bool part_is_far(const BladeShape *blade, const Rounded *part) {
-    return blade_is_far(blade, part->a, part->b, part->radius_m);
+/* From farther away it cannot meet in this part of a step (meet). */
+static float nears_m(float blade_mps, float other_mps, float dt_s) {
+    return NEAR_M + (blade_mps + other_mps) * dt_s;
 }
 
-static bool hat_is_far(const BladeShape *blade, const BodyShape *body) {
-    return blade_is_far(blade, body->hat_apex, body->hat_apex,
-                        body->hat_radius_m + body->hat_deep_m);
-}
-
+static float gap_of_blades(const BladeShape *a, const BladeShape *b);
+static float gap_to_part(const BladeShape *blade, const Rounded *part);
 static void meet_blade(Rows *rows, const SteelFighter all[], const BladeShape blade[], int32_t i,
                        int32_t k, float dt_s);
 static void meet_body(Rows *rows, const SteelFighter all[], const BladeShape *blade, int32_t i,
@@ -156,7 +157,8 @@ static void find_meetings(Rows *rows, const SteelFighter all[], int32_t count, f
             continue;
         }
         for (int32_t k = i + 1; k < count; k++) {
-            if (!all[k].is_loose && !blades_are_far(&blade[i], &blade[k])) {
+            const float near_m = nears_m(fastest_mps(&all[i]), fastest_mps(&all[k]), dt_s);
+            if (!all[k].is_loose && !blade_misses_blade(&blade[i], &blade[k], near_m)) {
                 meet_blade(rows, all, blade, i, k, dt_s);
             }
         }
@@ -182,16 +184,24 @@ static void meet_blade(Rows *rows, const SteelFighter all[], const BladeShape bl
 static void meet_body(Rows *rows, const SteelFighter all[], const BladeShape *blade, int32_t i,
                       int32_t k, float dt_s) {
     const BodyShape *body = &all[k].body;
+    const float blade_mps = fastest_mps(&all[i]);
+    if (blade_misses_body(blade, body, nears_m(blade_mps, body->fastest_mps, dt_s))) {
+        return;
+    }
     for (int32_t part = 0; part < SOLID_COUNT; part++) {
-        if ((i == k && !is_own_solid(part)) || part_is_far(blade, &body->part[part])) {
+        const Rounded *solid = &body->part[part];
+        const float part_mps = fmaxf(vec3_len(solid->a_mps), vec3_len(solid->b_mps));
+        if ((i == k && !is_own_solid(part)) ||
+            blade_misses(blade, solid->a, solid->b, solid->radius_m,
+                         nears_m(blade_mps, part_mps, dt_s))) {
             continue; /* his own hands hold it */
         }
         for (int32_t p = 0; p < BLADE_PIECES; p++) {
-            const BladeGap gap = blade_to_part(blade, p, &body->part[part]);
+            const BladeGap gap = blade_to_part(blade, p, solid);
             meet(rows, all, i, k, false, &gap, MEETS_BODY, (BodySolid)part, dt_s);
         }
     }
-    if (body->hat_radius_m > 0 && !hat_is_far(blade, body)) {
+    if (!blade_misses_hat(blade, body, nears_m(blade_mps, vec3_len(body->hat_mps), dt_s))) {
         const BladeGap gap = blade_to_hat(blade, body);
         meet(rows, all, i, k, false, &gap, MEETS_WOOD, SOLID_HEAD, dt_s);
     }
@@ -246,27 +256,37 @@ static void find_reaches(Rows *rows, const SteelFighter all[], int32_t count, fl
     }
 }
 
+static void rub(SteelFighter all[], const Row *row);
+
 static void solve(SteelFighter all[], Rows *rows) {
-    for (int32_t round = 0; round < ROUNDS; round++) {
+    bool goes_on = true; /* PERF: a round that changed nothing would be followed by its like */
+    for (int32_t round = 0; goes_on && round < ROUNDS; round++) {
+        goes_on = false;
         for (int32_t i = 0; i < rows->count; i++) {
             Row *row = &rows->row[i];
-            const Vec3 speed = row_speed(all, row);
-            const float lacks = row->least_mps - vec3_dot(speed, row->n);
+            const float lacks = row->least_mps - vec3_dot(row_speed(all, row), row->n);
             const float whole = fmaxf(row->impulse + lacks / row->inverse_kg, 0);
-            row_push(all, row, vec3_scale(row->n, whole - row->impulse));
-            row->impulse = whole;
-            if (row->is_reach || whole <= 0) {
-                continue;
+            if (whole != row->impulse) {
+                row_push(all, row, vec3_scale(row->n, whole - row->impulse));
+                row->impulse = whole;
+                goes_on = true;
             }
-            const Vec3 now = row_speed(all, row);
-            const Vec3 aside = vec3_sub(now, vec3_scale(row->n, vec3_dot(now, row->n)));
-            const float slides = vec3_len(aside);
-            if (slides > 1e-4f) {
-                /* a share of it in each round: together about the friction of the whole blow */
-                const float stops = fminf(slides / row->inverse_kg, row->slips * whole / ROUNDS);
-                row_push(all, row, vec3_scale(aside, -stops / slides));
+            if (!row->is_reach && whole > 0 && row->slips > 0) {
+                rub(all, row);
+                goes_on = true;
             }
         }
+    }
+}
+
+/* a share of it in each round: together about the friction of the whole blow */
+static void rub(SteelFighter all[], const Row *row) {
+    const Vec3 now = row_speed(all, row);
+    const Vec3 aside = vec3_sub(now, vec3_scale(row->n, vec3_dot(now, row->n)));
+    const float slides = vec3_len(aside);
+    if (slides > 1e-4f) {
+        const float stops = fminf(slides / row->inverse_kg, row->slips * row->impulse / ROUNDS);
+        row_push(all, row, vec3_scale(aside, -stops / slides));
     }
 }
 
@@ -279,7 +299,8 @@ static void turn_pose(KatanaPose *pose, Vec3 rotation) {
 /* What is still too deep, or out of reach, is put right in place, without speed. */
 static void mend(SteelFighter all[], int32_t count) {
     for (int32_t round = 0; round < MENDS; round++) {
-        Rows rows = { .count = 0 };
+        Rows rows;
+        rows.count = 0;
         SteelFighter still[BLADES_MAX];
         for (int32_t i = 0; i < count; i++) {
             still[i] = all[i];
@@ -367,7 +388,8 @@ static int32_t tell(const SteelFighter all[], const Rows *rows, FightEvent event
 
 int32_t fight_steel_part(SteelFighter all[], int32_t count, FightEvent events[],
                          int32_t event_count, int32_t events_max, float dt_s) {
-    Rows rows = { .count = 0 };
+    Rows rows;
+    rows.count = 0;
     find_reaches(&rows, all, count, dt_s);
     find_meetings(&rows, all, count, dt_s);
     solve(all, &rows);
@@ -388,30 +410,27 @@ int32_t fight_steel_part(SteelFighter all[], int32_t count, FightEvent events[],
 }
 
 float fight_steel_depth(const SteelFighter all[], int32_t count, int32_t *who, int32_t *whom) {
-    float least_m = FLT_MAX;
+    BladeShape blade[BLADES_MAX];
+    for (int32_t i = 0; i < count; i++) {
+        blade[i] = blade_shape(&all[i].pose, all[i].long_m);
+    }
+    float least_m = 0;
     *who = *whom = 0;
     for (int32_t i = 0; i < count; i++) {
-        const BladeShape blade = blade_shape(&all[i].pose, all[i].long_m);
         for (int32_t k = 0; !all[i].is_loose && k < count; k++) {
-            float gap_m = FLT_MAX;
-            const BladeShape other = blade_shape(&all[k].pose, all[k].long_m);
-            const bool cross = k > i && !all[k].is_loose && !blades_are_far(&blade, &other);
-            for (int32_t p = 0; cross && p < BLADE_PIECES * BLADE_PIECES; p++) {
-                gap_m =
-                    fminf(gap_m,
-                          blade_to_blade(&blade, p / BLADE_PIECES, &other, p % BLADE_PIECES).gap_m);
+            float gap_m = 0;
+            if (k > i && !all[k].is_loose) {
+                gap_m = fminf(gap_m, gap_of_blades(&blade[i], &blade[k]));
             }
-            for (int32_t part = 0; part < SOLID_COUNT; part++) {
-                const Rounded *solid = &all[k].body.part[part];
-                /* hers against herself is up to whoever poses her */
-                const bool counts = i != k || (is_own_solid(part) && !all[i].is_hers);
-                const bool is_near = counts && !part_is_far(&blade, solid);
-                for (int32_t p = 0; is_near && p < BLADE_PIECES; p++) {
-                    gap_m = fminf(gap_m, blade_to_part(&blade, p, solid).gap_m);
+            /* hers against herself is up to whoever poses her */
+            const bool is_near = !blade_misses_body(&blade[i], &all[k].body, 0);
+            for (int32_t part = 0; is_near && part < SOLID_COUNT; part++) {
+                if (i != k || (is_own_solid(part) && !all[i].is_hers)) {
+                    gap_m = fminf(gap_m, gap_to_part(&blade[i], &all[k].body.part[part]));
                 }
             }
-            if (!hat_is_far(&blade, &all[k].body)) {
-                gap_m = fminf(gap_m, blade_to_hat(&blade, &all[k].body).gap_m);
+            if (is_near && !blade_misses_hat(&blade[i], &all[k].body, 0)) {
+                gap_m = fminf(gap_m, blade_to_hat(&blade[i], &all[k].body).gap_m);
             }
             if (gap_m < least_m) {
                 least_m = gap_m;
@@ -420,16 +439,37 @@ float fight_steel_depth(const SteelFighter all[], int32_t count, int32_t *who, i
             }
         }
     }
-    return fmaxf(-least_m, 0);
+    return -least_m;
+}
+
+/* below 0 so deep in each other; no other number means anything */
+static float gap_of_blades(const BladeShape *a, const BladeShape *b) {
+    float gap_m = 0;
+    const bool is_near = !blade_misses_blade(a, b, 0);
+    for (int32_t p = 0; is_near && p < BLADE_PIECES * BLADE_PIECES; p++) {
+        gap_m = fminf(gap_m, blade_to_blade(a, p / BLADE_PIECES, b, p % BLADE_PIECES).gap_m);
+    }
+    return gap_m;
+}
+
+static float gap_to_part(const BladeShape *blade, const Rounded *part) {
+    float gap_m = 0;
+    const bool is_near = !blade_misses(blade, part->a, part->b, part->radius_m, 0);
+    for (int32_t p = 0; is_near && p < BLADE_PIECES; p++) {
+        gap_m = fminf(gap_m, blade_to_part(blade, p, part).gap_m);
+    }
+    return gap_m;
 }
 
 bool fight_steel_jumped(const SteelFighter was[], const SteelFighter now[], int32_t a, int32_t b) {
-    const BladeShape a0 = blade_shape(&was[a].pose, was[a].long_m),
-                     b0 = blade_shape(&was[b].pose, was[b].long_m),
-                     a1 = blade_shape(&now[a].pose, now[a].long_m),
+    const BladeShape a1 = blade_shape(&now[a].pose, now[a].long_m),
                      b1 = blade_shape(&now[b].pose, now[b].long_m);
-    for (int32_t p = 0; !now[a].is_loose && !now[b].is_loose && p < BLADE_PIECES * BLADE_PIECES;
-         p++) {
+    if (now[a].is_loose || now[b].is_loose || blade_misses_blade(&a1, &b1, JUMP_NEAR_M)) {
+        return false;
+    }
+    const BladeShape a0 = blade_shape(&was[a].pose, was[a].long_m),
+                     b0 = blade_shape(&was[b].pose, was[b].long_m);
+    for (int32_t p = 0; p < BLADE_PIECES * BLADE_PIECES; p++) {
         const BladeGap before = blade_to_blade(&a0, p / BLADE_PIECES, &b0, p % BLADE_PIECES),
                        after = blade_to_blade(&a1, p / BLADE_PIECES, &b1, p % BLADE_PIECES);
         if (before.is_inside && after.is_inside && before.apart_m < JUMP_NEAR_M &&

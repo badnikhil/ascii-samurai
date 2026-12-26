@@ -15,7 +15,7 @@
 typedef struct {
     Vec3 at[BLADE_PIECES + 1]; /* from the guard to the tip */
     Vec3 edge, flat;           /* unit: out of the edge, out of its left side */
-    float long_m;
+    float long_m, bends_m;     /* how far the curve is off the straight line of its ends */
 } BladeShape;
 
 typedef enum {
@@ -41,6 +41,8 @@ typedef struct {
     Rounded part[SOLID_COUNT];
     Vec3 hat_apex, hat_axis, hat_mps; /* the axis goes up */
     float hat_radius_m, hat_deep_m;   /* 0: none */
+    Vec3 middle;                      /* all of it lies within reach_m from here */
+    float reach_m, fastest_mps;       /* of any place of it */
 } BodyShape;
 
 typedef struct {
@@ -63,10 +65,12 @@ BladeGap blade_to_blade(const BladeShape *blade, int32_t piece, const BladeShape
                         int32_t other_piece);
 BladeGap blade_to_part(const BladeShape *blade, int32_t piece, const Rounded *part);
 BladeGap blade_to_hat(const BladeShape *blade, const BodyShape *body);
-/* Cheap, and never wrong when it says yes: the blade is more than CLOSE_M from that rounded line,
- * so it cannot meet it in a part of a step, however fast it is. */
-#define CLOSE_M 0.35f
-bool blade_is_far(const BladeShape *blade, Vec3 a, Vec3 b, float radius_m);
+/* Cheap, and never wrong when it says yes: between each piece of the blade and that rounded line
+ * is more than `gap_m`. */
+bool blade_misses(const BladeShape *blade, Vec3 a, Vec3 b, float radius_m, float gap_m);
+bool blade_misses_blade(const BladeShape *blade, const BladeShape *other, float gap_m);
+bool blade_misses_body(const BladeShape *blade, const BodyShape *body, float gap_m);
+bool blade_misses_hat(const BladeShape *blade, const BodyShape *body, float gap_m);
 /* the nearest points of two straight lines a to b and c to d, as shares of each */
 void nearest_shares(Vec3 a, Vec3 b, Vec3 c, Vec3 d, float *s, float *t);
 #endif

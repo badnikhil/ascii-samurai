@@ -204,6 +204,8 @@ static void buffers_init(void) {
     glr_bones_init();
     glr_mesh_init(&L.hero);
     glr_mesh_init(&L.folk);
+    glr_mesh_split(&L.hero);
+    glr_mesh_split(&L.folk);
     glr_mesh_init(&L.things);
     glr_mesh_init(&L.set);
     glr_grass_init();
@@ -225,7 +227,7 @@ static void upload(const LookScene *look, const GlrLayer *text) {
     glr_life_upload_light(&look->life);
     glr_fall_upload(look, FIRST_UNIT + UNIT_FALL);
     glr_mesh_upload_her(&L.hero, look);
-    glr_mesh_upload(&L.folk, &look->folk);
+    glr_mesh_upload_folk(&L.folk, look);
     glr_mesh_upload(&L.things, &look->things);
     if (L.set_from != look->dressed_by) {
         glr_mesh_upload(&L.set, &look->set.mesh);

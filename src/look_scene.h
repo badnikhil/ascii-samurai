@@ -16,6 +16,7 @@
 #include "look_clippings.h"
 #include "look_clouds.h"
 #include "look_fall.h"
+#include "look_folk.h"
 #include "look_grass.h"
 #include "look_lamps.h"
 #include "look_land.h"
@@ -58,6 +59,7 @@ LookLight look_light(const SkyLight *sky, const Eye *eye, NightMode night);
 #define LOOK_SEED_BOX_M 26.0f   /* the seeds in the air fill a square of this size round her */
 
 typedef struct LookScene {
+    struct Crew *crew; /* NULL, or whose threads may help */
     OrbitView camera;
     Mat4 to_screen;
     float aspect; /* of the picture, breadth to height */
@@ -69,6 +71,8 @@ typedef struct LookScene {
     LookLight light;
     SolidMesh hero, folk, things; /* hero: her forms as they were cut; `bones` carries them. folk:
                                      the bandits, drawn as she is */
+    MeshMotion *hero_motion, *folk_motion; /* owned: the same places, for the card */
+    FolkPlaces folk_places;
     FormBones bones;
     LookBamboo bamboo;
     HeroShown shown;

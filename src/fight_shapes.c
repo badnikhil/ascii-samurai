@@ -7,6 +7,7 @@
 #define HAT_SAMPLES 24
 #define LAP_ROOM_M 0.10f /* nearer than that the cloth is over both, and lets nothing in */
 #define LAP_LEAST 0.25f
+#define ROUNDING_M 0.001f /* nearest_shares is not exact for lines almost side by side */
 /* of a woman of STATURE_M under her clothes, the larger ones in proportion */
 static const float RADIUS_M[SOLID_COUNT] = {
     [SOLID_HEAD] = 0.090f,      [SOLID_BELLY] = 0.110f,     [SOLID_BREAST] = 0.105f,
@@ -32,6 +33,10 @@ const uint8_t SOLID_ENDS[SOLID_COUNT][2] = {
     [SOLID_SHANK + 1] = { JOINT_KNEE + 1, JOINT_ANKLE + 1 },
 };
 
+static void enclose(BodyShape *shape);
+static Vec3 hat_base(const BodyShape *body);
+static float hat_ball_m(const BodyShape *body);
+
 BladeShape blade_shape(const KatanaPose *pose, float long_m) {
     BladeShape blade = { .edge = pose->axes.up, .flat = pose->axes.left, .long_m = long_m };
     const float larger = long_m / BLADE_M;
@@ -41,6 +46,11 @@ BladeShape blade_shape(const KatanaPose *pose, float long_m) {
             pose->guard,
             vec3_add(vec3_scale(pose->axes.fwd, along_m),
                      vec3_scale(pose->axes.up, larger * katana_curve_m(along_m / larger))));
+    }
+    for (int32_t i = 1; i < BLADE_PIECES; i++) {
+        const Vec3 straight =
+            vec3_lerp(blade.at[0], blade.at[BLADE_PIECES], (float)i / BLADE_PIECES);
+        blade.bends_m = fmaxf(blade.bends_m, vec3_len(vec3_sub(blade.at[i], straight)));
     }
     return blade;
 }
@@ -87,7 +97,33 @@ BodyShape body_shape(const Skeleton *body, const Vec3 was[JOINT_COUNT], const Bo
     shape.hat_axis = body->head.up;
     shape.hat_apex = vec3_add(body->joint[JOINT_HEAD], vec3_scale(body->head.up, hat_apex_m));
     shape.hat_mps = shape.part[SOLID_HEAD].a_mps;
+    enclose(&shape);
     return shape;
+}
+
+static void enclose(BodyShape *shape) {
+    float reach_m = 0, fastest_sq = 0;
+    shape->middle = shape->part[SOLID_BELLY].a;
+    for (int32_t i = 0; i < SOLID_COUNT; i++) {
+        const Rounded *part = &shape->part[i];
+        const Vec3 a = vec3_sub(part->a, shape->middle), b = vec3_sub(part->b, shape->middle);
+        const float far_sq = fmaxf(vec3_dot(a, a), vec3_dot(b, b));
+        reach_m = fmaxf(reach_m, sqrtf(far_sq) + part->radius_m);
+        fastest_sq = fmaxf(fastest_sq, fmaxf(vec3_dot(part->a_mps, part->a_mps),
+                                             vec3_dot(part->b_mps, part->b_mps)));
+    }
+    const Vec3 base = hat_base(shape);
+    shape->reach_m = fmaxf(reach_m, vec3_len(vec3_sub(base, shape->middle)) + hat_ball_m(shape));
+    shape->fastest_mps = sqrtf(fastest_sq);
+}
+
+/* the cone lies in the ball round the middle of its base */
+static Vec3 hat_base(const BodyShape *body) {
+    return vec3_add(body->hat_apex, vec3_scale(body->hat_axis, -body->hat_deep_m));
+}
+
+static float hat_ball_m(const BodyShape *body) {
+    return fmaxf(body->hat_radius_m, body->hat_deep_m);
 }
 
 void nearest_shares(Vec3 a, Vec3 b, Vec3 c, Vec3 d, float *s, float *t) {
@@ -105,13 +141,36 @@ static float blade_half(const BladeShape *blade, Vec3 way) {
     return BLADE_HALF_HIGH_M * fabsf(vec3_dot(blade->edge, way)) + BLADE_HALF_THICK_M;
 }
 
-bool blade_is_far(const BladeShape *blade, Vec3 a, Vec3 b, float radius_m) {
-    const Vec3 between =
-        vec3_sub(vec3_lerp(blade->at[0], blade->at[BLADE_PIECES], 0.5f), vec3_lerp(a, b, 0.5f));
-    /* of both the half length, and what a blade is curved and wide */
+/* PERF: a sphere round each lets nearly everything through that is near so long a thing. First the
+ * spheres, then the straight line from the guard to the tip. */
+bool blade_misses(const BladeShape *blade, Vec3 a, Vec3 b, float radius_m, float gap_m) {
+    const Vec3 guard = blade->at[0], tip = blade->at[BLADE_PIECES];
+    const Vec3 between = vec3_sub(vec3_lerp(guard, tip, 0.5f), vec3_lerp(a, b, 0.5f));
+    const float off_m =
+        radius_m + gap_m + blade->bends_m + BLADE_HALF_HIGH_M + BLADE_HALF_THICK_M + ROUNDING_M;
     const float reach_m =
-        0.5f * (blade->long_m + vec3_len(vec3_sub(b, a))) + radius_m + 0.05f + CLOSE_M;
-    return vec3_dot(between, between) > reach_m * reach_m;
+        0.5f * (vec3_len(vec3_sub(tip, guard)) + vec3_len(vec3_sub(b, a))) + off_m;
+    if (vec3_dot(between, between) > reach_m * reach_m) {
+        return true;
+    }
+    float s, t;
+    nearest_shares(guard, tip, a, b, &s, &t);
+    const Vec3 way = vec3_sub(vec3_lerp(guard, tip, s), vec3_lerp(a, b, t));
+    return vec3_dot(way, way) > off_m * off_m;
+}
+
+bool blade_misses_blade(const BladeShape *blade, const BladeShape *other, float gap_m) {
+    return blade_misses(blade, other->at[0], other->at[BLADE_PIECES],
+                        other->bends_m + BLADE_HALF_HIGH_M + BLADE_HALF_THICK_M, gap_m);
+}
+
+bool blade_misses_body(const BladeShape *blade, const BodyShape *body, float gap_m) {
+    return blade_misses(blade, body->middle, body->middle, body->reach_m, gap_m);
+}
+
+bool blade_misses_hat(const BladeShape *blade, const BodyShape *body, float gap_m) {
+    const Vec3 base = hat_base(body);
+    return body->hat_radius_m <= 0 || blade_misses(blade, base, base, hat_ball_m(body), gap_m);
 }
 
 BladeGap blade_to_blade(const BladeShape *blade, int32_t piece, const BladeShape *other,
