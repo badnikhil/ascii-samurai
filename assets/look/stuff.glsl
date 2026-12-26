@@ -273,6 +273,12 @@ bool is_robe(int stuff) { return stuff == SHIRT || stuff == SLEEVE || stuff == C
 // a swimmer is seen through the water, less and less with the depth (her.glsl)
 const float SEEN_DOWN_TO_M = 0.80;
 // so far one sees along the way of the eye, as in the usual camera: who looks flat over the water sees nothing under it
+// She goes into the glare of the sun: first a dark shape, then it goes out sign by sign among those of the glitter.
+bool is_in_glare(vec2 px) {
+    if (swimmer.w <= 0.0) return false;
+    ivec2 cell = ivec2(floor(px / (vec2(8.0, 4.0) * screen.y / 1920.0)));
+    return unit(hash_u(hash_at(cell, 71u) + uint(screen.w * 9.0))) < 1.02 * smoothstep(0.35, 1.0, swimmer.w);
+}
 // so far a part of her is under fresh water or the sea, metres; 0 or less: it is out of it
 float her_depth(vec3 pos) {
     if (is_under_water(pos)) return fresh.x - pos.z;

@@ -109,7 +109,7 @@ Sheet letters(vec3 weave, float tall_m, vec2 dWx, vec2 dWy) {
 }
 void main() {
 #ifndef WHOLE
-    if (is_lost_under_water(vPos)) discard;
+    if (is_lost_under_water(vPos) || is_in_glare(gl_FragCoord.xy)) discard;
     if (is_off_eye(vStuff, vPlace)) discard;
 #endif
     vec3 weave = vWeave;
@@ -207,6 +207,7 @@ void main() {
     float left = is_bandit(vStuff) || is_folk(vStuff) ? world_left() : 1.0; // only she stays when the world goes dark
     vec3 shown = seen * under_water(vPos) * left;
 #ifndef WHOLE
+    seen *= 1.0 - 0.88 * smoothstep(0.0, 0.45, swimmer.w);
     float sunk = swimmer.x > 0.0 ? her_depth(vPos) : 0.0;
     if (sunk > 0.0) {
         // deep things lose their colour in the water; rays.glsl lays its signs over them

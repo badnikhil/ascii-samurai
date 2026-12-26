@@ -15,7 +15,7 @@ static void step_to(float *at_s, float end_s);
 
 TEST(a_take_refuses_what_it_does_not_understand) {
     static const char *const BAD[] = { "go 1",          "go 1 two",     "stop 1 2 0",
-                                       "pace 3",        "light by 1 2", "ahead by:2",
+                                       "pace 5",        "light by 1 2", "ahead by:2",
                                        "time 400 3",    "dance 1",      "eye 0 1 1 1 1 1 1",
                                        "look 1 2 3 4 5",
                                        "place nowhere 1 2", "snow 2 5" };
@@ -104,6 +104,25 @@ TEST(the_snow_fills_all_her_prints_in_the_seconds_it_is_given) {
     CHECK_NEAR(snow_print_deep_m(snow, &first), deep_m / 2, 0.2f * deep_m);
     step_to(&at_s, 6.1f);
     CHECK_NEAR(snow_print_deep_m(snow, &first), 0, 1e-3);
+    scene_shutdown(&scene);
+}
+
+TEST(above_a_walk_she_holds_the_run_key_and_the_glare_takes_her_in_its_seconds) {
+    static const char *const LINES[] = { "pace 1.2", "go 2 0", "pace 3", "go 30 0", "gone 1 2",
+                                         "eye 0 0 0 1 1 0 1" };
+    CHECK(begin(LINES, 6));
+    Input in;
+    take_step(&take, &run, &scene, 0, &in);
+    CHECK(!in.held[ACT_RUN]);
+    float at_s = 0;
+    step_to(&at_s, 0.9f);
+    CHECK_NEAR(scene.sim.hero_gone, 0, 1e-6);
+    step_to(&at_s, 2);
+    CHECK_NEAR(scene.sim.hero_gone, 0.5f, 0.02f);
+    step_to(&at_s, 4);
+    CHECK_NEAR(scene.sim.hero_gone, 1, 1e-6);
+    take_step(&take, &run, &scene, at_s, &in);
+    CHECK(in.held[ACT_RUN]);
     scene_shutdown(&scene);
 }
 

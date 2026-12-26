@@ -38,7 +38,7 @@ layout(std140) uniform Frame {
     vec4 shelter;       // of uShelter: its corner from the origin, 1 / its size, 0: nothing stands anywhere
     vec4 sky_box;       // of uSkyShade: its corner from the origin, 1 / its side; the height it counts from
     vec4 on_rings;      // where the origin is on uWaves; z: 1 when there are any
-    vec4 swimmer;       // how far she lies in water, 0..1; her clothes are wet up to there, from the origin; how wet, 0..1
+    vec4 swimmer;       // how far she lies in water, 0..1; her clothes are wet up to there, from the origin; how wet; w: so far the glare has taken her, 0..1
     vec4 dims;          // the hour's colour in what is dim; w: how strong all colours are
     vec4 brights;       // and in what is bright; w: how much darker (over 0) the dim is to an eye that comes out of the light, powers of 2
     vec4 moon;          // where in the picture calm water shows it: slopes to the right and up; the middle of the field of uWaves, from the origin

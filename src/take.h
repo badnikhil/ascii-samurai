@@ -13,10 +13,12 @@
  *   lens DEGREES                              from top to bottom; 18 as in the game
  *   dry              no sea, river or drops are heard: water that is not in the picture
  *   through                                   she is seen through what hides her, as in the game
- *   start X Y       pace MPS                  for the ways after it, a walk at most
+ *   start X Y       pace MPS                  for the ways after it; above a walk she holds the
+ *                                             run key: a harder stroke in the water
  *   go X Y          she walks through there   stop X Y S   she slows, stands so long and goes on
  *   light WHEN X Y                            out WHEN X Y
  *   fill WHEN S      within S seconds the snow fills all her prints, for the loop
+ *   gone WHEN S      within S seconds the glare of the sun takes her: a dark shape, then nothing
  *   look WHEN X Y Z                           ahead WHEN
  *   eye SECOND X Y Z  X Y Z                   the camera, and the point it looks at; it goes softly
  *                                             from one eye to the next and rests before and after */
@@ -40,7 +42,7 @@ typedef struct { /* a piece of her way */
     float stands_s; /* above 0 she comes to rest there */
 } TakeWay;
 
-typedef enum { TAKE_LIGHT, TAKE_OUT, TAKE_LOOK, TAKE_AHEAD, TAKE_FILL } TakeDo;
+typedef enum { TAKE_LIGHT, TAKE_OUT, TAKE_LOOK, TAKE_AHEAD, TAKE_FILL, TAKE_GONE } TakeDo;
 
 typedef struct {
     TakeDo what;
@@ -74,6 +76,7 @@ typedef struct { /* zeroed: before take_begin */
     float stood_s;   /* at its end */
     bool done[TAKE_CUES_MAX];
     float fills_m, fills_s; /* so much snow comes into her prints each second, so long */
+    float goes_s;           /* above 0: she vanishes in so many seconds */
     bool looks;      /* at the place of a cue */
     Vec3 looks_at_m; /* metres in the world */
 } TakeRun;

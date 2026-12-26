@@ -14,7 +14,7 @@
 #define RUNS_OFF_EVERY_S 0.62f
 
 static const float MARK_PUSH[] = {
-    [SWIM_STEP] = 0, [SWIM_PLUNGE] = 2.0f, [SWIM_PULL] = 1.3f, [SWIM_KICK] = 2.0f,
+    [SWIM_STEP] = 0, [SWIM_PLUNGE] = 2.0f, [SWIM_PULL] = 1.3f, [SWIM_KICK] = 3.2f,
     [SWIM_OUT] = 1.0f
 };
 /* no vowel, no P and no S, so that no word can stand there (letter_ramp.glsl) */
@@ -46,7 +46,7 @@ void look_swim_rings(LookRings *rings, const Sim *sim) {
     const Vec2 through = vec2_sub((Vec2){ hero->vel.x, hero->vel.y }, swim->water.flow_mps);
     const Vec2 ahead = { cosf(sim->hero.heading_rad), sinf(sim->hero.heading_rad) };
     const Vec3 neck = sim->gait.body.joint[JOINT_NECK];
-    const float push = WAKE_PUSH * vec2_len(through);
+    const float there = 1 - sim->hero_gone, push = WAKE_PUSH * vec2_len(through) * there;
     look_rings_drop(rings, vec2_add((Vec2){ neck.x, neck.y }, vec2_scale(ahead, 0.25f)), 0.20f,
                     push);
     look_rings_drop(rings, (Vec2){ hero->pos.x, hero->pos.y }, 0.20f, -push);
@@ -54,13 +54,13 @@ void look_swim_rings(LookRings *rings, const Sim *sim) {
         const SwimMark *mark = &swim->marks[i];
         if (mark->age_s <= 1.5f * SIM_DT_S) {
             look_rings_drop(rings, (Vec2){ mark->at.x, mark->at.y }, 0.16f,
-                            MARK_PUSH[mark->kind] * mark->hard);
+                            MARK_PUSH[mark->kind] * mark->hard * there);
         }
     }
 }
 
 void look_swim_drops(LookScene *look, const Sim *sim) {
-    if (!look->has_her) {
+    if (!look->has_her || sim->hero_gone > 0) {
         return;
     }
     const HeroSwim *swim = &sim->swim;
