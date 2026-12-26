@@ -5,7 +5,8 @@
 #include "village_posts.h"
 
 /* all by the sine of the height of the sun */
-#define LIGHTS_FROM 0.10f
+#define LIGHTS_FROM 0.31f /* well before sunset: he has a long round */
+#define HER_WITHIN_M 32.0f
 #define NIGHT_FROM (-0.12f)
 #define PUTS_OUT_FROM (-0.03f)
 #define BURNT_DOWN 0.45f
@@ -36,10 +37,14 @@ int32_t villager_lantern_next(const Villagers *all, const Villager *v,
                               const VillagersAround *around) {
     int32_t best = -1;
     float best_m = INFINITY;
+    /* he begins where she is, when she is about: it is a thing to see */
+    const Vec2 her = { around->her.pos.x, around->her.pos.y };
+    const bool by_her = around->her.is_there && v->day.round == 0 &&
+                        vec2_len(vec2_sub(her, around->village->middle_m)) < HER_WITHIN_M;
+    const Vec2 from = by_her ? her : (Vec2){ v->body.pos.x, v->body.pos.y };
     for (int32_t i = 0; i < around->ways->spot_count; i++) {
         const VillageSpot *spot = &around->ways->spot[i];
-        const float far_m =
-            vec2_len(vec2_sub(spot->at_m, (Vec2){ v->body.pos.x, v->body.pos.y }));
+        const float far_m = vec2_len(vec2_sub(spot->at_m, from));
         if (spot->kind == SPOT_LANTERN && !is_done(all, around, spot->of) && far_m < best_m) {
             best_m = far_m;
             best = i;

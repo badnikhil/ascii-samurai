@@ -4,6 +4,7 @@
 #include "villager_load.h"
 #include "villager_parts.h"
 #include "villager_people.h"
+#include "villager_pole.h"
 
 static Vec3 in_basket(const Figure *f, float up_m, float over);
 static void add_hanging(Figure *f, Vec3 end, Vec3 knot);
@@ -122,12 +123,13 @@ void figure_add_pole(Figure *f, float alpha) {
     const VillagerLoad *load = &f->v->load;
     const Vec3 front = vec3_lerp(load->prev_grip, load->grip, alpha);
     const Vec3 back = vec3_lerp(load->prev_foot, load->foot, alpha);
+    const float sag_m = lerpf(load->prev_sag_m, load->sag_m, alpha);
     Hoop hoops[ROWS];
     for (int32_t i = 0; i < ROWS; i++) {
         const float t = (float)i / (ROWS - 1), off = 2 * t - 1;
         const float thick_m = lerpf(0.024f, 0.015f, fabsf(off));
         hoops[i] = (Hoop){ vec3_lerp(front, back, t), { thick_m, thick_m }, 0.14f };
-        hoops[i].middle.z += 0.05f * (1 - off * off); /* it bends under the load */
+        hoops[i].middle.z += sag_m * (1 - off * off); /* it bends under the load */
     }
     figure_add_pipe(f, &(Pipe){ ROWS, 8, FOLK_WOOD, VILLAGER_POLE_M, f->left, 0 }, hoops);
     add_hanging(f, front, vec3_lerp(load->prev_basket[0], load->basket[0], alpha));
@@ -152,11 +154,15 @@ static void add_hanging(Figure *f, Vec3 end, Vec3 knot) {
                            1.14f };
     }
     figure_add_pipe(f, &(Pipe){ 5, COLS_MAX, FOLK_WOOD, 0.36f, f->left, 0 }, hoops);
+    const float fill = villager_pail_fill(f->v), low_m = 0.16f * (1 - fill);
     for (int32_t i = 0; i < 3; i++) {
-        hoops[i] = (Hoop){ vec3_add(knot, vec3_scale(down, HEAP[i][0])),
-                           { HEAP[i][1], HEAP[i][1] },
+        const float round_m = HEAP[i][1] * (fill > 0 ? lerpf(0.92f, 1, fill) : 0.01f);
+        hoops[i] = (Hoop){ vec3_add(knot, vec3_scale(down, HEAP[i][0] + low_m)),
+                           { round_m, round_m },
                            0.80f };
     }
+    /* also the empty one has it, too small to see: look_scene.c keeps the net of a figure as long
+     * as he carries the same */
     figure_add_pipe(f, &(Pipe){ 3, 12, FOLK_LEGGINGS, 0.20f, f->left, 0 }, hoops);
     for (int32_t i = 0; i < SIDE_COUNT; i++) {
         const Vec3 rim = vec3_add(vec3_add(knot, vec3_scale(down, 0.04f)),

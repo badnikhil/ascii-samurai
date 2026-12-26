@@ -2,9 +2,10 @@
 
 #include <math.h>
 
-#define POSTS 5           /* fewer than there is room for: a scene may set up its own */
+#define POSTS 7           /* fewer than there is room for: a scene may set up its own */
 #define FROM_MIDDLE_M 6.5f
 #define TO_MIDDLE_M 27.0f
+#define FROM_GATE_M 2.4f /* one stands on the way in, inside the gate */
 #define APART_M 8.5f
 #define FROM_WAY_M 1.35f  /* from the middle of the path to the foot; the lantern hangs nearer */
 #define KEEPS_OFF_M 1.15f /* from the middle of any path */
@@ -18,6 +19,10 @@ void village_posts_place(Village *village, MappedLand land, Colliders *colliders
     const Biomes *map = land.biomes;
     while (village->is_there && village->post_count < POSTS) {
         LanternPost best = { 0 };
+        const bool by_gate = village->has_torii && village->post_count == 0;
+        const Vec2 about = by_gate ? village->torii.at_m : village->middle_m;
+        const float least_m = by_gate ? FROM_GATE_M : FROM_MIDDLE_M;
+        const float gate_m = vec2_len(vec2_sub(village->torii.at_m, village->middle_m));
         float best_m = TO_MIDDLE_M;
         for (int32_t p = 0; p < PLACE_COUNT; p++) {
             const PathSpan span = map->paths[p];
@@ -27,8 +32,9 @@ void village_posts_place(Village *village, MappedLand land, Colliders *colliders
                 const float side = i & 1 ? 1 : -1;
                 const Vec2 out = { -way.y * side, way.x * side };
                 const Vec2 at = vec2_add(vec2_lerp(a, b, 0.5f), vec2_scale(out, FROM_WAY_M));
-                const float far_m = vec2_len(vec2_sub(at, village->middle_m));
-                if (far_m > FROM_MIDDLE_M && far_m < best_m &&
+                const float far_m = vec2_len(vec2_sub(at, about));
+                const bool is_inside = vec2_len(vec2_sub(at, village->middle_m)) < gate_m;
+                if (far_m > least_m && far_m < best_m && (is_inside || !by_gate) &&
                     may_stand(village, land, colliders, at)) {
                     best_m = far_m;
                     best = (LanternPost){ at, atan2f(-out.y, -out.x) };

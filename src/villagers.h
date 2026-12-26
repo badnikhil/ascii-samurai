@@ -55,7 +55,8 @@ typedef enum {
     DUTY_TEND,
     DUTY_REST,
     DUTY_LAMPS,
-    DUTY_PLAY
+    DUTY_PLAY,
+    DUTY_TALK /* with somebody on the square, and between two talks an errand */
 } VillagerDuty;
 
 typedef enum {
@@ -78,6 +79,7 @@ typedef struct { /* villager_day.c */
     float hand;               /* 0 .. 1: it is on the door, at `grip` */
     Vec3 grip;
     float cover;              /* 0 on her back .. 1 over her head: the basket, in the rain */
+    float speaks;             /* 0 .. 1: he has the word, and his hand is in it */
     float greet_s;            /* until he bows again to her when she passes */
     float stuck_s, gap_m;     /* so long no nearer than that to where he goes */
     bool shelters, runs;
@@ -102,6 +104,8 @@ typedef struct {                           /* what he has in his hands; see vill
     Vec3 grip, foot, prev_grip, prev_foot; /* of the stick, or the ends of the pole, front first */
     Vec3 lifted;                           /* where the stick left the ground */
     float swing;                           /* 0 it stands .. 1 it comes down */
+    float sag_m, prev_sag_m, sag_mps;      /* the ends of the pole under the shoulder */
+    float shoulder_z, shoulder_mps;
     Vec3 basket[VILLAGER_BASKETS], prev_basket[VILLAGER_BASKETS]; /* the knot over each */
 } VillagerLoad;
 
@@ -124,6 +128,8 @@ typedef struct { /* never copy one: the gait points to the build */
     float heading_rad, facing_rad, turn_radps;
     HeroBow bow;
     float answer_s; /* until he bows back; below 0 he does not */
+    float nod_s, nodded_s; /* left of a nod to somebody he passes; until he nods again */
+    int32_t looks_at;      /* one more than another of the villagers, or 0 */
     float stoop;    /* 0 .. 1 of the way down to his work */
     bool on_ground; /* not on the floor of a house, which nothing solid makes */
     bool sleeps;

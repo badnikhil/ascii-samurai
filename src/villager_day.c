@@ -5,10 +5,10 @@
 #include "hero.h"
 #include "villager_lanterns.h"
 #include "villager_plan.h"
+#include "villager_rounds.h"
 
 #define DAMP_MM_H 0.15f    /* from here on one looks for a roof, */
 #define DRY_MM_H 0.05f     /* and goes on so long after it has stopped: */
-#define WAITS_WITHIN_M 30.0f
 #define DRESSES_S 5.0f
 #define AFTER_RAIN_S 12.0f
 #define NEAR_NODE_M 0.45f
@@ -21,21 +21,17 @@
 #define WALL_BEGINS_M 0.24f
 #define UP_MPS 0.9f
 #define SIT_S 1.3f
-#define PLAYS_WITHIN_M 26.0f
 #define COVERS_S 0.7f /* to swing the basket from the back over the head */
 #define HAND_S 0.25f  /* to the door */
 #define HANDLE_UP_M 0.95f
 #define STUCK_S 5.0f
 #define GETS_ON_M 0.10f
 #define LIT_AT_S 1.5f        /* before he goes on: until then he reaches up */
+#define CALLS_S 3.0f
 #define INDOORS_S 7.0f /* to put something down and to take something else */
 
 static void look_at_the_sky(Villager *v, float rain_mm_h, float dt_s);
 static void begin_round(const Villagers *all, Villager *v, const VillagersAround *around);
-static int32_t spot_for(const Villagers *all, const Villager *v, const VillagersAround *around);
-static int32_t dry_spot(const Villagers *all, const Villager *v, const VillagersAround *around);
-static int32_t play_spot(const Villager *v, const VillagersAround *around);
-static bool is_taken(const Villagers *all, const Villager *v, int32_t spot);
 static void set_out(Villager *v, const VillagersAround *around);
 static void follow_way(Villager *v, const VillagersAround *around);
 static void do_there(Villagers *all, Villager *v, const VillagersAround *around);
@@ -66,10 +62,10 @@ void villager_day_place(const Villagers *all, Villager *v, const VillagersAround
     day->cape = rains && villager_works_in_rain(v);
     day->shelters = rains && !day->cape;
     day->duty = day->shelters ? DUTY_HOME : part->duty;
-    day->round = 0;
+    day->round = villager_first_round(all, v);
     day->door = day->sit = 0;
     day->left_s = INDOORS_S * villager_any(v, 1);
-    day->spot = day->duty == DUTY_HOME ? day->home : spot_for(all, v, around);
+    day->spot = day->duty == DUTY_HOME ? day->home : villager_round_spot(all, v, around);
     const VillageSpot *spot = spot_at(around, day->spot);
     day->node = spot->node;
     day->stage = spot->kind == SPOT_HOME ? DAY_INSIDE : DAY_THERE;
@@ -84,6 +80,7 @@ void villager_day_place(const Villagers *all, Villager *v, const VillagersAround
                            : terrain_height(around->ground.terrain, at.x, at.y);
     entity_place(&v->body, (Vec3){ at.x, at.y, up_m });
     v->body.grounded = true;
+    villager_put_on_way(all, v, around);
 }
 
 void villager_day_decide(Villagers *all, Villager *v, const VillagersAround *around) {
@@ -93,7 +90,7 @@ void villager_day_decide(Villagers *all, Villager *v, const VillagersAround *aro
     step_door(v, around);
     step_basket(v, around->dt_s);
     day->runs = day->shelters ||
-                (day->duty == DUTY_PLAY && villager_any(v, 200 + day->round) < 0.6f);
+                (day->duty == DUTY_PLAY && villager_any(v, 200 + day->round) < 0.75f);
     day->greet_s = fmaxf(day->greet_s - around->dt_s, 0);
     if (v->does >= VILLAGER_BACKS_OFF || v->answer_s >= 0 || v->bow.depth > 0) {
         return; /* the sword, his balance and manners come first */
@@ -120,7 +117,7 @@ void villager_day_decide(Villagers *all, Villager *v, const VillagersAround *aro
             begin_round(all, v, around);
             set_out(v, around);
         } else if (day->shelters && !is_dry) {
-            day->spot = dry_spot(all, v, around);
+            day->spot = villager_dry_spot(all, v, around);
             set_out(v, around);
         } else if (!day->shelters && (part->tool != v->tool || part->duty == DUTY_HOME) &&
                    day->spot != day->home) {
@@ -167,87 +164,8 @@ static void look_at_the_sky(Villager *v, float rain_mm_h, float dt_s) {
 
 /* where the next round of his duty takes him */
 static void begin_round(const Villagers *all, Villager *v, const VillagersAround *around) {
-    v->day.spot = spot_for(all, v, around);
+    v->day.spot = villager_round_spot(all, v, around);
     v->day.left_s = 0;
-}
-
-static int32_t spot_for(const Villagers *all, const Villager *v, const VillagersAround *around) {
-    const VillageWays *ways = around->ways;
-    const VillagerDay *day = &v->day;
-    const int32_t me = (int32_t)(v - all->all), house = ways->spot[day->home].of;
-    int32_t spot = -1;
-    switch (day->duty) {
-    case DUTY_SWEEP: spot = village_spot_of(ways, SPOT_YARD, house, day->round % 3); break;
-    case DUTY_WATER: /* there and back */
-        spot = day->round & 1 ? day->home : village_spot_of(ways, SPOT_WELL, -1, me & 1);
-        break;
-    case DUTY_TEND: {
-        const int32_t plots = around->village->plot_count;
-        for (int32_t i = 0; i < plots && spot < 0; i++) {
-            spot = village_spot_of(ways, SPOT_PLOT, (me + i) % plots, day->round % 3);
-            spot = spot >= 0 && is_taken(all, v, spot) ? -1 : spot;
-        }
-        break;
-    }
-    case DUTY_LAMPS: spot = villager_lantern_next(all, v, around); break;
-    case DUTY_PLAY: spot = play_spot(v, around); break;
-    case DUTY_REST: spot = dry_spot(all, v, around); break;
-    case DUTY_HOME: break;
-    }
-    return spot < 0 || (spot != day->home && is_taken(all, v, spot)) ? day->home : spot;
-}
-
-/* The nearest seat. In the rain some run home, whatever the way; others to the nearest roof, and
- * look out from under it. */
-static int32_t dry_spot(const Villagers *all, const Villager *v, const VillagersAround *around) {
-    const VillageWays *ways = around->ways;
-    int32_t best = v->day.home;
-    if (v->day.shelters && (villager_works_in_rain(v) || !villager_waits_in_rain(v))) {
-        return best;
-    }
-    float best_m = v->day.shelters ? WAITS_WITHIN_M : INFINITY;
-    for (int32_t i = 0; i < ways->spot_count; i++) {
-        const VillageSpot *spot = &ways->spot[i];
-        const bool serves = v->day.shelters ? spot->is_dry : spot->kind == SPOT_SEAT;
-        const bool is_his = spot->of < 0 || spot->of == ways->spot[v->day.home].of;
-        /* one rests at home or on the bench; in the rain one does not ask */
-        if (!serves || (!v->day.shelters && !is_his) || is_taken(all, v, i) ||
-            ways->next[ways->spot[v->day.home].node][spot->node] == WAYS_NOWHERE) {
-            continue;
-        }
-        const float far_m = gap_to(v, spot->at_m);
-        if (far_m < best_m) {
-            best_m = far_m;
-            best = i;
-        }
-    }
-    return best;
-}
-
-/* anywhere near home, as a child runs about */
-static int32_t play_spot(const Villager *v, const VillagersAround *around) {
-    const int32_t count = around->ways->spot_count;
-    const Vec2 home = spot_at(around, v->day.home)->at_m;
-    const int32_t first = (int32_t)(villager_any(v, 100 + v->day.round) * (float)count);
-    for (int32_t i = 0; i < count; i++) {
-        const VillageSpot *spot = spot_at(around, (first + i) % count);
-        const bool is_open =
-            spot->kind == SPOT_YARD || spot->kind == SPOT_WELL || spot->kind == SPOT_LANTERN;
-        if (is_open && vec2_len(vec2_sub(spot->at_m, home)) < PLAYS_WITHIN_M) {
-            return (first + i) % count;
-        }
-    }
-    return -1;
-}
-
-static bool is_taken(const Villagers *all, const Villager *v, int32_t spot) {
-    for (int32_t i = 0; i < all->count; i++) {
-        const Villager *other = &all->all[i];
-        if (other != v && other->day.stage > DAY_INSIDE && other->day.spot == spot) {
-            return true;
-        }
-    }
-    return false;
 }
 
 /* from where he is; the node he stands at, or the one he was on his way to, sees him */
@@ -293,7 +211,8 @@ static void follow_way(Villager *v, const VillagersAround *around) {
 static void do_there(Villagers *all, Villager *v, const VillagersAround *around) {
     static const float LASTS_S[] = { [DUTY_HOME] = 0,   [DUTY_SWEEP] = 17, [DUTY_WATER] = 9,
                                      [DUTY_TEND] = 15, [DUTY_REST] = 1e6f,
-                                     [DUTY_LAMPS] = 4,    [DUTY_PLAY] = 3.5f };
+                                     [DUTY_LAMPS] = 4,    [DUTY_PLAY] = 2.5f,
+                                     [DUTY_TALK] = 24 };
     VillagerDay *day = &v->day;
     const VillageSpot *spot = spot_at(around, day->spot);
     const float gap_m = gap_to(v, spot->at_m);
@@ -314,9 +233,11 @@ static void do_there(Villagers *all, Villager *v, const VillagersAround *around)
         return;
     }
     if (day->left_s <= 0) {
-        day->left_s = LASTS_S[day->duty] * (0.75f + 0.5f * villager_any(v, day->round));
+        const bool calls = spot->kind != SPOT_TALK && day->duty == DUTY_TALK;
+        day->left_s = (calls ? CALLS_S : LASTS_S[day->duty]) * (0.75f + 0.5f * villager_any(v, day->round));
     }
-    v->does = day->duty == DUTY_PLAY ? VILLAGER_STANDS : VILLAGER_WORKS;
+    const bool is_work = day->duty != DUTY_PLAY && day->duty != DUTY_TALK;
+    v->does = is_work ? VILLAGER_WORKS : VILLAGER_STANDS;
     day->left_s -= around->dt_s;
     if (spot->kind == SPOT_LANTERN && day->left_s < LIT_AT_S) {
         villager_lantern_tell(all, around, spot->of, v->tool == TOOL_TAPER);
