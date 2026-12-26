@@ -118,16 +118,19 @@ void glr_sky_make(GLuint program, const LookScene *look, bool is_seen) {
     tell(program, look);
     const GLint step = glGetUniformLocation(program, "uStep");
     glActiveTexture(Y.unit);
-    glBindTexture(GL_TEXTURE_2D, 0);
-    glBindFramebuffer(GL_FRAMEBUFFER, Y.fbo[0]);
-    glViewport(0, 0, AIR_W, AIR_H);
-    glUniform1i(step, STEP_AIR);
-    glDrawArrays(GL_TRIANGLES, 0, 3);
+    const bool is_new = !Y.has_mirror || look->rings.is_new; /* or the time has jumped */
+    if (is_new || Y.mirror_part == 0) { /* PERF: it goes with the sun, as slowly */
+        glBindTexture(GL_TEXTURE_2D, 0);
+        glBindFramebuffer(GL_FRAMEBUFFER, Y.fbo[0]);
+        glViewport(0, 0, AIR_W, AIR_H);
+        glUniform1i(step, STEP_AIR);
+        glDrawArrays(GL_TRIANGLES, 0, 3);
+    }
     glBindTexture(GL_TEXTURE_2D, Y.air);
     glBindFramebuffer(GL_FRAMEBUFFER, Y.mirror_fbo);
     glViewport(0, 0, MIRROR_W, MIRROR_H);
     glUniform1i(step, STEP_MIRROR);
-    if (Y.has_mirror && !look->rings.is_new) { /* it is new when the time has jumped */
+    if (!is_new) {
         glEnable(GL_SCISSOR_TEST);
         glScissor(Y.mirror_part * MIRROR_W / MIRROR_PARTS, 0, MIRROR_W / MIRROR_PARTS, MIRROR_H);
         Y.mirror_part = (Y.mirror_part + 1) % MIRROR_PARTS;

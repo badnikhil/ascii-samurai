@@ -89,6 +89,7 @@ vec3 seen_in_set(int stuff, float facing, vec3 stage) {
     // what the sky throws in under the eaves by day; and tiles that do not outshine her
     if (stuff == SET_WOOD || stuff == SET_TATAMI) seen *= mix(stuff == SET_WOOD ? 2.3 : 3.0, stuff == SET_WOOD ? 0.80 : 1.0, lamps_left());
     if (stuff == SET_BAMBOO || stuff == SET_WATER) seen *= min(1.0, mix(9.0, 0.30, lamps_left()) / max(luminance(seen), 1e-3)); // beside a lamp it would glow as lit paper does
+    if (stuff == SET_BAMBOO || stuff == SET_WOOD || stuff == SET_STRAW) seen *= min(1.0, mix(0.50, 9.0, lamps_left()) / max(luminance(seen), 1e-3)); // nor by day: the glow begins at 0.55
     if (stuff == SET_STONE || stuff == WARM_STONE) seen *= mix(0.55, 1.0, lamps_left()) * min(1.0, 0.24 / max(luminance(seen), 1e-3)); // the sill beside a flame outshone her
     if (stuff == SET_TILE) seen *= mix(0.40, 0.65, lamps_left());
     if (stuff == FLAME) seen = vec3(2.0, 1.1, 0.35) * tone;
