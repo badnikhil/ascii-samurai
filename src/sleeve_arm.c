@@ -10,7 +10,7 @@
 #define SEAM_FALLS_M 0.016f
 #define CUFF_FALLEN 0.80f /* and out of an arm that is held up, down which it slides */
 #define BAG_LONG 0.94f    /* of the net of the cloth */
-#define BAG_CORNER 0.42f  /* the lower corner at the hand is round: so much is left there */
+#define BAG_CORNER 0.50f  /* the lower corner at the hand is round: so much is left there */
 #define BAG_ROUND_FROM 0.62f
 #define BAG_WIDEST_M 0.60f
 #define BAG_HANGING_M 0.24f

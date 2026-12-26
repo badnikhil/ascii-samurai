@@ -182,7 +182,7 @@ TEST_F(Studio, her_eyes_shine_and_shut) {
     for (int32_t side = 0; side < SIDE_COUNT; side++) {
         const PixelBox eye = box_round(fixture, fixture->look.eyes[side], 7);
         const int32_t shine = shining_in(whole, eye);
-        CHECK(shine > 18); /* 23 to 33 on two cards; 4 or 5 are left of the lids */
+        CHECK(shine > 10); /* 15 and 18 in the light of the night; shut or not painted 0 */
         CHECK(shining_in(other, eye) < shine / 3);
     }
     /* two lights, not one: between them is skin, and no blue haze */

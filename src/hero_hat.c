@@ -12,7 +12,7 @@
 #define FRAY_COLS 180
 #define CORD_COLS 6
 #define CORD_ROWS 8
-#define WORN_LOW_RAD (-0.04f) /* to the front; tilted back, so that her eyes are seen from ahead */
+#define WORN_LOW_RAD (-0.08f) /* to the front; tilted back, so that her eyes are seen from ahead */
 /* about its cord, after a blow: taste */
 #define TREMBLE_RAD 0.055f
 #define TREMBLE_HZ 6.5f
@@ -20,9 +20,9 @@
 /* and what it does by its own weight: taste as well */
 #define SWAY_FORGETS_S 0.1
 #define SWAY_EVENS_S 0.10f      /* over that time its head's way is evened out */
-#define SWAY_LAGS_RAD_S_PER_M 0.19f /* so far it is behind a head that changes its speed */
-#define SWAY_LEANS 0.30f        /* of what her chest leans against her head */
-#define SWAY_MOST_RAD 0.24f
+#define SWAY_LAGS_RAD_S_PER_M 0.30f /* so far it is behind a head that changes its speed */
+#define SWAY_LEANS 0.22f        /* of what her chest leans against her head */
+#define SWAY_MOST_RAD 0.32f
 #define SWAY_RADPS 14.0f
 #define SWAY_DAMPING 0.45f
 

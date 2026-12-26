@@ -25,7 +25,7 @@ TEST(her_hat_lags_when_she_starts_and_comes_to_rest) {
     CHECK_NEAR(carried(&sway, &pose, 0, 20), 0, 1e-6);
     const float back = carried(&sway, &pose, 3, 40);
     CHECK(back > 0.08f);
-    CHECK(back < 0.40f);
+    CHECK(back < 0.55f);
     carried(&sway, &pose, 3, 300);
     CHECK_NEAR(vec3_len(sway.turn), 0, 0.002);
     hero_hat_sway(&sway, &pose, sway.then_s + 5); /* after a jump of the time it sits straight */

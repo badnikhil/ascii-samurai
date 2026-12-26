@@ -112,20 +112,22 @@ void main() {
         rim = max(rim, smoothstep(0.06, 0.16, there - form.z));
     }
     if (has(RIM) && vStuff != HAIR && vStuff != TAIL) seen += (light.rgb * 0.5 + mix(vec3(0.16, 0.21, 0.30), vec3(0.24, 0.21, 0.16), lit_rgb.w)) * rim * smoothstep(0.05, 0.35, light.a) * mix(1.7, 1.0, near) * (0.22 + 0.78 * horizon.w);
-    seen = min(seen, vec3(is_steel(vStuff) ? 3.6 : mix(2.2, 1.35, shade_rgb.w))); // the glow begins at 2.3: her silk has none
+    seen *= min(1.0, (is_steel(vStuff) ? 3.6 : mix(2.2, 1.35, shade_rgb.w)) / max(max(seen.r, max(seen.g, seen.b)), 1e-3)); // all of it, or orange light on white silk is cut to white. The glow begins at 2.3
     if (vStuff == EYE) { // white, iris, pupil and lashes; the iris is the light. From far off only that is left.
         float open = min(eyes[0].w, 1.0), inner = in_eye(vPlace, open), soft = clamp(fwidth(vPlace.y) * 2.0, 0.02, 0.6);
         float iris = iris_at(vPlace), round_ = clamp(fwidth(iris), 0.03, 0.5), day = lit_rgb.w;
         vec3 white = vec3(0.92, 0.90, 0.92) * light.rgb / max(max(light.r, max(light.g, light.b)), 1e-3) * min(luminance(light.rgb) * 1.25, 0.85) * mix(0.30, 1.0, smoothstep(0.0, 0.42, -eye_lids(vPlace, open).y)) * mix(0.55, 1.0, smoothstep(1.0, 0.62, abs(vPlace.x - 0.5) / 0.40));
+        white *= mix(vec3(0.95, 1.35, 1.75), vec3(1.0), day); // in their own light
         vec3 blue = EYE_LIGHT * mix(2.3, 1.1, smoothstep(0.40, 0.90, iris)) + vec3(0.05, 0.14, 0.12) * smoothstep(0.9, 0.4, iris);
         blue *= 0.80 + 0.22 * sin(atan(1.0 - 2.0 * vPlace.y, vPlace.x - 0.5) * 17.0) * smoothstep(0.35, 0.6, iris);
         blue *= mix(0.30, 1.0, smoothstep(0.02, 0.44, -eye_lids(vPlace, open).y)); // in the shade of the lid
         blue *= mix(1.0, 0.16, smoothstep(0.80, 0.98, iris)); // its dark edge
         blue *= mix(0.02, 1.0, smoothstep(0.40 - round_, 0.40 + round_, iris)); // the pupil
         blue += 1.6 * smoothstep(0.17, 0.10, length(vec2((vPlace.x - 0.5) * 2.0 / 0.370 + 0.28, (0.95 - 2.0 * vPlace.y) / 0.61 - 0.30)));
-        blue *= mix(1.45, 0.80 * mix(1.0, 0.42 + 0.75 * luminance(light.rgb), 0.55), day); // it is a light of its own
+        blue *= mix(vec3(0.62, 1.00, 1.20), vec3(1.0), day);
+        blue *= mix(1.7, 0.80 * mix(1.0, 0.42 + 0.75 * luminance(light.rgb), 0.55), day); // it is a light of its own
         vec3 eye_ = mix(blue, white, smoothstep(1.0 - round_, 1.0 + round_, iris));
-        eye_ = mix((EYE_LIGHT * 2.2 + vec3(0.15, 0.55, 0.65)) * mix(1.5, 1.0, day), eye_, near);
+        eye_ = mix((EYE_LIGHT * 2.2 + vec3(0.15, 0.55, 0.65)) * mix(2.0, 1.0, day), eye_, near);
         seen = mix(seen, eye_, smoothstep(-soft, soft, inner));
         seen = mix(seen, vec3(0.012, 0.010, 0.014), max(lashes(vPlace, open), 0.6 * under_lid(vPlace, open)) * mix(0.10, 1.0, near)); // far off only the light is left
     }

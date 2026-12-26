@@ -70,16 +70,18 @@ vec3 red_at(float tone) {
 float shape(float facing) { return is_robe(vStuff) ? silk_tone(facing) : tone_of(facing); }
 vec3 hue(vec3 light, float kept) { return mix(vec3(1.0), light / luminance(light), kept); }
 // Sun or moon, as far as it throws shadows, shapes her; the lamp of her own only fills what it leaves.
+// A low sun and the moon throw weak shadows (to_light.w), and yet they are the light of the hour.
+float sun_leads() { return min(2.2 * to_light.w, 1.0); }
 const float SUN_LEADS = 0.90, FILL_LEFT = 0.50;
 // How much light the hour has for her against noon: the number the land goes by, but she stays the clearest thing on it.
 float of_hour() { return 0.22 + 0.78 * horizon.w; }
 // Light from behind her on every edge that turns away: from the sun when it stands there, else from the sky.
-vec3 rim_light(vec3 normal, vec3 to_eye, vec3 up_, float not_shaded) {
-    float behind = to_light.w * smoothstep(-0.10, 0.45, dot(to_light.xyz, fwd.xyz)) * not_shaded;
+vec3 rim_light(vec3 normal, vec3 to_eye, vec3 up_, float in_open) { // in_open: 0 in the shade of a tree
+    float behind = sun_leads() * smoothstep(-0.10, 0.45, dot(to_light.xyz, fwd.xyz)) * in_open;
     vec3 way = normalize(mix(right.xyz * 0.70 + up_ * 0.45 + fwd.xyz * 0.55, to_light.xyz, behind));
-    float edge = smoothstep(0.35, 0.95, 1.0 - max(dot(normal, to_eye), 0.0));
+    float edge = smoothstep(mix(0.35, 0.12, behind), mix(0.95, 0.70, behind), 1.0 - max(dot(normal, to_eye), 0.0));
     vec3 light = mix(vec3(0.26, 0.44, 0.80), mix(vec3(0.34, 0.42, 0.55), hue(lit_rgb.rgb, 0.8), behind), lit_rgb.w);
-    return light * edge * edge * smoothstep(0.0, 0.65, dot(normal, way)) * (3.0 + 1.5 * behind) * of_hour();
+    return light * edge * edge * smoothstep(-0.45 * behind, mix(0.65, 0.25, behind), dot(normal, way)) * (3.0 + behind * mix(9.0, 4.0, horizon.w)) * mix(0.45, 1.0, in_open) * of_hour();
 }
 void main() {
 #ifndef WHOLE
@@ -94,18 +96,23 @@ void main() {
     vec3 up_ = cross(right.xyz, fwd.xyz);
     // a lamp of her own over the left shoulder of whoever looks: the camera never turns, nor does it
     vec3 key = normalize(up_ * 0.62 - right.xyz * 0.78 - fwd.xyz * 0.42);
-    float not_shaded = lit_at(vPos, geometry), sun = max(dot(normal, to_light.xyz), 0.0) * not_shaded, leads = SUN_LEADS * to_light.w;
+    float not_shaded = lit_at(vPos, geometry), sun = max(dot(normal, to_light.xyz), 0.0) * not_shaded, leads = SUN_LEADS * sun_leads();
     // Three lights, each with its own shade, colour and strength at this hour: sun or moon; her own lamp; and by day
     // the sky from above with what the ground throws back, so that no side of her is black.
     float fold = fold_open(vStuff, vPlace), hour = of_hour();
     float behind_m = dot(vPos.xy - her.xy, normalize(fwd.xy)); // the arm and the leg on the far side stand back
     float back = fold * mix(1.0, 0.74, smoothstep(0.04, 0.30, behind_m));
+    // In the shade of a tree or a cloud her own lamp and the sky have less as well. Asked 2 m towards the sun: she
+    // herself is no shade to stand in.
+    float in_open = lit_at(vPos + to_light.xyz * 2.0, geometry);
     float by_sun = leads * shape(dot(normal, to_light.xyz)) * not_shaded * back;
-    float by_lamp = mix(1.0, FILL_LEFT, leads) * shape(dot(normal, key)) * mix(0.30, 1.0, vStuff == HAT ? 1.0 : hat_leaves(vPos, key)) * back;
-    float by_sky = (0.15 + 0.07 * normal.z) * mix(0.45, 1.0, fold) * (is_robe(vStuff) ? 1.5 : 1.0) * mix(is_robe(vStuff) ? 0.5 : 0.0, 1.0, lit_rgb.w);
+    if (is_robe(vStuff)) by_sun += 0.34 * leads * max(-dot(normal, to_light.xyz), 0.0) * in_open * fold; // thin silk lets some through
+    float by_lamp = mix(1.0, FILL_LEFT, leads) * shape(dot(normal, key)) * mix(0.30, 1.0, vStuff == HAT ? 1.0 : hat_leaves(vPos, key)) * back * mix(0.42, 1.0, in_open);
+    float by_sky = (0.15 + 0.07 * normal.z) * mix(0.45, 1.0, fold) * (is_robe(vStuff) ? 1.5 : 1.0) * mix(is_robe(vStuff) ? 0.5 : 0.0, 1.0, lit_rgb.w) * mix(0.60, 1.0, in_open);
     float tone = 1.0 - (1.0 - by_sun) * (1.0 - by_lamp) * (1.0 - by_sky), bright = smoothstep(0.22, 0.78, tone);
-    vec3 of_sun = mix(vec3(0.92, 1.12, 1.45), hue(lit_rgb.rgb, 0.85) * 1.55, lit_rgb.w) * mix(0.45, 1.0, hour);
-    vec3 of_lamp = mix(vec3(0.84, 1.02, 1.45), hue(lit_rgb.rgb, 0.32) * 1.45, lit_rgb.w) * hour, of_sky = mix(vec3(0.74, 0.94, 1.62), hue(shade_rgb.rgb, 0.50) * 1.25, lit_rgb.w) * hour;
+    float low = smoothstep(0.95, 0.60, horizon.w); // a low sun is orange on its side, and what it leaves is blue
+    vec3 of_sun = mix(vec3(0.92, 1.12, 1.45), hue(lit_rgb.rgb, 0.85) * mix(1.55, 2.3, low), lit_rgb.w) * mix(0.45, 1.0, hour);
+    vec3 of_lamp = mix(vec3(0.84, 1.02, 1.45), mix(hue(lit_rgb.rgb, 0.32) * 1.45, hue(shade_rgb.rgb, 0.40) * 1.15, low), lit_rgb.w) * hour, of_sky = mix(vec3(0.74, 0.94, 1.62), hue(shade_rgb.rgb, 0.50) * 1.25, lit_rgb.w) * hour;
     vec3 tint = (of_sun * by_sun + of_lamp * by_lamp + of_sky * by_sky) / max(by_sun + by_lamp + by_sky, 1e-3);
 
     float gleam = 0.0, near = close_by(screen.z / length(eye.xyz - vPos));
@@ -159,10 +166,11 @@ void main() {
         if (vPart == PALM_PART[0] || vPart == PALM_PART[1]) tone *= mix(0.06, 1.0, smoothstep(0.10, 0.32, vPlace.y)); // inside the sleeve it is dark
     }
     if (!has(LIGHTS)) gleam = 0.0;
-    vec3 of_eyes = eye_light(vPos, normal) * mix(0.20, 0.03, lit_rgb.w);
+    vec3 of_eyes = eye_light(vPos, normal) * mix(0.42, 0.03, lit_rgb.w);
+    if (is_skin(vStuff)) tint = mix(tint, vec3(luminance(tint)), 0.55 * (1.0 - lit_rgb.w)); // she is alive by moonlight too
     if (vStuff == HAIR || vStuff == TAIL) tint = mix(tint, vec3(0.80, 1.02, 1.55), 0.7);
     // Beside a lamp the lamp leads: warm on its side, and her own steps back.
-    vec3 lamps = 0.9 * lamp_light(vPos, normal);
+    vec3 lamps = 1.4 * lamp_light(vPos, normal);
     float lamp_lit = clamp(luminance(lamps), 0.0, 1.0);
     tone *= 1.0 - 0.45 * smoothstep(0.02, 0.35, lamp_lit);
     vec3 seen = (colour + 0.07) * of_eyes + colour * tint * tone + colour * (lamps + 0.6 * fly_lit(vPos)) + tint * gleam;
@@ -170,7 +178,7 @@ void main() {
     if (vStuff == FACE || vStuff == EYE) hatless *= hatless * hatless * mix(0.01, 1.0, hat_leaves(vPos, key)); // nobody sees a face under it
     seen *= hatless;
     // it is she who stands out, not the men
-    vec3 rim = has(RIM) ? rim_light(normal, to_eye, up_, not_shaded) * mix(1.5, 1.0, near) * (is_bandit(vStuff) ? 0.3 : is_skin(vStuff) ? 0.5 : 1.0) : vec3(0.0);
+    vec3 rim = has(RIM) ? rim_light(normal, to_eye, up_, in_open) * mix(1.5, 1.0, near) * (is_bandit(vStuff) ? 0.3 : is_skin(vStuff) ? 0.5 : 1.0) : vec3(0.0);
     seen += (colour + 0.10) * rim;
     seen *= mix(mix(0.85, 1.20, bright), 1.0, near); // far off she leads the eye
     outLight = vec4(seen, clamp((tone * mix(0.70, 1.0, hour) + gleam) * hatless + luminance(of_eyes) + 0.8 * lamp_lit + 0.7 * luminance(rim), 0.0, 1.0));
