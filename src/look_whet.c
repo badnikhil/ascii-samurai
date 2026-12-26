@@ -214,10 +214,10 @@ static void add_stone(Things *things, Vec3 at) {
 
 static void add_ladle(Things *things, Vec3 hand, Vec3 cup) {
     enum { SIDES = 8, ENDS = 4 };
-    static const SetWeave CANE = { "#H", SET_STRAW, { 0.013f, 0.015f }, 5.0f, 0.2f };
+    static const SetWeave CANE = { " ", SET_STRAW, { 0.05f, 0.05f }, 0, 0 };
     static const SetWeave BOWL = { "|HI", SET_STRAW, { 0.010f, 0.014f }, 4.0f, 0.2f };
     const Vec3 along = vec3_norm(vec3_sub(cup, hand)), up = { 0, 0, 1 };
-    const float thick_m[ENDS] = { 0.001f, 0.0080f, 0.0080f, 0.001f };
+    const float thick_m[ENDS] = { 0.001f, 0.0090f, 0.0090f, 0.001f };
     MeshRing rings[ENDS];
     Vec3 points[ENDS * SIDES];
     for (int32_t i = 0; i < ENDS; i++) {
@@ -225,6 +225,16 @@ static void add_ladle(Things *things, Vec3 hand, Vec3 cup) {
     }
     mesh_net_round(rings, ENDS, SIDES, points);
     set_net(&things->kit, points, SIDES, ENDS, true, &CANE);
+    /* one line of signs down the cane, on the side to the camera: round so thin a thing they are
+     * all edge-on */
+    const OrbitView *camera = &things->look->camera;
+    const Vec3 aside = vec3_norm(vec3_cross(along, camera->fwd));
+    const float long_m = vec3_len(vec3_sub(cup, hand)), sign_m = 0.018f;
+    const SetFace face = { vec3_sub(hand, vec3_scale(camera->fwd, 0.010f)), aside, along };
+    for (float at_m = 0.5f * sign_m; at_m < long_m; at_m += sign_m) {
+        set_sign(&things->kit, &face,
+                 &(SetSign){ { 0, at_m }, { 0.017f, 1.25f * sign_m }, SET_STRAW, 'H', 3.2f });
+    }
     static const Vec2 CUP[] = { { 0.030f, 0.024f }, { 0.036f, 0.028f }, { 0.036f, -0.028f },
                                 { 0.001f, -0.030f } };
     set_turned(&things->kit, cup, CUP, 4, 12, &BOWL);

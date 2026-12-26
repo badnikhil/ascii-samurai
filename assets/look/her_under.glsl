@@ -74,7 +74,7 @@ vec3 steel(vec3 normal, vec3 to_eye, inout vec3 colour, inout float tone, inout 
         float by = dot(off, along);
         sum += lamp_now[i].w * exp(-(dot(off, off) - by * by) / (wide.x * wide.x) - by * by / (wide.y * wide.y)) / (0.6 + 0.35 * far);
     }
-    return WARM * sum * mix(0.06, 5.0, keen * keen);
+    return WARM * sum * mix(0.06, 3.0, keen * keen);
 }
 void main() {
 #ifndef WHOLE

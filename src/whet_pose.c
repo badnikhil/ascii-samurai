@@ -280,9 +280,9 @@ static void trunk_for(const Whetstone *whet, WhetPosture *out) {
     case WHET_GRINDS:
         *out = (WhetPosture){ .lean = 1.08f + 0.10f * ahead,
                               .twist = 0.10f + 0.20f * ahead,
-                              .bow = 0.44f + 0.04f * ahead };
+                              .bow = 0.36f + 0.04f * ahead };
         break;
-    case WHET_LOOKS: *out = (WhetPosture){ .lean = 0.22f, .twist = -0.10f, .bow = 0.32f }; break;
+    case WHET_LOOKS: *out = (WhetPosture){ .lean = 0.22f, .twist = -0.10f, .bow = 0.10f }; break;
     default: *out = (WhetPosture){ .lean = 0.20f, .bow = 0.45f }; break;
     }
 }
@@ -413,7 +413,7 @@ static float pose_arm(const Reach *reach, int32_t side, float grip, Skeleton *bo
     const float near = 1 - smoothf(0.26f, 0.42f, far_m), out = side_sign(side);
     const Vec3 hangs = { -0.45f - 0.55f * near, (0.60f - 0.42f * near) * out, -0.55f };
     /* her left knee is up: that arm goes round before it */
-    const Vec3 round = { 0.55f, 0.75f, 0.25f };
+    const Vec3 round = { 0.40f, 0.85f, 0.05f };
     const Vec3 pole = body_axes_vector(
         &body->chest, side == SIDE_LEFT ? vec3_lerp(round, hangs, near) : hangs);
     body->joint[JOINT_WRIST + side] = wrist;
