@@ -46,7 +46,7 @@ TEST_F(Studio, every_trick_can_be_left_out_alone_and_does_something) {
         scene_step(&fixture->scene, &in);
         in.pressed[ACT_ATTACK] = false;
     }
-    const LookClouds fair = { { 0, 0 }, 0.5f };
+    const LookClouds fair = { .share = 0.5f };
     REQUIRE(take(fixture, (Change){ .clouds = &fair }, whole));
     for (int32_t i = 0; i < LOOK_TRICK_COUNT; i++) {
         if (1u << i == LOOK_AIR) { /* only round a lamp: damp_air_shines_round_a_lantern */

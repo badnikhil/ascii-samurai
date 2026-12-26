@@ -92,12 +92,16 @@ OrbitView orbit_view(const Orbit *orbit, const Terrain *terrain, float alpha) {
     const float distance_m =
         lerpf(orbit->prev_distance_m, orbit->distance_m, alpha) * (1 - kick);
     const float yaw = orbit->yaw_rad - (1 - alpha) * orbit->turned_rad;
-    const float pitch = orbit->held_pitch > 0 ? orbit->held_pitch : pitch_at(distance_m);
+    const float pitch = orbit->held_pitch != 0 ? fmaxf(orbit->held_pitch, 0) : pitch_at(distance_m);
     const Vec3 fwd = { cosf(yaw) * cosf(pitch), sinf(yaw) * cosf(pitch), -sinf(pitch) };
     OrbitView view;
     view.eye = vec3_sub(target, vec3_scale(fwd, distance_m));
     view.eye.z += lift_over_ground(terrain, target, view.eye);
     view.fwd = vec3_norm(vec3_sub(target, view.eye));
+    if (orbit->held_pitch < 0) {
+        const float up = -orbit->held_pitch;
+        view.fwd = (Vec3){ cosf(yaw) * cosf(up), sinf(yaw) * cosf(up), sinf(up) };
+    }
     view.right = vec3_norm(vec3_cross(view.fwd, (Vec3){ 0, 0, 1 }));
     view.up = vec3_cross(view.right, view.fwd);
     view.far_m = vec3_len(vec3_sub(target, view.eye));
