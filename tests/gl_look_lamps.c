@@ -46,6 +46,8 @@ TEST_F(Lane, her_eyes_shine_in_the_pond) {
 }
 
 TEST_F(Lane, lamps_leave_the_day_as_it_is) {
+    Sim *sim = &fixture->scene.sim; /* the fire burns by day too: behind a shut door nobody sees it */
+    house_set_door(&sim->house, 0, &sim->colliders);
     REQUIRE(take(fixture, (Change){ 0 }, whole));
     REQUIRE(take(fixture, (Change){ .no_lamps = true }, other));
     CHECK_INT(pixels_apart(whole, other), 0);
@@ -174,9 +176,8 @@ TEST_F(Lane, lantern_swings_and_paper_goes_dark_with_its_house) {
     static const Vec2 WINDS[] = { { 0, 0 }, { 14, 6 } };
     const Input still = input_neutral();
     int32_t swung[2];
-    /* the western one: in the house the fire moves by day too */
-    const PixelBox lantern = box_at(
-        fixture, (Vec2){ LANE_HOUSE_WEST_M + 2.4f, LANE_HOUSE_SOUTH_M - 0.74f }, 2.58f, 12);
+    Sim *sim = &fixture->scene.sim; /* the fire moves by day too, and shines out at the lantern */
+    house_set_door(&sim->house, 0, &sim->colliders);
     for (int32_t w = 0; w < 2; w++) {
         wind_set_mean(&fixture->scene.sim.wind, WINDS[w]);
         for (int32_t i = 0; i < SIM_HZ; i++) { /* the lamps feel it from the next step on */
@@ -185,7 +186,9 @@ TEST_F(Lane, lantern_swings_and_paper_goes_dark_with_its_house) {
         REQUIRE(take(fixture, (Change){ 0 }, whole)); /* by day no flame flickers */
         /* half a swing takes 0.75 s: after a whole one it would be where it was */
         REQUIRE(take(fixture, (Change){ .later_s = 0.9f }, other));
-        swung[w] = changed_in(whole, other, lantern);
+        const PixelBox western = box_at(
+            fixture, (Vec2){ LANE_HOUSE_WEST_M + 2.4f, LANE_HOUSE_SOUTH_M - 0.74f }, 2.58f, 12);
+        swung[w] = changed_in(whole, other, western);
     }
     CHECK_INT(swung[0], 0);
     CHECK(swung[1] > 60);
