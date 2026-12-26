@@ -71,6 +71,8 @@ void look_lamps_collect(LookLamps *lamps, const LookSet *set, const LampMoment *
 
 /* 0..1: does the lamp burn? It is lit when the sun is low, and blown out late in the evening. */
 float look_lamp_lit(double calendar_day, float sun_z, uint8_t house, int32_t lamp, uint32_t seed);
+/* 0..1: how much of their light falls about `at`, metres from LampMoment.origin; no shadows */
+float look_lamps_on(const LookLamps *lamps, Vec3 at);
 /* 0..1: how much of their light hangs in the air: damp air shows it, dry air does not */
 float look_lamp_haze(float relative_humidity);
 /* about 1: soft, with a rare dip */

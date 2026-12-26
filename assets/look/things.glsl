@@ -50,7 +50,7 @@ void choose_sign(int stuff, int step_, float any, float other, out vec3 colour, 
         colour *= aPlace.y;
     } else if (stuff == NEEDLE) {
         glyph = aPlace.x;
-        colour = mix(vec3(0.04, 0.30, 0.25), vec3(0.22, 0.78, 0.62), any * any);
+        colour = mix(vec3(0.025, 0.300, 0.170), vec3(0.160, 0.800, 0.430), any * any);
         colour *= aPlace.y * 4.6;
     }
 }
@@ -80,8 +80,8 @@ vec3 glowing(int stuff, float any, float facing, vec3 stage, inout float glyph) 
 // what set_build.h has laid: its letters bring their brightness
 vec3 seen_in_set(int stuff, float facing, vec3 stage) {
     const vec3 MADE_OF[19] = vec3[](vec3(0.92, 0.88, 0.76), vec3(0.92, 0.86, 0.72), vec3(1.0), vec3(0.50, 0.33, 0.20), vec3(0.24, 0.17, 0.14),
-        vec3(0.86, 0.82, 0.74), vec3(0.24, 0.30, 0.46), vec3(0.46, 0.46, 0.20), vec3(0.70, 0.54, 0.26), vec3(0.42, 0.43, 0.48), vec3(0.62, 0.07, 0.05), vec3(0.10, 0.14, 0.42),
-        vec3(0.10, 0.26, 0.09), vec3(0.24, 0.34, 0.08), vec3(0.48, 0.50, 0.20), vec3(0.75, 0.16, 0.30), vec3(0.36, 0.22, 0.80), vec3(0.50, 0.42, 0.33), vec3(0.62, 0.78, 0.92));
+        vec3(0.86, 0.82, 0.74), vec3(0.24, 0.30, 0.46), vec3(0.46, 0.46, 0.20), vec3(0.78, 0.54, 0.19), vec3(0.42, 0.43, 0.48), vec3(0.62, 0.07, 0.05), vec3(0.10, 0.14, 0.42),
+        vec3(0.10, 0.26, 0.09), vec3(0.19, 0.36, 0.05), vec3(0.42, 0.53, 0.14), vec3(0.75, 0.16, 0.30), vec3(0.36, 0.22, 0.80), vec3(0.50, 0.42, 0.33), vec3(0.62, 0.78, 0.92));
     float tone = aPlace.y, burns = paper_lit(aLamp);
     vec3 seen = MADE_OF[min(stuff - SHOJI, 18)] * stage * tone * 0.8;
     if (stuff == SHOJI) seen = mix(vec3(0.98, 0.90, 0.74) * (0.86 + 0.14 * stage) * no_light_behind(), mix(vec3(0.95, 0.27, 0.045), vec3(1.60, 0.92, 0.38), clamp(tone - 0.2, 0.0, 1.0)) * tone, burns) * mix(0.29, 0.80, burns);
@@ -112,7 +112,7 @@ void main() {
     float any = unit(aSeed), other = unit(hash_u(aSeed ^ 5u));
     float open;
     vec3 unlit = stage_unlit(pos + aNormal * 0.02, aNormal, open), lamps = lamp_seen(aLamps.x);
-    unlit += vec3(0.80, 0.90, 1.15) * 0.22 * max(facing, 0.0); // the side to the eye is never quite black
+    unlit += vec3(0.80, 0.90, 1.15) * 0.22 * max(horizon.w, 0.4) * max(facing, 0.0); // the side to the eye is never quite black
     vec3 stage = unlit + (lamps + fly_lit(pos)) * mix(0.35, 1.0, open);
     vec3 still = unlit + lamp_seen_still(aLamps.y) * mix(0.35, 1.0, open); // chooses the sign
     float level = clamp(pow(luminance(still), 0.6) * (0.55 + 0.45 * facing) + 0.24 * (any - 0.5), 0.0, 0.999);
@@ -122,7 +122,7 @@ void main() {
     choose_sign(stuff, step_, any, other, colour, glyph);
     vec2 fill = vec2(0.92, 0.86); // of its cell: black stays between the rows
     vec3 seen = colour * stage * (0.75 + 0.5 * level);
-    if (stuff == TILE || stuff == RIDGE) seen = colour * (0.30 * stage + 0.32 + 0.7 * lamps);
+    if (stuff == TILE || stuff == RIDGE) seen = colour * (0.30 * stage + 0.32 * max(horizon.w, 0.4) + 0.7 * lamps);
     if (stuff == PAPER || stuff == LAMP || stuff == FIRE) seen = glowing(stuff, any, facing, stage, glyph);
     if (stuff >= SHOJI) { // the letter brings its sign and its brightness: set_build.h
         glyph = aPlace.x;

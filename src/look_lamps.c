@@ -41,6 +41,7 @@
 #define HAZE_WHEN_DRY 0.04f
 #define HALO_FADE_M 0.8f    /* and its halo: shorter, or four in a tight row would all be dim */
 #define OUT_IS_FAR_M 100.0f /* a lamp that is out stands behind all that burn */
+#define LAMPLIGHT_HALF 0.5f /* so much of it, near one lamp, is half of the brightest place */
 #define FADE_M 1.5f         /* a lamp loses its shadow, or its light, over so much distance */
 
 typedef struct {
@@ -135,6 +136,21 @@ float look_lamp_flicker(float time_s, uint32_t seed) {
 float look_lamp_haze(float relative_humidity) {
     const float damp = clampf((relative_humidity - DRY_AIR) / (DAMP_AIR - DRY_AIR), 0, 1);
     return HAZE_WHEN_DRY + (1 - HAZE_WHEN_DRY) * sqrtf(damp); /* a common evening shows it */
+}
+
+float look_lamps_on(const LookLamps *lamps, Vec3 at) {
+    float sum = 0;
+    for (int32_t i = 0; i < LAMPS_SHINING; i++) {
+        const LampLight *light = &lamps->lights[i];
+        if (light->lamp < 0) {
+            continue;
+        }
+        const float lit = light->steady * lamps->state[light->lamp].w;
+        const float part = vec3_len(vec3_sub(light->rest, at)) / LAMP_REACH_M;
+        const float left = fmaxf(1 - part * part, 0);
+        sum += lit * left * left;
+    }
+    return sum / (sum + LAMPLIGHT_HALF);
 }
 
 void look_lamps_collect(LookLamps *lamps, const LookSet *set, const LampMoment *moment) {

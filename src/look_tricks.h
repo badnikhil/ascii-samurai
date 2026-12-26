@@ -26,7 +26,8 @@
     TRICK(RAYS, "rays")       /* what water and wet ground throw back */           \
     TRICK(RINGS, "rings")     /* waves on the water from whatever touches it */    \
     TRICK(CATCH, "catch")     /* the koi in her hand, drops, water over the hand */ \
-    TRICK(DEER, "deer")       /* the herd */
+    TRICK(DEER, "deer")       /* the herd */                               \
+    TRICK(GRADE, "grade")     /* the colours of the hour over the whole picture */
 
 /* how much of the 3D picture a card has to do; auto: light on a slow one */
 typedef enum { DETAIL_AUTO, DETAIL_FULL, DETAIL_LIGHT } LookDetail;

@@ -150,7 +150,8 @@ float fold_open(int stuff, vec2 place) {
     if (stuff == SLEEVE && place.y > 1.0) return 0.75; // the lining
     if (stuff != HAKAMA) return 1.0;
     if (place.y > 1.0) return 0.25;
-    return mix(1.0, 0.30 + 0.95 * pleat_open(place.x * 360.0), smoothstep(0.02, 0.35, place.y));
+    float open = pleat_open(place.x * 360.0); // dark valleys, a light ridge
+    return mix(1.0, 0.20 + 1.0 * open * sqrt(open), smoothstep(0.02, 0.35, place.y));
 }
 // The wrapping of the hilt: bands that cross, and between them diamonds of white ray skin.
 vec3 hilt_colour(vec2 place) {
@@ -162,7 +163,7 @@ vec3 stuff_colour(int stuff, vec2 place) {
     vec3 colour = linear(STUFF[stuff]);
     if (stuff == HILT) colour = hilt_colour(place);
     if (stuff == SHEATH) colour *= 1.4;
-    if (stuff == BLADE) colour = 0.06 * linear(STUFF[BLADE]) + 0.50 * bandit_paint(BANDIT_STEEL, place, vec3(0.0, 0.71 * place.y, 0.0)).rgb; // the same section and temper, polished
+    if (stuff == BLADE) colour = 0.10 * linear(STUFF[BLADE]) + 0.70 * bandit_paint(BANDIT_STEEL, place, vec3(0.0, 0.71 * place.y, 0.0)).rgb; // the same section and temper, polished
     if (stuff == HAKAMA && place.y > 0.955) colour = linear(vec3(196, 164, 92)); // a border
     if (stuff == SLEEVE && (place.y > 1.0 || place.y > 1.0 - 0.012 * smoothstep(0.14, 0.32, abs(place.x - 0.5)))) colour = linear(vec3(206, 22, 30)); // the lining, it looks out a little where the sleeve is open
     if (stuff == SLEEVE) colour *= 1.0 - 0.25 * smoothstep(0.0045 + fwidth(place.y), 0.0015, abs(place.y - SEAM_AT)); // the seam on her upper arm
@@ -223,7 +224,7 @@ const float LETTER_M = 0.064; // THE size of her letters at the usual distance, 
 const float USUAL_M = 24.0;
 bool is_robe(int stuff) { return stuff == SHIRT || stuff == SLEEVE || stuff == COLLAR; }
 bool is_skin(int stuff) { return stuff == SKIN || stuff == FACE || stuff == EYE || stuff == BANDIT || stuff == BANDIT_FACE; }
-bool is_steel(int stuff) { return stuff == BLADE || stuff == GUARD; } // of hers: they alone may glare
+bool is_steel(int stuff) { return stuff == BLADE; } // hers: it alone may glare
 bool is_smooth(int stuff) { return is_skin(stuff) || stuff == BLADE || stuff == BANDIT_STEEL || stuff == BANDIT_LACQUER || stuff == BANDIT_MASK || stuff == BANDIT_LINING; }
 bool is_cloth(int stuff) { return stuff == SHIRT || stuff == SLEEVE || stuff == COLLAR || stuff == HAKAMA || stuff == UNDER || stuff == LEGGINGS; }
 bool holds_snow(int stuff, vec3 pos) { // what flies in the wind or is polished holds none
@@ -239,7 +240,7 @@ float ground_of(int stuff, float light) {
     if (stuff == TABI) return mix(0.30, 0.72, smoothstep(0.15, 0.85, light)); // closely woven, hardly a sign on it
     return mix(0.17, stuff == SCARF ? 0.50 : 0.34, smoothstep(0.25, 0.95, light));
 }
-float ink_of(int stuff, float light) { return stuff == TABI ? mix(0.8, 1.7, light) : is_robe(stuff) ? mix(1.10, 4.60, smoothstep(0.10, 0.75, light)) : is_skin(stuff) ? 1.16 : stuff == BLADE || stuff == BANDIT_STEEL || stuff == BANDIT_HAIR ? 1.4 : is_bandit(stuff) ? mix(1.2, 2.6, smoothstep(0.12, 0.50, light)) : stuff == HAIR || stuff == TAIL ? 1.7 : stuff == SCARF || stuff == SASH ? mix(1.2, 2.5, smoothstep(0.12, 0.80, light)) : stuff == HAT ? mix(0.5, 1.9, smoothstep(0.20, 1.0, light)) : mix(1.2, 4.6, smoothstep(0.12, 0.80, light)); }
+float ink_of(int stuff, float light) { return stuff == TABI ? mix(0.8, 1.7, light) : is_robe(stuff) ? mix(1.10, 2.90, smoothstep(0.10, 0.85, light)) : is_skin(stuff) ? 1.16 : stuff == BLADE || stuff == BANDIT_STEEL || stuff == BANDIT_HAIR ? 1.4 : is_bandit(stuff) ? mix(1.2, 2.6, smoothstep(0.12, 0.50, light)) : stuff == HAIR || stuff == TAIL ? 1.7 : stuff == SCARF || stuff == SASH ? mix(1.2, 2.5, smoothstep(0.12, 0.80, light)) : stuff == HAT ? mix(0.5, 1.9, smoothstep(0.20, 1.0, light)) : mix(1.2, 4.6, smoothstep(0.12, 0.80, light)); }
 // Letters of a row: by how long it is, in powers of two, so that the columns go on where the form gets narrow.
 bool is_woven(vec3 weave) { return abs(weave.z - CLOTH_WIDE_M) < 1e-3; }
 float cols_of(vec3 weave, float tall_m) { return is_woven(weave) ? CLOTH_WIDE_M / (0.50 * tall_m) : exp2(max(floor(log2(max(weave.z, 1e-3) / (0.48 * tall_m)) + 0.5), 0.0)); }

@@ -215,9 +215,11 @@ static void collect_her(LookScene *look, const LookFrom *from, float carried_m) 
                              &sim->sit,  &sim->thrown, sim->hero_has_hat };
     const Vec3 origin = { look->origin.x, look->origin.y, look->origin.z - carried_m };
     look->sleeves.now_s = picture_time_s(from);
+    BodyPose pose = body_pose_at(&sim->gait.body, from->alpha);
+    hero_hat_sway(&look->hat_sway, &pose, look->sleeves.now_s);
+    look->sleeves.hat_turn = look->hat_sway.turn;
     const bool is_new = look->hero.vertex_count == 0;
     hero_mesh_add(&look->hero, &her, origin, from->alpha, &look->bones, &look->sleeves);
-    BodyPose pose = body_pose_at(&sim->gait.body, from->alpha);
     for (int32_t joint = 0; joint < JOINT_COUNT; joint++) {
         pose.joint[joint].z += carried_m;
     }
@@ -250,7 +252,8 @@ static void collect_head(LookScene *look, const Sim *sim, const BodyPose *pose) 
         const FormFrame skull = { pose->joint[JOINT_HEAD],
                                   pose->axes[TURNS_WITH_HEAD],
                                   { 0, 0, 0 } };
-        const FormFrame hat = hero_hat_frame(&skull, &sim->sit, look->back_s);
+        const FormFrame hat = hero_hat_turned(
+            hero_hat_frame(&skull, &sim->sit, look->back_s), look->hat_sway.turn);
         const Vec3 at = vec3_sub(form_frame_point(&hat, (Vec3){ 0, 0, HAT_APEX_M }), look->origin);
         look->hat = (Vec4){ at.x, at.y, at.z, HAT_RADIUS_M };
         look->hat_up = hat.axes.up;
@@ -360,6 +363,8 @@ static void collect_lamps(LookScene *look, const Sim *sim, float alpha) {
     look_lamps_collect(&look->lamps, &look->set, &moment);
     look_river_lanterns_glow(look, &sim->lanterns, fixed, alpha);
     look->lamps.haze = look_lamp_haze(atmosphere_relative_humidity(sim_atmosphere(sim)));
+    const Vec3 her = vec3_sub(look->her, look->origin);
+    lamp_eye_look(&look->lamp_eye, look_lamps_on(&look->lamps, her), look->time_s);
 }
 
 static void collect_bamboo(LookScene *look, const LookFrom *from) {

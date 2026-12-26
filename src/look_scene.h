@@ -11,6 +11,7 @@
 #include "fight_world.h"
 #include "grass.h"
 #include "hero_drape.h"
+#include "hero_hat.h"
 #include "hero_shown.h"
 #include "look_bamboo.h"
 #include "look_blow.h"
@@ -53,6 +54,9 @@ typedef struct {
     Rgbf horizon, zenith; /* colours of the air */
     Rgbf glow;            /* and of a low sun in it, round where it stands */
     Vec3 to_sun;
+    Rgbf dims, brights;   /* the grade: the hour's colour in what is dim and what is bright */
+    float of_noon;        /* how bright the land is at this hour against a clear noon, 0.18 .. 1 */
+    float colourful;      /* 1: colours as they are */
     float day;    /* 0 night .. 1 day: how much of the colours the eye sees */
     float lamps;  /* 0 out .. 1 lit */
     float shaded; /* 0..1: how much of the direct light casts a shadow worth drawing */
@@ -87,11 +91,13 @@ typedef struct LookScene {
     LookTrees trees;
     HeroShown shown;
     SleeveMemory sleeves;
+    HatSway hat_sway;
     LookSet set; /* mesh: owned. Built once, when `dressed_by` changes */
     void (*dressed_by)(LookSet *set);
     int32_t lamps_of_set; /* so many it was built with; behind them are those on the river */
     VillageLook village;  /* owned */
     LookLamps lamps;      /* of the set, at this moment */
+    LampEye lamp_eye;     /* and an eye that gets used to them, from picture to picture */
     const Terrain *terrain;
     LookLand land;  /* owned */
     bool has_fresh; /* fresh water near her: its level, metres in the world */

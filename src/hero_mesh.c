@@ -57,7 +57,8 @@ void hero_mesh_add(SolidMesh *mesh, const HeroFigure *her, Vec3 origin, float al
     const FormFrame skull = { trunk.head.at, trunk.head.axes, { 0, 0, 0 } };
     const FormFrame ends = { trunk.head.at, loose_axes(&trunk), { 0, 0, 0 } };
     hero_head_put(&fit, &skull, &ends, her->has_hat);
-    const FormFrame hat = hero_hat_frame(&skull, her->sit, (1 - alpha) * SIM_DT_S);
+    const FormFrame hat = hero_hat_turned(hero_hat_frame(&skull, her->sit, (1 - alpha) * SIM_DT_S),
+                                          sleeves ? sleeves->hat_turn : (Vec3){ 0, 0, 0 });
     hero_scarf_put(&fit, &trunk);
     /* hands, cloth and sword touch each other: what moves one of them has to find all as points */
     fit.by_points = true;

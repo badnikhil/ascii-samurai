@@ -60,7 +60,7 @@ void main() {
     // the pale inside of the stem at the cut; on the ground the stubble has the light ends
     if (nth == 0 && !is_point) colour = mix(vec3(0.28, 0.32, 0.15), colour, aState.z);
     colour *= 3.2 * mix(1.0, 0.35 + 0.65 * unit(own), aState.z);
-    vColour = colour * (on_grass(light, 0.30) * 1.25 + 0.12);
+    vColour = colour * (on_grass(light, 0.80) * 1.25 + 0.12 * horizon.w);
     vColour *= min(1.0, 0.80 / max(luminance(vColour), 1e-3));
 }
 #else

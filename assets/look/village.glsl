@@ -66,7 +66,7 @@ uniform int uPass;
 out vec4 outColour;
 // the materials of the house in the lane (MADE_OF in things.glsl), so that all houses are of one country
 const vec3 WOOD_IS = vec3(0.50, 0.33, 0.20), BEAM_IS = vec3(0.24, 0.17, 0.14), PLASTER_IS = vec3(0.86, 0.82, 0.74), TILE_IS = vec3(0.24, 0.30, 0.46);
-const vec3 STRAW_IS = vec3(0.70, 0.54, 0.26), STONE_IS = vec3(0.42, 0.43, 0.48), RED_IS = vec3(0.62, 0.07, 0.05), BAMBOO_IS = vec3(0.48, 0.50, 0.20);
+const vec3 STRAW_IS = vec3(0.78, 0.54, 0.19), STONE_IS = vec3(0.42, 0.43, 0.48), RED_IS = vec3(0.62, 0.07, 0.05), BAMBOO_IS = vec3(0.42, 0.53, 0.14);
 const vec3 SHOJI_IS = vec3(0.92, 0.88, 0.76), SHOJI_DARK = vec3(0.95, 0.27, 0.045), SHOJI_HOT = vec3(1.60, 0.92, 0.38); // by day; lit from behind
 const vec3 NIGHT_BODY = vec3(0.0009, 0.0010, 0.0018);
 
@@ -111,7 +111,7 @@ Letter letter_of(vec2 cell, vec2 count, vec2 at_m, uint seed) {
     if (vStuff == PLASTER) return Letter(eight_of(LIME, seed), PLASTER_IS, 0.75 * uneven);
     if (vStuff == TILE) return vSize.y - at_m.y < 0.17 ? Letter(16.0, TILE_IS, 1.5) : Letter(53.0, TILE_IS, uneven); // 0 at the eaves, U
     if (vStuff == BLOCK) return is_edge && abs(vNormal.z) > 0.7 ? Letter(29.0, STONE_IS, 1.5) : Letter(eight_of(WORN, seed), STONE_IS, mix(0.45, 1.0, other * other));
-    if (vStuff == SOIL) return Letter(eight_of(CLODS, seed), vec3(0.42, 0.28, 0.17), mix(0.45, 1.0, other));
+    if (vStuff == SOIL) return Letter(eight_of(CLODS, seed), vec3(0.46, 0.27, 0.14), mix(0.45, 1.0, other));
     if (vStuff == LOGS) return Letter(one_of(LOG_ENDS, seed), WOOD_IS, 1.2 * uneven);
     if (vStuff == RED) return Letter(is_long ? 29.0 : (seed & 3u) == 0u ? 40.0 : 92.0, RED_IS, 1.35 * uneven);
     if (vStuff == CANE) return Letter(is_long ? 29.0 : 92.0, mix(BAMBOO_IS, STRAW_IS, 0.6 * unit(vSeed)), 1.0);
@@ -159,7 +159,7 @@ vec4 flat_stone(vec2 dx_m, vec2 dy_m, vec3 stage) {
     uint seed = hash_at(ivec2(floor(q)), vSeed);
     float any = unit(seed), moss = smoothstep(0.55, 0.8, 0.5 + 0.5 * sin(at.x * 3.0 + own * 9.0) * sin(at.y * 2.6 + own * 17.0));
     float ink = glyph_ink(eight_of(WORN, seed >> 8u), fract(q), dx_m / step_m, dy_m / step_m, 0.3);
-    vec3 sign = mix(paint, vec3(0.24, 0.34, 0.08) * stage, moss) * mix(0.30, 1.0, any * any);
+    vec3 sign = mix(paint, vec3(0.19, 0.36, 0.05) * stage, moss) * mix(0.30, 1.0, any * any);
     return vec4(mix(paint * 0.10, sign, ink), 1.0);
 }
 
@@ -197,7 +197,7 @@ void main() {
     vec3 middle = vPos + vAcross * to_middle.x + vDown * to_middle.y;
     vec3 normal = dot(vNormal, eye.xyz - vPos) < 0.0 ? -vNormal : vNormal;
     vec3 stage = stage_of(middle + normal * 0.03, normal);
-    stage += mix(vec3(0.10, 0.12, 0.16), vec3(0.62, 0.60, 0.57), lit_rgb.w) * (0.35 + 0.65 * abs(dot(normal, fwd.xyz))); // the side to the eye is never quite black
+    stage += mix(vec3(0.10, 0.12, 0.16), vec3(0.62, 0.60, 0.57) * horizon.w, lit_rgb.w) * (0.35 + 0.65 * abs(dot(normal, fwd.xyz))); // the side to the eye is never quite black
     if (vStuff == PAPER) { outColour = vec4(paper(dx_m, dy_m, stage) * world_left(true), 1.0); return; }
     if (vStuff == STEP) {
         outColour = flat_stone(dx_m, dy_m, stage) * vec4(vec3(world_left()), 1.0);
