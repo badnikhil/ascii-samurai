@@ -19,6 +19,8 @@ typedef enum {
     MEETS_FINGERS /* skin on steel: no ring */
 } FightMeets;
 
+#define STEEL_BLADES_MAX 8
+
 typedef struct { /* for sound, sparks, dust, and minds */
     FightMeets with;
     int32_t who, whom; /* whose blade; whose blade or body it met */
@@ -57,4 +59,8 @@ float fight_steel_depth(const SteelFighter all[], int32_t count, int32_t *who, i
 bool fight_steel_jumped(const SteelFighter was[], const SteelFighter now[], int32_t a, int32_t b);
 /* the one of the same pair and kind among them, or `count` */
 int32_t fight_event_same(const FightEvent events[], int32_t count, const FightEvent *event);
+/* his own hands hold his blade: those parts of him it can meet */
+static inline bool is_own_solid(int32_t part) {
+    return part < SOLID_ARM || part >= SOLID_THIGH;
+}
 #endif
