@@ -40,6 +40,7 @@ void main() {
     gl_Position = (uPass == 0 ? to_screen : to_shadow[max(uPass, 1) - 1]) * vec4(vPos, 1.0);
     // a wall or roof that turns its back to the eye is behind its own house; small things are open, or have two sides
     if (uPass == 0 && vSize.x * vSize.y > 0.6 && dot(vNormal, eye.xyz - vPos) < 0.0) gl_Position = vec4(0.0, 0.0, -9.0, 1.0);
+    if (uPass != 0 && vStuff == STEP) gl_Position = vec4(0.0, 0.0, -9.0, 1.0); // its round form is cut out of a square, and that would be its shadow
 }
 #else
 in vec3 vPos;

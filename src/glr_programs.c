@@ -4,6 +4,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "glr_frame.h"
 #include "glr_lamps.h"
 #include "glr_sky_shade.h"
 #include "glr_rings.h"
@@ -24,12 +25,14 @@
     SHARED(LOOK_SPHERES) SHARED(LOOK_GUST_BINS) SHARED(LOOK_LAMPS) SHARED(LOOK_FRONT_M)            \
     SHARED(LOOK_SEED_BOX_M) SHARED(LOOK_LEAN_MAX_RAD) SHARED(ORBIT_NEAR_M)                         \
     SHARED(LAMPS_SHINING) SHARED(LAMPS_WITH_SHADOW) SHARED(LAMP_REACH_M)                           \
-    SHARED(FACE_SQUARE_M) SHARED(PLEAT_STEEP) SHARED(FORMS_MAX)                                                       \
+    SHARED(FACE_SQUARE_M) SHARED(PLEAT_STEEP) SHARED(FORMS_MAX)                                    \
     SHARED(LOOK_DEEP_M) SHARED(LOOK_FAST_MPS) SHARED(GRAIN_TEXELS)                                 \
     SHARED(STREWN_TEXELS) SHARED(STREWN_CELLS) SHARED(COMBED_LAYER) SHARED(LOOK_WATER_MM)          \
     SHARED(KOI_RING_MPS) SHARED(LAND_PLAIN) SHARED(LAND_BANK) SHARED(LAND_WILD)                    \
     SHARED(LAND_CRACKED) SHARED(LOOK_SQUARE_M) SHARED(QUALITY_BLUR) SHARED(QUALITY_TRACED)         \
-    SHARED(QUALITY_FAR) SHARED(QUALITY_SMALL) SHARED(ORBIT_HALF_VIEW) SHARED(ORBIT_FAR_M) SHARED(SKY_SHADE_DEEP_M) SHARED(RINGS_MAX) SHARED(RINGS_TEXELS) SHARED(RINGS_TEXEL_M) SHARED(RINGS_M)          \
+    SHARED(QUALITY_FAR) SHARED(QUALITY_SMALL) SHARED(ORBIT_HALF_VIEW) SHARED(ORBIT_FAR_M)          \
+    SHARED(SKY_SHADE_DEEP_M) SHARED(SHADOW_DEEP_M) SHARED(RINGS_MAX) SHARED(RINGS_TEXELS)          \
+    SHARED(RINGS_TEXEL_M) SHARED(RINGS_M)          \
     "#define STREWN_TALL 1.375\n#define COMBED_M 8.0\n"
 /* clang-format on */
 
@@ -44,6 +47,8 @@ static const char *const SAMPLERS[UNIT_COUNT] = {
     [UNIT_WIND] = "uWind",
     [UNIT_SHADOW_NEAR] = "uShadowNear",
     [UNIT_SHADOW_FAR] = "uShadowFar",
+    [UNIT_NEAR_DEEP] = "uNearDeep",
+    [UNIT_FAR_DEEP] = "uFarDeep",
     [UNIT_PICTURE] = "uPicture",
     [UNIT_GLOW] = "uGlow",
     [UNIT_CELLS] = "uCells",

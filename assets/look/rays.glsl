@@ -211,7 +211,7 @@ void main() {
     float steep = length(ring), hides = 0.65 * found.z;
     if (steep > 0.008) { // the side of a ring that is turned to the eye shows the light sky, its back is dark
         vec3 from = normalize(spot - eye.xyz) * vec3(1.0, 1.0, -1.0);
-        float front = dot(ring, ahead) / steep, shown = smoothstep(0.008, 0.15, steep);
+        float front = dot(ring, ahead) / steep, shown = smoothstep(0.008, 0.15, steep) * (m.kind == RIVER ? 0.5 : 1.0); // a current breaks it up
         float line = sign_ink(one_of(FOUR(94, 29, 13, 94), own >> 9), at, cell_m.x / px_m); // ~ = - ~, as all water
         seen += sky_in_water(sky_shown(from, ring), vec3(0.62, 1.12, 0.98), vec3(0.35, mix(0.030, 0.060, direct.w), 1.0)) * shown * max(0.15 + 0.85 * front, 0.0) * (0.12 + 3.6 * line) * world_left();
         hides = max(hides, 0.40 * shown * max(-front, 0.0));
