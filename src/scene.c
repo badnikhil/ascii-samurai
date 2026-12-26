@@ -67,7 +67,13 @@ bool scene_init(Scene *s, const SceneConfig *config) {
     s->breath = (CameraBreath){ 0 };
     s->blow = (Blow){ 0 };
     s->debug_layers = s->def->debug_layers;
-    s->chose_distance = false;
+    s->chose_distance = s->def->seen_from.z > 0;
+    if (s->chose_distance) {
+        const Vec3 from = s->def->seen_from;
+        s->orbit.yaw_rad = from.x * PI_F / 180;
+        s->orbit.held_pitch = from.y * PI_F / 180;
+        s->orbit.distance_m = s->orbit.prev_distance_m = s->orbit.wanted_m = from.z;
+    }
     go_to_place(s, 0);
     if (s->def->placed) {
         s->def->placed(&s->sim);

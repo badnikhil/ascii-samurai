@@ -107,7 +107,6 @@ static Edge shore_at(const KoiPond *pond, Vec2 nose);
 static Edge rock_at(Vec3 rock, Vec2 nose);
 static void hold_back(const KoiPond *pond, KoiFish *fish, float dt_s);
 static void hold_from(KoiFish *fish, Edge edge, float dt_s);
-static void add_ring(Koi *koi, Vec2 at_m, float strength);
 static Vec2 nose_of(const KoiFish *fish);
 static float wrapped(float rad);
 
@@ -156,7 +155,7 @@ void koi_step(Koi *koi, const KoiAround *around, float dt_s) {
         if (rng_unit(&koi->rng) < often * koi->liveliness * dt_s && fish->shy_s <= 0 &&
             (!wish.is_at_her || fish->now.under_m < TOUCH_UNDER_M)) {
             fish->now.under_m = fminf(fish->now.under_m, TOUCH_UNDER_M);
-            add_ring(koi, nose_of(fish), 1);
+            koi_add_ring(koi, nose_of(fish), 1);
         }
     }
 }
@@ -183,7 +182,7 @@ static void notice(Koi *koi, const KoiAround *around, float dt_s) {
     for (int32_t i = 0; i < bodies->impact_count; i++) {
         const Vec2 at = { bodies->impacts[i].pos.x, bodies->impacts[i].pos.y };
         if (bodies->impacts[i].normal_speed_mps > SPLASH_MPS && koi_shore(&koi->pond, at) < 1) {
-            add_ring(koi, at, STONE_RING);
+            koi_add_ring(koi, at, STONE_RING);
             frighten(koi, at, STONE_FRIGHT_M);
         }
     }
@@ -429,7 +428,7 @@ static Edge rock_at(Vec3 rock, Vec2 nose) {
     return (Edge){ vec2_scale(to, 1 / far), far - rock.z - ROCK_ROOM_M };
 }
 
-static void add_ring(Koi *koi, Vec2 at_m, float strength) {
+void koi_add_ring(Koi *koi, Vec2 at_m, float strength) {
     koi->rings[koi->rung++ % KOI_RINGS] = (KoiRing){ at_m, 0, strength };
 }
 

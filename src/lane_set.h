@@ -16,6 +16,11 @@
 #define LANE_POND_M { 0.75f, -2.2f, 3.4f, 1.95f } /* its middle, half its size */
 #define LANE_POND_DEEP_M 0.7f
 
+/* the axle of the water knocker, its foot, and the way of its mouth: over the pond, and across the
+ * picture */
+#define LANE_KNOCKER_M { -1.13f, -0.625f, 0 }
+#define LANE_KNOCKER_WAY { 0.866f, -0.5f }
+
 extern const Vec4 LANE_STONES[]; /* the flat ones: x, y, half their length and breadth */
 extern const Vec3 LANE_PINE_M, LANE_LANTERN_M; /* their feet */
 void lane_dress(LookSet *set);

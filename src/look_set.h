@@ -46,6 +46,7 @@ typedef enum {
     SET_BLOSSOM,
     SET_IRIS,
     SET_WARM_STONE,
+    SET_WATER, /* that falls */
     SET_END
 } ThingStuff;
 

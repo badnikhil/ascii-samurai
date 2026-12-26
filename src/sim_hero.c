@@ -165,10 +165,12 @@ void sim_hero_body_step(Sim *sim, const FallWater *water) {
         const HeroMotion motion = sim_hero_motion(sim);
         sim->gait.stance = hero_sword_stance(&sim->sword);
         bow_under(&sim->gait.stance, load_on(water, &sim->world.ents[sim->hero_entity]));
+        knocker_hand_stance(&sim->knocker_hand, &sim->gait.stance);
         hero_gait_step(&sim->gait, &motion, &(EntitySurroundings){ &sim->terrain, &sim->colliders },
                        SIM_DT_S);
         const SwordSurroundings near = { &sim->terrain, &sim->colliders, &sim->bodies };
         hero_sword_hold(&sim->sword, &sim->gait.body, &near, SIM_DT_S);
+        knocker_hand_reach(&sim->knocker_hand, &sim->knocker, &sim->gait.body);
         katana_step(&sim->thrown, SIM_DT_S);
         bandits_step(&sim->bandits, &sim->terrain, sim->wind.mean_mps, SIM_DT_S);
         if (sim->sit.sits) {
