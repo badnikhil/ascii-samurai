@@ -91,9 +91,9 @@ typedef enum {
 
 typedef enum { PASS_PICTURE, PASS_SHADOW_NEAR, PASS_SHADOW_FAR, PASS_OUTLINE } LookPass;
 
-/* frame_bytes: the size of the block Frame as C has it. False with a message; what was made then
- * goes with glr_programs_shutdown. */
-MUST_CHECK bool glr_programs_init(int32_t lamp_taps, size_t frame_bytes);
+/* defined: what all shaders know besides, lines of GLSL. frame_bytes: the size of the block Frame
+ * as C has it. False with a message; what was made then goes with glr_programs_shutdown. */
+MUST_CHECK bool glr_programs_init(const char *defined, size_t frame_bytes);
 void glr_programs_shutdown(void);
 GLuint glr_program(ProgramId id);
 void glr_program_use(ProgramId id, LookPass pass);

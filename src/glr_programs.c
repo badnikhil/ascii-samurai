@@ -133,9 +133,9 @@ static bool bind_block(GLuint id, size_t frame_bytes);
 static bool read_shader(const char *name, char *out, size_t size);
 static bool read_shared(char *out, size_t size);
 static GLuint program_from(const char *shared, const char *body, const char *defined,
-                           int32_t lamp_taps);
+                           const char *own);
 
-bool glr_programs_init(int32_t lamp_taps, size_t frame_bytes) {
+bool glr_programs_init(const char *defined, size_t frame_bytes) {
     char *shared = malloc(SHARED_CHARS + SHADER_CHARS);
     if (!shared) {
         return false;
@@ -144,7 +144,7 @@ bool glr_programs_init(int32_t lamp_taps, size_t frame_bytes) {
     bool ok = read_shared(shared, SHARED_CHARS);
     for (int32_t i = 0; i < PROGRAM_COUNT && ok; i++) {
         ok = read_shader(PROGRAMS[i], body, SHADER_CHARS);
-        program[i] = ok ? program_from(shared, body, DEFINED[i], lamp_taps) : 0;
+        program[i] = ok ? program_from(shared, body, defined, DEFINED[i]) : 0;
         ok = ok && is_program_ready((ProgramId)i, frame_bytes);
     }
     free(shared);
@@ -230,7 +230,7 @@ static bool read_shared(char *out, size_t size) {
 }
 
 static GLuint program_from(const char *shared, const char *body, const char *defined,
-                           int32_t lamp_taps) {
+                           const char *own) {
     static const char *const STAGES[2] = {
         "#version 330 core\n#define VERTEX\n#define fwidth(x) 0.1\n" SHARED_NUMBERS,
         "#version 330 core\n" SHARED_NUMBERS
@@ -240,8 +240,8 @@ static GLuint program_from(const char *shared, const char *body, const char *def
     for (int32_t i = 0; i < 2; i++) {
         source[i] = malloc(size);
         if (source[i]) {
-            snprintf(source[i], size, "%s#define LAMP_TAPS_PER_PIXEL %d\n%s%s\n%s", STAGES[i],
-                     lamp_taps, defined ? defined : "", shared, body);
+            snprintf(source[i], size, "%s%s%s%s\n%s", STAGES[i], defined, own ? own : "", shared,
+                     body);
         }
     }
     const GLuint linked = source[0] && source[1] ? glr_program_link(source[0], source[1]) : 0;

@@ -102,7 +102,7 @@ vec4 low_grass(vec3 pos, Slow slow, vec3 stage, vec3 earth) {
     vec4 here = tuft_at(pos.xy, vec2(0.0));
     vec4 ground = slow.ground;
     float crest = slow.crest, clumps = slow.clumps, drift = slow.drift, lawn = 1.0 - smoothstep(0.10, 0.40, here.g * 2.55); // short: this layer is all there is
-    vec3 light = stage * mix(0.45, 1.0, (air.z > 0.0 ? slow.shade : stand_shade(pos.xy, 0.05)));
+    vec3 light = stage * mix(0.45, 1.0, (IS_LIGHT ? slow.shade : stand_shade(pos.xy, 0.05)));
     vec3 lit = on_grass(light, 0.30) * mix(mix(8.0, 3.4, to_light.w), 1.2, lit_rgb.w) + 0.12; // by the moon the signs, not the soil
     float cut = here.a > 0.0 ? 0.0 : smoothstep(0.12, 0.35, here.b); // where nothing lies, b is the share cut off
     float level = mix(0.55, 1.35, ground.w) * mix(0.50, 1.50, clumps) * mix(0.55, 1.20, lawn) * mix(1.0, gust_light(crest), mix(0.5, 1.0, lawn));
@@ -110,8 +110,8 @@ vec4 low_grass(vec3 pos, Slow slow, vec3 stage, vec3 earth) {
     float px_per_m = screen.z / max(dot(pos - eye.xyz, fwd.xyz), 0.1);
     vec2 seen = vec2(dot(world, across), dot(world, ahead) * flat_);
     vec4 sum = vec4(0.0);
-    bool is_light = air.z > 0.0; // the light picture: two nets, and their signs fill the cells
-    for (int i = is_light ? 1 : near > 0.0 ? -1 : 0; i < 3; i++) {
+    // the light picture: two nets, and their signs fill the cells
+    for (int i = IS_LIGHT ? 1 : near > 0.0 ? -1 : 0; i < 3; i++) {
         int net = i < 0 ? 3 : i; // the fine one lies under the others
         float cell_m = CELL_M[net] * size;
         vec2 grid = turned(TURN[net]) * seen / cell_m;
@@ -123,7 +123,7 @@ vec4 low_grass(vec3 pos, Slow slow, vec3 stage, vec3 earth) {
         vec4 tuft = tuft_at(centre, (vec2(chance(more, 0u), chance(more, 8u)) - 0.5) * 0.9);
         bool is_bare = chance(more, 16u) > smoothstep(0.02, 0.18, tuft.r) * step(0.004, tuft.g);
         if (is_bare && (earth.r <= 0.0 || net == 0)) continue;
-        float big = mix(is_light ? 0.85 : 0.60, 1.0, chance(seed, 0u));
+        float big = mix(IS_LIGHT ? 0.85 : 0.60, 1.0, chance(seed, 0u));
         from -= (vec2(chance(seed, 8u), chance(seed, 16u)) - 0.5) * (1.0 - big);
         from = turned(wind + 1.5 * (chance(seed, 24u) - 0.5)) * from;
         bool is_stub = !is_bare && chance(more, 24u) < 0.65 * cut; // the light end of a cut blade, seen from above

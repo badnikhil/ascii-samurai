@@ -43,7 +43,7 @@ size_t glr_frame_bytes(void) {
     return sizeof(FrameBlock);
 }
 
-void glr_frame_upload(const LookScene *look, int32_t width, int32_t height, bool is_light) {
+void glr_frame_upload(const LookScene *look, int32_t width, int32_t height) {
     const Terrain *land = look->terrain;
     const OrbitView *camera = &look->camera;
     const LookLight *light = &look->light;
@@ -76,7 +76,7 @@ void glr_frame_upload(const LookScene *look, int32_t width, int32_t height, bool
                     look->dressed_by && !look->set.is_in_the_wild },
         .lit = vec4_of_light(light->lit, light->day),
         .shade = vec4_of_light(light->shade, light->lamps),
-        .air = { look->air_m.x, look->air_m.y, is_light,
+        .air = { look->air_m.x, look->air_m.y, 0,
                  (look->tricks_off & LOOK_BLOW) ? 0 : look->blow.dim },
         .fresh = { look->fresh_m - o.z, look->has_fresh, look->land.pond_level_m - o.z, 0 },
         .flood = { look->mirror_m - o.z, look->has_puddles, look->is_wet, 0 },

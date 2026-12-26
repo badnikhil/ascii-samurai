@@ -49,7 +49,7 @@ void main() {
     }
     vForm = vec4(near.x - near.y, near.z - near.w, 0.0, 0.0) / 1.4 + vec4(0.0, 0.0, far.x - far.y, far.z - far.w) / 3.0;
     vHollow = 0.25 * dot(far, vec4(1.0)) - height_at(vPos.xy);
-    vShade = air.z > 0.0 ? stand_shade(vPos.xy, 0.0) : 1.0;
+    vShade = IS_LIGHT ? stand_shade(vPos.xy, 0.0) : 1.0;
     gl_Position = hole ? vec4(2.0, 2.0, 2.0, 1.0) : to_screen * vec4(vPos, 1.0);
 }
 #else
@@ -173,7 +173,7 @@ vec2 shape_of(int kind, vec2 place, float trodden) {
 vec3 lit_ground(vec2 xy, vec2 place, int kind, float trodden, float wet, Lit lit, vec2 frays) {
     vec2 way = to_light.xy / max(length(to_light.xy), 0.05);
     const float STEP_M = 0.035;
-    vec2 here = shape_of(kind, place, trodden), there = air.z > 0.0 && kind != ROCK && kind != SAND ? here : shape_of(kind, place + way * STEP_M, trodden); // the light picture: flat
+    vec2 here = shape_of(kind, place, trodden), there = IS_LIGHT && (!HAS_WATER || kind != ROCK && kind != SAND) ? here : shape_of(kind, place + way * STEP_M, trodden); // the light picture: flat
     float rise = clamp((there.x - here.x) / STEP_M, -1.0, 1.0); // towards the light: this side turns from it
     vec3 normal = normalize(vec3(-vForm.zw * 1.8, 1.0)); // told a little more strongly than it is
     float hollow = clamp(1.0 - 3.0 * vHollow, 0.55, 1.25);
@@ -182,7 +182,7 @@ vec3 lit_ground(vec2 xy, vec2 place, int kind, float trodden, float wet, Lit lit
     float moss = HAS_WATER && kind == ROCK ? smoothstep(0.60, 0.74, rough_at(place, 14.0)) * smoothstep(0.65, 0.9, normal.z) : 0.0;
     tint = mix(tint, vec3(0.105, 0.150, 0.045), 0.8 * moss);
     if (kind != ROCK) tint = mix(tint, vec3(0.085, 0.105, 0.040), 0.75 * smoothstep(0.10, 0.6, tuft.r)); // under the grass
-    vec3 stage = less_orange(stage_facing(lit, normal)) * mix(0.45, 1.0, air.z > 0.0 ? vShade : stand_shade(xy, 0.0));
+    vec3 stage = less_orange(stage_facing(lit, normal)) * mix(0.45, 1.0, IS_LIGHT ? vShade : stand_shade(xy, 0.0));
     float slant = clamp(1.0 - 0.95 * rise, 0.18, 1.9);
     vec3 seen = tint * max(here.y, 0.05) * slant * hollow * mix(1.0, 0.42, wet) * (stage + 0.05);
     seen *= mix(MOON_GAIN, DAY_GAIN, lit_rgb.w);
@@ -210,7 +210,7 @@ float kind_signs(vec2 place, float px_m, int kind) {
     float cell_m = (is_quiet && kind != ROCK ? 0.036 : 0.048) * coarse_at(px_m);
     // Under them the ground is closed, an even dark body; each lot of signs is brighter than the one below.
     vec2 mid = strewn(at, px_m, cell_m * 1.45, kind * 2);
-    if (air.z > 0.0) return mix(BODY, mix(0.62 + 0.70 * mid.y, 0.80, quiet_), mid.x); // the light picture: one lot of signs
+    if (IS_LIGHT) return mix(BODY, mix(0.62 + 0.70 * mid.y, 0.80, quiet_), mid.x); // the light picture: one lot of signs
     vec2 top = strewn(at + 0.37, px_m, cell_m * 1.9, kind * 2 + 1);
     float seen = mix(BODY, mix(0.50 + 0.55 * mid.y, 0.72, quiet_), mid.x);
     return mix(seen, mix(0.95 + 0.80 * top.y, 1.05, quiet_), top.x);

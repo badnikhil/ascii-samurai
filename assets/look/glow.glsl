@@ -27,7 +27,7 @@ vec3 lit_air() {
     float deep_m = long_ * 2.0 * ORBIT_NEAR_M / max(1.0 - (texture(uDepth, vUv).r * 2.0 - 1.0), 1e-4);
     way /= long_;
     for (int i = 0; i < lamp_count.x; i++) {
-        float halo = air.z > 0.0 ? lamp_halo[i / 4][i % 4] : 1.0; // the light picture has the air of a few
+        float halo = IS_LIGHT ? lamp_halo[i / 4][i % 4] : 1.0; // the light picture has the air of a few
         if (lamp_now[i].w * halo <= 0.0 || (i < LAMPS_WITH_SHADOW && lamp_door[i].z > 0.0)) continue;
         vec3 to = lamp_now[i].xyz - eye.xyz;
         float along = dot(to, way), far2 = dot(to, to) - along * along;

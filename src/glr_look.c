@@ -29,9 +29,16 @@ typedef struct {
     int32_t samples;      /* per pixel */
     float blades, bigger; /* how many of the blades of grass, and how much larger their letters */
     float rain;           /* how many of the signs of the rain */
-    int32_t lamp_texels, lamp_taps; /* of the shadows of a lamp */
+    int32_t lamp_texels;  /* of the shadows of a lamp */
+    /* PERF: for the shaders: what a program knows from the start costs it nothing to ask */
+    const char *defined;
 } LookWork;
-static const LookWork FULL = { 4, 1, 1, 1, 512, 4 }, LIGHT = { 2, 0.25f, 1.50f, 0.5f, 256, 1 };
+/* clang-format off */
+static const LookWork FULL = { 4, 1, 1, 1, 512,
+                               "#define IS_LIGHT false\n#define LAMP_TAPS_PER_PIXEL 4\n" };
+static const LookWork LIGHT = { 2, 0.25f, 1.50f, 0.5f, 256,
+                                "#define IS_LIGHT true\n#define LAMP_TAPS_PER_PIXEL 1\n" };
+/* clang-format on */
 
 static struct {
     bool is_on;
@@ -81,7 +88,7 @@ bool glr_look_init(const GlrLookConfig *config) {
     buffers_init();
     if (!has_textures || !targets_init() ||
         !glr_lamps_init(FIRST_UNIT + UNIT_LAMPS, L.work->lamp_texels) ||
-        !glr_programs_init(L.work->lamp_taps, glr_frame_bytes()) ||
+        !glr_programs_init(L.work->defined, glr_frame_bytes()) ||
         !glr_textures_strew(L.empty_vao) || !glr_gl_ok("the 3D picture")) {
         glr_look_shutdown();
         return false;
@@ -220,7 +227,7 @@ static void buffers_init(void) {
 }
 
 static void upload(const LookScene *look) {
-    glr_frame_upload(look, L.width, L.height, L.work == &LIGHT);
+    glr_frame_upload(look, L.width, L.height);
     glr_lamps_upload(look);
     glr_textures_upload(look);
     glr_unit_activate(UNIT_FLY_LIGHT);
