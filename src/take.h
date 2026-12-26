@@ -99,6 +99,8 @@ MUST_CHECK bool take_parse_line(Take *take, const char *line);
 
 /* She stands at the start, turned to her way, under the held sky. Before the first take_step. */
 void take_begin(const Take *take, TakeRun *run, Scene *scene);
+/* it has a way for her or holds a key; else the scene's own script may lead her */
+bool take_leads_her(const Take *take);
 /* what happens in the step that ends at_s after the first picture (below 0 in the lead), and the
  * keys she is moved by in it, for scene_step */
 void take_step(const Take *take, TakeRun *run, Scene *scene, float at_s, Input *out_in);

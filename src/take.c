@@ -75,6 +75,14 @@ static Vec2 her_place(const TakeRun *run, const Sim *sim) {
     return vec2_sub((Vec2){ at.x, at.y }, run->from_m);
 }
 
+bool take_leads_her(const Take *take) {
+    bool leads = take->way_count > 0;
+    for (int32_t i = 0; i < take->cue_count; i++) {
+        leads |= take->cues[i].what == TAKE_KEY;
+    }
+    return leads;
+}
+
 /* ---- her way ---- */
 
 static void walk(const Take *take, TakeRun *run, const Scene *scene, Input *out_in) {

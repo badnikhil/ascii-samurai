@@ -171,3 +171,13 @@ static void step_to(float *at_s, float end_s) {
         scene_step(&scene, &in);
     }
 }
+
+/* onestone.take has no way, and the script of its scene took the keys from it: she never threw */
+TEST(keys_of_a_take_are_not_those_of_its_scene) {
+    Take one;
+    REQUIRE(take_load(&one, "onestone"));
+    CHECK_INT(one.way_count, 0);
+    CHECK(take_leads_her(&one));
+    REQUIRE(take_load(&one, "hearth"));
+    CHECK(!take_leads_her(&one));
+}

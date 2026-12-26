@@ -251,7 +251,7 @@ void app_step_take(App *app) {
     const float at_s = (float)app->take_steps++ * SIM_DT_S - take->lead_s;
     Input in;
     take_step(take, &app->take, &app->scene, at_s, &in);
-    if (take->way_count == 0) { /* she does what the scene has her do */
+    if (!take_leads_her(take)) { /* she does what the scene has her do */
         scene_script(&app->scene, &in);
     }
     scene_step(&app->scene, &in);
