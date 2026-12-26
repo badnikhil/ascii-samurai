@@ -45,7 +45,6 @@ typedef struct {
     float hand, prev_hand;       /* 0 .. 1: how much her hand is on the door */
     Vec2 stands;                 /* where she goes to */
     float faces_rad;
-    float inside_s;              /* since she came in, 0 outside */
     float within, prev_within;   /* 0 she is outside .. 1 inside: what the picture opens by */
 } Dwelling;
 

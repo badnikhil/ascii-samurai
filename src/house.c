@@ -32,15 +32,16 @@
 #define ARRIVED_M 0.05f
 #define TURNED_RAD 0.12f
 #define GIVES_UP_S 4.0f
-/* the picture: for a moment she is only a shadow on the paper, then the house opens */
-#define SEEN_AS_SHADOW_S 0.20f
-#define OPENS_IN_S 0.55f
+/* the picture opens from the moment she steps on the sill */
+#define OPENS_IN_S 1.1f
+#define ON_SILL_M 0.30f
 
 static void begin(Dwelling *house, HouseAct act);
 static void choose(Dwelling *house, const HouseGuest *her);
 static bool go_on(Dwelling *house, const HouseGuest *her, float dt_s);
 static bool has_arrived(const Dwelling *house, const HouseGuest *her);
 static void slide(Dwelling *house, const HouseGuest *her, float dt_s);
+static bool is_on_sill(const Dwelling *house, Vec3 at);
 static float stopped_by_her(const Dwelling *house, const HouseGuest *her);
 static Shape door_shape(const Dwelling *house);
 
@@ -73,8 +74,7 @@ bool house_step(Dwelling *house, const HouseGuest *her, Colliders *colliders, fl
     if (!house->is_there) {
         return false;
     }
-    house->inside_s = house_is_inside(house, her->at) ? house->inside_s + dt_s : 0;
-    const float to = house->inside_s > SEEN_AS_SHADOW_S ? 1 : 0;
+    const float to = house_is_inside(house, her->at) || is_on_sill(house, her->at) ? 1 : 0;
     house->within += clampf(to - house->within, -dt_s / OPENS_IN_S, dt_s / OPENS_IN_S);
     if (her->wants && her->is_free && house->act == HOUSE_IDLE) {
         choose(house, her);
@@ -241,10 +241,18 @@ bool house_is_inside(const Dwelling *house, Vec3 at) {
            at.z > house->plan.door.z - 0.3f;
 }
 
+/* in the doorway, nearer to it than she stands when she slides the door */
+static bool is_on_sill(const Dwelling *house, Vec3 at) {
+    const HousePlan *plan = &house->plan;
+    return house->open_m > 0.5f * plan->runs_m &&
+           fabsf(at.x - plan->door.x) < 0.5f * plan->door_m.x &&
+           fabsf(at.y - plan->door.y) < ON_SILL_M && at.z > plan->door.z - 0.3f;
+}
+
 uint32_t house_hash(const Dwelling *house) {
     const float state[] = { house->open_m, house->door_mps, house->act_s,    house->pushed_m,
                             house->hand,   house->stands.x, house->stands.y, house->faces_rad,
-                            house->inside_s, house->within };
+                            house->within };
     const uint8_t flags[] = { house->is_there, (uint8_t)house->act, house->opens,
                               house->from_inside };
     return fnv1a_bytes(fnv1a_bytes(FNV1A_OFFSET_BASIS, state, sizeof state), flags, sizeof flags);

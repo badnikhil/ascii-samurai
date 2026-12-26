@@ -13,6 +13,9 @@
 #define FIRST_GLYPH ' '
 #define OVER_ROOF_M (LANE_RIDGE_TOP_M + 0.1f)
 #define LANE_RIDGE_TOP_M 5.3f
+#define OVER_DOORS_M (LANE_DOOR_TOP_M + 0.05f)
+#define ROOF_GONE 0.30f /* of the way that the picture opens */
+#define WALLS_SINK 0.62f
 #define LANTERN_HALF_M 0.27f
 #define EAVES_M 0.85f /* the roof and the lanterns reach so far beyond the house */
 
@@ -35,12 +38,15 @@ void look_house_collect(LookScene *look, const LookFrom *from) {
 }
 
 static void open_house(LookScene *look, const Dwelling *house, float alpha) {
-    const float open = shape_smooth(0, 1, lerpf(house->prev_within, house->within, alpha));
+    const float open = lerpf(house->prev_within, house->within, alpha);
     if (open <= 0 || (look->tricks_off & LOOK_CUT) != 0) {
         return;
     }
     const Vec3 at = vec3_sub(look->set.at, look->origin);
-    const float cut_m = lerpf(OVER_ROOF_M, LANE_CUT_M, open);
+    /* First the roof goes, so that it never hides her; then for a moment the paper stands with her
+     * shadow on it and her head over it; then the two walls sink. */
+    const float cut_m = lerpf(lerpf(OVER_ROOF_M, OVER_DOORS_M, shape_smooth(0, ROOF_GONE, open)),
+                              LANE_CUT_M, shape_smooth(WALLS_SINK, 1, open));
     look->cut.in = (Vec4){ at.x + LANE_HOUSE_WEST_M + LANE_WALL_M + 0.03f,
                            at.y + LANE_HOUSE_SOUTH_M + LANE_WALL_M + 0.03f,
                            at.x + LANE_HOUSE_EAST_M + EAVES_M, at.z + cut_m };
