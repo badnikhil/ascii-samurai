@@ -24,9 +24,9 @@ void main() {
     gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
     if (z < 0.0 || float(nth) > DROPS * (0.2 + 0.8 * hard)) return;
     vec3 pos = vec3(touch.xy + out_mps * (t + 0.02), way.z + z + 0.02);
-    float letter = max(0.024 + 0.022 * unit(hash_u(seed ^ 5u)), 4.0 * length(eye.xyz - pos) / screen.z);
+    float letter = max(0.024 + 0.022 * unit(hash_u(seed ^ 5u)), 7.0 * length(eye.xyz - pos) / screen.z);
     vGlyph = own < 0.3 ? 7.0 : own < 0.6 ? 14.0 : own < 0.85 ? 79.0 : 10.0; // ' . o *
-    vColour = vec3(0.80, 0.90, 1.0) * (0.30 + 0.9 * stage_of(pos, vec3(0.0, 0.0, 1.0)));
+    vColour = vec3(0.80, 0.90, 1.0) * (0.55 + 1.2 * stage_of(pos, vec3(0.0, 0.0, 1.0)));
     gl_Position = to_screen * vec4(pos + (right.xyz * corner.x * 0.6 + up.xyz * corner.y) * letter, 1.0);
 }
 #else
