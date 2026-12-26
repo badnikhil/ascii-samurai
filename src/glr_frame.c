@@ -18,7 +18,7 @@ typedef struct { /* common.glsl: Frame; vec4s and mat4s only, so C lays it out a
     Vec4 gusts;
     float over_mean[LOOK_GUST_BINS];
     Vec4 wave, pond, lit, shade, eyes[SIDE_COUNT], air, fresh, flood, fly_light, clouds, shock, hat,
-        hat_up, cracks[CRACKS_MAX];
+        hat_up, cracks[CRACKS_MAX], dims, brights;
 } FrameBlock;
 
 static GLuint buffer;
@@ -88,6 +88,8 @@ void glr_frame_upload(const LookScene *look, int32_t width, int32_t height) {
         .shock = look->shock,
         .hat = look->hat,
         .hat_up = vec4_of(look->hat_up, HAT_DEEP_M),
+        .dims = vec4_of_light(light->dims, light->colourful),
+        .brights = vec4_of_light(light->brights, look->lamp_eye.blind),
     };
     memcpy(block.spheres, look->spheres, sizeof block.spheres);
     memcpy(block.cracks, look->cracks, sizeof block.cracks);

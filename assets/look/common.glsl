@@ -31,6 +31,8 @@ layout(std140) uniform Frame {
     vec4 shock;         // of a blow that was stopped: its middle from the origin; how far its ring has run, metres; 0..1 how strong it is
     vec4 hat, hat_up;   // the apex of her hat from the origin, its radius or 0; its axis, how deep it is
     vec4 cracks[3];     // in the ground: their middle from the origin; how far they reach, metres, 0: none; a number of their own
+    vec4 dims;          // the hour's colour in what is dim; w: how strong all colours are
+    vec4 brights;       // and in what is bright; w: how much darker (over 0) the dim is to an eye that comes out of the light, powers of 2
 };
 uniform sampler2D uClouds;  // look_clouds.h
 layout(std140) uniform Bones { vec4 bones[2 * 4 * (FORMS_MAX + 1)]; }; // FormBones in hero_form.h: for each part x, y, z and where from, twice
@@ -56,7 +58,7 @@ uniform sampler2D uRough;   // its r
 uniform sampler2DShadow uShadowNear, uShadowFar;
 
 const int FILL = 0, LETTERS = 1, LIGHTS = 2, GRASS = 3, SHADOW = 4, CONTACT = 5, RIM = 6, GLOW = 7;
-const int OUTLINE = 8, SEEDS = 9, BLOW = 10, TOE = 11, CLOUDS = 12, AIR = 13; // as in look_tricks.h
+const int OUTLINE = 8, SEEDS = 9, BLOW = 10, TOE = 11, CLOUDS = 12, AIR = 13, GRADE = 14; // as in look_tricks.h
 bool has(int trick) { return (counts.y & (1 << trick)) == 0; }
 
 uint hash_u(uint x) {

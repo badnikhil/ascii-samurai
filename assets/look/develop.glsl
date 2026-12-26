@@ -24,6 +24,13 @@ vec3 with_toe(vec3 seen) {
     level *= sqrt(level);
     return seen * level / (level + 1.0) * (1.0 + 1.0 / (kept * sqrt(kept)));
 }
+// The colours of the hour (look_light.c). What is warm keeps its own colour among cool shadows, and white stays white.
+vec3 graded(vec3 seen) {
+    float level = luminance(seen), most = max(max(seen.r, max(seen.g, seen.b)), 1e-5), least = min(seen.r, min(seen.g, seen.b));
+    float warm = clamp((seen.r - seen.b) / most, 0.0, 1.0), white = smoothstep(0.25, 0.80, level) * (1.0 - smoothstep(0.15, 0.50, (most - least) / most));
+    vec3 tint = mix(mix(dims.rgb, vec3(1.0), 0.75 * warm), brights.rgb, smoothstep(0.03, 0.35, level));
+    return max(mix(vec3(level), seen, dims.w), 0.0) * mix(tint, vec3(1.0), white) * exp2(-brights.w * (1.0 - smoothstep(0.10, 0.70, level)));
+}
 in vec2 vUv;
 flat in vec4 vEyes[2];
 uniform sampler2D uPicture, uGlow;
@@ -49,6 +56,7 @@ void main() {
     vec2 off = (vUv - 0.5) * vec2(1.0, 0.8);
     seen *= 1.0 - 0.45 * dot(off, off);
     seen *= 1.25;
+    if (has(GRADE)) seen = graded(max(seen, 0.0));
     if (has(TOE)) seen = with_toe(max(seen, 0.0));
     seen = seen * (1.0 + seen / 9.0) / (1.0 + seen * 0.85);
     float noise = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));

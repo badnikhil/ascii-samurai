@@ -72,9 +72,9 @@ const float MOON_GAIN = 2.0; // the moon must still draw the shape of the land
 // as in ground_material.h
 const int EARTH = 0, SAND = 1, WET_SAND = 2, ROCK = 3, PEBBLES = 4, LITTER = 5, SHEATHS = 6, MUD = 7, TRODDEN = 8;
 const vec3 TINT[9] = vec3[](
-    vec3(0.150, 0.100, 0.062), vec3(0.440, 0.350, 0.235), vec3(0.290, 0.235, 0.170), vec3(0.270, 0.270, 0.290),
-    vec3(0.230, 0.225, 0.215), vec3(0.200, 0.092, 0.040), vec3(0.300, 0.240, 0.120), vec3(0.085, 0.078, 0.050),
-    vec3(0.335, 0.238, 0.150));
+    vec3(0.170, 0.094, 0.048), vec3(0.440, 0.350, 0.235), vec3(0.290, 0.235, 0.170), vec3(0.270, 0.270, 0.290),
+    vec3(0.200, 0.226, 0.250), vec3(0.230, 0.088, 0.030), vec3(0.300, 0.240, 0.120), vec3(0.085, 0.078, 0.050),
+    vec3(0.375, 0.236, 0.118));
 
 int ground_at(vec2 place) {
     return int(texelFetch(uGround, ivec2(clamp(place + 0.5, vec2(0.0), vec2(textureSize(uGround, 0)) - 1.0)), 0).r);
@@ -111,7 +111,7 @@ vec3 boulder_over(vec3 under, vec2 place, vec4 stone, float net_m, vec3 light, f
     float round_ = 1.0 - smoothstep(0.0, 0.55, stone.x), facing = 1.0 + 0.65 * round_ * dot(out_, way);
     vec3 paint = mix(vec3(0.25, 0.255, 0.275), vec3(0.29, 0.25, 0.20), step(0.6, stone.y)) * (0.65 + 0.7 * fract(stone.y * 13.0)) * damp;
     float moss = smoothstep(0.52, 0.66, rough_at(place, 4.0) + 0.12 * stone.x) * step(0.45, fract(stone.y * 31.0));
-    paint = mix(paint, vec3(0.13, 0.19, 0.055), 0.7 * moss);
+    paint = mix(paint, vec3(0.105, 0.205, 0.035), 0.7 * moss);
     vec2 worn = signs_on(place, px_m, vec2(0.058, 0.074), vec2(0.86, -0.50), 2.2, 0.78, 14u, FOUR(32, 40, 6, 24)); // @ H & 8
     float edge_m = stone.x * net_m * 0.33;
     vec2 rim = signs_on(place, px_m, vec2(0.050, 0.030), stone.zw, 0.0, 1.0, 15u, FOUR(13, 29, 13, 13));
@@ -187,8 +187,8 @@ vec3 lit_ground(vec2 xy, vec2 place, int kind, float trodden, float wet, Lit lit
     vec4 tuft = textureLod(uTuftMap, (xy + frays * 0.75 - map.xy) / map.zw, 0.0);
     vec3 tint = TINT[kind];
     float moss = HAS_WATER && kind == ROCK ? smoothstep(0.60, 0.74, rough_at(place, 14.0)) * smoothstep(0.65, 0.9, normal.z) : 0.0;
-    tint = mix(tint, vec3(0.105, 0.150, 0.045), 0.8 * moss);
-    if (kind != ROCK) tint = mix(tint, vec3(0.085, 0.105, 0.040), 0.75 * smoothstep(0.10, 0.6, tuft.r)); // under the grass
+    tint = mix(tint, vec3(0.085, 0.165, 0.030), 0.8 * moss);
+    if (kind != ROCK) tint = mix(tint, vec3(0.060, 0.116, 0.036), 0.75 * smoothstep(0.10, 0.6, tuft.r)); // under the grass
     vec3 stage = less_orange(stage_facing(lit, normal)) * mix(0.45, 1.0, IS_LIGHT ? vShade : stand_shade(xy, 0.0));
     float slant = clamp(1.0 - 0.95 * rise, 0.18, 1.9);
     vec3 seen = tint * max(here.y, 0.05) * slant * hollow * mix(1.0, 0.42, wet) * (stage + 0.05);
@@ -327,8 +327,8 @@ vec3 water_over(vec4 water, vec2 top, vec4 stone, float not_shaded, vec3 bed, fl
     foam = max(foam, foam_at_mouth(place, over_sea));
     // as the pond of the lane: an even dark body, the sky in it, the green of the water over both
     vec3 heaven = sky_colour(normalize(vec3(way_in.xy, -way_in.z)));
-    heaven = mix(heaven / max(luminance(heaven), 1e-3), mix(vec3(0.55, 1.02, 1.12), vec3(0.62, 1.12, 0.98), direct.w), 0.70) * mix(0.030, 0.060, direct.w);
-    vec3 dark = vec3(0.0022, 0.0085, 0.0095) * mix(0.6, 1.5, direct.w) + 0.12 * heaven;
+    heaven = mix(heaven / max(luminance(heaven), 1e-3), mix(vec3(0.28, 1.06, 1.30), vec3(0.30, 1.16, 1.12), direct.w), 0.70) * mix(0.030, 0.060, direct.w);
+    vec3 dark = vec3(0.0010, 0.0105, 0.0125) * mix(0.6, 1.5, direct.w) + 0.12 * heaven;
     vec3 colour = (dark * 2.2 + heaven) * (0.45 + 0.9 * smoothstep(0.42, 0.55, drawn));
     vec3 of_sea = vec3(0.022, 0.110, 0.130) * light;
     dark = mix(dark, of_sea * 0.16, met);

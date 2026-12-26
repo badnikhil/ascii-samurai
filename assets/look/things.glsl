@@ -50,7 +50,7 @@ void choose_sign(int stuff, int step_, float any, float other, out vec3 colour, 
         colour *= aPlace.y;
     } else if (stuff == NEEDLE) {
         glyph = aPlace.x;
-        colour = mix(vec3(0.04, 0.30, 0.25), vec3(0.22, 0.78, 0.62), any * any);
+        colour = mix(vec3(0.025, 0.300, 0.170), vec3(0.160, 0.800, 0.430), any * any);
         colour *= aPlace.y * 4.6;
     }
 }
@@ -80,8 +80,8 @@ vec3 glowing(int stuff, float any, float facing, vec3 stage, inout float glyph) 
 // what set_build.h has laid: its letters bring their brightness
 vec3 seen_in_set(int stuff, float facing, vec3 stage) {
     const vec3 MADE_OF[18] = vec3[](vec3(0.92, 0.88, 0.76), vec3(0.92, 0.86, 0.72), vec3(1.0), vec3(0.50, 0.33, 0.20), vec3(0.24, 0.17, 0.14),
-        vec3(0.86, 0.82, 0.74), vec3(0.24, 0.30, 0.46), vec3(0.46, 0.46, 0.20), vec3(0.70, 0.54, 0.26), vec3(0.42, 0.43, 0.48), vec3(0.62, 0.07, 0.05), vec3(0.10, 0.14, 0.42),
-        vec3(0.10, 0.26, 0.09), vec3(0.24, 0.34, 0.08), vec3(0.48, 0.50, 0.20), vec3(0.75, 0.16, 0.30), vec3(0.36, 0.22, 0.80), vec3(0.50, 0.42, 0.33));
+        vec3(0.86, 0.82, 0.74), vec3(0.24, 0.30, 0.46), vec3(0.46, 0.46, 0.20), vec3(0.78, 0.54, 0.19), vec3(0.42, 0.43, 0.48), vec3(0.62, 0.07, 0.05), vec3(0.10, 0.14, 0.42),
+        vec3(0.10, 0.26, 0.09), vec3(0.19, 0.36, 0.05), vec3(0.42, 0.53, 0.14), vec3(0.75, 0.16, 0.30), vec3(0.36, 0.22, 0.80), vec3(0.50, 0.42, 0.33));
     float tone = aPlace.y, burns = paper_lit(aLamp);
     vec3 seen = MADE_OF[min(stuff - SHOJI, 17)] * stage * tone * 0.8;
     if (stuff == SHOJI) seen = mix(vec3(0.98, 0.90, 0.74) * (0.86 + 0.14 * stage) * no_light_behind(), mix(vec3(0.95, 0.27, 0.045), vec3(1.60, 0.92, 0.38), clamp(tone - 0.2, 0.0, 1.0)) * tone, burns) * mix(0.29, 0.72, burns);

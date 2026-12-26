@@ -93,12 +93,12 @@ void main() {
         uint kind = hash_u(seed ^ 11u);
         bool is_needle = unit(kind) < 0.10 && moss < 0.5;
         float crumb = float(moss > 0.5 ? int[](2, 5, 7, 2)[kind >> 9 & 3u] : is_needle ? int[](15, 60, 13, 15)[kind >> 9 & 3u] : int[](14, 26, 7, 14, 12, 14, 27, 26)[kind >> 9 & 7u]); // " % ' "   / \ - /   . : ' . , . ; :
-        vec3 what = moss > 0.5 ? vec3(0.050, 0.098, 0.030) : is_needle ? vec3(0.21, 0.115, 0.045) : vec3(0.120, 0.082, 0.052);
+        vec3 what = moss > 0.5 ? vec3(0.036, 0.104, 0.022) : is_needle ? vec3(0.21, 0.115, 0.045) : vec3(0.134, 0.079, 0.042);
         float mark = ink_at(crumb, clamp(in_letter, 0.0, 1.0)) * step(abs(in_letter.y - 0.5), 0.5) * bare;
         // the soil itself has no cells: its drifts and shadows run smoothly under the signs
         vec2 here = vPos.xy + origin.xy;
         float drift = 0.5 + 0.25 * sin(here.x * 1.9 + 1.7 * sin(here.y * 0.9)) + 0.25 * sin(here.y * 2.3 + 1.3 * sin(here.x * 1.1));
-        vec3 soil = mix(vec3(0.0105, 0.0070, 0.0046), vec3(0.0055, 0.0090, 0.0044), smoothstep(0.50, 0.80, drift)) * mix(0.40, 1.0, smoothstep(0.1, 0.9, open)); // under the grass it goes on, darker
+        vec3 soil = mix(vec3(0.0118, 0.0067, 0.0038), vec3(0.0042, 0.0095, 0.0034), smoothstep(0.50, 0.80, drift)) * mix(0.40, 1.0, smoothstep(0.1, 0.9, open)); // under the grass it goes on, darker
         float by_day = mix(1.25, 1.0, shade_rgb.w); // or the toe takes the soil away
         // the lamps shine under the stand of grass that hides sun and moon, and are asked once for soil and signs
         vec3 lamps = (lamp_seen(lamp_on_land(vPos).x) + fly_lit(vPos)) * mix(0.35, 1.0, open_);

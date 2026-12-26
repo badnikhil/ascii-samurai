@@ -98,7 +98,7 @@ vec3 on_twig(Twig twig, float along) {
     return twig.foot + twig.reach * (twig.out_ * 0.9 * along + vec3(0.0, 0.0, rise) + twig.lag * along * along);
 }
 vec3 green_of(uint own) { // of leaves and twigs
-    return mix(vec3(0.045, 0.175, 0.050), vec3(0.150, 0.270, 0.050), unit(hash_u(aSeed ^ 21u)) * 0.6 + 0.4 * unit(own));
+    return mix(vec3(0.035, 0.185, 0.040), vec3(0.155, 0.280, 0.030), unit(hash_u(aSeed ^ 21u)) * 0.6 + 0.4 * unit(own));
 }
 // the light in the crown: dark inside and below, light where it sees the sky
 float roof_at(float s, float along) {
@@ -260,7 +260,7 @@ vec4 stem() {
     float ink = ink_in(glyph, q - cell, vec2(vAt.x * 0.5, -nodes), vec2(cols, rows)) * step(0.0, max(above, ring - in_joint));
     vec3 light = stage_of(vPos, normal) * mix(0.35, 1.0, smoothstep(-0.03, 0.22, vUp)); // the ground takes the sky from its foot
     // green when young, then yellow; a few are dead and grey
-    vec3 green = mix(vec3(0.075, 0.290, 0.090), vec3(0.200, 0.330, 0.080), min(vAge * 1.4, 1.0));
+    vec3 green = mix(vec3(0.060, 0.310, 0.070), vec3(0.210, 0.345, 0.045), min(vAge * 1.4, 1.0));
     green = vAge > 0.95 ? vec3(0.27, 0.27, 0.23) : vAge > 0.80 ? vec3(0.42, 0.34, 0.10) : green;
     if (is_shoot) green = vec3(0.34, 0.22, 0.12);
     // white wax under each ring, thick on young ones

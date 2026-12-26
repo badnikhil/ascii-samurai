@@ -28,7 +28,7 @@ void main() {
     float wave = swell(centre + mod(origin.xy, 1024.0), screen.w);
 
     vec3 heaven = sky_colour(from);
-    heaven = mix(heaven / max(luminance(heaven), 1e-3), vec3(0.62, 1.12, 0.98), is_puddle ? 0.15 : 0.78); // the water's own green in it
+    heaven = mix(heaven / max(luminance(heaven), 1e-3), vec3(0.30, 1.16, 1.12), is_puddle ? 0.15 : 0.78); // the water's own green in it
     heaven *= mix(0.016, 0.052, direct.w); // a mirror so steep gives little back
     // the bank on the far side: the way the light came, was there grass in it?
     float bank = 0.0;
@@ -41,7 +41,7 @@ void main() {
     }
     vec3 mirror = mix(heaven, vec3(0.012, 0.045, 0.022) * (0.4 + 0.9 * luminance(lit_rgb.rgb)), bank * 0.85);
     float depth = 1.0 - smoothstep(0.35, 1.0, shore); // it is dark in the middle
-    vec3 deep = vec3(0.0022, 0.0085, 0.0095) * mix(0.6, 1.5, direct.w) * mix(1.5, 0.75, depth);
+    vec3 deep = vec3(0.0010, 0.0105, 0.0125) * mix(0.6, 1.5, direct.w) * mix(1.5, 0.75, depth);
     vec3 streak = is_puddle ? lamps_mirrored(vec3(centre, vPos.z), 1.0) : vec3(0.0);
     vec3 lamp = lamp_seen(lamp_on_land(vec3(centre, vPos.z)).x) + fly_lit(vec3(centre, vPos.z));
     vec3 body = deep + mirror * 0.09 + lamp * 0.0035;

@@ -168,6 +168,30 @@ TEST(empty_cells_are_sky_from_the_side_and_ground_from_above) {
     CHECK(side.air.b > side.matter.b);
 }
 
+/* out of a lit lane the dark is darker at first and comes up in seconds; a jump does not blind */
+TEST(eye_from_the_lamps_takes_a_moment_to_see_in_the_dark) {
+    LampEye eye = { 0 };
+    lamp_eye_look(&eye, 0.8f, 5);
+    CHECK_NEAR(eye.blind, 0, 0);
+    float now_s = 5, before = 9;
+    for (int32_t i = 0; i < 12 * 60; i++) {
+        now_s += STEP_S;
+        lamp_eye_look(&eye, 0, now_s);
+        CHECK(eye.blind < before);
+        if (i == 0) {
+            CHECK(eye.blind > 1.5f);
+        } else if (i == 60) {
+            CHECK(eye.blind > 0.6f);
+        }
+        before = eye.blind;
+    }
+    CHECK(eye.blind < 0.1f);
+    lamp_eye_look(&eye, 0.8f, now_s + STEP_S);
+    CHECK(eye.blind < -0.2f); /* and dazzled for a moment on the way back */
+    lamp_eye_look(&eye, 0, now_s + 60);
+    CHECK_NEAR(eye.blind, 0, 0);
+}
+
 static SkyLight grey_light(float lux) {
     const Rgbf grey = { 1, 1, 1 };
     return (SkyLight){ .sky_lux = lux, .sky_rgb = grey, .sun_rgb = grey, .moon_rgb = grey };

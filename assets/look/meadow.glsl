@@ -68,7 +68,7 @@ vec4 meadow_at(vec2 at) {
     float fine = 0.5 + 0.25 * sin(at.x * 1.7 + 1.5 * sin(at.y * 1.1)) + 0.25 * sin(at.y * 1.9 + 1.3 * sin(at.x * 1.3));
     float hue = clamp(0.5 + 0.30 * sin(at.x * 0.31 - at.y * 0.22 + 1.3 * sin(at.y * 0.4)) + 0.4 * (fine - 0.5), 0.0, 1.0);
     vec3 colour = mix(vec3(0.030, 0.150, 0.088), vec3(0.070, 0.190, 0.050), hue);
-    colour *= mix(vec3(1.0), vec3(1.28, 1.02, 0.60), lit_rgb.w); // by day fresh, not mint
+    colour *= mix(vec3(1.0), vec3(0.98, 1.10, 0.55), lit_rgb.w); // by day fresh, not mint
     return vec4(colour, clamp(0.75 * broad + 0.25 * fine, 0.0, 1.0));
 }
 // Light on grass: evening warms the tips, the depth of the meadow stays green (gold on green is mustard)
