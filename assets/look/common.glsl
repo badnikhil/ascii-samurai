@@ -191,7 +191,7 @@ float lit_at(vec3 pos, vec3 normal, bool is_soft) {
     if (!has(SHADOW) || to_light.w <= 0.0) return 1.0;
     vec2 near = abs((to_shadow[0] * vec4(pos, 1.0)).xy), far = abs((to_shadow[1] * vec4(pos, 1.0)).xy);
     float inside = smoothstep(0.96, 0.88, max(near.x, near.y)), lit = 1.0; // the near map has all that stands there
-    float soft = smoothstep(0.62, 0.45, max(near.x, near.y)); // some three metres round her, and all along her own shadow
+    float soft = smoothstep(0.62, 0.45, max(near.x, near.y)) * quality[QUALITY_BLUR]; // some three metres round her, and all along her own shadow
     if (inside < 1.0 && max(far.x, far.y) < 0.98) lit = sun_through(uShadowFar, uFarDeep, to_shadow[1], pos, normal, 0.0);
     if (inside > 0.0) lit = mix(lit, sun_through(uShadowNear, uNearDeep, to_shadow[0], pos, normal, is_soft ? soft : 0.0), inside);
     return mix(1.0, lit * cloud_light(pos.xy), to_light.w);

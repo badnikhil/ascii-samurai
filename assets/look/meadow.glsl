@@ -129,6 +129,9 @@ vec4 low_grass(vec3 pos, Slow slow, vec3 stage, vec3 earth) {
         grid.x += unit(hash_at(ivec2(int(floor(grid.y)), net), 71u)); // each row begins elsewhere: from afar the cells were a woven cloth
         vec2 cell = floor(grid);
         uint seed = hash_at(ivec2(cell), 77u + 13u * uint(net)), more = hash_u(seed), most = hash_u(more);
+        // when time is short the darker net goes, sign by sign; each fades before it is left out
+        float stays = net != 1 ? 1.0 : clamp((quality[QUALITY_SMALL] * 1.15 - chance(seed, 16u)) / 0.15, 0.0, 1.0);
+        if (stays <= 0.0) continue;
         vec2 from = (grid - cell - 0.5) * turned(TURN[net]); // off the middle of the cell, upright again
         vec2 centre = pos.xy - (across * from.x + ahead * from.y / flat_) * cell_m;
         vec4 tuft = tuft_at(centre, (vec2(chance(more, 0u), chance(more, 8u)) - 0.5) * 0.9);
@@ -146,7 +149,7 @@ vec4 low_grass(vec3 pos, Slow slow, vec3 stage, vec3 earth) {
         vec2 in_ = vec2(12.0, 27.0) + vec2(from.x, -from.y) * units;
         if (abs(in_.x - 12.0) > 12.0 || abs(in_.y - 24.0) > 24.0) continue;
         float ink = smoothstep(0.08, 0.42, textureLod(uGlyphs, vec3(in_ / vec2(24.0, 48.0), glyph), log2(units / (cell_m * px_per_m)) - 0.5).r);
-        if (net == 3) ink *= near;
+        ink *= net == 3 ? near : stays;
         vec3 colour = is_bare ? earth * mix(0.45, 1.3, chance(most, 16u)) : is_clover ? ground.rgb * vec3(0.72, 0.80, 0.80) * mix(0.6, 1.3, chance(most, 16u)) : ground.rgb * catches(chance(most, 16u), mix(0.45, 1.40, chance(most, 16u)));
         if (is_stub) colour = mix(vec3(0.52, 0.62, 0.31), ground.rgb * 1.5, 0.5 * near) * mix(0.55, 1.15, chance(most, 16u)); // the pale inside of the stems
         else if (!is_bare) colour = mix(colour, luminance(colour) * vec3(0.42, 1.10, 0.95), GOLD) * level * mix(1.0, 0.12, cut) * (net == 3 ? 0.50 : net == 0 ? 0.65 : 1.0) * (0.85 + 0.5 * from.y);

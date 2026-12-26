@@ -23,7 +23,8 @@
  * in the picture, most of them small, and each corner of a sign takes its light by itself. */
 static const float RANGE_FROM_M[SIGN_RANGES] = { 0, 36, 110, 210 };
 static const float RANGE_ALL_M[SIGN_RANGES] = { 0, 46, 140, 260 };
-#define FAR_LEAST_WORK 0.45f /* at the lowest quality they begin so much nearer */
+#define FAR_LEAST_WORK \
+    0.75f /* at the lowest quality they begin so much nearer; at 0.45 balls on sticks */
 /* there the clouds on the rim of a larger one go into it, and it grows by that */
 #define MERGED_RANGE SIGNS_FARTHER
 #define MERGED_GROWS 0.45f
