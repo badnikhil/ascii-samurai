@@ -147,6 +147,7 @@ typedef struct LookScene {
     Vec4 cracks[CRACKS_MAX]; /* x, y; so far they reach, metres, 0: none; a number of its own */
     uint32_t tricks_off;     /* LOOK_ bits */
     Quality quality; /* how much work each group of effects may do: read it, never the clock */
+    const struct Leaves *leaves; /* the scene's, after leaves_show; NULL: none */
 } LookScene;
 
 MUST_CHECK bool look_scene_init(LookScene *look);

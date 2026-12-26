@@ -69,6 +69,11 @@ bool scene_init(Scene *s, const SceneConfig *config) {
     s->breath = (CameraBreath){ 0 };
     s->slowed_time_scale = -1; /* none yet */
     s->blow = (Blow){ 0 };
+    s->leaves = leaves_make();
+    if (!s->leaves) {
+        sim_shutdown(&s->sim);
+        return false;
+    }
     s->debug_layers = s->def->debug_layers;
     s->chose_distance = s->def->seen_from.z > 0;
     if (s->chose_distance) {
@@ -86,6 +91,8 @@ bool scene_init(Scene *s, const SceneConfig *config) {
 }
 
 void scene_shutdown(Scene *s) {
+    leaves_free(s->leaves);
+    s->leaves = NULL;
     sim_shutdown(&s->sim);
 }
 
@@ -95,6 +102,9 @@ void scene_step(Scene *s, const Input *in) {
     const Input turned = seen_from_camera(s, in);
     sim_step(&s->sim, &turned);
     blow_step(&s->blow, &s->sim);
+    if (scene_is_world_view(s)) {
+        leaves_step(s->leaves, &s->sim);
+    }
     orbit_her(s, in);
     slow_the_clock(s);
     const Entity *m = &s->sim.world.ents[s->marker];

@@ -54,6 +54,7 @@
     /* 13 objects */ \
     /* 14 particles */ \
     SCENE(fireflies) \
+    SCENE(leaves) \
     /* 15 light sources */ \
     SCENE(lane) \
     SCENE(lanterns) \

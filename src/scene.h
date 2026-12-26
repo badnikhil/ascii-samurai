@@ -11,6 +11,7 @@
 #include "camera_breath.h"
 #include "eye.h"
 #include "input.h"
+#include "leaves.h"
 #include "look_blow.h"
 #include "must_check.h"
 #include "orbit.h"
@@ -42,6 +43,7 @@ typedef struct {
     Orbit orbit; /* the camera of the world view */
     CameraBreath breath;
     Blow blow;   /* and what it shows of her cuts */
+    Leaves *leaves; /* owned; they move only while the world view is shown */
     bool lacks_world_view;
     /* the pace of the clock without the look at the sky, and the one that this look has set */
     float usual_time_scale, slowed_time_scale;

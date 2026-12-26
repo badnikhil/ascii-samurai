@@ -115,6 +115,7 @@ static const char *const PROGRAMS[PROGRAM_COUNT] = {
     [PROGRAM_DEVELOP] = "develop",
     [PROGRAM_OVERLAY] = "overlay",
     [PROGRAM_CLIPPINGS] = "clippings",
+    [PROGRAM_LEAVES] = "leaves",
     [PROGRAM_STREWN] = "strewn",
     [PROGRAM_VILLAGE] = "village",
     [PROGRAM_SMOKE] = "smoke",

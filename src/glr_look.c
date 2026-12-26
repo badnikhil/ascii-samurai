@@ -13,6 +13,7 @@
 #include "glr_grass.h"
 #include "glr_lamps.h"
 #include "glr_land.h"
+#include "glr_leaves.h"
 #include "glr_life.h"
 #include "glr_mesh.h"
 #include "glr_overlay.h"
@@ -141,6 +142,7 @@ void glr_look_shutdown(void) {
     glr_grass_shutdown();
     glr_land_shutdown();
     glr_clippings_shutdown();
+    glr_leaves_shutdown();
     glr_rain_shutdown();
     glr_snow_shutdown();
     glr_village_shutdown();
@@ -240,6 +242,7 @@ static void buffers_init(void) {
     glr_grass_init();
     glr_land_init();
     glr_clippings_init();
+    glr_leaves_init();
     glr_rain_init();
     glr_snow_init();
     glr_village_init();
@@ -354,6 +357,7 @@ static void draw_picture(const LookScene *look) {
     if (!is_off(look, LOOK_GRASS)) {
         glr_grass_draw(look, L.work->blades, L.work->bigger);
     }
+    glr_leaves_draw(look);
     if (!is_off(look, LOOK_OUTLINE)) {
         glEnable(GL_CULL_FACE);
         glCullFace(GL_FRONT);
