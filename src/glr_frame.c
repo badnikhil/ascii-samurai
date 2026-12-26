@@ -29,6 +29,7 @@ typedef struct { /* common.glsl: Frame; vec4s and mat4s only, so C lays it out a
     Vec4 snow_lies, snow, shelter;
     Vec4 sky_box;
     Vec4 on_rings;
+    Vec4 swimmer;
     Vec4 dims, brights;
 } FrameBlock;
 
@@ -87,8 +88,7 @@ void glr_frame_upload(const LookScene *look, int32_t width, int32_t height) {
                   look->wind_mean_mps.y },
         .screen = { (float)width, (float)height, (float)height / (2 * look->camera.half_view),
                     look->time_s },
-        .counts = { look->sphere_count, (int32_t)look->tricks_off,
-                    (int32_t)(100 * look->swims),
+        .counts = { look->sphere_count, (int32_t)look->tricks_off, 0,
                     look->dressed_by && !look->set.is_in_the_wild },
         .lit = vec4_of_light(light->lit, light->day),
         .shade = vec4_of_light(light->shade, light->lamps),
@@ -104,6 +104,7 @@ void glr_frame_upload(const LookScene *look, int32_t width, int32_t height) {
                     fmodf(look->clouds.corner_m.y + o.y, CLOUD_ROUND_M), look->clouds.share, 0 },
         .shock = look->shock,
         .hat = look->hat,
+        .swimmer = look->swimmer,
         .hat_up = vec4_of(look->hat_up, HAT_DEEP_M),
         .sky_box = glr_sky_shade_follow(look),
         .on_rings = glr_rings_place(look),

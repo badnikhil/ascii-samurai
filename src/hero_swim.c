@@ -6,6 +6,7 @@
 #define FLOATS_FROM_M 1.05f /* to the lower edge of her breast: she lets go of the ground ... */
 #define STANDS_FROM_M 0.90f /* ... and here she stands up again */
 #define IN_IT_M 0.75f       /* a leaper floats once her feet are so far under */
+#define SINKS_MPS 1.2f       /* down from the edge of a pool, and up onto it */
 #define CLOTHES_KG 3.0f     /* the water in them */
 #define SWIMMER_KG (HERO_MASS_KG + CLOTHES_KG)
 #define TAKES_ALONG 1.25f /* the water that has to be sped up with her counts as mass */
@@ -59,6 +60,8 @@ Input hero_swim_input(const HeroSwim *swim, const Input *in, bool sword_is_out) 
         hers.pressed[ACT_ATTACK] = hers.held[ACT_ATTACK] = false;
         hers.pressed[ACT_THROW] = hers.held[ACT_THROW] = hers.released[ACT_THROW] = false;
         hers.pressed[ACT_JUMP] = false;
+        hers.pressed[ACT_INTERACT] = hers.held[ACT_INTERACT] = false; /* nor does she kneel */
+        hers.pressed[ACT_SIT] = hers.held[ACT_SIT] = false;
         hers.pressed[ACT_SHEATHE] = sword_is_out;
     }
     return hers;
@@ -75,7 +78,16 @@ bool hero_swim_begin(HeroSwim *swim, const HeroWater *water, const Entity *body)
         hero_swim_mark(swim, SWIM_PLUNGE, (Vec2){ body->pos.x, body->pos.y },
                        clampf(falls_mps / FULL_PLUNGE_MPS, 0.25f, 1));
     }
+    if (had && !swim->floats) {
+        hero_swim_mark(swim, SWIM_OUT, (Vec2){ body->pos.x, body->pos.y }, 0.5f);
+    }
     return swim->floats;
+}
+
+float hero_swim_sinks_m(const HeroSwim *swim, float ground_m, float sunk_m, float dt_s) {
+    const bool is_deep =
+        hero_swim_depth_m(swim) > (swim->floats ? STANDS_FROM_M : FLOATS_FROM_M);
+    return toward(sunk_m, is_deep ? ground_m - swim->water.bed_m : 0, SINKS_MPS * dt_s);
 }
 
 void hero_swim_control(HeroSwim *swim, Hero *hero, Entity *body, const Input *in,
@@ -144,7 +156,7 @@ void hero_swim_end(HeroSwim *swim, const Entity *body, float dt_s) {
         swim->dry_s = 0;
     } else if (swim->wet_m > 0) {
         swim->dry_s += dt_s;
-        swim->wet_m = swim->dry_s < SWIM_DRIPS_S ? swim->wet_m : 0;
+        swim->wet_m = swim->dry_s < SWIM_DRIES_S ? swim->wet_m : 0;
     }
     for (int32_t i = 0; i < SWIM_MARKS && i < swim->marked; i++) {
         SwimMark *mark = &swim->marks[i];

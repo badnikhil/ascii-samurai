@@ -4,7 +4,7 @@
 #include "physics_constants.h"
 #include "sim.h"
 
-#define WAKE_PUSH 0.10f /* in one step, for each m/s she goes through the water */
+#define WAKE_PUSH 0.15f /* in one step, for each m/s she goes through the water */
 #define DROPS_MOST 120
 #define DROP_MPS 3.1f /* the fastest go up half a metre */
 #define DROP_SALT 0x5b1au
@@ -14,7 +14,8 @@
 #define RUNS_OFF_EVERY_S 0.62f
 
 static const float MARK_PUSH[] = {
-    [SWIM_STEP] = 0, [SWIM_PLUNGE] = 2.0f, [SWIM_PULL] = 1.0f, [SWIM_KICK] = 1.5f
+    [SWIM_STEP] = 0, [SWIM_PLUNGE] = 2.0f, [SWIM_PULL] = 1.3f, [SWIM_KICK] = 2.0f,
+    [SWIM_OUT] = 1.0f
 };
 /* no vowel, no P and no S, so that no word can stand there (letter_ramp.glsl) */
 static const char DROP_SIGNS[] = "o'*.";
@@ -73,7 +74,7 @@ void look_swim_drops(LookScene *look, const Sim *sim) {
 static void add_drop(LookScene *look, Vec3 pos, Vec3 vel, float size_m, uint32_t pick) {
     const Vec3 along = vec3_norm(vel), to_eye = vec3_sub(look->camera.eye, pos);
     /* so far away that it would be less than a sign it is drawn larger */
-    const float half_m = fmaxf(size_m, 0.24f * letter_height(look));
+    const float half_m = fmaxf(size_m, 0.34f * letter_height(look));
     add_letter(look, (BlowLetter){ .pos = pos,
                                    .along = vec3_scale(along, 1.2f * half_m),
                                    .over = vec3_scale(vec3_norm(vec3_cross(to_eye, along)), half_m),

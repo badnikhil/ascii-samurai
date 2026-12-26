@@ -17,6 +17,7 @@
 #define BOWS_LEAN 0.16f
 #define HER_BOW_RAD 0.7f /* 40 degrees: to those she respects */
 #define LEG_AHEAD_S 0.5f /* a step of hers: so far ahead she has not trodden yet */
+#define SILK_TAKES_UP 1.5f    /* times its own mass of water, dripping wet */
 #define SPLASHES_FROM_M 0.06f /* water this deep and deeper */
 #define WADE_LEAN 0.16f       /* TASTE: into water up to her breast, as she goes */
 #define FALL_CARRIES_MPS 0.7f /* what comes down has to run away under her: assumed */
@@ -147,11 +148,12 @@ Entity sim_hero_apply_input(Sim *sim, const Input *in, const SurfaceQuery *surfa
         }
     }
     const HeroWater round = water_round(sim, &water, hero);
-    hero->sunk_m = river_pool_deeper_m(&sim->river_pool, &sim->terrain,
-                                       (Vec2){ hero->pos.x, hero->pos.y });
     /* where there is a map there is water to swim in; elsewhere she stops breast-deep, as ever */
     hero->wade_depth_m = sim->biomes.biome ? INFINITY : hero->wade_depth_m;
-    if (hero_swim_begin(&sim->swim, &round, hero)) {
+    const bool floats = hero_swim_begin(&sim->swim, &round, hero);
+    const float ground_m = terrain_height(&sim->terrain, hero->pos.x, hero->pos.y);
+    hero->sunk_m = hero_swim_sinks_m(&sim->swim, ground_m, hero->sunk_m, SIM_DT_S);
+    if (floats) {
         hero_swim_control(&sim->swim, &sim->hero, hero, &hers, &sim->terrain, SIM_DT_S);
         return *hero;
     }
@@ -212,14 +214,15 @@ void sim_hero_body_step(Sim *sim, const FallWater *water) {
                                          sim->gait.foot[SIDE_RIGHT].planted };
         hero_gait_step(&sim->gait, &motion, &(EntitySurroundings){ &sim->terrain, &sim->colliders },
                        SIM_DT_S);
-        sim_lantern_body(sim);
-        sim_koi_body(sim);
         feet_splash(sim, stood);
         hero_swim_end(&sim->swim, hero, SIM_DT_S);
         if (hero_swim_has_water(&sim->swim) || sim->swim.share > 0) {
             hero_swim_pose(&sim->gait.body, &sim->swim, motion.heading_rad, hero->pos.z);
             hero_swim_float_cloth(&sim->swim, &sim->outfit, &sim->gait.body, SIM_DT_S);
         }
+        sim_lantern_body(sim);
+        sim_koi_body(sim);
+        sim->sword.swims = hero_swim_takes_arms(&sim->swim, hero->pos.z);
         if (whetstone_runs(&sim->whetstone) && sim->whet_pose.kneel.state >= KNEEL_DOWN) {
             sim_whet_body_step(sim, &near);
         } else {
@@ -234,6 +237,8 @@ void sim_hero_body_step(Sim *sim, const FallWater *water) {
             shock_goes_on(sim);
         }
         sim->outfit.bed_lower_m = hero->sunk_m;
+        sim->outfit.cloth.soaked = SILK_TAKES_UP * hero_swim_wetness(&sim->swim);
+        sim->outfit.tail_low = sim->swim.share > 0; /* no hair floats up through her hat */
         hero_cloth_step(&sim->outfit, &sim->gait.body, &sim->wind, &sim->terrain, SIM_DT_S);
     }
 }

@@ -122,8 +122,8 @@ void cloth_fall(Cloth *cloth, int32_t substep, float dt_s) {
 static void fall_piece(Cloth *cloth, int32_t index, float dt_s) {
     const ClothPiece *piece = &cloth->pieces[index];
     const Vec3 holder_mps = cloth->vel_mps[piece->first];
-    const float settle = fminf(piece->damping_per_s * dt_s, 1);
-    const float drag_m = piece->drag_per_m * dt_s;
+    const float settle = fminf(piece->damping_per_s * (1 + cloth->soaked) * dt_s, 1);
+    const float drag_m = piece->drag_per_m / (1 + cloth->soaked) * dt_s;
     const float rubs_mps = piece->closed ? PLEATS_RUB_MPS2 * dt_s : 0;
     const float caught_mps = cloth->caught_mps[index];
     const float inside =

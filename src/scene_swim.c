@@ -35,11 +35,13 @@ const SceneDef scene_lake = {
 
 static void setup(Sim *sim) {
     grass_sow(&sim->grass, sim_land(sim));
+    sim->hero_has_hat = true; /* its cord holds it on */
     sim_set_calendar(sim, DAY, DAY_S);
 }
 
 static void setup_dusk(Sim *sim) {
     grass_sow(&sim->grass, sim_land(sim));
+    sim->hero_has_hat = true; /* its cord holds it on */
     sim_set_calendar(sim, DAY, DUSK_S);
 }
 

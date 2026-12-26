@@ -71,6 +71,7 @@ typedef struct {
     /* what the owner writes after cloth_begin_step, for this step */
     Vec3 held_to[CLOTH_NODES_MAX];      /* where a held node is at its end */
     Vec3 air_mps[CLOTH_NODES_MAX];      /* the wind there */
+    float soaked;                       /* the water in it, as a share of its own mass; 0: dry */
     float caught_mps[CLOTH_PIECES_MAX]; /* how fast air flows into a closed piece from below, where
                                            it stops and pushes from inside */
     /* within a step */

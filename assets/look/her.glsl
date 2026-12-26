@@ -182,7 +182,7 @@ void main() {
     float left = is_bandit(vStuff) || is_folk(vStuff) ? world_left() : 1.0; // only she stays when the world goes dark
     vec3 shown = seen * under_water(vPos) * left;
 #ifndef WHOLE
-    if (counts.z > 0 && is_under_water(vPos)) {
+    if (swimmer.x > 0.0 && is_under_water(vPos)) {
         // deep things lose their colour in the water; rays.glsl lays its signs over them
         float clear = exp(-0.15 - 4.2 * (fresh.x - vPos.z));
         shown = (seen * mix(vec3(0.30, 0.62, 0.72), vec3(1.0), clear) * clear + vec3(0.004, 0.010, 0.013) * (1.0 - clear)) * left;

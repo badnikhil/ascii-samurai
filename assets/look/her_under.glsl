@@ -182,6 +182,11 @@ void main() {
             gleam += fresh.w * (3.4 * at_edge * exp(-off * off / 0.00035) + 0.45 * exp(-off * off / 0.018)) * mix(1.0, not_shaded, leads) * mix(0.6, 1.0, hour);
         }
     }
+    if (swimmer.z > 0.0 && !is_bandit(vStuff) && !is_skin(vStuff) && vStuff != EYE) { // wet cloth swallows light, and its folds glisten
+        float wet = swimmer.z * smoothstep(0.05, -0.04, vPos.z - swimmer.y);
+        colour *= mix(vec3(1.0), is_robe(vStuff) ? vec3(0.50, 0.55, 0.62) : vec3(0.42), wet);
+        gleam += wet * 0.30 * pow(max(dot(normal, normalize(key + to_eye)), 0.0), 40.0);
+    }
     if (is_skin(vStuff)) { // soft, and warm where the light leaves it
         colour = vStuff == SKIN ? linear(STUFF[SKIN]) : colour;
         tone = 0.34 + 0.66 * smoothstep(-0.35, 0.62, dot(normal, key)) * mix(1.0, 0.85 + 0.25 * sun, to_light.w);

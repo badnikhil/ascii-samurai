@@ -10,10 +10,10 @@
 #define PULL_HIPS_RAD (24 * DEG)
 #define PULL_CHEST_RAD (40 * DEG)
 #define TREAD_RAD (80 * DEG)
-#define HEAD_RAD (62 * DEG) /* she looks where she swims; her hat stays over her */
+#define HEAD_RAD (80 * DEG) /* she looks where she swims, and the brim of her hat stays dry */
 /* the middle of her skull over the surface */
-#define HEAD_GLIDES_M 0.075f
-#define HEAD_PULLS_M 0.135f
+#define HEAD_GLIDES_M 0.105f
+#define HEAD_PULLS_M 0.155f
 #define HEAD_TREADS_M 0.20f
 #define ROCK_RAD (4 * DEG) /* her hips against her chest, when she treads */
 #define WADE_ARMS_FROM_M 0.60f
@@ -62,6 +62,11 @@ static void mix_in(Skeleton *body, const Skeleton *swimmer, float share);
 static Vec3 to_side(Vec3 place, int32_t side) {
     place.y *= side_sign(side);
     return place;
+}
+
+float hero_swim_takes_arms(const HeroSwim *swim, float feet_m) {
+    return fmaxf(swim->share,
+                 smoothf(WADE_ARMS_FROM_M, WADE_ARMS_FULL_M, swim->water.level_m - feet_m));
 }
 
 void hero_swim_pose(Skeleton *body, const HeroSwim *swim, float heading_rad, float feet_m) {
