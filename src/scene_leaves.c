@@ -10,7 +10,7 @@
 #define LOW_SUN_S (15.1 * 3600)
 #define CHERRY_DAY 98
 #define MORNING_S (9.0 * 3600)
-#define GUSTY_MPS { 6.0f, 1.8f }
+#define GUSTY_MPS { 5.3f, -3.2f } /* from left to right in the picture */
 #define MOSS_CM 7
 #define TREES 5
 

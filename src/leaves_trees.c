@@ -10,7 +10,7 @@
 #define SOW_NEAR_M 17.0f
 #define LOOK_EVERY 16       /* steps: are there new trees round her */
 #define WIND_TWICE_MPS 5.0f /* at 10 m: takes twice as many as a calm; more by the cube */
-#define MOST_IN_A_STEP 6
+#define MOST_IN_A_STEP 8
 #define LYING_LEFT_FREE 1500 /* room for what still falls */
 #define DRIFTS 0.45f        /* the share that the wind has carried on until something held it */
 #define DRIFT_STEP_M 0.35f
@@ -54,10 +54,10 @@ LeafSeason leaf_season(LeafKind kind, int32_t day_of_year) {
     const float day = (float)day_of_year;
     switch (kind) {
     case LEAF_MAPLE:
-        return (LeafSeason){ 0.01f + 22.0f * bump(day, 330, 16),
+        return (LeafSeason){ 0.01f + 45.0f * bump(day, 330, 16),
                              3200 * smoothf(312, 338, day) + 500 * (1 - smoothf(20, 70, day)) };
     case LEAF_CHERRY:
-        return (LeafSeason){ 0.01f + 17.0f * bump(day, 322, 13),
+        return (LeafSeason){ 0.01f + 35.0f * bump(day, 322, 13),
                              2400 * smoothf(306, 326, day) + 300 * (1 - smoothf(20, 70, day)) };
     case LEAF_PETAL:
         return (LeafSeason){ 16.0f * bump(day, 99, 5),

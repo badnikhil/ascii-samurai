@@ -15,12 +15,12 @@
 #include "must_check.h"
 #include "vec.h"
 
-#define LEAVES_FLYING_MAX 1000
+#define LEAVES_FLYING_MAX 1200
 /* the shares of it: fresh from a tree, hopping over the ground, afloat; the rest is for whirls and
  * for what she kicks up */
-#define LEAVES_FRESH_MAX 600
+#define LEAVES_FRESH_MAX 800
 #define LEAVES_HOP_MAX 100
-#define LEAVES_WHIRLED_MAX 750 /* so many in all, and a gust takes up no more */
+#define LEAVES_WHIRLED_MAX 1000 /* so many in all, and a gust takes up no more */
 #define LEAVES_AFLOAT_MAX 150
 #define LEAVES_LYING_MAX 8192 /* one more takes the place of another */
 #define LEAF_WHIRLS_MAX 24
