@@ -47,7 +47,7 @@ void glr_glow_shutdown(void) {
 
 void glr_glow_draw(GLuint program) {
     /* how much of the next coarser copy joins each on the way up; by eye, from the glow before */
-    static const float SHARE[LEVELS] = { 0, 0.9f, 1.2f, 0.35f, 0.7f };
+    static const float SHARE[LEVELS] = { 0, 0.9f, 1.2f, 0.60f, 0.9f };
     const GLint step_at = glGetUniformLocation(program, "uStep");
     glUniform1i(step_at, STEP_BRIGHT);
     draw_into(0, 0);

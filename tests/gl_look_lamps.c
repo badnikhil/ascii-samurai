@@ -91,11 +91,14 @@ TEST_F(Lane, shadows_of_a_lantern_are_not_those_of_another_moment) {
  * her, and in the three other directions it is as it was. */
 TEST_F(Lane, her_shadow_lies_behind_her_as_the_lamp_sees_it) {
     static const Vec2 WAYS[] = { { -0.8f, 0.6f }, { -0.8f, -0.6f } };
+    const Change with_her = { .only_lamp = &STONE_LANTERN, .tricks_off = LOOK_GLOW };
+    Change without = with_her;
+    without.no_her = true;
     go_to_hour(fixture, 22);
     for (size_t w = 0; w < ARRAY_LEN(WAYS); w++) {
         place_her(fixture, vec2_add(STONE_LANTERN, vec2_scale(WAYS[w], 1.2f)));
-        REQUIRE(take(fixture, (Change){ .only_lamp = &STONE_LANTERN }, whole));
-        REQUIRE(take(fixture, (Change){ .only_lamp = &STONE_LANTERN, .no_her = true }, other));
+        REQUIRE(take(fixture, with_her, whole));
+        REQUIRE(take(fixture, without, other));
         Vec2 to = WAYS[w];
         for (int32_t turn = 0; turn < 4; turn++) {
             const Vec2 at = vec2_add(STONE_LANTERN, vec2_scale(to, 2.6f));
@@ -132,7 +135,7 @@ TEST_F(Lane, grass_and_she_take_the_light_of_a_lamp) {
     place_her(fixture, (Vec2){ 2.2f, 1.4f });
     double light[2];
     for (int32_t bare = 0; bare < 2; bare++) {
-        const uint32_t off = bare ? LOOK_GRASS : 0;
+        const uint32_t off = LOOK_GLOW | (bare ? LOOK_GRASS : 0);
         REQUIRE(take(fixture, (Change){ .only_lamp = &STONE_LANTERN, .tricks_off = off }, whole));
         REQUIRE(take(fixture, (Change){ .no_lamps = true, .tricks_off = off }, other));
         const PixelBox box = box_at(fixture, (Vec2){ 3.8f, 1.4f }, 0.1f, 9);
@@ -263,6 +266,24 @@ TEST_F(Lane, damp_air_shines_round_a_lantern) {
     }
     CHECK(more[1] > FB_W * FB_H / 2);
     CHECK(more[0] < more[1] / 4);
+}
+
+/* lit paper sets its surroundings aglow; her white silk, the brightest thing when they are out,
+ * does not */
+TEST_F(Lane, lamps_glow_and_her_silk_does_not) {
+    double glow[2];
+    for (int32_t is_late = 0; is_late < 2; is_late++) {
+        go_to_hour(fixture, is_late ? 3 : 22);
+        REQUIRE(take(fixture, (Change){ 0 }, whole));
+        REQUIRE(take(fixture, (Change){ .tricks_off = LOOK_GLOW }, other));
+        const Vec3 breast = vec3_add(fixture->look.her, (Vec3){ 0, 0, 1.2f });
+        const PixelBox round_her = box_round(fixture, breast, 30), all = { 0, 0, FB_W, FB_H };
+        const PixelBox box = is_late ? round_her : all;
+        glow[is_late] = red_in(whole, box) - red_in(other, box);
+    }
+    printf("    glow of the lamps %.2f, of her silk %.2f\n", glow[0], glow[1]);
+    CHECK(glow[0] > 3);
+    CHECK(glow[1] < 0.5);
 }
 
 TEST_F(Lane, lamps_are_out_long_after_midnight) {

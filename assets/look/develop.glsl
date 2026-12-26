@@ -26,7 +26,8 @@ vec3 with_toe(vec3 seen) {
 }
 in vec2 vUv;
 flat in vec4 vEyes[2];
-uniform sampler2D uPicture, uGlow;
+uniform sampler2D uPicture, uGlow, uHerForm;
+const float GLOW_ON_HER = 0.35; // the rest would veil her: she stands clear before a glow
 out vec4 outColour;
 void main() {
     vec3 seen = texture(uPicture, vUv).rgb;
@@ -34,7 +35,9 @@ void main() {
         vec2 half_texel = 0.5 / vec2(textureSize(uGlow, 0));
         vec3 glow = vec3(0.0);
         for (int tap = 0; tap < 4; tap++)
-            glow += textureLod(uGlow, vUv + (vec2(tap & 1, tap >> 1) * 2.0 - 1.0) * half_texel, 0.0).rgb * 0.18 / 4.0;
+            glow += textureLod(uGlow, vUv + (vec2(tap & 1, tap >> 1) * 2.0 - 1.0) * half_texel, 0.0).rgb * 0.26 / 4.0;
+        if (texelFetch(uHerForm, ivec2(vUv * screen.xy), 0).w > 0.5) glow *= GLOW_ON_HER;
+        glow /= 1.0 + 1.5 * luminance(seen); // round a light, not over its own letters
         for (int i = 0; i < 2; i++) {
             float off = distance(vUv * screen.xy, vEyes[i].xy) / vEyes[i].z;
             float z = vEyes[i].z, off2 = off * off;
@@ -44,7 +47,7 @@ void main() {
             vec3 near = EYE_LIGHT * (0.130 * exp(-2.4 * off2) + 0.014 * exp(-0.35 * off2));
             glow += vEyes[i].w * mix(mix(far, between, smoothstep(5.0, 7.0, z)), near, smoothstep(7.0, 22.0, z));
         }
-        seen += glow * mix(0.03, 1.0, shade_rgb.w); // a glow belongs to the dark
+        seen += glow * mix(1.4, 1.0, shade_rgb.w);
     }
     vec2 off = (vUv - 0.5) * vec2(1.0, 0.8);
     seen *= 1.0 - 0.45 * dot(off, off);
