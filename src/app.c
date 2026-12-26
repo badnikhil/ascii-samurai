@@ -112,7 +112,9 @@ static bool open_hud(App *app) {
 static bool start_world(App *app) {
     const Args *a = &app->args;
     const Settings *s = &app->ui.settings;
-    app->look.tricks_off = a->tricks_off;
+    /* the camera of a take stands where she is seen */
+    const bool hides_her = a->has_take && !a->take.shows_through;
+    app->look.tricks_off = a->tricks_off | (hides_her ? LOOK_THROUGH : 0);
     if (a->quality >= 0) {
         quality_hold(&app->look.quality, a->quality);
     }

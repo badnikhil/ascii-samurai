@@ -1,6 +1,7 @@
-/* glr_through: she is seen through whatever hides her: a crown, a roof, a beam. Where something
- * broad stands before her she is a figure in one dim colour, still made of her own letters; a rope
- * or a twig does not hide her at all. Part of the 3D picture (glr_look.c). */
+/* glr_through: she is seen through what hides her. When a quarter of her or more is behind something
+ * broad (a crown, a roof), that part of her is drawn over it in her own colours, as if in its
+ * shade; it comes and goes softly. A rope or a twig does not hide her at all. Part of the 3D
+ * picture (glr_look.c). */
 #ifndef GLR_THROUGH_H
 #define GLR_THROUGH_H
 #include "glr_people.h"

@@ -52,7 +52,7 @@ vec3 bright(vec2 uv) {
     float level = luminance(seen), redder = seen.r / max(seen.b, 1e-3) * min(lit_rgb.b / max(lit_rgb.r, 1e-3), 1.0); // than the light that falls on it: a low sun makes all things red
     float fiery = paper_lit(0u) * smoothstep(3.0, 6.0, redder);
     vec2 edge = mix(mix(GLOWS_BY_NIGHT, GLOWS_BY_DAY, lit_rgb.w), PAPER_GLOWS, fiery);
-    if (texelFetch(uHerForm, ivec2(uv * screen.xy), 0).w > 0.5) edge = ON_HER;
+    if (is_somebody(uHerForm, uDepth, uv * screen.xy)) edge = ON_HER;
     vec3 low_sun = mix(vec3(1.35, 0.80, 0.34), vec3(1.0), max(smoothstep(0.15, 0.75, to_sun.z), 1.0 - lit_rgb.w)); // its glare is gold
     return min(seen * smoothstep(edge.x, edge.y, level), 2.2) * low_sun;
 }

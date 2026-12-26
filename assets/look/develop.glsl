@@ -36,6 +36,7 @@ vec3 graded(vec3 seen) {
 in vec2 vUv;
 flat in vec4 vEyes[2];
 uniform sampler2D uPicture, uGlow, uHerForm;
+uniform sampler2DMS uDepth;
 const float GLOW_ON_HER = 0.35; // the rest would veil her: she stands clear before a glow
 out vec4 outColour;
 void main() {
@@ -50,7 +51,7 @@ void main() {
         vec3 glow = vec3(0.0);
         for (int tap = 0; tap < 4; tap++)
             glow += textureLod(uGlow, vUv + (vec2(tap & 1, tap >> 1) * 2.0 - 1.0) * half_texel, 0.0).rgb * 0.26 / 4.0;
-        if (texelFetch(uHerForm, ivec2(vUv * screen.xy), 0).w > 0.5) glow *= GLOW_ON_HER;
+        if (is_somebody(uHerForm, uDepth, vUv * screen.xy)) glow *= GLOW_ON_HER;
         glow /= 1.0 + 1.5 * luminance(seen) / shown; // round a light, not over its own letters
         if (has(GRADE)) glow *= brights.rgb;
         for (int i = 0; i < 2; i++) {
