@@ -9,7 +9,7 @@
 #define CROWNS_NEAR_M 14.0f
 /* past the reach of the two above, or a tree would be sown again and again */
 #define FORGETS_M (CROWNS_NEAR_M + UPWIND_M + 3)
-#define CARPETS_AT_LEAST 5  /* have room: no tree takes more than its part */
+#define CARPETS_AT_LEAST 2 /* have room, however few trees are there: she comes to others */
 #define LOOK_EVERY 16       /* steps: are there new trees round her */
 #define TEARS_MPS 7.5f      /* a gust of this at 10 m takes LeafSeason.per_s */
 #define TEARS_IN_CALM 0.004f /* and still air so much of that: one now and then */
@@ -38,7 +38,8 @@ static void from_crowns(Leaves *leaves, const Sim *sim, Vec2 about);
 static void from_bamboo(Leaves *leaves, const Sim *sim, Vec2 about);
 static void from_litter(Leaves *leaves, const Sim *sim);
 static void loosen(Leaves *leaves, const Sim *sim, const LeafCrown *crown, float per_s);
-static void sow_under(Leaves *leaves, const Sim *sim, const LeafCrown *crown);
+static void sow_under(Leaves *leaves, const Sim *sim, const LeafCrown *crown,
+                      int32_t share_with);
 static Vec2 drifted(const Leaves *leaves, const Sim *sim, Vec2 from, uint32_t own);
 static float bump(float day, float at, float broad);
 
@@ -131,10 +132,14 @@ static void from_crowns(Leaves *leaves, const Sim *sim, Vec2 about) {
     if (leaves->step % LOOK_EVERY == 1) {
         forget_carpets(leaves, sim->world.ents[sim->hero_entity].pos);
     }
+    int32_t carpets = 0;
+    for (int32_t i = 0; i < count; i++) {
+        carpets += leaf_season(crowns[i].kind, day).lying > 0;
+    }
     for (int32_t i = 0; i < count; i++) {
         loosen(leaves, sim, &crowns[i], crowns[i].share * leaf_season(crowns[i].kind, day).per_s);
         if (leaves->step % LOOK_EVERY == 1) {
-            sow_under(leaves, sim, &crowns[i]);
+            sow_under(leaves, sim, &crowns[i], carpets);
         }
     }
 }
@@ -261,7 +266,8 @@ static void loosen(Leaves *leaves, const Sim *sim, const LeafCrown *crown, float
 
 /* What has fallen in the days before she came. Once for each tree, until she has been far away.
  * ponytail: a tree she comes back to, while leaves of it still lie, sheds them once more */
-static void sow_under(Leaves *leaves, const Sim *sim, const LeafCrown *crown) {
+static void sow_under(Leaves *leaves, const Sim *sim, const LeafCrown *crown,
+                      int32_t share_with) {
     LeafCarpet *free_ = NULL;
     for (int32_t i = 0; i < LEAF_CARPETS_MAX; i++) {
         LeafCarpet *carpet = &leaves->sown[i];
@@ -278,7 +284,7 @@ static void sow_under(Leaves *leaves, const Sim *sim, const LeafCrown *crown) {
     const float size = crown->wide_m * crown->wide_m / 9; /* the count is that of 3 m */
     const int32_t most = LEAVES_LYING_MAX - LYING_LEFT_FREE;
     const float lie = fminf(size, 2.6f) * leaf_season(crown->kind, day).lying;
-    const int32_t count = (int32_t)fminf(lie, (float)most / CARPETS_AT_LEAST);
+    const int32_t count = (int32_t)fminf(lie, (float)most / fmaxf((float)share_with, CARPETS_AT_LEAST));
     for (int32_t i = 0; i < count && leaves->lying_count < most; i++) {
         const uint32_t own = hash2_u32(i, day, crown->seed);
         const float turn = TAU_F * hash_unit(0, 1, own);
