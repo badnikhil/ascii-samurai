@@ -25,7 +25,7 @@ layout(std140) uniform Frame {
     vec4 shade_rgb;     // and out of it; w: 1 when the lamps are lit
     vec4 eyes[2];       // the middle of hers, left and right; w: 0 closed .. 1 open, above that: open, and lit so much brighter
     vec4 air;           // how far the wind has carried what floats in it, modulo 8 LOOK_SEED_BOX_M; z: unused; w: how dark a blow has made the world
-    vec4 fresh;         // the level of rivers and ponds of the land beside her, from the origin; y: 1 if there is any; z: the level of the pond
+    vec4 fresh;         // the level of rivers and ponds of the land beside her, from the origin; y: 1 if there is any; z: the level of the pond; w: her blade, 0 dull and grey .. 1 a clear mirror
     vec4 flood;         // x: the height of the still water that mirrors; from the origin; y: 1 with puddles; z: 1 when anything is wet
     vec4 fly_light;     // of uFlyLight: its corner from the origin, 1 / its size, 1 when there is a light
     vec4 clouds;        // where the origin is on the map of the clouds, metres; z: the share of the land under them

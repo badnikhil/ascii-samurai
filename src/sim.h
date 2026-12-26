@@ -45,6 +45,7 @@
 #include "stones.h"
 #include "world.h"
 /*  7 hero body */
+#include "blade_edge.h"
 #include "duel.h"
 #include "exchange.h"
 #include "fight_world.h"
@@ -56,6 +57,8 @@
 #include "hero_swim.h"
 #include "hero_sword.h"
 #include "hero_sword_learn.h"
+#include "whet_pose.h"
+#include "whetstone.h"
 /*  8 vegetation */
 #include "bamboo.h"
 #include "grass.h"
@@ -167,6 +170,9 @@ typedef struct Sim {
     HeroKneel kneel;        /* zeroed: the same */
     KneelWish kneel_wish;   /* of the keys, in this step */
     HeroSwim swim;          /* the water she is in, and she in it */
+    BladeEdge edge;         /* of her sword */
+    Whetstone whetstone;    /* while it runs she kneels at it and the keys are its own */
+    WhetPose whet_pose;
     bool hero_has_hat;      /* for the 3D view alone */
     Duel duel;              /* while it runs it moves her, her sword and the bandits; keys do not */
     Exchange exchange;      /* the same, against one man */
@@ -217,6 +223,8 @@ void sim_learn_moves(Sim *sim);
 void sim_set_hero(Sim *sim, int32_t entity); /* an index that is no entity means no hero */
 /* She sits there on her heels, at once, and stays: keys move her no more. */
 void sim_seat_hero(Sim *sim, Vec3 at, float heading_rad);
+/* At a shore she goes to its edge and kneels down to sharpen her sword; false: no water near. */
+bool sim_kneel(Sim *sim);
 /* at her who sits, from that side of the way she faces (to the left above 0); she will catch it */
 void sim_throw_katana(Sim *sim, float from_rad, float speed_mps, float flight_s);
 /* three men come at her from `way`; she stands at `place`. It runs by itself. */

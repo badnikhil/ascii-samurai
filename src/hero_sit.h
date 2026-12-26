@@ -19,6 +19,7 @@ typedef struct {   /* a hand, for the picture; the skeleton ends in a line from 
     float two;     /* 0 all of it at rest .. 1 index and middle finger out, the others shut */
     float nips;    /* and those two: 0 apart .. 1 on a blade between them */
     float cups;    /* 0 flat .. 1 as one holds water or a fish */
+    float grips;   /* 1: it is on the hilt instead, wherever that is */
 } SitHand;
 
 typedef struct {

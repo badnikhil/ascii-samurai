@@ -86,6 +86,7 @@ void hearing_init(Hearing *hearing, const Sim *sim) {
     deer_sounds_init(&hearing->deer, sim);
     fight_sounds_init(&hearing->fight, sim_seed(sim));
     koi_sounds_init(&hearing->koi, &sim->koi_catch, sim_seed(sim) + 5);
+    whet_sounds_init(&hearing->whet, sim_seed(sim));
 }
 
 /* From her leap until they lie, all else is almost silent; what is struck in it is heard as ever.
@@ -146,6 +147,7 @@ void hearing_step(Hearing *hearing, const HearingFrom *from, SoundStep *out) {
     bamboo_sounds_hear(&hearing->bamboo, from->sim, &ears, out);
     const GrassMown *mown = &from->sim->grass.mown;
     sword_sounds_mow(&hearing->sword, mown->at, mown->shoots, &ears, out);
+    whet_sounds_hear(&hearing->whet, &from->sim->whetstone, &ears, out);
     footsteps_hear(&hearing->steps, from->sim, from->paved_at, &ears, out);
     bandit_sounds_hear(&hearing->bandits, from->sim, from->paved_at, &ears, out);
     stone_sounds_hear(&hearing->stones, from->sim, from->paved_at, &ears, out);

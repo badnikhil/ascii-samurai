@@ -1,4 +1,5 @@
 #include "scene.h"
+#include "whet_view.h"
 
 #define FALL_SEEN_FROM_M 31.0f
 #define FALL_UP_SHARE \
@@ -82,6 +83,7 @@ bool scene_init(Scene *s, const SceneConfig *config) {
         s->orbit.held_pitch = from.y * PI_F / 180;
         s->orbit.distance_m = s->orbit.prev_distance_m = s->orbit.wanted_m = from.z;
     }
+    s->is_at_work = false;
     go_to_place(s, 0);
     if (s->def->placed) {
         s->def->placed(&s->sim);
@@ -306,6 +308,12 @@ static Input seen_from_camera(const Scene *s, const Input *in) {
         out.move = orbit_to_ground(&s->orbit, in->move);
         out.aim = orbit_to_ground(&s->orbit, in->aim);
     }
+    if (whetstone_runs(&s->sim.whetstone)) { /* a key goes along the stone or across it */
+        const float quarter = PI_F / 2, heading = s->sim.whetstone.heading_rad;
+        const float turned = scene_is_world_view(s) ? s->orbit.yaw_rad - quarter : 0;
+        const float off = roundf((heading - turned) / quarter) * quarter;
+        out.move = vec2_rot(in->move, heading - off);
+    }
     return out;
 }
 
@@ -324,6 +332,9 @@ static Vec3 look_at_the_fall(Scene *s) {
 }
 
 static void orbit_her(Scene *s, const Input *in) {
+    if (whet_view_step(s)) {
+        return;
+    }
     choose_distance(s, in);
     if (s->sim.duel.runs || s->sim.exchange.runs) {
         camera_breath_stop(&s->breath);

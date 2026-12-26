@@ -11,6 +11,7 @@
 #include "sim_grass.h"
 #include "sim_lantern.h"
 #include "sim_koi.h"
+#include "sim_whet.h"
 
 #define BOWS_SINK_M 0.11f /* TASTE: under a load as heavy as she is */
 #define BOWS_LEAN 0.16f
@@ -191,6 +192,8 @@ void sim_hero_end_step(Sim *sim, const Entity *before) {
 }
 
 void sim_hero_body_step(Sim *sim, const FallWater *water) {
+    const SwordSurroundings near = { &sim->terrain, &sim->colliders, &sim->bodies,
+                                     blade_edge_blunt(&sim->edge) };
     if (sim->duel.runs && sim->hero_entity != SIM_NO_HERO) {
         duel_goes_on(sim);
     } else if (sim->exchange.runs && sim->hero_entity != SIM_NO_HERO) {
@@ -218,7 +221,12 @@ void sim_hero_body_step(Sim *sim, const FallWater *water) {
             hero_swim_float_cloth(&sim->swim, &sim->outfit, &sim->gait.body, SIM_DT_S);
         }
         const SwordSurroundings near = { &sim->terrain, &sim->colliders, &sim->bodies };
-        hero_sword_hold(&sim->sword, &sim->gait.body, &near, SIM_DT_S);
+        if (whetstone_runs(&sim->whetstone) && sim->whet_pose.kneel.state >= KNEEL_DOWN) {
+            sim_whet_body_step(sim, &near);
+        } else {
+            hero_sword_hold(&sim->sword, &sim->gait.body, &near, SIM_DT_S);
+        }
+        blade_edge_wear(&sim->edge, &sim->sword, &sim->colliders);
         knocker_hand_reach(&sim->knocker_hand, &sim->knocker, &sim->gait.body);
         katana_step(&sim->thrown, SIM_DT_S);
         bandits_step(&sim->bandits, &sim->terrain, sim->wind.mean_mps, SIM_DT_S);
@@ -343,6 +351,7 @@ static void stand_gait_still(Sim *sim) {
     sim->sit = (HeroSit){ 0 };
     sim->kneel = (HeroKneel){ 0 };
     sim->lantern_hand = (LanternHand){ 0 };
+    sim->whetstone = (Whetstone){ 0 };
     sim->thrown = (ThrownKatana){ 0 };
     hero_swim_reset(&sim->swim);
     if (sim->hero_entity == SIM_NO_HERO) {

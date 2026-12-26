@@ -60,7 +60,7 @@ static bool kneels_down(Sim *sim) {
     const Vec2 at = { her->pos.x, her->pos.y };
     const Terrain *t = &sim->terrain;
     if (!her->grounded || sim->sword.move != MOVE_SHEATHED || !sim->terrain.catchment ||
-        sim->kneel.state != KNEEL_NOT) {
+        sim->kneel.state != KNEEL_NOT || sim->sky.sun_dir.z > 0) { /* by day nobody would see it */
         return false;
     }
     for (float far_m = 0; far_m < EDGE_REACH_M; far_m += EDGE_STEP_M) {

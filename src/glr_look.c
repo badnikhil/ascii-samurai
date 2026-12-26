@@ -32,7 +32,6 @@
 #include "glr_village.h"
 #include "hero_mesh.h"
 
-#define SEEDS 420
 
 typedef struct {
     int32_t samples;      /* per pixel */
@@ -421,12 +420,7 @@ static void draw_blended(const LookScene *look) {
     glr_unit_activate(UNIT_TOPS);
     glr_rain_draw(glr_program(PROGRAM_RAIN), look, L.work->rain);
     glr_snow_draw_fall(glr_program(PROGRAM_SNOWFALL), look, L.work->rain);
-    if (!is_off(look, LOOK_SEEDS) && look->rain->rate_mm_h <= 0 &&
-        !snow_lies(look->snow)) { /* wet ones do not fly */
-        glBindVertexArray(L.empty_vao);
-        glr_program_use(PROGRAM_SEEDS, PASS_PICTURE);
-        glDrawArrays(GL_TRIANGLES, 0, SEEDS * VERTICES_PER_LETTER);
-    }
+    glr_life_draw_seeds(look);
     glr_life_draw_fireflies(glr_program(PROGRAM_FIREFLIES), &look->life);
     glr_blow_draw(glr_program(PROGRAM_BLOW), look);
     glDepthMask(GL_TRUE);

@@ -18,6 +18,7 @@
 #include "sim_hero.h"
 #include "sim_lantern.h"
 #include "sim_koi.h"
+#include "sim_whet.h"
 
 #define STILL_MPS 0.05f     /* of a stone in a pond */
 #define FALL_ASKS_STEPS 64u /* so often how much it has rained: 40 us */
@@ -173,8 +174,10 @@ void sim_step(Sim *sim, const Input *in) {
     const bool is_out = sim->sword.move == MOVE_GUARD || sim->sword.move == MOVE_CARRY;
     const Input hers = hero_swim_input(&sim->swim, in, is_out);
     in = &hers;
-    const Input left = sim_lantern_input(sim, in); /* what her hands do not take */
-    in = &left;
+    /* E at the water: after dark a lantern for the river, else her whetstone */
+    const Input left = whetstone_runs(&sim->whetstone) ? *in : sim_lantern_input(sim, in);
+    sim_whet_keys(sim, &left);
+    in = whetstone_runs(&sim->whetstone) ? &none : &left;
     /*  1 clock and calendar */
     clock_step(&sim->clock);
     /*  2 sky: under the clouds, so after them */
@@ -188,7 +191,9 @@ void sim_step(Sim *sim, const Input *in) {
     const Input rest = sim_koi_input(sim, in); /* what her hand does not take */
     in = &rest;
     sim_hero_apply_throw(sim, in); /* before the new step: with the speed she really has */
-    hero_sword_step(&sim->sword, in, sim->gait.running, SIM_DT_S);
+    if (!sim->whetstone.has_blade) {
+        hero_sword_step(&sim->sword, in, sim->gait.running, SIM_DT_S);
+    }
     const Entity hero_before = sim_hero_apply_input(sim, in, &surface);
     sim_hero_step_bow(sim, in);
     sim_deer_step(sim);
@@ -329,6 +334,8 @@ uint32_t sim_hash(const Sim *sim) {
         fnv1a_bytes(FNV1A_OFFSET_BASIS, &sim->bow, sizeof sim->bow),
         hero_sit_hash(&sim->sit),
         hero_kneel_hash(&sim->kneel),
+        blade_edge_hash(&sim->edge),
+        whetstone_hash(&sim->whetstone),
         duel_hash(&sim->duel),
         fight_world_hash(&sim->fight_world),
         /*  8 vegetation */

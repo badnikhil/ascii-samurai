@@ -17,6 +17,7 @@
 #include "look_taper.h"
 #include "look_swim.h"
 #include "look_things.h"
+#include "look_whet.h"
 #include "sim.h"
 #include "villager_day.h"
 #include "villager_door.h"
@@ -154,6 +155,8 @@ void look_scene_collect(LookScene *look, const LookFrom *from) {
     collect_lamps(look, sim, from->alpha);
     look_things_collect(look, from);
     look_stones_collect(look, from);
+    look_whet_collect(look, from);
+    look->steel = blade_edge_shine(&sim->edge);
     collect_bamboo(look, from);
     const LookMoment moment = { look->origin, (1 - from->alpha) * SIM_DT_S,
                                 sim->ground.calendar_day };

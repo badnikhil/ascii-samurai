@@ -42,6 +42,8 @@ typedef struct {
     float base_cells_per_metre;
     Orbit orbit; /* the camera of the world view */
     CameraBreath breath;
+    Orbit orbit_before; /* she set to work: from there it came */
+    bool is_at_work;
     Blow blow;   /* and what it shows of her cuts */
     Leaves *leaves; /* owned; they move only while the world view is shown */
     bool lacks_world_view;

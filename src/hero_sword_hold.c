@@ -98,6 +98,7 @@ void hero_sword_hold(HeroSword *sword, Skeleton *body, const SwordSurroundings *
         lift_off_the_ground(sword, body, around->terrain);
     }
     BladeWay way = way_of_step(sword, dt_s);
+    way.blunt = around->blunt;
     const bool in_blow = is_in_blow(sword, dt_s);
     note_sweep(sword, &way, in_blow);
     sword->cut.count = 0;

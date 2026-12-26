@@ -3,11 +3,13 @@
 #include <string.h>
 
 #include "glr_gl.h"
+#include "glr_mesh.h"
 
 /* as in koi.glsl */
 #define FISH_VERTICES ((16 + 56 * 6 + 2 * 2 * 9 + 5 * 4) * 6)
 #define RING_LETTERS 96
 #define FLY_LETTERS 1
+#define SEEDS 420
 
 static struct {
     GLuint empty_vao, fly_vao, flies;
@@ -101,4 +103,13 @@ void glr_life_shutdown(void) {
     glDeleteVertexArrays(2, vaos);
     glDeleteBuffers(1, &F.flies);
     memset(&F, 0, sizeof F);
+}
+
+void glr_life_draw_seeds(const LookScene *look) {
+    if ((look->tricks_off & LOOK_SEEDS) || look->rain->rate_mm_h > 0 || snow_lies(look->snow)) {
+        return; /* wet ones do not fly */
+    }
+    glBindVertexArray(F.empty_vao);
+    glr_program_use(PROGRAM_SEEDS, PASS_PICTURE);
+    glDrawArrays(GL_TRIANGLES, 0, SEEDS * VERTICES_PER_LETTER);
 }

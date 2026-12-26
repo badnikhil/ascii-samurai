@@ -19,15 +19,21 @@ static Vec3 place_for_palm(const WaterKnocker *knocker) {
                          KNOCKER_RADIUS_M + PALM_THICK_M);
 }
 
+bool knocker_hand_is_near(const WaterKnocker *knocker, const Skeleton *body) {
+    const Vec3 to = vec3_sub(place_for_palm(knocker), body->joint[JOINT_PELVIS]);
+    const float far_m = vec2_len((Vec2){ to.x, to.y });
+    const float ahead_m = to.x * body->pelvis.fwd.x + to.y * body->pelvis.fwd.y;
+    return knocker->is_there && far_m > NEAREST_M && far_m < FARTHEST_M &&
+           ahead_m > BEFORE_HER * far_m;
+}
+
 void knocker_hand_wish(KnockerHand *hand, const WaterKnocker *knocker, const Skeleton *body,
                        bool wants, float dt_s) {
     if (!knocker->is_there) {
         return;
     }
     const Vec3 to = vec3_sub(place_for_palm(knocker), body->joint[JOINT_PELVIS]);
-    const float far_m = vec2_len((Vec2){ to.x, to.y });
-    const float ahead_m = to.x * body->pelvis.fwd.x + to.y * body->pelvis.fwd.y;
-    const bool can = far_m > NEAREST_M && far_m < FARTHEST_M && ahead_m > BEFORE_HER * far_m;
+    const bool can = knocker_hand_is_near(knocker, body);
     if (hand->reach == 0) { /* the hand on whose side it is */
         const float left_m = to.x * body->pelvis.left.x + to.y * body->pelvis.left.y;
         hand->side = left_m > 0 ? SIDE_LEFT : SIDE_RIGHT;

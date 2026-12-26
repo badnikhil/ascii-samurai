@@ -224,7 +224,8 @@ static HandPose hand_pose(const HeroFigure *her, const BodyPose *pose, int32_t s
     }
     if (hero_sit_hands(her->sit) > 0) {
         const SitHand hand = hero_sit_hand_at(her->sit, side, alpha);
-        laid = (HandLaid){ hand.axes, hero_sit_hands(her->sit), hand.two, hand.nips, hand.cups };
+        laid = (HandLaid){ hand.axes, hero_sit_hands(her->sit) * (1 - hand.grips), hand.two,
+                           hand.nips, hand.cups };
     }
     return (HandPose){ pose->joint[JOINT_ELBOW + side],
                        wrist,

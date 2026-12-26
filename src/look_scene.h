@@ -82,6 +82,7 @@ typedef struct LookScene {
                      rain and grass are drawn goes by it, or they would change as she walks */
     Vec3 eyes[SIDE_COUNT];
     float eyes_open; /* 0..1: she blinks now and then */
+    float steel; /* of her sword: 0 dull and grey .. 1 a clear mirror (blade_edge.h) */
     bool has_her;
     LookLight light;
     SolidMesh hero, folk, things; /* hero: her forms as they were cut; `bones` carries them. folk:

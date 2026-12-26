@@ -17,6 +17,8 @@ typedef struct {
 
 #define KNOCKER_HAND_AT_M 0.28f /* along the tube */
 
+/* it is there, before her and in reach of her hand */
+bool knocker_hand_is_near(const WaterKnocker *knocker, const Skeleton *body);
 /* wants: she would, if it is there; body: hers after the last step */
 void knocker_hand_wish(KnockerHand *hand, const WaterKnocker *knocker, const Skeleton *body,
                        bool wants, float dt_s);

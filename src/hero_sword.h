@@ -61,6 +61,7 @@ typedef struct { /* what the sword is moved among; without colliders or bodies: 
     const Terrain *terrain;
     const Colliders *colliders;
     Bodies *bodies;
+    float blunt; /* 0: a keen edge; see BladeWay */
 } SwordSurroundings;
 
 typedef struct {
