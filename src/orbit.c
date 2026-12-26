@@ -16,6 +16,10 @@
 /* slower: steps and bumps do not shake the picture; but close to her a jump would leave it */
 #define FOLLOW_UP_PER_S 5.0f
 #define ZOOM_PER_S 14.0f
+/* looking up: it stands so low behind her, and she comes down to the foot of the picture */
+#define LOW_PITCH_RAD 0.044f /* 2.5 degrees */
+#define LOW_TILT_RAD 0.110f
+#define LOOK_UP_PER_S 5.0f
 #define CLEAR_OF_GROUND_M 0.30f
 #define SIGHT_SAMPLES 12 /* between her and the camera */
 
@@ -40,6 +44,8 @@ void orbit_come_to(Orbit *orbit, Vec3 feet) {
 void orbit_step(Orbit *orbit, Vec3 feet, float dt_s) {
     orbit->prev = orbit->follow;
     orbit->prev_distance_m = orbit->distance_m;
+    orbit->prev_up = orbit->up;
+    spring_step(&orbit->up, &orbit->up_per_s, orbit->looks_up, LOOK_UP_PER_S, dt_s);
     const float per_s = FOLLOW_PER_S * USUAL_M / orbit->distance_m;
     spring_step(&orbit->follow.x, &orbit->follow_mps.x, feet.x, per_s, dt_s);
     spring_step(&orbit->follow.y, &orbit->follow_mps.y, feet.y, per_s, dt_s);
@@ -92,17 +98,19 @@ OrbitView orbit_view(const Orbit *orbit, const Terrain *terrain, float alpha) {
     const float distance_m =
         lerpf(orbit->prev_distance_m, orbit->distance_m, alpha) * (1 - kick);
     const float yaw = orbit->yaw_rad - (1 - alpha) * orbit->turned_rad;
-    const float pitch = orbit->held_pitch != 0 ? fmaxf(orbit->held_pitch, 0) : pitch_at(distance_m);
+    const float share = lerpf(orbit->prev_up, orbit->up, alpha), held = orbit->held_pitch;
+    const float pitch =
+        held != 0 ? fmaxf(held, 0) : lerpf(pitch_at(distance_m), LOW_PITCH_RAD, share);
+    const float tilt = held != 0 ? fmaxf(-held, 0) : LOW_TILT_RAD * share;
     const Vec3 fwd = { cosf(yaw) * cosf(pitch), sinf(yaw) * cosf(pitch), -sinf(pitch) };
     OrbitView view;
     view.eye = vec3_sub(target, vec3_scale(fwd, distance_m));
     view.eye.z += lift_over_ground(terrain, target, view.eye);
     view.fwd = vec3_norm(vec3_sub(target, view.eye));
-    if (orbit->held_pitch < 0) {
-        const float up = -orbit->held_pitch;
-        view.fwd = (Vec3){ cosf(yaw) * cosf(up), sinf(yaw) * cosf(up), sinf(up) };
-    }
     view.right = vec3_norm(vec3_cross(view.fwd, (Vec3){ 0, 0, 1 }));
+    view.up = vec3_cross(view.right, view.fwd);
+    const Vec3 fwd_before = view.fwd;
+    view.fwd = vec3_add(vec3_scale(fwd_before, cosf(tilt)), vec3_scale(view.up, sinf(tilt)));
     view.up = vec3_cross(view.right, view.fwd);
     view.far_m = vec3_len(vec3_sub(target, view.eye));
     return view;

@@ -69,6 +69,7 @@ typedef enum {
     ACT_PAUSE,
     ACT_VIEW,
     ACT_ZOOM,
+    ACT_LOOK_UP,
     ACT_MAP,
     ACT_FULLSCREEN,
     ACT_QUIT,

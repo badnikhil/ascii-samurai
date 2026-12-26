@@ -57,6 +57,7 @@ screen, and S is towards you. In the 3D view W is away from the camera, which al
 | V | Back | switch view: top-down / side / 3D | `view` |
 | Mouse wheel | | 3D view: nearer, farther; Z changes between the usual distance and a close one | |
 | Z | right stick click | zoom, cycling the zoom from the settings (20 m across by default) -> twice as wide -> twice as close -> back | `zoom` |
+| Q (hold) | left trigger (hold) | 3D view: the camera sinks behind her and looks up to the sky; let go and it comes back | `look_up` |
 | M | | map: the whole island from above, and back; what grows where, the paths and nine numbered places, with a legend; a height line every 10 m; a red mark with a blinking frame shows where she is; always in the light of noon | `map` |
 | F1 | | debug HUD, cycles off / compact (fps + frame ms, top right) / full panel (frame, CPU, GPU, view, world, key legend) | `debug_hud` |
 | F11 | | toggle fullscreen | `fullscreen` |
