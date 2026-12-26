@@ -49,6 +49,14 @@ typedef struct {
     LetterCount kept[MESH_KEPT];
 } SolidMesh;
 
+typedef struct { /* so much of a mesh is taken */
+    int32_t vertex, index;
+} MeshEnd;
+
+typedef struct { /* what of a vertex is new in every picture */
+    Vec3 pos, normal;
+} MeshMotion;
+
 typedef struct {
     const Vec3 *points; /* [across + down * cols] */
     int32_t cols, rows;
@@ -68,6 +76,8 @@ typedef struct { /* an oval across a pipe: its middle, and half its size along t
 MUST_CHECK bool mesh_init(SolidMesh *mesh, int32_t vertices, int32_t indices, int32_t letters);
 void mesh_shutdown(SolidMesh *mesh);
 void mesh_clear(SolidMesh *mesh);
+/* of the vertices from `first` up to `end`, each to its own place in `out` */
+void mesh_motion(const SolidMesh *mesh, int32_t first, int32_t end, MeshMotion *out);
 /* The outside is where `down` x `across` points: seen from there the columns go to the right. */
 void mesh_add_net(SolidMesh *mesh, const MeshNet *net);
 /* one letter for each cell_m of the spread-out net */

@@ -29,6 +29,9 @@ bool mesh_init(SolidMesh *mesh, int32_t vertices, int32_t indices, int32_t lette
         mesh_shutdown(mesh);
         return false;
     }
+    for (int32_t cols = 1; cols <= ROUND_COLS_MAX; cols++) {
+        ways_round(cols); /* now, while only one thread asks for them */
+    }
     return true;
 }
 
@@ -41,6 +44,12 @@ void mesh_shutdown(SolidMesh *mesh) {
 
 void mesh_clear(SolidMesh *mesh) {
     mesh->vertex_count = mesh->index_count = mesh->letter_count = mesh->left_out = 0;
+}
+
+void mesh_motion(const SolidMesh *mesh, int32_t first, int32_t end, MeshMotion *out) {
+    for (int32_t i = first; i < end; i++) {
+        out[i] = (MeshMotion){ mesh->vertices[i].pos, mesh->vertices[i].normal };
+    }
 }
 
 void mesh_add_net(SolidMesh *mesh, const MeshNet *net) {

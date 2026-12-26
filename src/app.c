@@ -2,6 +2,7 @@
 
 #include <stdio.h>
 
+#include "crew.h"
 #include "look_blow.h"
 #include "platform.h"
 #include "scene_panel.h"
@@ -15,6 +16,7 @@
 /* a smaller picture halves the HUD cells, or the panels do not fit */
 #define HUD_FULL_CELL_MIN_FB_W 960
 #define HUD_FULL_CELL_MIN_FB_H 540
+#define HANDS 2 /* threads that help with a picture; four cores, and the driver has its own */
 
 static void use_baked_cell_size(Settings *s);
 static bool load_glyphs(Atlas *atlas, int32_t cell_w, int32_t cell_h);
@@ -30,6 +32,7 @@ bool app_init(App *app) {
     use_baked_cell_size(&app->ui.settings);
     if (open_pictures(app) && open_input(app) && open_hud(app) && look_scene_init(&app->look) &&
         start_world(app)) {
+        app->look.crew = crew_start(HANDS);
         hearing_init(&app->hearing, &app->scene.sim);
         nature_init(&app->nature, &app->scene.sim);
         sound_init(&app->sound, app->ui.settings.seed);
@@ -149,6 +152,7 @@ static bool go_to_wanted_place(App *app) {
 
 void app_free(App *app) {
     scene_shutdown(&app->scene);
+    crew_end(app->look.crew);
     look_scene_shutdown(&app->look);
     input_script_shutdown(&app->script);
     input_destroy(app->input);
