@@ -284,7 +284,8 @@ static void sow_under(Leaves *leaves, const Sim *sim, const LeafCrown *crown,
     const float size = crown->wide_m * crown->wide_m / 9; /* the count is that of 3 m */
     const int32_t most = LEAVES_LYING_MAX - LYING_LEFT_FREE;
     const float lie = fminf(size, 2.6f) * leaf_season(crown->kind, day).lying;
-    const int32_t count = (int32_t)fminf(lie, (float)most / fmaxf((float)share_with, CARPETS_AT_LEAST));
+    const float part = (float)most / fmaxf((float)share_with, CARPETS_AT_LEAST);
+    const int32_t count = (int32_t)fminf(lie, part);
     for (int32_t i = 0; i < count && leaves->lying_count < most; i++) {
         const uint32_t own = hash2_u32(i, day, crown->seed);
         const float turn = TAU_F * hash_unit(0, 1, own);
