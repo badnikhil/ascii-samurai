@@ -23,9 +23,10 @@ Yard yard_frayed(vec2 xy, vec2 place) {
     if (yard.cart_m < 1.6) yard.cart_m = yard_at(xy + 0.10 * aside).cart_m; // but wheels run straight
     return yard;
 }
-// how much of the snow feet have trodden away: along the ways the earth looks through in patches, with a frayed edge
+// how dirty feet have made the snow: along the ways, in patches, with a frayed edge
 float snow_trodden(vec2 xy, vec2 place, float deep) {
-    float walked = yard_frayed(xy, place).walked;
+    float walked = yard_at(xy).walked;
+    if (walked < 0.20) return 0.0; // PERF: one look at the map is all that most of the snow pays
     return smoothstep(0.35, 0.70, walked * (0.55 + 0.9 * rough_at(place + 8.0, 1.7))) * smoothstep(0.45, 0.20, deep);
 }
 // the grass of a meadow, by the hour as there
