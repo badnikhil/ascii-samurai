@@ -164,9 +164,16 @@ vec3 lamps_mirrored(vec3 pos, float tight) {
     }
     return vec3(1.0, 0.50, 0.16) * sum;
 }
-// the ground, once for all that asks there: not_shaded as in stage_unlit
-vec3 stage_with(float not_shaded, vec3 pos, vec3 normal) {
-    float open;
-    vec3 stage = stage_unlit(not_shaded, pos, normal, open);
-    return stage + (lamp_seen(lamp_on_land(pos).x) + fly_lit(pos)) * mix(0.35, 1.0, open);
+// What one place of the ground has whichever way it faces, once for all that asks there: PERF, the spheres that darken
+// it and the lamps cost most of the light.
+struct Lit { float not_shaded, open; vec3 lamps; };
+Lit lit_place(float not_shaded, vec3 pos, vec3 normal) {
+    float open = contact_at(pos, normal);
+    return Lit(not_shaded, open, (lamp_seen(lamp_on_land(pos).x) + fly_lit(pos)) * mix(0.35, 1.0, open));
 }
+vec3 stage_facing(Lit here, vec3 normal) {
+    float faces = clamp(0.35 + 1.1 * dot(normal, to_light.xyz), 0.0, 1.0);
+    float lit = here.not_shaded * max(mix(lit_rgb.w, faces, to_light.w), sky.w);
+    return mix(shade_rgb.rgb, lit_rgb.rgb, lit) * here.open + here.lamps;
+}
+vec3 stage_with(float not_shaded, vec3 pos, vec3 normal) { return stage_facing(lit_place(not_shaded, pos, normal), normal); }

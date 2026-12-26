@@ -170,19 +170,19 @@ vec2 shape_of(int kind, vec2 place, float trodden) {
     return vec2(high, tone);
 }
 // The colour of the land where it is seen, without its signs
-vec3 lit_ground(vec2 xy, vec2 place, int kind, float trodden, float wet, float not_shaded) {
+vec3 lit_ground(vec2 xy, vec2 place, int kind, float trodden, float wet, Lit lit, vec2 frays) {
     vec2 way = to_light.xy / max(length(to_light.xy), 0.05);
     const float STEP_M = 0.035;
     vec2 here = shape_of(kind, place, trodden), there = air.z > 0.0 && kind != ROCK && kind != SAND ? here : shape_of(kind, place + way * STEP_M, trodden); // the light picture: flat
     float rise = clamp((there.x - here.x) / STEP_M, -1.0, 1.0); // towards the light: this side turns from it
     vec3 normal = normalize(vec3(-vForm.zw * 1.8, 1.0)); // told a little more strongly than it is
     float hollow = clamp(1.0 - 3.0 * vHollow, 0.55, 1.25);
-    vec4 tuft = textureLod(uTuftMap, (xy + (grain(place, 7.0).rg - 0.5) * 2.2 + (grain(place, 1.3).rg - 0.5) * 0.8 - map.xy) / map.zw, 0.0);
+    vec4 tuft = textureLod(uTuftMap, (xy + frays * 0.75 - map.xy) / map.zw, 0.0);
     vec3 tint = TINT[kind];
     float moss = HAS_WATER && kind == ROCK ? smoothstep(0.60, 0.74, rough_at(place, 14.0)) * smoothstep(0.65, 0.9, normal.z) : 0.0;
     tint = mix(tint, vec3(0.105, 0.150, 0.045), 0.8 * moss);
     if (kind != ROCK) tint = mix(tint, vec3(0.085, 0.105, 0.040), 0.75 * smoothstep(0.10, 0.6, tuft.r)); // under the grass
-    vec3 stage = less_orange(stage_with(not_shaded, vPos, normal)) * mix(0.45, 1.0, air.z > 0.0 ? vShade : stand_shade(xy, 0.0));
+    vec3 stage = less_orange(stage_facing(lit, normal)) * mix(0.45, 1.0, air.z > 0.0 ? vShade : stand_shade(xy, 0.0));
     float slant = clamp(1.0 - 0.95 * rise, 0.18, 1.9);
     vec3 seen = tint * max(here.y, 0.05) * slant * hollow * mix(1.0, 0.42, wet) * (stage + 0.05);
     seen *= mix(MOON_GAIN, DAY_GAIN, lit_rgb.w);
@@ -215,8 +215,9 @@ float kind_signs(vec2 place, float px_m, int kind) {
     float seen = mix(BODY, mix(0.50 + 0.55 * mid.y, 0.72, quiet_), mid.x);
     return mix(seen, mix(0.95 + 0.80 * top.y, 1.05, quiet_), top.x);
 }
-int kind_at(vec2 xy, vec2 place, vec4 water, float z) {
-    vec2 broad = grain(place, 11.0).rg - 0.5, fine = grain(place, 2.1).rg - 0.5, aside = broad * 2.8 + fine * 1.5;
+int kind_at(vec2 xy, vec2 place, vec4 water, float z, out vec2 aside) {
+    vec2 broad = grain(place, 11.0).rg - 0.5, fine = grain(place, 2.1).rg - 0.5;
+    aside = broad * 2.8 + fine * 1.5;
     float ragged = 0.5 + 0.32 * broad.r + 0.25 * fine.r;
     if (-water.w > ragged) return TRODDEN;
     int kind = ground_at(xy + origin.xy + aside);
@@ -394,17 +395,19 @@ void main() {
         outColour = vec4((BLACK + boulder_over(vec3(0.0), to_world(top), stone, RIVER_STONE_M, on_river_stone(stage), px_m, 0.85)) * world_left(), 1.0);
         return;
     }
-    int kind = kind_at(xy, place, water, z);
+    vec2 frays; // so far off are the kinds of ground asked for: their borders are not straight
+    int kind = kind_at(xy, place, water, z, frays);
     vec3 up = vec3(0.0, 0.0, 1.0), form = normalize(vec3(-vForm.xy, 1.0));
     vec2 rained = !HAS_RAIN || is_wet || kind == SAND || kind == WET_SAND ? vec2(0.0, -1.0) : rain_on(xy);
     if (HAS_RAIN && rained.y > 0.0) discard; // a hole for pond.glsl
     bool is_still = is_wet && length(water.yz) < STILL_MPS;
     bool is_deep = is_wet && water.x > (is_still ? 0.40 : 0.75); // the bed is not seen
     float not_shaded = is_still && is_deep ? 1.0 : is_wet ? lit_at(vec3(top, vPos.z + water.x), up) : lit_at(vPos, form); // the shadow maps are asked once
+    Lit lit = lit_place(not_shaded, vPos, form);
     float wet = max(smoothstep(-0.14, -0.02, water.x), kind == WET_SAND ? mix(0.35, 0.85, smoothstep(0.34, 0.06, z - origin.w)) : 0.0);
     wet = max(wet, rained.x);
     vec4 low = vec4(0.0); // the low layer of the meadow, up to its edge
-    if (!HAS_WATER || !is_wet && kind != ROCK && kind != SAND && kind != WET_SAND) low = low_grass(vPos, Slow(vGround, vSlow.x, vSlow.y, vSlow.z), stage_with(not_shaded, vPos, form), vec3(0.0));
+    if (!HAS_WATER || !is_wet && kind != ROCK && kind != SAND && kind != WET_SAND) low = low_grass(vPos, Slow(vGround, vSlow.x, vSlow.y, vSlow.z, vShade), stage_facing(lit, form), vec3(0.0));
     vec4 large = vec4(-1.0), small = vec4(-1.0); // stones of the bank
     if (!IS_PLAIN && !is_wet && (kind == PEBBLES || (water.x > -0.8 && kind != ROCK && water.w > -0.3))) { // they lie over the rim of the bank
         large = bank_stone(place, vec2(0.0), 0.95, 0.42, 63u);
@@ -412,7 +415,7 @@ void main() {
     }
     // the dear part, the ground itself, only where it is seen: not under closed grass, a stone or deep water
     bool is_hidden = low.a > 0.97 || is_deep || max(large.x, small.x) >= 0.0;
-    vec3 seen = is_hidden ? vec3(0.0) : lit_ground(xy, place, kind, -water.w, wet, not_shaded);
+    vec3 seen = is_hidden ? vec3(0.0) : lit_ground(xy, place, kind, -water.w, wet, lit, frays);
     if (HAS_WATER && kind == WET_SAND) seen += 0.10 * sky_colour(normalize(vec3(way_in.xy, -way_in.z))) * smoothstep(0.30, 0.02, z - origin.w);
     if (is_wet) {
         seen = water_over(water, top, stone, not_shaded, seen, px_m, way_in);
@@ -428,16 +431,16 @@ void main() {
             seen = mix(seen, luminance(seen) * vec3(1.65, 1.28, 0.66), fallen);
             seen *= signs;
         }
-        vec3 light = less_orange(stage_with(not_shaded, vPos, up)) * mix(MOON_GAIN, DAY_GAIN + 0.2, lit_rgb.w);
+        vec3 light = less_orange(stage_facing(lit, up)) * mix(MOON_GAIN, DAY_GAIN + 0.2, lit_rgb.w);
         if (!IS_PLAIN && max(large.x, small.x) > -0.45) {
             seen = boulder_over(seen, place, small, 0.36, light, px_m, 1.0 - 0.45 * wet);
             seen = boulder_over(seen, place, large, 0.95, light, px_m, 1.0 - 0.45 * wet);
         } else if (kind == TRODDEN) {
             seen = boulder_over(seen, place, boulder(place, 0.60, 0.10 - 0.06 * smoothstep(0.6, 0.95, -water.w), 64u), 0.60, light, px_m, 0.9);
         }
-        if (HAS_WATER && (kind == SAND || kind == WET_SAND)) seen = washed_up(xy, place, px_m, kind, seen, stage_with(not_shaded, vPos, up) * mix(MOON_GAIN, 1.0, lit_rgb.w));
+        if (HAS_WATER && (kind == SAND || kind == WET_SAND)) seen = washed_up(xy, place, px_m, kind, seen, stage_facing(lit, up) * mix(MOON_GAIN, 1.0, lit_rgb.w));
         if (HAS_WATER && water.w > 0.05) { // a brook: threads of water between the stones
-            vec3 light_here = stage_with(not_shaded, vPos, up) * mix(MOON_GAIN, 1.0, lit_rgb.w);
+            vec3 light_here = stage_facing(lit, up) * mix(MOON_GAIN, 1.0, lit_rgb.w);
             float drawn = threads(place, water.yz / max(length(water.yz), 0.05), length(water.yz), px_m);
             float in_it = smoothstep(0.16, 0.42, water.w + 0.25 * (rough_at(place, 5.0) - 0.5));
             vec2 mark = signs_on(place, px_m, vec2(0.085, 0.068), water.yz / max(length(water.yz), 0.05), 0.3, 0.95, 33u, FOUR(94, 29, 13, 94));
@@ -449,7 +452,7 @@ void main() {
     if (HAS_CRACKS && !is_wet) {
         vec2 crack = cracked(xy, px_m);
         if (crack.x + crack.y > 0.0) {
-            vec3 fresh_earth = vec3(0.30, 0.21, 0.125) * less_orange(stage_with(not_shaded, vPos, up)) * mix(MOON_GAIN, DAY_GAIN + 0.2, lit_rgb.w);
+            vec3 fresh_earth = vec3(0.30, 0.21, 0.125) * less_orange(stage_facing(lit, up)) * mix(MOON_GAIN, DAY_GAIN + 0.2, lit_rgb.w);
             seen = mix(seen, fresh_earth, 0.9 * crack.y) * (1.0 - 0.92 * crack.x);
         }
     }
