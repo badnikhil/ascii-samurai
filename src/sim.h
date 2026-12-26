@@ -55,8 +55,10 @@
 /*  9 precipitation */
 #include "rain.h"
 /* 10 water */
+#include "knocker_hand.h"
 #include "koi.h"
 #include "puddles.h"
+#include "water_knocker.h"
 /* 11 ground */
 /* 12 fire */
 /* 13 objects */
@@ -145,8 +147,10 @@ typedef struct Sim {
     /*  9 precipitation */
     Rain rain; /* the drops round her; a scene adds what keeps them off (rain_add_cover) */
     /* 10 water */
-    Puddles puddles; /* what of it lies on the ground, by the cells of the ground grid */
-    Koi koi;         /* none until a scene has a pond for them (koi_live_in) */
+    Puddles puddles;      /* what of it lies on the ground, by the cells of the ground grid */
+    Koi koi;              /* none until a scene has a pond for them (koi_live_in) */
+    WaterKnocker knocker; /* none until a scene sets one up (water_knocker_set_up) */
+    KnockerHand knocker_hand;
     /* 11 ground */
     /* 12 fire */
     /* 13 objects */

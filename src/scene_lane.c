@@ -19,6 +19,7 @@ static void setup(Sim *sim);
 static void fence_in(Sim *sim, Vec3 at);
 static void sow(Sim *sim);
 static void add_covers(Sim *sim, float ground_m);
+static void set_up_knocker(Sim *sim, Vec3 at);
 static float bare_at(Vec2 at_m);
 static bool paved_at(Vec2 at_m, FootingKind *out_kind);
 
@@ -73,8 +74,17 @@ static void setup(Sim *sim) {
         water.rocks[i] = (Vec3){ at.x + rock.x, at.y + rock.y, rock.z };
     }
     koi_live_in(&sim->koi, water);
+    set_up_knocker(sim, (Vec3){ at.x, at.y, ground });
     wind_set_mean(&sim->wind, (Vec2)BREEZE_MPS);
     sim_set_calendar(sim, NIGHT_DAY, NIGHT_S);
+}
+
+/* she walks round its frame, not through it; its stone is as low as those of the shore */
+static void set_up_knocker(Sim *sim, Vec3 at) {
+    const Vec3 foot = vec3_add(at, (Vec3)LANE_KNOCKER_M);
+    const Shape frame = shape_post(foot, 0.13f, KNOCKER_AXLE_UP_M);
+    colliders_add(&sim->colliders, &frame, &SURFACE_WOOD);
+    water_knocker_set_up(&sim->knocker, foot, (Vec2)LANE_KNOCKER_WAY, at.z - WATER_UNDER_M);
 }
 
 /* What keeps the rain off, as lane_house.c and lane_pine.c build it: the roof with its eaves, the

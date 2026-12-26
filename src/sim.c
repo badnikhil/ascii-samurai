@@ -16,6 +16,9 @@
 #define STILL_MPS 0.05f     /* of a stone in a pond */
 #define FALL_ASKS_STEPS 64u /* so often how much it has rained: 40 us */
 #define PERCENT 100.0f
+/* the pond keeps some sixteen rings for 3 s, and the koi need some */
+#define KNOCKER_RING_STEPS 12
+#define KNOCKER_RING_KG 0.05f
 
 static void settle_weather(Sim *sim);
 static void sky_of_moment(Sim *sim);
@@ -24,6 +27,7 @@ static Vec2 activity_centre(const Sim *sim);
 static void world_answers_her(Sim *sim);
 static void sink_stones(Sim *sim);
 static void koi_live(Sim *sim);
+static void knocker_goes_on(Sim *sim);
 static void fireflies_live(Sim *sim);
 
 bool sim_init(Sim *sim, const SimConfig *config) {
@@ -170,6 +174,8 @@ void sim_step(Sim *sim, const Input *in) {
     fall_carry_bodies(&water, &sim->bodies, SIM_DT_S);
     sim_hero_end_step(sim, &hero_before);
     /*  7 hero body */
+    knocker_hand_wish(&sim->knocker_hand, &sim->knocker, &sim->gait.body,
+                      in->held[ACT_INTERACT] && sim->sword.move == MOVE_SHEATHED, SIM_DT_S);
     sim_hero_body_step(sim, &water);
     /*  8 vegetation */
     ground_step(&sim->ground, activity_centre(sim), &sim->clock);
@@ -197,6 +203,7 @@ void sim_step(Sim *sim, const Input *in) {
         puddles_tread(&sim->puddles, &sim->gait, &sim->rain);
     }
     koi_live(sim);
+    knocker_goes_on(sim);
     sink_stones(sim);
     if (sim->waterfall.is_there && sim->clock.step % FALL_ASKS_STEPS == 0) {
         const double now = clock_calendar_day(&sim->clock);
@@ -274,6 +281,8 @@ uint32_t sim_hash(const Sim *sim) {
         /* 10 water */
         puddles_hash(&sim->puddles),
         koi_hash(&sim->koi),
+        water_knocker_hash(&sim->knocker),
+        knocker_hand_hash(&sim->knocker_hand),
         fnv1a_bytes(FNV1A_OFFSET_BASIS, &sim->waterfall.fullness, sizeof sim->waterfall.fullness),
         /* 11 ground */
         /* 12 fire */
@@ -378,6 +387,21 @@ static void koi_live(Sim *sim) {
         .rain_mm_h = sim->rain.rate_mm_h,
     };
     koi_step(&sim->koi, &around, SIM_DT_S);
+}
+
+/* it feels her hand and her blade, and what it pours out makes rings on the pond */
+static void knocker_goes_on(Sim *sim) {
+    const SwordSweep *blade = &sim->sword.sweep;
+    const KnockerRod rod = { { blade->prev_base, blade->prev_tip }, { blade->base, blade->tip } };
+    const bool is_drawn = sim->hero_entity != SIM_NO_HERO && sim->sword.move != MOVE_SHEATHED;
+    const KnockerAround around = { sim->rain.rate_mm_h, is_drawn ? &rod : NULL,
+                                   sim->knocker_hand.is_on, KNOCKER_HAND_AT_M };
+    water_knocker_step(&sim->knocker, &around, SIM_DT_S);
+    const float landed_kg = sim->knocker.landed_kg;
+    if (landed_kg > 0 && sim->clock.step % KNOCKER_RING_STEPS == 0) {
+        const Vec2 at = { sim->knocker.landed_at.x, sim->knocker.landed_at.y };
+        koi_add_ring(&sim->koi, at, fminf(0.5f + landed_kg / KNOCKER_RING_KG, 1.6f));
+    }
 }
 
 static void fireflies_live(Sim *sim) {

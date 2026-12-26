@@ -75,6 +75,7 @@ typedef struct { /* what they notice, borrowed for a step */
 void koi_init(Koi *koi, uint32_t seed);
 /* a pond with 5 to KOI_MAX of them, as the seed has it */
 void koi_live_in(Koi *koi, KoiPond pond);
+void koi_add_ring(Koi *koi, Vec2 at_m, float strength);
 void koi_step(Koi *koi, const KoiAround *around, float dt_s);
 uint32_t koi_hash(const Koi *koi);
 

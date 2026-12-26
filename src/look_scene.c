@@ -12,6 +12,7 @@
 #include "hero_head.h"
 #include "hero_katana.h"
 #include "hero_mesh.h"
+#include "look_knocker.h"
 #include "look_things.h"
 #include "sim.h"
 #include "world.h"
@@ -130,6 +131,7 @@ void look_scene_collect(LookScene *look, const LookFrom *from) {
     collect_living(look, from);
     collect_village(look, &sim->village);
     collect_lamps(look, sim);
+    look_knocker_collect(look, &sim->knocker, from->alpha);
     look_things_collect(look, from);
     look_stones_collect(look, from);
     collect_bamboo(look, from);
