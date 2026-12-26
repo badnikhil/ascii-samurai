@@ -108,8 +108,8 @@ TEST_F(Garden, a_wall_holds_what_the_wind_drives) {
     colliders_add(&fixture->sim.colliders, &wall, &SURFACE_STONE);
     step(fixture, 1, (Vec2){ 0, 0 }, false);
     lay(fixture, (Vec2){ 62, 60 }, 1.5f, 300);
-    wind_set_mean(&fixture->sim.wind, (Vec2){ 13, 0 });
-    step(fixture, 60 * 20, (Vec2){ 0, 0 }, false);
+    wind_set_mean(&fixture->sim.wind, (Vec2){ 9, 0 });
+    step(fixture, 60 * 40, (Vec2){ 0, 0 }, false);
     int32_t before_it = 0;
     for (int32_t i = 0; i < fixture->leaves->lying_count; i++) {
         const Vec3 at = fixture->leaves->lying[i].at;
@@ -129,7 +129,7 @@ TEST_F(Garden, an_edge_parts_a_leaf_in_two) {
     leaves_step(fixture->leaves, &fixture->sim);
     CHECK_INT(fixture->leaves->flying_count, 2);
     const Leaf *half = fixture->leaves->flying;
-    CHECK_INT(half[0].mark.along[3] + half[1].mark.along[3], 0);
+    CHECK_INT(half[0].mark.along[3], -half[1].mark.along[3]);
     CHECK(fixture->leaves->flying[0].mark.along[3] != 0);
 }
 

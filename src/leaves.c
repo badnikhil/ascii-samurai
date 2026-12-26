@@ -13,14 +13,13 @@
 
 #define NEW_SEASON_DAYS 3
 #define FREE_M 0.30f        /* so high over what it lands on it begins to come to rest */
-#define LOOKS_DOWN_EVERY 4  /* steps, high up: what is under it */
+#define LOOKS_DOWN_EVERY 4  /* steps: what is under it */
 #define SLICES 24           /* of the lying ones one is asked in a step whether the wind takes it */
 #define HOP_FROM_MPS 6.5f   /* wind at 10 m that lifts the lightest; the last at twice that */
-#define HOP_CHANCE 0.05f
-#define HOLDS_MPS 0.8f      /* air close by that takes up the loosest; the last at 2.4 times */
+#define HOP_CHANCE 0.012f   /* at that wind, more by the cube */
+#define HOLDS_MPS 1.0f      /* air close by that takes up the loosest; the last at 3.4 times */
 #define WET_HOLDS 4.0f
 #define WET_FROM 0.4f
-#define FLOATS_MAX 200
 #define FLOATS_S 240.0f     /* then it is full of water and sinks */
 #define SAILS 0.025f        /* the share of the wind that something flat on water goes with */
 #define RIVER_MPS 0.7f
@@ -88,7 +87,7 @@ void leaves_step(Leaves *leaves, const Sim *sim) {
     take_up(leaves, sim);
     const HatNow hat = hat_now(sim);
     const SwordSweep *sweep = &sim->sword.sweep;
-    int32_t on_hat = 0, afloat = 0;
+    int32_t on_hat = 0, afloat = 0, fresh = 0;
     for (int32_t i = leaves->flying_count - 1; i >= 0; i--) {
         Leaf *leaf = &leaves->flying[i];
         leaf->prev = leaf->at;
@@ -99,26 +98,29 @@ void leaves_step(Leaves *leaves, const Sim *sim) {
             on_hat++;
             stays = rides_hat(leaves, leaf, &hat);
         } else if (leaf->state == LEAF_FLOATS) {
-            stays = ++afloat <= FLOATS_MAX && float_on(leaves, leaf, sim);
+            stays = ++afloat <= LEAVES_AFLOAT_MAX && float_on(leaves, leaf, sim);
         } else {
-            fall(leaves, leaf, sim, (leaves->step + (uint32_t)i) % LOOKS_DOWN_EVERY == 0);
+            fall(leaves, leaf, sim, (leaves->step + leaf->own) % LOOKS_DOWN_EVERY == 0);
             take_seat(leaf, &hat, &on_hat);
             if (sweep->tip_mps > PARTED_FROM_MPS) {
                 part(leaves, i, sweep);
             }
         }
         const Vec2 off = { leaf->at.x - her.x, leaf->at.y - her.y };
-        stays &= vec2_dot(off, off) < LEAVES_REACH_M * LEAVES_REACH_M;
+        stays &= vec2_dot(off, off) < LEAVES_FLY_M * LEAVES_FLY_M;
         if (stays && leaf->state == LEAF_FALLS && leaf->at.z <= leaf->rests_m) {
             const LeafRest rest = { leaf->rests_m, leaf->rests,
                                     leaf->over_water ? UNDER_WATER : UNDER_GROUND };
             leaf_comes_to_rest(leaves, leaf, &rest);
             stays = leaf->state == LEAF_FLOATS;
         }
+        fresh += stays && leaf->is_fresh && leaf->state == LEAF_FALLS;
         if (!stays) {
             leaves->flying[i] = leaves->flying[--leaves->flying_count];
         }
     }
+    leaves->fresh_count = fresh;
+    leaves->afloat_count = afloat;
     leaves_from_trees(leaves, sim);
 }
 
@@ -130,6 +132,7 @@ Leaf leaf_new(LeafKind kind, Vec3 at, int32_t day_of_year, uint32_t own) {
         const char *signs;
     } SORT[LEAF_KINDS] = {
         [LEAF_MAPLE] = { 0.045f, 0.075f, 0.35f, 9, 0.95f, "*YXwyvkW" },
+        [LEAF_CHERRY] = { 0.055f, 0.080f, 0.45f, 10, 0.95f, "%Q&9e*6x" },
         [LEAF_BAMBOO] = { 0.080f, 0.120f, 0.75f, 13, 1.0f, "l|/l)(!l" },
         [LEAF_PETAL] = { 0.022f, 0.030f, 0.45f, 11, 0.55f, "oc'v,ouc" },
     };
@@ -240,7 +243,7 @@ static void fall(Leaves *leaves, Leaf *leaf, const Sim *sim, bool looks_down) {
     if (leaf->phase_rad > TAU_F || leaf->phase_rad < 0) {
         leaf->phase_rad -= copysignf(TAU_F, leaf->phase_rad);
     }
-    if (looks_down || leaf->at.z - leaf->rests_m < FREE_M || leaf->rests_m == -INFINITY) {
+    if (looks_down || leaf->rests_m == -INFINITY) {
         const LeafRest rest = leaf_rest_under(leaves->tops, sim, leaf->at, leaf->own);
         leaf->rests_m = rest.height_m;
         leaf->rests = rest.normal;
@@ -326,7 +329,7 @@ static bool float_on(Leaves *leaves, Leaf *leaf, const Sim *sim) {
     const Vec2 here = { leaf->at.x, leaf->at.y };
     const Vec2 wind = wind_at_ref(&sim->wind, here.x, here.y);
     Vec3 goes = { SAILS * wind.x, SAILS * wind.y, 0 };
-    for (int32_t i = 0; i < LEAF_WHIRLS_MAX; i++) {
+    for (int32_t i = 0; i < leaves->whirl_count; i++) {
         goes = vec3_add(goes, vec3_scale(leaf_whirl_mps(&leaves->whirls[i], leaf->at), 0.25f));
     }
     if (sim->biomes.biome) { /* downhill, as its surface lies */
@@ -374,8 +377,8 @@ static void part(Leaves *leaves, int32_t nth, const SwordSweep *sweep) {
     leaf->rate_radps = 17;
     leaf->falls_mps *= 1.15f;
     Leaf other = *leaf;
-    leaf->mark.along[3] = -64;
-    other.mark.along[3] = 64;
+    leaf->mark.along[3] = -LEAF_HALF;
+    other.mark.along[3] = LEAF_HALF;
     other.rate_radps = -14;
     other.heading_rad += PI_F;
     other.own = hash_u32(leaf->own);
@@ -386,9 +389,11 @@ static void part(Leaves *leaves, int32_t nth, const SwordSweep *sweep) {
 
 /* what moving air takes from the ground */
 static void take_up(Leaves *leaves, const Sim *sim) {
-    for (int32_t w = 0; w < LEAF_WHIRLS_MAX; w++) {
+    for (int32_t w = 0; w < leaves->whirl_count; w++) {
         const LeafWhirl *whirl = &leaves->whirls[w];
-        if (whirl->age_s >= whirl->lasts_s) {
+        /* PERF: a gust asks all that lie one step in four; what she stirs is there at once */
+        if (!whirl->is_hers && ((leaves->step + (uint32_t)w) % 4 != 0 ||
+                                leaves->flying_count > LEAVES_WHIRLED_MAX)) {
             continue;
         }
         const float reach_m = 2 * whirl->wide_m;
@@ -402,8 +407,10 @@ static void take_up(Leaves *leaves, const Sim *sim) {
             const uint32_t own = hash2_u32(floor_to_i32(at.x * 512), floor_to_i32(at.y * 512), 5);
             const bool is_wet = puddles_wetness_at(&sim->puddles, (Vec2){ at.x, at.y }) > WET_FROM;
             const float holds =
-                HOLDS_MPS * (1 + 1.4f * unit_from_u32(own)) * (is_wet ? WET_HOLDS : 1);
-            if (vec3_len(mps) > holds) {
+                HOLDS_MPS * (1 + 2.4f * unit_from_u32(own)) * (is_wet ? WET_HOLDS : 1);
+            const Vec2 wind = sim->wind.mean_mps;
+            if (vec3_len(mps) > holds &&
+                (whirl->is_hers || !leaf_is_sheltered(leaves->tops, sim, at, wind))) {
                 lift(leaves, i, vec3_scale(mps, 0.7f));
             }
         }
@@ -421,8 +428,10 @@ static void take_up(Leaves *leaves, const Sim *sim) {
             continue;
         }
         const Vec2 wind = wind_at_ref(&sim->wind, at.x, at.y);
-        const float mps = vec2_len(wind);
-        if (mps < HOP_FROM_MPS * (1 + leaf_chance(leaves)) || leaf_chance(leaves) > HOP_CHANCE ||
+        const float mps = vec2_len(wind), hard = mps / HOP_FROM_MPS;
+        const bool goes = leaf_chance(leaves) < HOP_CHANCE * hard * hard * hard;
+        if (!goes || mps < HOP_FROM_MPS * (1 + leaf_chance(leaves)) ||
+            leaves->flying_count - leaves->fresh_count - leaves->afloat_count > LEAVES_HOP_MAX ||
             puddles_wetness_at(&sim->puddles, (Vec2){ at.x, at.y }) > WET_FROM ||
             leaf_is_sheltered(leaves->tops, sim, at, wind)) {
             continue;
@@ -482,6 +491,7 @@ static LeafMark mark_at(const Leaf *leaf, float back_s) {
     mark.along[0] = (int8_t)(127 * along.x);
     mark.along[1] = (int8_t)(127 * along.y);
     mark.along[2] = (int8_t)(127 * along.z);
+    mark.along[3] = (int8_t)(mark.along[3] + (int32_t)(LEAF_FREE * free));
     mark.normal[0] = (int8_t)(127 * normal.x);
     mark.normal[1] = (int8_t)(127 * normal.y);
     mark.normal[2] = (int8_t)(127 * normal.z);

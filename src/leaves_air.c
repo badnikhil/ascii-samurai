@@ -8,14 +8,17 @@
 #define STIRS_FROM_MPS 0.6f
 #define DRAGS 0.50f        /* the air at her legs goes with this share of her speed */
 #define PARTS 0.35f        /* and to the sides with this */
-#define ROLL_EVERY_M 0.75f /* behind her: one to the left, one to the right */
-#define ROLL_FROM_MPS 2.2f /* a walk leaves none that would lift a leaf */
+#define ROLL_EVERY_M 0.42f /* behind her: one to the left, one to the right */
+#define ROLL_FROM_MPS 1.8f /* a walk leaves none that would lift a leaf */
 #define BLADE_FROM_MPS 5.0f
 #define BLADE_DRAGS 0.30f
 #define BLADE_MOST_MPS 6.0f
 /* a whirl of the gusts: it begins where leaves lie */
 #define WHIRL_FROM_MPS 5.0f
-#define WHIRL_PER_S 0.35f /* at WHIRL_FROM_MPS, more by the cube */
+#define WHIRL_PER_S 0.6f /* at WHIRL_FROM_MPS, more by the cube, but no more than ... */
+#define WHIRLS_MOST_PER_S 0.9f
+#define GUST_OVER_MEAN 1.1f /* a steady wind makes none */
+#define GUST_WHIRLS_MAX 5
 #define SHOCK_LIFTS 0.35f
 #define UP_AND_DOWN 0.45f /* gusts upwards against those along: some half, near the ground */
 #define UP_FULL_M 3.0f
@@ -25,22 +28,20 @@
 static void begin_whirls(Leaves *leaves, const Sim *sim);
 
 void leaf_whirl_add(Leaves *leaves, const LeafWhirl *whirl) {
-    int32_t place = 0;
-    for (int32_t i = 0; i < LEAF_WHIRLS_MAX; i++) { /* a free one, else the one nearest its end */
-        const LeafWhirl *old = &leaves->whirls[i], *best = &leaves->whirls[place];
-        if (old->lasts_s - old->age_s < best->lasts_s - best->age_s) {
-            place = i;
-        }
+    if (leaves->whirl_count < LEAF_WHIRLS_MAX) {
+        leaves->whirls[leaves->whirl_count++] = *whirl;
     }
-    leaves->whirls[place] = *whirl;
 }
 
 void leaf_whirls_step(Leaves *leaves, const Sim *sim) {
-    for (int32_t i = 0; i < LEAF_WHIRLS_MAX; i++) {
+    for (int32_t i = leaves->whirl_count - 1; i >= 0; i--) {
         LeafWhirl *whirl = &leaves->whirls[i];
         whirl->age_s += SIM_DT_S;
         whirl->at.x += whirl->goes_mps.x * SIM_DT_S;
         whirl->at.y += whirl->goes_mps.y * SIM_DT_S;
+        if (whirl->age_s >= whirl->lasts_s) {
+            *whirl = leaves->whirls[--leaves->whirl_count];
+        }
     }
     begin_whirls(leaves, sim);
     if (sim->hero_entity == SIM_NO_HERO) {
@@ -51,11 +52,12 @@ void leaf_whirls_step(Leaves *leaves, const Sim *sim) {
     if (mps > STIRS_FROM_MPS) { /* these last for one step: she brings the next */
         leaf_whirl_add(leaves, &(LeafWhirl){ .at = her->pos,
                                              .goes_mps = vec3_scale(her->vel, DRAGS),
-                                             .wide_m = 0.34f,
+                                             .wide_m = 0.28f,
                                              .high_m = 1.7f,
                                              .lifts_mps = 0.30f * mps,
                                              .spreads_mps = PARTS * mps,
-                                             .lasts_s = 0.9f * SIM_DT_S });
+                                             .lasts_s = 0.9f * SIM_DT_S,
+                                             .is_hers = true });
     }
     leaves->ran_m += mps > ROLL_FROM_MPS && her->grounded ? mps * SIM_DT_S : 0;
     if (leaves->ran_m > ROLL_EVERY_M) {
@@ -68,11 +70,12 @@ void leaf_whirls_step(Leaves *leaves, const Sim *sim) {
                                              her->pos.y - 0.35f * way.y + side * 0.2f * way.x,
                                              her->pos.z },
                                      .goes_mps = vec3_scale(her->vel, 0.28f),
-                                     .wide_m = lerpf(0.30f, 0.50f, leaf_chance(leaves)),
-                                     .high_m = 1.5f,
+                                     .wide_m = lerpf(0.40f, 0.65f, leaf_chance(leaves)),
+                                     .high_m = 2.0f,
                                      .turns_mps = side * turns,
-                                     .lifts_mps = 0.55f * mps,
-                                     .lasts_s = lerpf(0.6f, 1.1f, leaf_chance(leaves)) });
+                                     .lifts_mps = 0.85f * mps,
+                                     .lasts_s = lerpf(0.8f, 1.4f, leaf_chance(leaves)),
+                                     .is_hers = true });
     }
     const SwordSweep *sweep = &sim->sword.sweep;
     if (sweep->tip_mps > BLADE_FROM_MPS) {
@@ -86,7 +89,8 @@ void leaf_whirls_step(Leaves *leaves, const Sim *sim) {
                                      .wide_m = 0.45f,
                                      .high_m = 1.4f,
                                      .lifts_mps = 0.25f * fminf(fast, BLADE_MOST_MPS),
-                                     .lasts_s = 0.9f * SIM_DT_S });
+                                     .lasts_s = 0.9f * SIM_DT_S,
+                                             .is_hers = true });
     }
 }
 
@@ -100,18 +104,20 @@ static void begin_whirls(Leaves *leaves, const Sim *sim) {
     const Vec3 at = leaves->lying[nth < leaves->lying_count ? nth : 0].at;
     const Vec2 wind = wind_at_ref(&sim->wind, at.x, at.y);
     const float mps = vec2_len(wind), hard = mps / WHIRL_FROM_MPS;
-    if (hard < 1 || leaf_chance(leaves) > WHIRL_PER_S * hard * hard * hard * SIM_DT_S) {
+    const float per_s = fminf(WHIRL_PER_S * hard * hard * hard, WHIRLS_MOST_PER_S);
+    if (hard < 1 || mps < GUST_OVER_MEAN * vec2_len(sim->wind.mean_mps) ||
+        leaves->whirl_count > GUST_WHIRLS_MAX || leaf_chance(leaves) > per_s * SIM_DT_S) {
         return;
     }
-    const float strong = fminf(hard, 2.2f);
+    const float strong = fminf(hard, 1.7f);
     const LeafWhirl whirl = {
         .at = at,
         .goes_mps = { 0.28f * wind.x, 0.28f * wind.y, 0 },
-        .wide_m = lerpf(0.45f, 1.0f, leaf_chance(leaves)),
+        .wide_m = lerpf(0.6f, 1.5f, leaf_chance(leaves)),
         .high_m = lerpf(1.6f, 3.0f, leaf_chance(leaves)),
         .turns_mps = (leaf_chance(leaves) < 0.5f ? -1.9f : 1.9f) * strong,
         .lifts_mps = 1.5f * strong,
-        .spreads_mps = -0.45f * strong,
+        .spreads_mps = -0.15f * strong,
         .lasts_s = lerpf(1.8f, 3.6f, leaf_chance(leaves)),
     };
     leaf_whirl_add(leaves, &whirl);
@@ -122,7 +128,7 @@ Vec3 leaf_whirl_mps(const LeafWhirl *whirl, Vec3 at) {
     const Vec2 off = { at.x - whirl->at.x, at.y - whirl->at.y };
     const float r2 = vec2_dot(off, off) / (whirl->wide_m * whirl->wide_m);
     const float up = (at.z - whirl->at.z) / whirl->high_m;
-    if (r2 > 4 || up < -0.2f || up > 1 || whirl->age_s >= whirl->lasts_s) {
+    if (r2 > 4 || up < -0.2f || up > 1) {
         return (Vec3){ 0, 0, 0 };
     }
     const float r = sqrtf(r2), life = whirl->age_s / whirl->lasts_s;
@@ -148,7 +154,7 @@ Vec3 leaf_air_mps(const Leaves *leaves, const Sim *sim, Vec3 at, float ground_m)
     const Vec2 twin = vec2_sub(wind_at_ref(&sim->wind, at.x + TWIN_X_M, at.y + TWIN_Y_M),
                                sim->wind.mean_mps);
     air.z = UP_AND_DOWN * fminf(up_m / UP_FULL_M, 1) * (twin.x + twin.y);
-    for (int32_t i = 0; i < LEAF_WHIRLS_MAX; i++) {
+    for (int32_t i = 0; i < leaves->whirl_count; i++) {
         air = vec3_add(air, leaf_whirl_mps(&leaves->whirls[i], at));
     }
     if (sim->shock.is_on) {

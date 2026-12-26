@@ -5,7 +5,8 @@
 #include "rain_map.h"
 #include "sim.h"
 
-#define LEAVES_REACH_M 26.0f /* farther from her than this there are none */
+#define LEAVES_REACH_M 26.0f /* farther from her than this none lie ... */
+#define LEAVES_FLY_M 16.0f   /* ... and none fly: out of the picture, also from far off */
 
 /* leaves_tops.c: what a leaf comes down on or is stopped by */
 struct LeafTops {

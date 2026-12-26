@@ -15,16 +15,25 @@
 #include "must_check.h"
 #include "vec.h"
 
-#define LEAVES_FLYING_MAX 600 /* no more come loose while so many fly */
+#define LEAVES_FLYING_MAX 1000
+/* the shares of it: fresh from a tree, hopping over the ground, afloat; the rest is for whirls and
+ * for what she kicks up */
+#define LEAVES_FRESH_MAX 600
+#define LEAVES_HOP_MAX 100
+#define LEAVES_WHIRLED_MAX 750 /* so many in all, and a gust takes up no more */
+#define LEAVES_AFLOAT_MAX 150
 #define LEAVES_LYING_MAX 8192 /* one more takes the place of another */
-#define LEAF_WHIRLS_MAX 16
+#define LEAF_WHIRLS_MAX 24
 
-typedef enum { LEAF_MAPLE, LEAF_BAMBOO, LEAF_PETAL, LEAF_KINDS } LeafKind;
+typedef enum { LEAF_MAPLE, LEAF_CHERRY, LEAF_BAMBOO, LEAF_PETAL, LEAF_KINDS } LeafKind;
 
+#define LEAF_HALF 42
+#define LEAF_FREE 20
 typedef struct { /* one leaf as leaves.glsl reads it */
     Vec3 at;     /* its middle, in the world */
-    int8_t along[4];  /* 127 is 1: unit, from its stalk to its tip; then the half that is left of
-                         it: 0 both, -64 the left one, 64 the right one */
+    int8_t along[4];  /* 127 is 1: unit, from its stalk to its tip; then LEAF_HALF times
+                         the half that is left of it (-1 the left one, 1 the right one, 0 both),
+                         and up to LEAF_FREE more the freer it flies */
     int8_t normal[4]; /* unit, out of its face; then its length, mm */
     uint8_t look[4];  /* the square root of its colour; its sign */
 } LeafMark;
@@ -45,6 +54,7 @@ typedef struct {
     bool over_water;
     Vec3 on_hat_m;                  /* LEAF_ON_HAT: where, in the frame of the hat */
     LeafState state;
+    bool is_fresh; /* it has not lain yet */
     LeafKind kind;
     float age_s;
     uint32_t own; /* a number of its own */
@@ -58,19 +68,21 @@ typedef struct {
     float wide_m, high_m;
     float turns_mps, lifts_mps, spreads_mps; /* round it, up, and away from its middle */
     float age_s, lasts_s;
+    bool is_hers;
 } LeafWhirl;
 
 struct Sim;
 struct LeafTops;
 typedef struct Leaves {
     Leaf flying[LEAVES_FLYING_MAX];
-    int32_t flying_count;
+    int32_t flying_count, fresh_count, afloat_count; /* the last two: of the last step */
     LeafMark lying[LEAVES_LYING_MAX];
     uint8_t lying_kind[LEAVES_LYING_MAX]; /* LeafKind */
     int32_t lying_count;
     uint32_t lying_changes;       /* so many so far: how the card's copy notices */
     int32_t next_out;             /* of the lying ones, when there is no room */
-    LeafWhirl whirls[LEAF_WHIRLS_MAX]; /* age_s >= lasts_s: free */
+    LeafWhirl whirls[LEAF_WHIRLS_MAX];
+    int32_t whirl_count;
     float ran_m;                  /* since the last whirl behind her */
     uint32_t cut;                 /* so many her blade has parted so far */
     uint32_t made;                /* every chance is a hash of this count */
