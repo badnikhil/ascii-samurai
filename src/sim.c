@@ -88,6 +88,9 @@ bool sim_init_with_terrain(Sim *sim, const SimConfig *config, int32_t posts_x, i
                       rng_stream_seed(config->seed, RNG_STREAM_BAMBOO))) {
         goto fail;
     }
+    if (!trees_init(&sim->trees, TREES_DEFAULT_CAPACITY)) {
+        goto fail;
+    }
     /*  9 precipitation */
     rain_init(&sim->rain, rng_stream_seed(config->seed, RNG_STREAM_RAIN));
     /* 10 water */
@@ -123,6 +126,7 @@ void sim_shutdown(Sim *sim) {
     puddles_shutdown(&sim->puddles);
     /*  9 precipitation */
     /*  8 vegetation */
+    trees_shutdown(&sim->trees);
     bamboo_shutdown(&sim->bamboo);
     grass_shutdown(&sim->grass);
     ground_shutdown(&sim->ground);
@@ -188,6 +192,7 @@ void sim_step(Sim *sim, const Input *in) {
     }
     bamboo_set_day(&sim->bamboo, &sim->colliders, sim->clock.day_of_year);
     bamboo_step(&sim->bamboo, &sim->wind, activity_centre(sim), SIM_DT_S);
+    trees_step(&sim->trees, &sim->wind, activity_centre(sim), SIM_DT_S);
     /*  9 precipitation */
     rain_step(&sim->rain,
               &(RainAround){ &sim->atmosphere, &sim->wind, &sim->terrain, &sim->colliders,
@@ -273,6 +278,7 @@ uint32_t sim_hash(const Sim *sim) {
         ground_hash(&sim->ground),
         grass_hash(&sim->grass),
         bamboo_hash(&sim->bamboo),
+        trees_hash(&sim->trees),
         /*  9 precipitation */
         rain_hash(&sim->rain),
         /* 10 water */
