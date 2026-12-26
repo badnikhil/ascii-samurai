@@ -28,7 +28,7 @@ case "$place" in
   duel)    s=fight h=7.4 ;;
   bamboo)  s=bamboo h=12.5 ;;
   forest)  at=forest h=16 ;;
-  dusk)    at=village:9.5:22.5 day=188 h=18.6 ;; # a clear evening: hold Q and look up
+  dusk)    at=pond:17:-2 h=18.9 o=165:15:16 ;; # a clear evening: hold Q and look up
   knocker) s=knocker h=18.5 ;;
   bandits|bones|core|exchange|fight|fireflies|flat|hero|island|lane|meadow|pins|shadows|sky|slash|slope|trees|weather|windtunnel) s=$place ;;
   *) echo "./play knows no \"$place\". Places: village sun sunset lake beach river waterfall house meadow bamboo forest dusk knocker duel"

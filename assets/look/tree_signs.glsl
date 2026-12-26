@@ -71,6 +71,8 @@ void main() {
     }
     vec3 seen = colour * stage_there(pos, normal, aColour.w) * 2.6 * mix(1.0, 0.62, lit_rgb.w);
     vColour = seen * min(1.0, mix(MOST_NIGHT, MOST_DAY, lit_rgb.w) / max(luminance(seen), 1e-4)) * shade;
+    if (has_snow() && uWood < 0.5 && unit(hash_u(aSeed ^ 57u)) < smoothstep(0.15, 0.65, normal.z) * smoothstep(0.0, 0.03, snow_lies.y)) // it lies on the crowns
+        vColour = snow_light(stage_there(pos, normal, aColour.w), 1.0, normal) * mix(0.55, 1.05, any) * mix(0.6, 1.0, shade);
     // What stands far on this side of her is dark: it frames the picture and does not cover it.
     float from_eye = length(eye.xyz - aAt.xyz) / length(eye.xyz - her.xyz);
     vColour *= mix(0.16, 1.0, smoothstep(0.50, 0.85, from_eye));
