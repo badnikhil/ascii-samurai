@@ -107,7 +107,7 @@ void main() {
     int stuff = int(aStuff);
     vec3 pos = swung(aPos + uFrom, aLamp), way = seen_from() - pos;
     float far = length(way), facing = dot(aNormal, way) / far;
-    vec3 across = normalize(cross(aNormal, aGrain));
+    vec3 grain_ = swing_way(aGrain, aLamp), across = normalize(cross(swing_way(aNormal, aLamp), grain_)); // the light goes by where it hangs at rest: that chooses its signs
     float any = unit(aSeed), other = unit(hash_u(aSeed ^ 5u));
     float open;
     vec3 unlit = stage_unlit(pos + aNormal * 0.02, aNormal, open), lamps = lamp_seen(aLamps.x);
@@ -140,7 +140,7 @@ void main() {
         across = normalize(cross(way, aGrain));
         fill = vec2(1.0);
     }
-    pos += (across * corner.x * aHalf.x * fill.x + aGrain * corner.y * aHalf.y * fill.y) * size + aNormal * 0.006;
+    pos += (across * corner.x * aHalf.x * fill.x + grain_ * corner.y * aHalf.y * fill.y) * size + aNormal * 0.006;
     vEdge = stuff != NEEDLE ? 0.0 : glyph == 0.0 ? 2.0 : 1.0;
     vGlyph = glyph;
     vColour = seen * world_left(stuff == PAPER || stuff == LAMP || stuff == FIRE || stuff == SHOJI || stuff == LANTERN || stuff == FLAME);

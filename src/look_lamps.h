@@ -3,6 +3,7 @@
  * sim knows nothing of it. glr_lamps.c works out their shadows, lamps.glsl their light. */
 #ifndef LOOK_LAMPS_H
 #define LOOK_LAMPS_H
+#include "lantern_swing.h"
 #include "look_set.h"
 #include "sky_light.h"
 #include "wind.h"
@@ -49,13 +50,16 @@ typedef struct {
     Vec4 state[LOOK_LAMPS];          /* tilt east and north, height of the hook, 0 out .. 1 lit */
     LampLight lights[LAMPS_SHINING]; /* a lamp keeps its place here as long as it is near */
     float haze;                      /* look_lamp_haze */
+    /* of those that hang: before and after the last step of the simulation that they have seen */
+    LanternSwing swing_before[LOOK_LAMPS], swing[LOOK_LAMPS];
+    int32_t swung_steps, swinging; /* the number of that step; how many lamps they are of */
 } LookLamps;
 
 typedef struct {
     const SkyLight *sky;
     const WindField *wind;
     double calendar_day; /* clock_calendar_day */
-    float time_s;        /* of play */
+    float time_s; /* of play; the lanterns swing on by the steps since the last time */
     uint32_t seed;       /* of RNG_STREAM_LAMPS */
     float dusk;          /* LookLight.lamps */
     Vec3 origin, her;    /* metres in the world */

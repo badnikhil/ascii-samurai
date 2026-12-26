@@ -17,7 +17,7 @@ uniform sampler2D uPicture, uGlow, uDepth;
 uniform int uStep;     // 0 what is bright, 1 down, 2 up
 uniform float uShare; // of the coarser copy
 out vec4 outColour;
-const float AIR_REACH_M = 3.5, AIR_ROUND_M = 0.16, AIR_WIDEST = 0.16, AIR_SHINES = 0.022; // by eye; the second: about the paper itself; the third: against the way to the lamp, half the height of the picture
+const float AIR_REACH_M = 3.5, AIR_ROUND_M = 0.16, AIR_WIDEST = 0.16, AIR_SHINES = 0.015; // by eye; the second: about the paper itself; the third: against the way to the lamp, half the height of the picture
 // The light of the lamps that damp air scatters to the eye, all along the line of sight as far as the picture is
 // deep there: so a post in front of a lamp stays dark. Doors are left out, their light comes from a whole wall.
 vec3 lit_air() {
@@ -34,7 +34,7 @@ vec3 lit_air() {
         float reach = min(AIR_REACH_M, AIR_WIDEST * along); // close to the eye it would fill the whole picture
         if (reach <= 0.0 || far2 > reach * reach) continue;
         float far_m = sqrt(far2 + AIR_ROUND_M * AIR_ROUND_M), edge = 1.0 - far2 / (reach * reach);
-        if (i < LAMPS_WITH_SHADOW && lamp_door[i].w > 0.0) halo *= lamp_free(i, eye.xyz + way * min(along, deep_m - 0.05), lamp_now[i].xyz); // where the ray comes nearest to it
+        if (i < LAMPS_WITH_SHADOW && lamp_door[i].w > 0.0) halo *= 0.35 * lamp_free(i, eye.xyz + way * min(along, deep_m - 0.05), lamp_now[i].xyz); // where the ray comes nearest to it; the air of a room is drier
         float seen = (atan((deep_m - along) / far_m) + atan(along / far_m)) / far_m;
         sum += lamp_now[i].w * halo * seen * edge * edge * smoothstep(-0.8, -0.1, deep_m - along); // none in front of what hides it
     }
@@ -42,7 +42,7 @@ vec3 lit_air() {
 }
 // Only what shines itself or throws the sun back. Paper with a flame behind it is no brighter than a lit stone, but
 // it is redder: it glows from a lower edge. She does not, her white silk would burn out; what flies before her does.
-const vec2 GLOWS_BY_DAY = vec2(0.55, 1.35), GLOWS_BY_NIGHT = vec2(0.75, 1.7), PAPER_GLOWS = vec2(0.12, 0.60), ON_HER = vec2(2.3, 3.4); // by eye
+const vec2 GLOWS_BY_DAY = vec2(0.55, 1.35), GLOWS_BY_NIGHT = vec2(0.75, 1.7), PAPER_GLOWS = vec2(0.30, 1.00), ON_HER = vec2(2.3, 3.4); // by eye
 uniform sampler2D uHerForm;
 vec3 bright(vec2 uv) {
     vec3 seen = max(texture(uPicture, uv).rgb, 0.0);

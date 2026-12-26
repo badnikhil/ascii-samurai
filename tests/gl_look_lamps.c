@@ -180,7 +180,8 @@ TEST_F(Lane, lantern_swings_and_paper_goes_dark_with_its_house) {
             scene_step(&fixture->scene, &still);
         }
         REQUIRE(take(fixture, (Change){ 0 }, whole)); /* by day no flame flickers */
-        REQUIRE(take(fixture, (Change){ .later_s = 0.5f }, other));
+        /* half a swing takes 0.75 s: after a whole one it would be where it was */
+        REQUIRE(take(fixture, (Change){ .later_s = 0.9f }, other));
         swung[w] = changed_in(whole, other, (PixelBox){ 0, 0, FB_W, FB_H });
     }
     CHECK_INT(swung[0], 0);
