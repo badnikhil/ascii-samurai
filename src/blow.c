@@ -24,7 +24,9 @@
 #define SAME_CUT_STEPS 8 /* the edge on its way through one thing is one mark */
 
 static void note_way(Blow *blow, const HeroSword *sword);
-static void note_mark(Blow *blow, const Sim *sim);
+static void note_mark(Blow *blow, const Sim *sim, const BladeStrike *strike);
+static BladeStrike strike_of(const BladeStrike *strike, const BladeThrough *through);
+static bool severs(const BladeStrike *strike);
 static BlowMark mark_of(const Blow *blow, const BladeStrike *strike, const HeroSword *sword,
                         const Sim *sim);
 static void lay_round(BlowMark *mark, const Shape *shape, Vec3 plane);
@@ -41,8 +43,15 @@ void blow_step(Blow *blow, const Sim *sim) {
     }
     note_way(blow, &sim->sword);
     if (sim->sword.steps_since_strike == 0 && sim->sword.last_strike.kind != STRIKE_NONE) {
-        note_mark(blow, sim);
-        if (blow->breath_steps == 0 && sim->sword.last_strike.energy_j >= BREATH_FROM_J) {
+        const BladeStrike *strike = &sim->sword.last_strike;
+        for (int32_t i = 0; i < strike->through_count; i++) {
+            const BladeStrike one = strike_of(strike, &strike->through[i]);
+            if (strike->through[i].is_out) {
+                note_mark(blow, sim, &one);
+            }
+        }
+        note_mark(blow, sim, strike);
+        if (blow->breath_steps == 0 && (strike->energy_j >= BREATH_FROM_J || severs(strike))) {
             blow->breath_steps = 1;
         }
     }
@@ -73,8 +82,26 @@ static void note_way(Blow *blow, const HeroSword *sword) {
     }
 }
 
-static void note_mark(Blow *blow, const Sim *sim) {
-    const BladeStrike *strike = &sim->sword.last_strike;
+/* each of several that were cut in one step gets its own ring */
+static BladeStrike strike_of(const BladeStrike *strike, const BladeThrough *through) {
+    BladeStrike one = *strike;
+    one.kind = STRIKE_THROUGH;
+    one.collider = through->collider;
+    one.body = BODY_NONE;
+    one.at = through->at;
+    one.energy_j = fmaxf(through->energy_j, through->is_severed ? MARK_FROM_J : 0);
+    return one;
+}
+
+static bool severs(const BladeStrike *strike) {
+    bool any = false;
+    for (int32_t i = 0; i < strike->through_count; i++) {
+        any = any || (strike->through[i].is_out && strike->through[i].is_severed);
+    }
+    return any;
+}
+
+static void note_mark(Blow *blow, const Sim *sim, const BladeStrike *strike) {
     for (int32_t i = 0; i < blow->mark_count; i++) {
         const BlowMark *old = &blow->marks[i];
         if (strike->collider != COLLIDER_NONE && old->thing == strike->collider &&

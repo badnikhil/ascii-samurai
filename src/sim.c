@@ -3,6 +3,7 @@
 #include <math.h>
 #include <string.h>
 
+#include "bamboo_fall.h"
 #include "fnv.h"
 #include "grass_bodies.h"
 #include "grass_growth.h"
@@ -22,6 +23,8 @@ static void sky_of_moment(Sim *sim);
 static GroundRect ground_extent_of(const Terrain *terrain);
 static Vec2 activity_centre(const Sim *sim);
 static void world_answers_her(Sim *sim);
+static void blade_meets_bamboo(Sim *sim);
+static BambooAround bamboo_around(Sim *sim);
 static void sink_stones(Sim *sim);
 static void koi_live(Sim *sim);
 static void fireflies_live(Sim *sim);
@@ -183,7 +186,10 @@ void sim_step(Sim *sim, const Input *in) {
         world_answers_her(sim);
     }
     bamboo_set_day(&sim->bamboo, &sim->colliders, sim->clock.day_of_year);
+    blade_meets_bamboo(sim);
     bamboo_step(&sim->bamboo, &sim->wind, activity_centre(sim), SIM_DT_S);
+    const BambooAround around_bamboo = bamboo_around(sim);
+    bamboo_fall_step(&sim->bamboo, &sim->colliders, &around_bamboo, SIM_DT_S);
     /*  9 precipitation */
     rain_step(&sim->rain,
               &(RainAround){ &sim->atmosphere, &sim->wind, &sim->terrain, &sim->colliders,
@@ -348,6 +354,25 @@ static Vec2 activity_centre(const Sim *sim) {
     }
     const Vec3 hero = sim->world.ents[sim->hero_entity].pos;
     return (Vec2){ hero.x, hero.y };
+}
+
+static void blade_meets_bamboo(Sim *sim) {
+    const HeroSword *sword = &sim->sword;
+    if (sim->hero_entity != SIM_NO_HERO && !sim->duel.runs && sword->steps_since_strike == 0) {
+        const Vec3 tip_mps =
+            vec3_scale(vec3_sub(sword->sweep.tip, sword->sweep.prev_tip), 1 / SIM_DT_S);
+        const BambooAround around = bamboo_around(sim);
+        bamboo_feel_blade(&sim->bamboo, &sim->colliders, &sword->last_strike, tip_mps, &around);
+    }
+}
+
+static BambooAround bamboo_around(Sim *sim) {
+    const bool has_her = sim->hero_entity != SIM_NO_HERO;
+    return (BambooAround){ .wind = &sim->wind,
+                           .terrain = &sim->terrain,
+                           .leaves = &sim->clippings,
+                           .her = has_her ? &sim->world.ents[sim->hero_entity].pos : NULL,
+                           .calendar_day = (float)clock_calendar_day(&sim->clock) };
 }
 
 /* The ground under a pond does not know of its water. What has gone in stays where it went in. */

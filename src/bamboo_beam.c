@@ -52,6 +52,22 @@ BambooBeam bamboo_beam(float height_m, float radius_m, float leaf_from) {
     return (BambooBeam){ inertia, slowest_per_s2(&sum), drag_n * arm_m / inertia };
 }
 
+Vec3 bamboo_axis(const BambooCulm *culm, Vec2 lean, float s) {
+    const float l2 = vec2_dot(lean, lean), s2 = s * s, s4 = s2 * s2;
+    const float aside = s2 * s * (1.0f / 3 - l2 * s4 * (1.0f / 42 - l2 * s4 / 1320));
+    const float up = s * (1 - l2 * s4 * (0.1f - l2 * s4 / 216));
+    return vec3_scale((Vec3){ aside * lean.x, aside * lean.y, up }, culm->height_m);
+}
+
+float bamboo_stiffness_nm2(const BambooCulm *culm, float s) {
+    return slice_at(culm, s).bends;
+}
+
+float bamboo_kg_per_m(const BambooCulm *culm, float s) {
+    const Slice slice = slice_at(culm, s);
+    return slice.kg / slice.metre_m;
+}
+
 static Slice slice_at(const BambooCulm *culm, float s) {
     const float wall = 1 - INNER_PART * INNER_PART;
     const float bends = 1 - INNER_PART * INNER_PART * INNER_PART * INNER_PART;

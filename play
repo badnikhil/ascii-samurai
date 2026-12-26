@@ -1,6 +1,6 @@
 #!/bin/bash
 # Starts the game in the 3D view at a place, in plain words:
-# ./play [village|sun|sunset|lake|beach|river|waterfall|house|meadow|bamboo|duel|SCENE] [hour] [rain|storm|mm/h] [more options of ./game]
+# ./play [village|sun|sunset|lake|beach|river|waterfall|house|meadow|bamboo|grove|duel|SCENE] [hour] [rain|storm|mm/h] [more options of ./game]
 # without anything: on the island, near the village. Best picture: HIGH=1 ./play ...
 cd "$(dirname "$0")" || exit 1
 s=island at= o= h=18 day=172 place=village
@@ -25,9 +25,10 @@ case "$place" in
   waterfall) at=waterfall day=188 h=15.5 ;; # a clear day with a rainbow
   house)   s=lane h=19.2 ;;
   duel)    s=fight h=7.4 ;;
-  bamboo)  s=bamboo h=12.5 ;;
+  bamboo)  s=bamboocut day=200 h=17.4 ;; # J cuts; the grove itself by day: ./play grove
+  grove)   s=bamboo h=12.5 ;;
   bandits|bones|core|fight|fireflies|flat|hero|island|lane|meadow|pins|shadows|sky|slash|slope|weather|windtunnel) s=$place ;;
-  *) echo "./play knows no \"$place\". Places: village sun sunset lake beach river waterfall house meadow bamboo duel"
+  *) echo "./play knows no \"$place\". Places: village sun sunset lake beach river waterfall house meadow bamboo grove duel"
      echo "then, if you like: the hour (0 to 24), and rain or storm. Example: ./play beach 17 rain"; exit 1 ;;
 esac
 h=${hour:-$h}

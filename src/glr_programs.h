@@ -68,6 +68,7 @@ typedef enum {
     PROGRAM_FIREFLIES,
     PROGRAM_BLOW,
     PROGRAM_BAMBOO,
+    PROGRAM_BAMBOO_CUT, /* stumps and what fell from them */
     PROGRAM_GLOW,
     PROGRAM_DEVELOP,
     PROGRAM_OVERLAY,
