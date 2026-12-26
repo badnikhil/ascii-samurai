@@ -63,14 +63,20 @@ vec3 stood_way(float s) {
     return vec3(lean > 1e-4 ? lean_ / lean * sin(tilt) : vec2(0.0), cos(tilt));
 }
 #ifdef CUT
+// aNode[i]: the RTX takes no index into attributes that is not written out
+vec3 place(int i) {
+    vec4 at = i < 4 ? (i < 2 ? (i < 1 ? aNode[0] : aNode[1]) : (i < 3 ? aNode[2] : aNode[3]))
+                    : (i < 6 ? (i < 5 ? aNode[4] : aNode[5]) : (i < 7 ? aNode[6] : aNode[7]));
+    return at.xyz;
+}
 // a smooth line through the eight places (Catmull-Rom), and its way
 void on_piece(float s, out vec3 at, out vec3 way) {
     float x = clamp((s - aLean.z) / (aLean.w - aLean.z), 0.0, 1.0) * 7.0;
     int i = min(int(x), 6);
     float t = x - float(i), t2 = t * t, t3 = t2 * t;
-    vec3 a = aNode[i].xyz, b = aNode[i + 1].xyz, by = b - a;
-    vec3 p = i > 0 ? aNode[i - 1].xyz : 3.0 * a - 3.0 * b + aNode[2].xyz;
-    vec3 q = i < 6 ? aNode[i + 2].xyz : 3.0 * b - 3.0 * a + aNode[5].xyz;
+    vec3 a = place(i), b = place(i + 1), by = b - a;
+    vec3 p = i > 0 ? place(i - 1) : 3.0 * a - 3.0 * b + aNode[2].xyz;
+    vec3 q = i < 6 ? place(i + 2) : 3.0 * b - 3.0 * a + aNode[5].xyz;
     vec3 m = (b - p) * 0.5, n = (q - a) * 0.5;
     at = a + m * t + (3.0 * by - 2.0 * m - n) * t2 + (m + n - 2.0 * by) * t3;
     way = normalize(m + 2.0 * (3.0 * by - 2.0 * m - n) * t + 3.0 * (m + n - 2.0 * by) * t2);
