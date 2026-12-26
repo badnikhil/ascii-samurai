@@ -164,7 +164,7 @@ static BambooLeafage leafage_of(const LookScene *look, LookPass pass, float shar
     if (pass != PASS_PICTURE) {
         return (BambooLeafage){ BAMBOO_SHADOW_LEAVES, 1.7f };
     }
-    const float far_m = vec3_len(vec3_sub(look->camera.eye, look->her));
+    const float far_m = vec3_len(vec3_sub(look->camera.eye, look->about));
     const float share = clampf(BAMBOO_ALL_LEAVES_M / far_m, 0.6f, 1) * share_of_leaves;
     return (BambooLeafage){ share, 1 / sqrtf(share) };
 }

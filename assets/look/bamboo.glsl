@@ -107,7 +107,7 @@ bool is_cut_off(float s) { return false; }
 vec3 over_ground(vec3 pos, float own) { return pos; }
 #endif
 // The lens stands in the grove too: what is right before it is not in the picture.
-float before_lens(vec3 pos) { return smoothstep(0.18, 0.42, length(pos - eye.xyz) / length(her.xyz - eye.xyz)); }
+float before_lens(vec3 pos) { return smoothstep(0.18, 0.42, length(pos - eye.xyz) / eye.w); }
 vec4 to_picture(vec3 pos) { return (uPass == 0 ? to_screen : to_shadow[uPass - 1]) * vec4(pos, 1.0); }
 vec3 to_viewer(vec3 pos) { return uPass == 0 ? normalize(eye.xyz - pos) : to_light.xyz; }
 

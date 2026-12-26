@@ -62,7 +62,7 @@ void main() {
     // The rows run across the picture and lie on the land: the camera never turns, so they stand still
     // under her feet and are upright letters all the same.
     vec2 across = right.xy, ahead = normalize(fwd.xy);
-    float size = exp2(max(ceil(log2(length(eye.xyz - her.xyz) * screen.y / screen.z / 9.0)), 0.0));
+    float size = exp2(max(ceil(log2(eye.w * screen.y / screen.z / 9.0)), 0.0));
     vec2 cell_m = vec2(COL_M, ROW_M / max(-fwd.z, 0.2)) * size;
     vec2 abs_xy = vPos.xy + mod(origin.xy, 1024.0);
     vec2 grid = vec2(dot(abs_xy, across), dot(abs_xy, ahead)) / cell_m;

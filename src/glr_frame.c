@@ -62,7 +62,7 @@ void glr_frame_upload(const LookScene *look, int32_t width, int32_t height) {
     FrameBlock block = {
         .to_screen = look->to_screen,
         .to_shadow = { shadow_matrix(look, LOOK_SHADOW_NEAR_M), shadow_matrix(look, SHADOW_FAR_M) },
-        .eye = vec4_of(vec3_sub(camera->eye, o), 1),
+        .eye = vec4_of(vec3_sub(camera->eye, o), vec3_len(vec3_sub(camera->eye, look->about))),
         .right = vec4_of(camera->right, 0),
         .up = vec4_of(camera->up, 0),
         .fwd = vec4_of(camera->fwd, camera->far_m),

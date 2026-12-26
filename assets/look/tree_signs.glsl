@@ -74,7 +74,7 @@ void main() {
     if (has_snow() && uWood < 0.5 && unit(hash_u(aSeed ^ 57u)) < smoothstep(0.15, 0.65, normal.z) * smoothstep(0.0, 0.03, snow_lies.y)) // it lies on the crowns
         vColour = snow_light(stage_there(pos, normal, aColour.w), 1.0, normal) * mix(0.55, 1.05, any) * mix(0.6, 1.0, shade);
     // What stands far on this side of her is dark: it frames the picture and does not cover it.
-    float from_eye = length(eye.xyz - aAt.xyz) / length(eye.xyz - her.xyz);
+    float from_eye = length(eye.xyz - aAt.xyz) / eye.w;
     vColour *= mix(0.16, 1.0, smoothstep(0.50, 0.85, from_eye));
     vUnder = aColour.rgb * 0.012 + vec3(0.0009, 0.0010, 0.0018);
     vGlyph = glyph;

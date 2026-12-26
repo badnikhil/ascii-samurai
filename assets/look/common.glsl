@@ -3,6 +3,7 @@ layout(std140) uniform Frame {
     mat4 to_screen;
     mat4 to_shadow[2];  // near her, and far
     vec4 eye, right, up, fwd;
+    // eye.w: how far off is what the picture is of (LookScene.about): signs have their size by it
     vec4 origin;        // w: height of the sea from there
     vec4 her;           // her feet; w: 1 when she is there
     vec4 to_light;      // w: how strong the shadows are

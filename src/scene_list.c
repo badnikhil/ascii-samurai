@@ -54,6 +54,7 @@
     /* 15 light sources */ \
     SCENE(lane) \
     SCENE(lanterns) \
+    SCENE(snowlane) \
     /* 16 camera, views */ \
     /* clang-format on */
 

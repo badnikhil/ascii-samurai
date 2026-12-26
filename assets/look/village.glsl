@@ -165,7 +165,7 @@ vec4 flat_stone(vec2 dx_m, vec2 dy_m, vec3 stage) {
 
 // Snow on a roof. x: how far a place lies inside the edge of the snow, metres, below 0 where it is bare; y: how high
 // the snow is there. It breaks off at the eaves in an uneven rim, some of it has slid off, and it is thick low down.
-float along_eaves(vec2 at_m) { return dot(vPos.xy - vAcross.xy * (vAt.x - at_m.x), normalize(vAcross.xy)); } // the same for the roof and its cut edge
+float along_eaves(vec2 at_m) { return dot(vPos.xy + origin.xy - vAcross.xy * (vAt.x - at_m.x), normalize(vAcross.xy)); } // the same for the roof and its cut edge
 // how far from a slab that has slid off, from a torn line down to the eaves; below 0 in it. low: metres over the eaves
 float beside_slid(float along, float low) {
     float lot = floor(along / 2.7);
@@ -189,7 +189,7 @@ vec2 roof_snow(vec2 at_m, float deep) {
 // No `discard`: with it the card could not leave out what is behind something. What is cut out has alpha 0.
 void main() {
     if (uPass != 0) { outColour = vec4(1.0); return; }
-    float size = exp2(clamp(0.5 * ceil(2.0 * log2(length(eye.xyz - her.xyz) * screen.y / screen.z / 9.0)), -1.5, 5.0));
+    float size = exp2(clamp(0.5 * ceil(2.0 * log2(eye.w * screen.y / screen.z / 9.0)), -1.5, 5.0));
     vec2 count = max(floor(vCount / size + 0.5), 1.0), step_m = vSize / count;
     vec2 q = vAt / step_m, dx_m = dFdx(vAt), dy_m = dFdy(vAt);
     if (vStuff == THATCH || vStuff == THATCH_END || vStuff == SOIL || vStuff == BLOCK) q.x += unit(hash_at(ivec2(floor(q.y), 5), vSeed)); // no columns

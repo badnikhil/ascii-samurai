@@ -372,7 +372,7 @@ static void collect_bamboo(LookScene *look, const LookFrom *from) {
                                 .across = look->camera.half_view * look->aspect,
                                 .over = look->camera.half_view,
                                 .origin = look->origin,
-                                .her = look->her,
+                                .her = look->about,
                                 .to_light = look->light.to_light,
                                 .shadow_near_m = LOOK_SHADOW_NEAR_M,
                                 .snow = from->sim->bamboo_snow.load,

@@ -45,7 +45,7 @@ void main() {
     vLight = vec3(0.0);
     gl_Position = (uPass == 0 ? to_screen : to_shadow[max(uPass, 1) - 1]) * vec4(pos, 1.0);
     vPxPerM = screen.z / max(length(eye.xyz - aAt.xyz), 0.5);
-    if (uPass == 0) vLight = stage_there(pos, normal, aColour.w) * mix(0.55, 1.1, aColour.w) * (uWood > 0.5 ? 1.0 : sky_on(vOn.z)) * mix(0.16, 1.0, smoothstep(0.50, 0.85, length(eye.xyz - aAt.xyz) / length(eye.xyz - her.xyz))); // as in tree_signs.glsl
+    if (uPass == 0) vLight = stage_there(pos, normal, aColour.w) * mix(0.55, 1.1, aColour.w) * (uWood > 0.5 ? 1.0 : sky_on(vOn.z)) * mix(0.16, 1.0, smoothstep(0.50, 0.85, length(eye.xyz - aAt.xyz) / eye.w)); // as in tree_signs.glsl
 }
 #else
 in vec3 vOn;
