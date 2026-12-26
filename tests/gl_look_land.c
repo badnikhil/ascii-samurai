@@ -33,7 +33,8 @@ TEST_F(Island, ground_is_closed_and_lies_still) {
     stand_at(fixture, VILLAGE_AT_M);
     REQUIRE(take(fixture, (Change){ .no_land = true }, other)); /* no memory for it: plain earth */
     CHECK(share_of_blue(other) < 0.005);
-    REQUIRE(take(fixture, (Change){ 0 }, whole));
+    const Change fair = { .tricks_off = LOOK_CLOUDS }; /* the shadow of a cloud goes over it */
+    REQUIRE(take(fixture, fair, whole));
     const Vec3 her = fixture->look.her;
     /* beside her: the well and its shadow are black by right */
     const PixelBox open = box_round(fixture, (Vec3){ her.x - 3.1f, her.y + 0.6f, her.z }, 45);
@@ -52,7 +53,7 @@ TEST_F(Island, ground_is_closed_and_lies_still) {
     for (int32_t i = 0; i < SIM_HZ; i++) {
         scene_step(&fixture->scene, &still);
     }
-    REQUIRE(take(fixture, (Change){ 0 }, other));
+    REQUIRE(take(fixture, fair, other));
     CHECK(changed_in(whole, other, earth) < size_of(earth) / 20);
 }
 

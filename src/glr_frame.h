@@ -14,5 +14,7 @@ void glr_frame_init(void);
 void glr_frame_shutdown(void);
 size_t glr_frame_bytes(void); /* its size, for the check against the shaders */
 /* also binds it, for all that is drawn after it */
+/* until it is called with NULL the shaders have this matrix in place of that of the near shadows */
+void glr_frame_lend_shadow(const Mat4 *other);
 void glr_frame_upload(const LookScene *look, int32_t width, int32_t height);
 #endif

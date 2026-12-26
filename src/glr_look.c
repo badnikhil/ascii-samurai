@@ -19,6 +19,7 @@
 #include "glr_programs.h"
 #include "glr_rain.h"
 #include "glr_rays.h"
+#include "glr_sky_shade.h"
 #include "glr_rings.h"
 #include "glr_sky.h"
 #include "glr_textures.h"
@@ -61,6 +62,7 @@ static bool picture_target_init(void);
 static bool her_target_init(void);
 static void buffers_init(void);
 static void upload(const LookScene *look);
+static void draw_sky_shade(const LookScene *look);
 static void draw_shadows(const LookScene *look);
 static void draw_lamp_shadows(const LookScene *look);
 static void draw_picture(const LookScene *look);
@@ -106,6 +108,7 @@ void glr_look_draw(const LookScene *look, const GlrLayer *text, GlrTarget target
     glr_rings_step(look);
     glEnable(GL_DEPTH_TEST);
     glDepthFunc(GL_LEQUAL);
+    draw_sky_shade(look);
     draw_shadows(look);
     draw_lamp_shadows(look);
     draw_her_under(look);
@@ -144,6 +147,7 @@ void glr_look_shutdown(void) {
     glr_bamboo_shutdown();
     glr_glow_shutdown();
     glr_rays_shutdown();
+    glr_sky_shade_shutdown();
     glr_rings_shutdown();
     glr_sky_shutdown();
     glr_fall_shutdown();
@@ -153,7 +157,7 @@ void glr_look_shutdown(void) {
 static bool targets_init(void) {
     return shadow_targets_init() && samples_target_init() && picture_target_init() &&
            glr_glow_init(FIRST_UNIT + UNIT_GLOW, L.width, L.height) &&
-           glr_rays_init(L.width, L.height) && glr_rings_init() &&
+           glr_rays_init(L.width, L.height) && glr_rings_init() && glr_sky_shade_init() &&
            glr_sky_init(FIRST_UNIT + UNIT_GLOW, L.width, L.height) && her_target_init();
 }
 
@@ -254,6 +258,21 @@ static void upload(const LookScene *look) {
     }
     glr_bamboo_upload(&look->bamboo);
     glr_grass_upload(look);
+}
+
+/* What stands there for years; she and the men do not. */
+static void draw_sky_shade(const LookScene *look) {
+    Mat4 from_above;
+    if (is_off(look, LOOK_SKYSHADE) || !glr_sky_shade_begin(look, &from_above)) {
+        return;
+    }
+    glr_frame_lend_shadow(&from_above);
+    draw_other_bodies(look, PASS_SHADOW_NEAR);
+    draw_village(look, PASS_SHADOW_NEAR);
+    glr_bamboo_draw(look, PASS_SHADOW_NEAR, L.work->blades);
+    glBindVertexArray(L.empty_vao);
+    glr_sky_shade_make();
+    glr_frame_lend_shadow(NULL);
 }
 
 static void draw_shadows(const LookScene *look) {
