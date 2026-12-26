@@ -108,7 +108,8 @@ static const Spray SPRAYS[FOLIAGES] = {
 };
 /* how far a cloud reaches, by the way from its middle: a few lobes, or it is an egg */
 #define LOBES 5
-#define LOBE_DEEP 0.08f
+#define LOBE_DEEP 0.14f
+#define RAGGED 0.24f /* single sprays stand so far out over the rim */
 
 typedef struct {
     TreeSigns *out;
@@ -192,8 +193,8 @@ int32_t tree_signs_pattern(Foliage foliage, float side, float half_m) {
 /* sprays on a loose net all over it, ragged at the edge */
 static void lay_out_cloud(Layout *l) {
     const Vec2 cell = vec2_scale(l->spray->cell, l->tall_m);
-    const int32_t cols = (int32_t)(1.1f * l->half_m.x / cell.x) + 1;
-    const int32_t rows = (int32_t)(1.1f * l->half_m.y / cell.y) + 1;
+    const int32_t cols = (int32_t)(1.25f * l->half_m.x / cell.x) + 1;
+    const int32_t rows = (int32_t)(1.25f * l->half_m.y / cell.y) + 1;
     for (int32_t i = 0; i < (2 * cols + 1) * (2 * rows + 1); i++) {
         /* from the top down, so that the upper ones stand whole */
         const int32_t ix = i % (2 * cols + 1) - cols, iy = rows - i / (2 * cols + 1);
@@ -203,7 +204,7 @@ static void lay_out_cloud(Layout *l) {
         const Vec2 on = { ((float)ix + 0.5f * (float)(iy & 1) + 0.55f * loose.x) * cell.x /
                               l->half_m.x,
                           ((float)iy + 0.55f * loose.y) * cell.y / l->half_m.y };
-        if (vec2_len(on) < reach_of(l, on) + 0.10f * unit_from_u32(hash_u32(own + 3))) {
+        if (vec2_len(on) < reach_of(l, on) + RAGGED * unit_from_u32(hash_u32(own + 3))) {
             add_spray(l, on, own);
         }
     }
@@ -211,7 +212,7 @@ static void lay_out_cloud(Layout *l) {
 
 static float reach_of(const Layout *l, Vec2 on) {
     const float turn = atan2f(on.y, on.x), start = 2 * PI_F * unit_from_u32(l->seed);
-    return 0.89f + LOBE_DEEP * sinf(LOBES * turn + start) * cosf(2 * turn - start);
+    return 0.88f + LOBE_DEEP * sinf(LOBES * turn + start) * cosf(2 * turn - start);
 }
 
 static void add_spray(Layout *l, Vec2 on, uint32_t seed) {

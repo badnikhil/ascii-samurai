@@ -26,9 +26,9 @@
 #define LENS_FREE_M 3.5f
 /* A cloud swings on its bough, a heavy one more slowly. The wind bends the bough by its pressure,
  * and eddies swing it about that, along the wind and half as far up and down; by eye. */
-#define BOUGH_BENT_M 0.16f   /* at BOUGH_FULL_MPS, */
+#define BOUGH_BENT_M 0.30f   /* at BOUGH_FULL_MPS, */
 #define BOUGH_FULL_MPS 10.0f /* past that it gives way no more */
-#define BOUGH_SWINGS 0.45f   /* of what it is bent */
+#define BOUGH_SWINGS 0.50f   /* of what it is bent */
 #define BOUGH_RAD_S 4.2f     /* of a cloud half a metre broad to each side */
 #define BARK_IN_CROWN 0.45f /* the light that wood among the leaves gets */
 #define UPRIGHT_RAD 0.24f   /* wood that leans more than this wears slanted signs, */

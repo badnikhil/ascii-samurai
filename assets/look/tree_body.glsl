@@ -15,7 +15,7 @@ flat out vec3 vColour;
 flat out float vOwn, vPxPerM;
 flat out uint vFour;  // the signs that close it
 const int COLS = 16, ROWS = 8, SIDES = 8;
-const float INSIDE = 0.86; // of the cloud: the bright signs stand out over its edge
+const float INSIDE = 0.74; // of the cloud: the bright signs stand out over its edge
 
 void main() {
     vec2 corner = vec2(gl_VertexID % (COLS + 1), gl_VertexID / (COLS + 1)); // column and row
