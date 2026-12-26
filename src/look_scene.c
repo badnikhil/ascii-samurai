@@ -138,6 +138,7 @@ void look_scene_collect(LookScene *look, const LookFrom *from) {
                                 sim->ground.calendar_day };
     look_clippings_collect(&look->clippings, &sim->clippings, &moment);
     collect_shock(look, sim);
+    look_rings_collect(&look->rings, sim, look->origin, picture_time_s(from));
     look->rain = &sim->rain;
     look->puddles = &sim->puddles;
     look_life_collect(&look->life, sim, look->origin, from->alpha);

@@ -24,7 +24,8 @@ void main() {
     vec3 way = normalize(vec3(centre, vPos.z) - eye.xyz), from = vec3(way.xy, -way.z); // what it mirrors comes from there
     float wave = swell(centre + mod(origin.xy, 1024.0), screen.w);
 
-    vec3 heaven = sky_in_water(from, 0.007 * swell_slope(centre + mod(origin.xy, 1024.0), screen.w), vec3(0.62, 1.12, 0.98), vec3(is_puddle ? 0.10 : 0.45, mix(0.012, 0.030, direct.w), 1.0));
+    Heaven sky_ = sky_shown(from, 0.007 * swell_slope(centre + mod(origin.xy, 1024.0), screen.w));
+    vec3 heaven = sky_in_water(sky_, vec3(0.62, 1.12, 0.98), vec3(is_puddle ? 0.10 : 0.45, mix(0.012, 0.030, direct.w), 1.0));
     // the bank on the far side: the way the light came, was there grass in it?
     float bank = 0.0;
     vec2 to = from.xy / length(from.xy);
@@ -39,7 +40,7 @@ void main() {
     vec3 deep = vec3(0.0022, 0.0085, 0.0095) * mix(0.6, 1.5, direct.w) * mix(1.5, 0.75, depth);
     vec3 streak = is_puddle ? lamps_mirrored(vec3(centre, vPos.z), 1.0) : vec3(0.0);
     vec3 lamp = lamp_seen(lamp_on_land(vec3(centre, vPos.z)).x) + fly_lit(vec3(centre, vPos.z));
-    vec3 body = deep + mirror * 0.07 + lamp * 0.0035;
+    vec3 body = deep + mirror * mirror_of(sky_) + lamp * 0.0035;
 
     // every cell has its sign and keeps it; the swell runs through them as light
     int glyph = int[](94, 13, 94, 29, 94, 14, 13, 94)[seed & 7u]; // ~ - ~ = ~ . - ~

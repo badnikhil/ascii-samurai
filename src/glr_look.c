@@ -19,6 +19,7 @@
 #include "glr_programs.h"
 #include "glr_rain.h"
 #include "glr_rays.h"
+#include "glr_rings.h"
 #include "glr_sky.h"
 #include "glr_textures.h"
 #include "glr_village.h"
@@ -101,6 +102,8 @@ bool glr_look_init(const GlrLookConfig *config) {
 void glr_look_draw(const LookScene *look, const GlrLayer *text, GlrTarget target) {
     glr_textures_bind();
     upload(look);
+    glBindVertexArray(L.empty_vao);
+    glr_rings_step(look);
     glEnable(GL_DEPTH_TEST);
     glDepthFunc(GL_LEQUAL);
     draw_shadows(look);
@@ -141,6 +144,7 @@ void glr_look_shutdown(void) {
     glr_bamboo_shutdown();
     glr_glow_shutdown();
     glr_rays_shutdown();
+    glr_rings_shutdown();
     glr_sky_shutdown();
     glr_fall_shutdown();
     memset(&L, 0, sizeof L);
@@ -149,7 +153,7 @@ void glr_look_shutdown(void) {
 static bool targets_init(void) {
     return shadow_targets_init() && samples_target_init() && picture_target_init() &&
            glr_glow_init(FIRST_UNIT + UNIT_GLOW, L.width, L.height) &&
-           glr_rays_init(L.width, L.height) &&
+           glr_rays_init(L.width, L.height) && glr_rings_init() &&
            glr_sky_init(FIRST_UNIT + UNIT_GLOW, L.width, L.height) && her_target_init();
 }
 

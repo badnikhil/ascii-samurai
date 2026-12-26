@@ -75,7 +75,7 @@ vec3 normal_of(Mirror m, float px_m) { // of its waves
     vec2 lies = vec2(dot(place, right.xy), 2.2 * dot(place, normalize(fwd.xy)));
     vec2 fine = 0.075 * (vec2(rough_at(lies + vec2(0.11, 0.17) * screen.w, 5.0), rough_at(lies - vec2(0.13, 0.15) * screen.w, 5.0)) - 0.5);
     vec2 drops = flood.z > 0.0 ? 0.030 * sin(place.yx * vec2(23.0, 19.0) + screen.w * vec2(9.0, 11.0)) : vec2(0.0);
-    return normalize(vec3(-slope * 0.009 + fine + drops, 1.0));
+    return normalize(vec3(-slope * 0.009 + fine + drops - ring_slope(m.at.xy), 1.0));
 }
 
 #ifdef TRACE
@@ -165,17 +165,17 @@ float disc(vec2 off) { // with its seas, and dark where the sun does not reach i
 }
 // moves: how much the water does; beat: 0..1, how much the wave of this sign turns to the moon just now
 float moon_in(vec2 off, vec2 slope, float moves, float beat) {
-    float below = max(-off.y, 0.0), wide = 0.75 + 0.10 * below;
-    float road = exp(-off.x * off.x / (wide * wide)) * smoothstep(1.2, 0.2, off.y) * exp(-0.22 * below);
+    float below = max(-off.y, 0.0), wide = 0.75 + 0.12 * below;
+    float road = exp(-off.x * off.x / (wide * wide)) * smoothstep(1.2, 0.2, off.y) * exp(-0.13 * below);
     float glint = road * smoothstep(1.0 - 0.75 * road, 1.15 - 0.75 * road, beat) * 1.5;
-    return max(disc(off + slope * (4.0 + 60.0 * moves)) * (1.0 - smoothstep(0.25, 0.8, moves)), glint * smoothstep(0.02, 0.6, moves + 0.12));
+    return max(disc(off + slope * (4.0 + 60.0 * moves)) * (1.0 - smoothstep(0.25, 0.8, moves)), glint * smoothstep(0.02, 0.6, moves + 0.22));
 }
 void main() {
     ivec2 texel = ivec2(vUv * uFoundPx);
     vec4 found = texelFetch(uGlow, texel, 0), round_ = found_at(vUv);
     vec2 off = from_moon(vUv);
     float moon = off.y < 1.6 && abs(off.x) < 3.5 ? moon_shines() : 0.0;
-    if (max(found.z, round_.w) < 0.004 && moon <= 0.0) discard;
+    if (max(found.z, round_.w) < 0.004 && moon <= 0.0 && on_rings.z <= 0.0) discard;
     Mirror m = mirror_at(vUv);
     if (m.kind == NONE) discard;
     float px_m = length(m.at - eye.xyz) / screen.z;
@@ -205,16 +205,24 @@ void main() {
     float ink = sign_ink(one_of((own & 4u) == 0u ? FOUR(3, 24, 40, 56) : FOUR(56, 5, 46, 11), own >> 5), at, cell_m.x / px_m); // # 8 H X X % N +
     vec3 seen = image * found.z * mix(0.75, 1.15, ink);
     seen += WARM * round_.w * (0.12 + 1.5 * ink) * smoothstep(0.35, 0.75, swell(place * 1.7, screen.w) + 0.5 * (chance(own, 16u) - 0.5)) * world_left(true); // the swell breaks it
+    vec3 spot = m.at + vec3(across * aside.x + ahead * aside.y, 0.0);
+    vec2 ring = ring_slope(spot.xy);
+    float steep = length(ring), hides = 0.65 * found.z;
+    if (steep > 0.004) { // the side of a ring that is turned to the eye shows the light sky, its back is dark
+        vec3 from = normalize(spot - eye.xyz) * vec3(1.0, 1.0, -1.0);
+        float front = dot(ring, ahead) / steep, shown = smoothstep(0.004, 0.09, steep);
+        seen += sky_in_water(sky_shown(from, ring), vec3(0.62, 1.12, 0.98), vec3(0.35, mix(0.030, 0.060, direct.w), 1.0)) * shown * max(0.35 + 0.65 * front, 0.0) * (0.25 + 3.2 * ink) * world_left();
+        hides = max(hides, 0.55 * shown * max(-front, 0.0));
+    }
     if (moon > 0.0) {
-        vec3 spot = m.at + vec3(across * aside.x + ahead * aside.y, 0.0);
         vec4 there = to_screen * vec4(spot, 1.0);
         vec2 slope = normal_of(Mirror(m.kind, spot, m.flow, 1.0, 1.0), px_m).xy;
-        float moves = m.kind == RIVER ? 1.0 : 0.6 * flood.z, sign_moon, body = disc(off) * (1.0 - smoothstep(0.1, 0.5, moves));
+        float moves = max(m.kind == RIVER ? 1.0 : 0.6 * flood.z, smoothstep(0.006, 0.05, steep)), sign_moon, body = disc(off) * (1.0 - smoothstep(0.1, 0.5, moves));
         float beat = 0.5 + 0.5 * sin(screen.w * (1.7 + 2.1 * chance(own, 0u)) + 44.0 * chance(own, 8u) + 60.0 * slope.y);
         sign_moon = moon_in(from_moon(there.xy / there.w * 0.5 + 0.5), vec2(dot(slope, across), dot(slope, ahead)), moves, beat);
         seen += vec3(1.0, 0.94, 0.80) * moon * (1.0 - 0.8 * found.z) * (0.10 * body + 1.5 * sign_moon * ink) * world_left();
     }
-    outColour = vec4(seen, 0.65 * found.z);
+    outColour = vec4(seen, hides);
 }
 #endif
 #endif
