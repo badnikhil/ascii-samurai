@@ -198,13 +198,6 @@ vec3 lit_ground(vec2 xy, vec2 place, int kind, float trodden, float wet, Lit lit
 }
 // how bright the ground is by its signs, against its own light
 const float BODY = 0.19;
-// x: ink, y: a number of the sign; at: metres, x along the way they lie; cell_m: how wide the cell of one is
-vec2 strewn(vec2 at, float px_m, float cell_m, int layer) {
-    float texel = px_m / cell_m * float(STREWN_TEXELS / STREWN_CELLS);
-    vec2 found = textureLod(uStrewn, vec3(at / (cell_m * vec2(1.0, STREWN_TALL) * float(STREWN_CELLS)), float(layer)), max(log2(texel), 0.0)).rg;
-    float sharp = clamp(texel * 0.22, 0.08, 0.5);
-    return vec2(smoothstep(0.42 - sharp, 0.42 + sharp, found.x), found.y);
-}
 float kind_signs(vec2 place, float px_m, int kind) {
     vec2 way = vec2(0.91, -0.42);
     if (HAS_WATER && kind == ROCK) { // hatched, each face its own way
@@ -439,7 +432,7 @@ void main() {
         seen = under_clouds(water_over(water, top, stone, not_shaded, seen, px_m, way_in), xy);
     } else if (low.a <= 0.97) {
         if (!is_hidden) {
-            float signs = kind_signs(place, px_m, kind);
+            float signs = yard.is_there ? 1.0 : kind_signs(place, px_m, kind);
             if (kind == EARTH || kind == MUD || kind == TRODDEN) signs = mix(0.70, signs, mix(0.60, 0.85, lit_rgb.w)) * mix(0.67, 0.85, lit_rgb.w); // soil is dull
             vec2 at = xy + origin.xy; // a carpet of straw: it ends in tongues and islands, not along a line
             float frayed = 0.5 * sin(at.x * 2.3 + 1.7 * sin(at.y * 1.9)) + 0.3 * sin(at.y * 4.1 + 1.5 * sin(at.x * 3.7)) + 0.2 * sin(at.x * 8.3 + 2.0 * sin(at.y * 6.1));
@@ -449,7 +442,7 @@ void main() {
             if (!yard.is_there) seen *= signs;
         }
         vec3 light = less_orange(stage_facing(lit, up)) * mix(MOON_GAIN, DAY_GAIN + 0.2, lit_rgb.w);
-        if (yard.is_there && !is_hidden) seen = yard_ground(yard, seen, kind_signs(place, px_m, TRODDEN), place, px_m, light);
+        if (yard.is_there && !is_hidden) seen = yard_ground(yard, seen, max(yard.walked, yard.swept) > 0.60 ? 0.7 : kind_signs(place, px_m, TRODDEN), place, px_m, light);
         if (!IS_PLAIN && max(large.x, small.x) > -0.45) {
             seen = boulder_over(seen, place, small, 0.36, light, px_m, 1.0 - 0.45 * wet);
             seen = boulder_over(seen, place, large, 0.95, light, px_m, 1.0 - 0.45 * wet);
