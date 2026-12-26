@@ -12,11 +12,17 @@ typedef struct { /* floats only. Angles as in body_axes, against the way she goe
     Vec3 upper[SIDE_COUNT], fore[SIDE_COUNT]; /* where the arms point, against her chest */
 } WalkMoment;
 
+#define REST_MOMENTS 96
+#define REST_LONG_S 12.0f
+
 typedef struct {
     WalkMoment at[WALK_MOMENTS];
+    WalkMoment rest[REST_MOMENTS]; /* standing, over REST_LONG_S: her weight goes from leg to leg */
 } HeroWalk;
 
 /* NULL when the clip is not there (said on stderr) or no memory is left; free() it */
 HeroWalk *hero_walk_learn(void);
 WalkMoment hero_walk_at(const HeroWalk *walk, float phase); /* 0 .. 1 */
+/* standing, so long after she came to a stop; there and back again without an end */
+WalkMoment hero_rest_at(const HeroWalk *walk, float stands_s);
 #endif
