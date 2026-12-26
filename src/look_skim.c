@@ -11,7 +11,7 @@
 #define SEED 0x5714u
 #define HARD_J 6.0f /* the first touch of a good throw */
 #define FAINT 0.25f /* the last ones still leave a ring */
-#define DROPS_LAST_S 0.7f
+#define DROPS_LAST_S 0.8f
 #define RING_PUSH 3.0f
 #define SLAP_M 0.11f
 #define WAKE_M 0.08f
@@ -21,9 +21,11 @@
 #define SHE_IS_THERE_M 4.0f
 
 static void add_stone(LookScene *look, const StoneShape *shape, Vec3 at, Vec3 up, Vec3 along);
+static void collect_trail(LookScene *look, const LookFrom *from, Vec3 at);
 static void collect_touches(LookSkim *out, LookScene *look, const Sim *sim);
 static void ring(LookScene *look, const Skim *skim, uint32_t step);
 static float strength_of(const SkimTouch *touch);
+static float turned_rad(const Skim *skim, float alpha);
 
 void look_skim_collect(LookScene *look, const LookFrom *from) {
     const Skim *skim = &from->sim->skim;
@@ -42,12 +44,44 @@ void look_skim_collect(LookScene *look, const LookFrom *from) {
     }
     if (skim->flies) {
         const Vec3 at = vec3_lerp(skim->flight_was, skim->flight.at, from->alpha);
-        const float turn = vec3_len(skim->flight.momentum) > 0 ? look->time_s * 60 : 0;
+        const float turn = turned_rad(skim, from->alpha);
+        collect_trail(look, from, at);
         add_stone(look, &skim->flight.shape, at, skim->flight.up,
                   (Vec3){ cosf(turn), sinf(turn), 0 });
     }
+    look->skim.trail_count = skim->flies ? look->skim.trail_count : 0;
     collect_touches(&look->skim, look, from->sim);
     ring(look, skim, from->sim->clock.step);
+}
+
+/* how far it has turned round itself since it left her hand */
+static float turned_rad(const Skim *skim, float alpha) {
+    const StoneShape *shape = &skim->flight.shape;
+    const float inertia = 0.5f * shape->mass_kg * shape->radius_m * shape->radius_m;
+    const float spin_radps = vec3_len(skim->flight.momentum) / inertia;
+    return remainderf(spin_radps * (skim->flown_s + (alpha - 1) * SIM_DT_S), TAU_F);
+}
+
+/* It is wet and not quite flat: once in each turn it throws the moon at whoever looks. */
+static void collect_trail(LookScene *look, const LookFrom *from, Vec3 at) {
+    const Skim *skim = &from->sim->skim;
+    LookSkim *out = &look->skim;
+    const uint32_t step = from->sim->clock.step;
+    if (skim->flown_s <= SIM_DT_S) {
+        out->been_count = 0;
+    }
+    if (out->been_step != step) {
+        out->been_step = step;
+        out->been[out->been_count++ % SKIM_TRAIL] = skim->flight_was;
+    }
+    const float glint = powf(0.5f + 0.5f * cosf(turned_rad(skim, from->alpha)), 6);
+    const Vec3 now = vec3_sub(at, look->origin);
+    out->trail[0] = (Vec4){ now.x, now.y, now.z, glint };
+    out->trail_count = 1;
+    for (uint32_t i = 1; i < SKIM_TRAIL && i < out->been_count; i++) {
+        const Vec3 was = vec3_sub(out->been[(out->been_count - 1 - i) % SKIM_TRAIL], look->origin);
+        out->trail[out->trail_count++] = (Vec4){ was.x, was.y, was.z, (float)i / SKIM_TRAIL };
+    }
 }
 
 /* a pebble: an oval, a little longer than broad */

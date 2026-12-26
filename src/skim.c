@@ -43,17 +43,17 @@ float skim_wound(float held_s) {
     return 0.25f + 0.75f * s;
 }
 
-/* A hand's throw: 5 to 11 m/s, 4 to 14 turns a second (14 is a champion's: Bocquet 2003). What the
+/* A hand's throw: 5 to 12.5 m/s, 4 to 14 turns a second (14 is a champion's: Bocquet 2003). What the
  * hold does to the angles is by feel; the best one is near the 20 degrees that skip slowest. */
 SkimThrow skim_throw_for(float held_s, uint32_t chance) {
     const float s = clampf(held_s / FULL_S, 0, 1), tired = fmaxf(held_s - TIRES_S, 0);
     const float by = 2 * unit_from_u32(hash_u32(chance)) - 1;
     const float by_too = 2 * unit_from_u32(hash_u32(chance ^ 0x51u)) - 1;
     return (SkimThrow){
-        .speed_mps = lerpf(5, 11, s) * (1 - fminf(0.2f * tired, 0.35f)) * (1 + 0.03f * by_too),
+        .speed_mps = lerpf(5, 12.5f, s) * (1 - fminf(0.2f * tired, 0.35f)) * (1 + 0.03f * by_too),
         .rise_rad = lerpf(38, -3, sqrtf(s)) * DEG,
-        .attack_rad = (lerpf(42, 15, s) + fminf(30 * tired, 40) + by) * DEG,
-        .roll_rad = (-1 + 1.5f * by_too + fminf(10 * tired, 20)) * DEG,
+        .attack_rad = (lerpf(42, 17, s) + fminf(30 * tired, 40) + by) * DEG,
+        .roll_rad = (1.5f + by_too + fminf(10 * tired, 20)) * DEG,
         .spin_radps = TAU_F * lerpf(4, 14, s),
     };
 }

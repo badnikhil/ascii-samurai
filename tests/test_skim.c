@@ -45,7 +45,7 @@ static Vec3 thrown(float speed_mps, float rise_deg) {
 }
 
 TEST(a_good_throw_leaps_often_and_ever_shorter) {
-    const Way way = fly(&FLAT, thrown(11.5f, -3), 15, 14);
+    const Way way = fly(&FLAT, thrown(11.5f, -3), 17, 14);
     CHECK(way.leaps >= 6);
     CHECK(way.sank);
     CHECK(!way.gained);
@@ -169,6 +169,11 @@ TEST_F(Pond, she_picks_one_up_and_skips_it) {
                (double)hypotf(touch->at.x - her.x, touch->at.y - her.y),
                (double)(skim->way.x * (touch->at.y - her.y) - skim->way.y * (touch->at.x - her.x)),
                (double)touch->energy_j, touch->step);
+    }
+    for (uint32_t i = 2; i + 1 < skim->touched; i++) { /* each leap shorter than the one before */
+        const Vec3 *at[3] = { &skim->touches[i - 2].at, &skim->touches[i - 1].at,
+                              &skim->touches[i].at };
+        CHECK(vec3_len(vec3_sub(*at[2], *at[1])) < vec3_len(vec3_sub(*at[1], *at[0])));
     }
     /* the hand goes as fast as the stone that leaves it, and the same way */
     const float hand = vec3_len(fixture->hand_mps), stone = vec3_len(fixture->stone_mps);
