@@ -27,6 +27,7 @@
 #define TURNS_MPS 1.5f /* its lower edge, round the arm */
 #define RESTS_RADPS 6.0f
 #define BLOWN_MPS 1.9f
+#define ARRIVES_S 0.035f /* near its goal it slows down: stopped at once its edge flicked */
 #define FORGETS_S 0.1
 #define TRUNK_ROUND_M 0.125f
 #define BAG_TRAILS_M 0.20f
@@ -59,8 +60,9 @@ static void even_out(SleeveArm *arm);
 static float twisted(const float *turns, int32_t row);
 static float recalls_s(SleeveMemory *memory, int32_t side);
 static void find_rest(const Vec3 *under, const Vec3 *aside, float since_s, float *was, float *rest);
-static float follows(float turn, float to, float rest, float most_rad);
-static void lead_bag(SleeveRing *ring, Vec3 *was, float most_m);
+static float arrives_by(float since_s);
+static float follows(float turn, float to, float rest, float most_rad, float arrives);
+static void lead_bag(SleeveRing *ring, Vec3 *was, float since_s);
 static Vec3 under_arm(const BodyAxes *chest, int32_t side, Vec3 along);
 static Vec3 turned_with(Vec3 was, Vec3 is, Vec3 v);
 static float evenly(const Vec3 *way, int32_t count, float share);
@@ -251,8 +253,13 @@ static void find_turns(const BodyAxes *chest, int32_t side, SleeveMemory *memory
                 atan2f(vec3_dot(was, round.aside[row]), vec3_dot(was, round.under[row]));
             const float before = memory->turn[side][row];
             const float round_m = SLEEVE_BY_SEAM_M + vec3_len(memory->bag[side][row]);
-            own = follows(before + half_turns(is - before), to, rest[row],
-                          TURNS_MPS / round_m * arm->since_s);
+            const float from = before + half_turns(is - before), eases = arrives_by(arm->since_s);
+            const float most_rad = TURNS_MPS / round_m * arm->since_s;
+            const float goes = follows(from, to, rest[row], most_rad, eases);
+            /* cloth has weight: it does not turn round from one step to the next */
+            float *turns_radps = &memory->turns[side][row];
+            *turns_radps = lerpf(*turns_radps, (goes - from) / fmaxf(arm->since_s, 1e-4f), eases);
+            own = from + *turns_radps * arm->since_s;
         }
         turn = row == SLEEVE_RINGS - 1 ? own
                                        : clampf(own, turn - RING_TURNS_RAD, turn + RING_TURNS_RAD);
@@ -288,9 +295,10 @@ static void turn_bags(const float *turns, int32_t side, SleeveMemory *memory, Sl
     for (int32_t row = 0; row < SLEEVE_RINGS; row++) {
         SleeveRing *ring = &arm->ring[row];
         ring->bag = vec3_scale(ring->bag, 1 - TWIST_GATHERS * twisted(turns, row));
-        lead_bag(ring, memory ? &memory->bag[side][row] : NULL, BLOWN_MPS * arm->since_s);
+        lead_bag(ring, memory ? &memory->bag[side][row] : NULL, arm->since_s);
         if (memory) {
             memory->turn[side][row] = turns[row];
+            memory->turns[side][row] *= arm->since_s >= 0;
             memory->along[side][row] = ring->along;
             memory->down[side][row] = ring->down;
         }
@@ -361,16 +369,21 @@ static void find_rest(const Vec3 *under, const Vec3 *aside, float since_s, float
 }
 
 /* The shorter way round, but never over the top of the arm: cloth comes home below it. */
-static float follows(float turn, float to, float rest, float most_rad) {
+static float follows(float turn, float to, float rest, float most_rad, float arrives) {
     float goal = turn + half_turns(to - turn);
     goal -= fabsf(goal - rest) > OVER_TOP_RAD ? copysignf(TAU_F, goal - rest) : 0;
-    return turn + clampf(goal - turn, -most_rad, most_rad);
+    return turn + clampf(arrives * (goal - turn), -most_rad, most_rad);
+}
+
+/* the share of what is left of its way that it goes at most in that time */
+static float arrives_by(float since_s) {
+    return 1 - expf(-since_s / ARRIVES_S);
 }
 
 /* The bag goes round the arm with its ring, never through it: it hangs the way it is blown as far
  * as the ring looks there, and by the ring when that looks the other way. What it does against its
- * ring takes time too: `was`, and at most `most_m` from there (below 0: at once). */
-static void lead_bag(SleeveRing *ring, Vec3 *was, float most_m) {
+ * ring takes time too: from `was`, and no faster than BLOWN_MPS (`since_s` below 0: at once). */
+static void lead_bag(SleeveRing *ring, Vec3 *was, float since_s) {
     const Vec3 square = vec3_cross(ring->along, ring->down);
     const float x = vec3_dot(ring->bag, ring->down), y = vec3_dot(ring->bag, square);
     const float whole_m = hypotf(x, y), off = y / fmaxf(whole_m, 1e-6f); /* 0 behind it too */
@@ -381,9 +394,10 @@ static void lead_bag(SleeveRing *ring, Vec3 *was, float most_m) {
     bag.x = fmaxf(bag.x, BAG_OFF_ARM * fmaxf(-bag.z, 0));
     /* where the arm points down it has nowhere to hang, and yet is as wide as it was sewn */
     bag.x = fmaxf(bag.x, flat_m(ring));
-    if (was && most_m >= 0) {
+    if (was && since_s >= 0) {
+        const float most_m = BLOWN_MPS * since_s, arrives = arrives_by(since_s);
         const Vec3 way = vec3_sub(bag, *was);
-        bag = vec3_add(*was, vec3_scale(way, fminf(most_m / fmaxf(vec3_len(way), 1e-6f), 1)));
+        bag = vec3_add(*was, vec3_scale(way, fminf(most_m / fmaxf(vec3_len(way), 1e-6f), arrives)));
     }
     if (was) {
         *was = bag;

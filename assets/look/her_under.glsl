@@ -111,9 +111,10 @@ void main() {
     float by_sky = (0.15 + 0.07 * normal.z) * mix(0.45, 1.0, fold) * (is_robe(vStuff) ? 1.5 : 1.0) * mix(is_robe(vStuff) ? 0.5 : 0.0, 1.0, lit_rgb.w) * mix(0.60, 1.0, in_open);
     float tone = 1.0 - (1.0 - by_sun) * (1.0 - by_lamp) * (1.0 - by_sky), bright = smoothstep(0.22, 0.78, tone);
     float low = smoothstep(0.95, 0.60, horizon.w); // a low sun is orange on its side, and what it leaves is blue
-    vec3 of_sun = mix(vec3(0.92, 1.12, 1.45), hue(lit_rgb.rgb, 0.85) * mix(1.55, 2.3, low), lit_rgb.w) * mix(0.45, 1.0, hour);
+    vec3 of_sun = mix(vec3(0.92, 1.12, 1.45), hue(lit_rgb.rgb, 0.85) * mix(vec3(1.55), vec3(2.2, 2.5, 1.5), low), lit_rgb.w) * mix(0.45, 1.0, hour);
     vec3 of_lamp = mix(vec3(0.84, 1.02, 1.45), mix(hue(lit_rgb.rgb, 0.32) * 1.45, hue(shade_rgb.rgb, 0.40) * 1.15, low), lit_rgb.w) * hour, of_sky = mix(vec3(0.74, 0.94, 1.62), hue(shade_rgb.rgb, 0.50) * 1.25, lit_rgb.w) * hour;
-    vec3 tint = (of_sun * by_sun + of_lamp * by_lamp + of_sky * by_sky) / max(by_sun + by_lamp + by_sky, 1e-3);
+    float lamp_left = by_lamp * (1.0 - 0.9 * low * smoothstep(0.05, 0.45, by_sun)), sky_left = by_sky * (1.0 - 0.7 * low * smoothstep(0.05, 0.45, by_sun)); // orange and blue on one place are pink
+    vec3 tint = (of_sun * by_sun + of_lamp * lamp_left + of_sky * sky_left) / max(by_sun + lamp_left + sky_left, 1e-3);
 
     float gleam = 0.0, near = close_by(screen.z / length(eye.xyz - vPos));
     vec3 colour = vec3(0.0);
@@ -166,7 +167,7 @@ void main() {
         if (vPart == PALM_PART[0] || vPart == PALM_PART[1]) tone *= mix(0.06, 1.0, smoothstep(0.10, 0.32, vPlace.y)); // inside the sleeve it is dark
     }
     if (!has(LIGHTS)) gleam = 0.0;
-    vec3 of_eyes = eye_light(vPos, normal) * mix(0.42, 0.03, lit_rgb.w);
+    vec3 of_eyes = eye_light(vPos, normal) * mix(0.14, 0.03, lit_rgb.w);
     if (is_skin(vStuff)) tint = mix(tint, vec3(luminance(tint)), 0.55 * (1.0 - lit_rgb.w)); // she is alive by moonlight too
     if (vStuff == HAIR || vStuff == TAIL) tint = mix(tint, vec3(0.80, 1.02, 1.55), 0.7);
     // Beside a lamp the lamp leads: warm on its side, and her own steps back.
