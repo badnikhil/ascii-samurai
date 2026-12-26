@@ -35,9 +35,11 @@ void main() {
         float turn = 6.2831853 * corner.x / float(COLS);
         float down = 3.1415927 * corner.y / float(ROWS);
         vOn = vec3(vec2(cos(turn), sin(turn)) * sin(down), cos(down));
+        // lumps, no egg
+        float lump = mix(0.78, 1.16, unit(hash_at(ivec2(int(corner.x) % COLS / 2, int(corner.y) / 2), uint(aOwn.y * 8191.0))));
         vec3 ahead = normalize(vec3(fwd.xy, 0.0)), flat_ = vec3(vOn.x, vOn.y / aTo.x, vOn.z / aTo.y);
         normal = normalize(right.xyz * flat_.x + ahead * flat_.y + vec3(0.0, 0.0, flat_.z));
-        pos = aAt.xyz + (right.xyz * vOn.x + ahead * vOn.y * aTo.x + vec3(0.0, 0.0, vOn.z * aTo.y)) * aAt.w * INSIDE;
+        pos = aAt.xyz + (right.xyz * vOn.x + ahead * vOn.y * aTo.x + vec3(0.0, 0.0, vOn.z * aTo.y)) * aAt.w * INSIDE * lump;
     }
     vPlane = vec2(dot(pos - aAt.xyz, right.xyz), dot(pos - aAt.xyz, up.xyz));
     vLight = vec3(0.0);

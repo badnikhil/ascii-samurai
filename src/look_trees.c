@@ -417,7 +417,7 @@ static void put(TreeParts *parts, const TreePart *part) {
 }
 
 TreeDress tree_dress(const Tree *tree, int32_t day_of_year) {
-    static const Vec3 PINE = { 0.22f, 0.76f, 0.52f }, CEDAR = { 0.44f, 0.72f, 0.24f },
+    static const Vec3 PINE = { 0.16f, 0.72f, 0.58f }, CEDAR = { 0.52f, 0.68f, 0.18f },
                       MAPLE = { 0.50f, 0.86f, 0.20f }, MAPLE_RED = { 1.30f, 0.20f, 0.06f },
                       CHERRY = { 0.40f, 0.74f, 0.30f }, CHERRY_RUST = { 0.95f, 0.40f, 0.10f },
                       BLOSSOM = { 1.05f, 0.62f, 0.78f };
