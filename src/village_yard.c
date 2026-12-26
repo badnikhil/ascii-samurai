@@ -396,6 +396,6 @@ static void add_paper_lantern(Site3 *site, Vec3 hook) {
         const Vec2 at = vec2_sub(plot_to_world(&site->plot, (Vec2){ hook.x, hook.y }),
                                  (Vec2){ site->look->at.x, site->look->at.y });
         const float up_m = 0.5f * (top + low) + site->base_m - site->look->at.z;
-        site->look->lamps[site->look->lamp_count++] = (Vec4){ at.x, at.y, up_m, 0.8f };
+        site->look->lamps[site->look->lamp_count++] = (Vec4){ at.x, at.y, up_m, 1.2f };
     }
 }

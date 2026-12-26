@@ -221,18 +221,21 @@ TEST_F(Lane, halo_stays_behind_what_stands_before_it) {
 /* from HER_SHADOW_M on a lamp throws none of hers; it must not stop there at once */
 TEST_F(Lane, her_shadow_grows_pale_before_it_ends) {
     go_to_hour(fixture, 22);
-    double gone[2];
+    static uint8_t dark[FB_W * FB_H * 3];
+    double gone[2]; /* of the lamp's light, without that of the night */
     for (int32_t i = 0; i < 2; i++) {
         const float far = i ? 4.6f : 3.8f;
         place_her(fixture, vec2_add(STONE_LANTERN, (Vec2){ 0, -far }));
         REQUIRE(take(fixture, (Change){ .only_lamp = &STONE_LANTERN }, whole));
         REQUIRE(take(fixture, (Change){ .only_lamp = &STONE_LANTERN, .no_her = true }, other));
+        REQUIRE(take(fixture, (Change){ .no_lamps = true, .no_her = true }, dark));
         const Vec2 behind = vec2_add(STONE_LANTERN, (Vec2){ 0, -far - 1.3f });
         const PixelBox box = box_at(fixture, behind, 0.05f, 7);
-        gone[i] = 1 - red_in(whole, box) / red_in(other, box);
+        const double night = red_in(dark, box);
+        gone[i] = 1 - (red_in(whole, box) - night) / (red_in(other, box) - night);
     }
-    CHECK(gone[0] > 0.4);                 /* 0.58 */
-    CHECK(gone[1] > 0 && gone[1] < 0.16); /* 0.08; 0.25 when it is as dark up to its end */
+    CHECK(gone[0] > 0.6);                 /* 0.87 */
+    CHECK(gone[1] > 0 && gone[1] < 0.45); /* 0.20; as much as nearer by when it just breaks off */
 }
 
 TEST_F(Lane, halo_of_the_lamp_in_the_room_ends_at_the_back_wall) {

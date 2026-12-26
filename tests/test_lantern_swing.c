@@ -56,8 +56,8 @@ TEST(swing_dies_away_after_a_gust) {
     CHECK(turns >= 4 && turns <= 7); /* through the middle twice in 1.5 s */
     const float later = most_in(&swing, calm, 1.5f);
     CHECK(later < 0.6f * first && later > 0.1f * first);
-    most_in(&swing, calm, 25);
-    CHECK(most_in(&swing, calm, 1.5f) < 0.02f * first);
+    most_in(&swing, calm, 5); /* 8 swings of 1.5 s in all */
+    CHECK(most_in(&swing, calm, 1.5f) < 0.06f * first);
 }
 
 /* 38 degrees: there its ring meets the eaves */

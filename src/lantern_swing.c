@@ -15,7 +15,7 @@
 #define MASS_KG 1.45f
 /* its own turning about its middle, a hollow drum: r^2 / 2 + h^2 / 12 */
 #define TURNS_M2 (BROAD_M * BROAD_M / 8 + TALL_M * TALL_M / 12)
-#define CORD_RUBS_HZ 0.35f /* by eye: in still air a swing is down to a third after 6 s */
+#define CORD_RUBS_HZ 0.55f /* by eye: in still air a swing has died after some 7 of them */
 
 /* Here the rim of its upper ring meets the eaves, 0.10 m below the hook: the rim is 0.09 m from the
  * middle line and 0.20 m below the hook. It bumps and comes back; how much of its speed is left is
