@@ -17,7 +17,7 @@ const SceneDef scene_house = {
     .setup = setup,
     .script = go_in_and_out,
     .places = { { "before the door", { 64 - 2.0f, 64 + 0.55f } },
-                { "inside, by the fire", { 64 - 1.0f, 64 + 4.0f } } },
+                { "inside, by the fire", { 64 - 0.8f, 64 + 3.95f } } },
     .on_key = scene_wind_key,
     .key_names = SCENE_WIND_KEY_NAMES,
     .dress = lane_dress,
@@ -40,13 +40,14 @@ static void go_in_and_out(Input *in, uint32_t step) {
     } DOES[] = {
         { 0.5f, 1.9f, { 0, 1 }, false },
         { 2.2f, 2.2f, { 0, 0 }, true },
-        { 5.6f, 6.6f, { 0, 1 }, false },
-        { 6.6f, 7.5f, { 0.45f, 0.89f }, false },
-        { 8.0f, 8.0f, { 0, 0 }, true },
-        { 16.6f, 16.6f, { 0, 0 }, true },
-        { 19.6f, 20.7f, { -0.35f, -0.93f }, false },
-        { 20.7f, 21.7f, { 0, -1 }, false },
-        { 22.0f, 22.0f, { 0, 0 }, true },
+        { 5.7f, 6.25f, { -1, 0 }, false },
+        { 6.25f, 7.2f, { 0, 1 }, false },
+        { 7.2f, 8.4f, { 0.98f, 0.20f }, false },
+        { 8.6f, 8.6f, { 0, 0 }, true },
+        { 17.2f, 17.2f, { 0, 0 }, true },
+        { 20.0f, 21.3f, { -0.99f, -0.12f }, false },
+        { 21.3f, 22.5f, { 0, -1 }, false },
+        { 22.7f, 22.7f, { 0, 0 }, true },
     };
     *in = input_neutral();
     for (size_t i = 0; i < sizeof DOES / sizeof DOES[0]; i++) {

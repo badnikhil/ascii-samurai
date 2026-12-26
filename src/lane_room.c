@@ -13,15 +13,15 @@
 #define FLOOR_M LANE_FLOOR_M
 #define TOP_M LANE_WALL_TOP_M
 #define UNDER_ROOF_M 3.42f /* so high the walls go on behind the eaves: no light gets out there */
+#define UPPER_FROM_M (TOP_M + 0.08f)
 #define BOARD_M 0.25f
-#define MATS_FROM_M -0.30f
+#define MATS_TO_M -1.85f /* from the west wall; the fire has boards round it */
 #define FRAME_M 0.10f /* of the hearth */
-#define KETTLE_M 0.92f
 #define FIRE_M 0.80f /* from where its light comes */
 
 static const SetWeave BOARDS = { "=-=~==-", SET_WOOD, { 0.085f, 0.070f }, 0.85f, 0.35f };
-static const SetWeave MATS = { "=#==#=", SET_TATAMI, { 0.060f, 0.066f }, 0.80f, 0.15f };
-static const SetWeave MAT_EDGES = { "#", SET_INDIGO, { 0.050f, 0.050f }, 1.2f, 0.0f };
+static const SetWeave MATS = { "=", SET_TATAMI, { 0.052f, 0.044f }, 1.60f, 0.06f };
+static const SetWeave MAT_EDGES = { "#", SET_INDIGO, { 0.048f, 0.048f }, 2.6f, 0.0f };
 static const SetWeave FRAME = { "=H=", SET_WOOD, { 0.070f, 0.080f }, 1.6f, 0.10f };
 static const SetWeave POSTS = { "|l|H|I", SET_BEAM, { 0.055f, 0.110f }, 1.6f, 0.15f };
 static const SetWeave PANELS = { "||l|!|H|", SET_BEAM, { 0.062f, 0.110f }, 1.6f, 0.40f };
@@ -29,10 +29,11 @@ static const SetWeave PLASTER = { "%#8%&", SET_PLASTER, { 0.050f, 0.056f }, 0.75
 static const SetWeave IRON = { "%#", SET_STONE, { 0.040f, 0.046f }, 1.1f, 0.10f };
 static const SetWeave EDGE = { "#", SET_STRAW, { 0.060f, 0.055f }, 2.6f, 0.06f };
 
-const LaneThing LANE_THINGS_M[LANE_THINGS] = { { { -6.20f, 6.02f, -5.20f, 6.46f }, 0.86f },
-                                               { { 0.20f, 5.30f, 1.40f, 6.36f }, 0.40f },
-                                               { { -0.95f, 5.50f, -0.25f, 5.94f }, 0.29f },
-                                               { { -4.97f, 5.93f, -4.67f, 6.23f }, 0.60f } };
+const LaneThing LANE_THINGS_M[LANE_THINGS] = { { { -3.35f, 6.02f, -2.35f, 6.46f }, 0.86f },
+                                               { { 0.46f, 5.62f, 1.44f, 6.44f }, 0.40f },
+                                               { { -2.55f, 5.20f, -1.90f, 5.64f }, 0.29f },
+                                               { { -4.55f, 5.93f, -4.25f, 6.23f }, 0.60f },
+                                               { { -6.30f, 6.00f, -4.85f, 6.50f }, 0.14f } };
 
 static void add_floor(LookSet *set);
 static void add_walls(LookSet *set);
@@ -44,6 +45,8 @@ static void add_table(LookSet *set, const LaneThing *thing);
 static void add_tea(LookSet *set, Vec3 on);
 static void add_oil_lamp(LookSet *set, Vec3 foot);
 static void add_cushion(LookSet *set, Vec2 at);
+static void add_alcove(LookSet *set, const LaneThing *thing);
+static void add_scroll(LookSet *set, float middle);
 
 void lane_room_build(LookSet *set) {
     const Vec2 fire = LANE_HEARTH_M;
@@ -51,13 +54,14 @@ void lane_room_build(LookSet *set) {
     add_floor(set);
     add_walls(set);
     add_hearth(set);
-    add_kettle(set, (Vec3){ fire.x, fire.y, KETTLE_M });
+    add_kettle(set, (Vec3){ fire.x, fire.y, LANE_KETTLE_M });
     add_chest(set, &LANE_THINGS_M[0]);
     add_bedding(set, &LANE_THINGS_M[1]);
     add_table(set, &LANE_THINGS_M[2]);
     add_cushion(set, (Vec2){ fire.x + LANE_SEAT_M, fire.y });
     add_cushion(set, (Vec2){ fire.x - LANE_SEAT_M, fire.y });
-    add_cushion(set, (Vec2){ fire.x, fire.y + LANE_SEAT_M });
+    add_cushion(set, (Vec2){ fire.x, fire.y - LANE_SEAT_M });
+    add_alcove(set, &LANE_THINGS_M[4]);
     add_oil_lamp(set, (Vec3){ 0.5f * (lamp.x + lamp.z), 0.5f * (lamp.y + lamp.w), FLOOR_M });
 }
 
@@ -80,16 +84,18 @@ static void add_floor(LookSet *set) {
             set_signs(set, &face, (Vec2){ long_m, BOARD_M - 0.045f }, &board);
         }
     }
-    /* the half where one sleeps has mats, 0.9 m broad, two by two */
-    const float mat_m = (NORTH - SOUTH) / 4, long_m = EAST - MATS_FROM_M;
-    for (int32_t i = 0; i < 4; i++) {
-        const float north = SOUTH + mat_m * (float)(i + 1);
-        const SetFace mat = set_face_up(MATS_FROM_M, north, FLOOR_M + 0.012f);
-        set_cover(set, &mat, (Vec2){ long_m, mat_m }, &MATS);
+    /* mats of 0.88 m, two in a row, bound in dark cloth along their sides; at their ends a gap */
+    const float mat_m = (NORTH - SOUTH) / 4, long_m = 0.5f * (MATS_TO_M - WEST), gap = 0.03f;
+    for (int32_t i = 0; i < 8; i++) {
+        const float north = SOUTH + mat_m * (float)(i / 2 + 1), west = WEST + long_m * (float)(i % 2);
+        const SetFace mat = set_face_up(west, north, FLOOR_M + 0.012f);
+        set_body(set, &mat, (Vec2){ long_m, mat_m }, SET_TATAMI);
+        const SetFace weave = set_face_up(west + gap, north - 0.06f, FLOOR_M + 0.012f);
+        set_signs(set, &weave, (Vec2){ long_m - 2 * gap, mat_m - 0.12f }, &MATS);
         for (int32_t side = 0; side < 2; side++) {
             const SetFace edge = set_face_up(
-                MATS_FROM_M, north - (side == 0 ? 0 : mat_m - 0.05f), FLOOR_M + 0.018f);
-            set_cover(set, &edge, (Vec2){ long_m, 0.05f }, &MAT_EDGES);
+                west + gap, north - (side == 0 ? 0.008f : mat_m - 0.056f), FLOOR_M + 0.013f);
+            set_signs(set, &edge, (Vec2){ long_m - 2 * gap, 0.048f }, &MAT_EDGES);
         }
     }
     const SetFace sill = set_face_up(LANE_HOUSE_WEST_M, SOUTH, FLOOR_M); /* the groove */
@@ -128,14 +134,20 @@ static void add_walls(LookSet *set) {
     const SetFace north_edge = set_face_up(WEST, LANE_HOUSE_NORTH_M, TOP_M - 0.002f),
                   east_edge = set_face_up(EAST, LANE_HOUSE_NORTH_M, TOP_M - 0.002f);
     set_cover(set, &north_edge, (Vec2){ long_m, LANE_WALL_M + 0.05f }, &EDGE);
-    set_cover(set, &east_edge, (Vec2){ LANE_WALL_M, deep_m + 2 * LANE_WALL_M }, &EDGE);
+    set_cover(set, &east_edge, (Vec2){ LANE_WALL_M, deep_m + LANE_WALL_M }, &EDGE);
     const float under = UNDER_ROOF_M, full = LANE_HOUSE_EAST_M - LANE_HOUSE_WEST_M;
-    const SetFace eaves[2] = {
+    /* above and below apart: the upper ones go with the roof */
+    const SetFace behind[4] = {
         set_face_south(LANE_HOUSE_WEST_M, LANE_HOUSE_NORTH_M, under),
         set_face_south(LANE_HOUSE_WEST_M, LANE_HOUSE_SOUTH_M + 0.05f, under),
+        set_face_west(LANE_HOUSE_EAST_M, LANE_HOUSE_NORTH_M, under),
+        set_face_south(WEST, LANE_HOUSE_NORTH_M, TOP_M),
     };
-    set_body(set, &eaves[0], (Vec2){ full, under }, SET_BEAM);
-    set_body(set, &eaves[1], (Vec2){ full, under - TOP_M }, SET_BEAM);
+    const float deep = LANE_HOUSE_NORTH_M - LANE_HOUSE_SOUTH_M;
+    set_body(set, &behind[0], (Vec2){ full, under - UPPER_FROM_M }, SET_BEAM);
+    set_body(set, &behind[1], (Vec2){ full, under - UPPER_FROM_M }, SET_BEAM);
+    set_body(set, &behind[2], (Vec2){ deep, under - UPPER_FROM_M }, SET_BEAM);
+    set_body(set, &behind[3], (Vec2){ full - LANE_WALL_M, TOP_M }, SET_BEAM);
     const float ridge = LANE_RIDGE_M - 0.2f, x = LANE_HOUSE_EAST_M,
                 middle = 0.5f * (LANE_HOUSE_SOUTH_M + LANE_HOUSE_NORTH_M);
     const Vec3 gable[4] = { { x, middle + 0.05f, ridge },
@@ -143,8 +155,8 @@ static void add_walls(LookSet *set) {
                             { x, LANE_HOUSE_NORTH_M, under },
                             { x, LANE_HOUSE_SOUTH_M, under } };
     mesh_add_net(&set->mesh, &(MeshNet){ gable, 2, 2, false, SET_BEAM, MESH_KEPT });
-    const SetFace end = set_face_west(x, LANE_HOUSE_NORTH_M, under);
-    set_body(set, &end, (Vec2){ LANE_HOUSE_NORTH_M - LANE_HOUSE_SOUTH_M, under }, SET_BEAM);
+    const SetFace end = set_face_west(x, LANE_HOUSE_NORTH_M, TOP_M);
+    set_body(set, &end, (Vec2){ deep - LANE_WALL_M, TOP_M }, SET_BEAM);
 }
 
 /* A frame of oak flush with the floor, a pit of ash with embers, three logs that lean together. */
@@ -261,6 +273,48 @@ static void add_cushion(LookSet *set, Vec2 at) {
     static const SetWeave CLOTH = { "%#%&", SET_RED, { 0.060f, 0.070f }, 0.85f, 0.20f };
     set_box(set, (Vec3){ at.x - 0.29f, at.y - 0.27f, FLOOR_M },
             (Vec3){ at.x + 0.29f, at.y + 0.27f, FLOOR_M + 0.035f }, &CLOTH, &CLOTH);
+}
+
+/* A raised floor, a scroll on the wall over it, and on a stand two swords, the long one above. */
+static void add_alcove(LookSet *set, const LaneThing *thing) {
+    static const SetWeave SHEATHS[2] = { { "=", SET_RED, { 0.050f, 0.060f }, 2.0f, 0.10f },
+                                         { "=", SET_INDIGO, { 0.050f, 0.060f }, 3.0f, 0.10f } };
+    static const SetWeave HILT = { "x", SET_PLASTER, { 0.040f, 0.055f }, 1.0f, 0.10f };
+    const Vec4 at = thing->at;
+    const float top = FLOOR_M + thing->high_m, middle = at.x + 0.98f, y = at.y + 0.20f;
+    set_box(set, (Vec3){ at.x, at.y, FLOOR_M }, (Vec3){ at.z, at.w, top }, &FRAME, &BOARDS);
+    set_box(set, (Vec3){ at.z - 0.10f, at.y, FLOOR_M }, (Vec3){ at.z, at.y + 0.10f, TOP_M - 0.01f },
+            &POSTS, &POSTS);
+    add_scroll(set, at.x + 0.42f);
+    for (int32_t i = 0; i < 2; i++) {
+        const float x = middle + (i == 0 ? -0.20f : 0.16f);
+        set_box(set, (Vec3){ x, y - 0.03f, top }, (Vec3){ x + 0.05f, y + 0.06f, top + 0.46f },
+                &LANE_BEAMS, &LANE_BEAMS);
+        const float half = i == 0 ? 0.40f : 0.28f, up = top + (i == 0 ? 0.40f : 0.20f);
+        set_box(set, (Vec3){ middle - half, y - 0.07f, up }, (Vec3){ middle + half, y - 0.03f, up + 0.05f },
+                &SHEATHS[i], &SHEATHS[i]);
+        set_box(set, (Vec3){ middle - half - 0.22f, y - 0.07f, up },
+                (Vec3){ middle - half, y - 0.03f, up + 0.045f }, &HILT, &HILT);
+    }
+}
+
+/* pale paper between two bands of cloth, three signs in ink */
+static void add_scroll(LookSet *set, float middle) {
+    static const SetWeave PAPER = { "8#", SET_PLASTER, { 0.040f, 0.048f }, 1.5f, 0.05f };
+    static const SetWeave BAND = { "#", SET_INDIGO, { 0.045f, 0.050f }, 2.4f, 0.05f };
+    const float y = NORTH - 0.07f, high = 1.35f, top = FLOOR_M + 0.55f + high, half = 0.21f;
+    const SetFace all = set_face_south(middle - half, y, top);
+    set_body(set, &all, (Vec2){ 2 * half, high }, SET_BEAM);
+    for (int32_t i = 0; i < 2; i++) {
+        const SetFace band = set_face_south(middle - half, y, top - (i == 0 ? 0 : high - 0.15f));
+        set_signs(set, &band, (Vec2){ 2 * half, 0.15f }, &BAND);
+        const SetFace side = set_face_south(middle - half + (i == 0 ? 0 : 0.29f), y, top - 0.16f);
+        set_signs(set, &side, (Vec2){ 0.13f, high - 0.32f }, &PAPER);
+    }
+    for (int32_t i = 0; i < 3; i++) {
+        const Vec2 at = { half, 0.36f + 0.32f * (float)i };
+        set_sign(set, &all, &(SetSign){ at, { 0.15f, 0.27f }, SET_PLASTER, "$&%"[i], 1.7f });
+    }
 }
 
 /* one pot and one cup */

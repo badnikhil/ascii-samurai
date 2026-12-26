@@ -252,9 +252,8 @@ static void set_cut(const LookCut *cut) {
     static const ProgramId CUT[] = { PROGRAM_MESH, PROGRAM_THINGS, PROGRAM_RAIN };
     for (size_t i = 0; i < sizeof CUT / sizeof CUT[0]; i++) {
         glUseProgram(glr_program(CUT[i]));
-        glUniform4fv(glr_program_place(CUT[i], "uCutIn"), 1, &cut->in.x);
-        glUniform4fv(glr_program_place(CUT[i], "uCutOut"), 1, &cut->out.x);
-        glUniform4fv(glr_program_place(CUT[i], "uCutRoom"), 1, &cut->room.x);
+        glUniform4fv(glr_program_place(CUT[i], "uHouse"), 1, &cut->house.x);
+        glUniform4fv(glr_program_place(CUT[i], "uHouseMoves"), 1, &cut->moves.x);
     }
 }
 
