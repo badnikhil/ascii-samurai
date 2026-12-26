@@ -99,7 +99,8 @@ void cloth_keep_round(Cloth *cloth, const ClothPiece *piece, int32_t row, LimbRo
         const Vec3 off = vec3_sub(*node, limb.middle);
         const float x_m = vec3_dot(off, limb.fwd), y_m = vec3_dot(off, limb.left);
         const float beside_m = fabsf(side.x * y_m - side.y * x_m);
-        const float radius_m = limb.radius_m - fmaxf(vec2_dot(side, limb.thinner), 0);
+        const float radius_m = limb.radius_m - fmaxf(vec2_dot(side, limb.thinner), 0) +
+                               fmaxf(vec2_dot(side, limb.broader), 0);
         const float on_limb_m = sqrtf(fmaxf(radius_m * radius_m - beside_m * beside_m, 0));
         const float lies_m = beside_m < radius_m * TENT_SIN
                                  ? on_limb_m

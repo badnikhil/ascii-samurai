@@ -24,6 +24,7 @@
 
 #define RIDES_UP_M 0.12f
 #define SLIDES_DOWN 0.03f /* of the way in a substep: gone in a third of a second */
+#define FLARES_M 0.07f    /* outwards, at the hem */
 #define LEG_ALONE_M 0.05f /* the cloth goes no closer round it */
 #define CROSSED_M 0.05f
 #define SEWN_LOOSE_M 0.055f
@@ -211,6 +212,8 @@ static void keep_legs_inside(HeroCloth *outfit, const BodyPose *pose) {
             if (row >= DIVIDED_ROW) {
                 const float inside_m = clampf(half_gap_m, LEG_ALONE_M, leg->radius_m);
                 leg->thinner.y = (side == SIDE_LEFT ? -1 : 1) * (leg->radius_m - inside_m);
+                leg->broader.y =
+                    (side == SIDE_LEFT ? 1 : -1) * FLARES_M * (float)row / (HAKAMA_ROWS - 1);
                 leg->sides = TROUSER_SIDES;
                 leg->first_col = side == SIDE_LEFT ? 1 : HAKAMA_COLS / 2 + 1;
                 leg->end_col = leg->first_col + HAKAMA_COLS / 2 - 1;
