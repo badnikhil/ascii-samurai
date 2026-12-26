@@ -56,7 +56,8 @@ void main() {
     float gleam = sun > 0.0 ? pow(max(dot(reflect(-to_light.xyz, normal), to_eye), 0.0), 12.0) * to_light.w * lit_rgb.w : 0.0;
     vColour = light * (colour * 1.15 + 0.22 * gleam) + 0.10 * colour * shade_rgb.rgb;
     vColour *= mix(0.72, 1.40, free);
-    vColour *= min(1.0, 0.80 / max(luminance(vColour), 1e-3)); // she stays the brightest
+    // she stays the brightest, and a leaf is no ember: from here on the glow takes red and gold for a flame
+    vColour *= min(1.0, mix(0.56, 0.42, shade_rgb.w) / max(luminance(vColour), 1e-3));
 
     pos += (across * corner.x * 0.25 + along * corner.y * 0.5) * tall;
     gl_Position = to_screen * vec4(pos, 1.0);
