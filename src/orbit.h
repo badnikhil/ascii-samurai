@@ -20,11 +20,13 @@ typedef struct {
     float distance_m, wanted_m, prev_distance_m; /* prev: one step ago */
     Vec3 follow, prev;                           /* the point it looks at, over the ground */
     Vec3 follow_mps;
-    /* while it watches: how fast it turns, tilts and goes nearer; and so far it turned in the step
-     */
-    float yaw_radps, pitch_radps, distance_mps, turned_rad;
+    float distance_mps;
+    /* while it watches: how fast it turns and tilts; and so far it turned in the step */
+    float yaw_radps, pitch_radps, turned_rad;
     int32_t stage;
     float least_m; /* it stands at least so far off just now, whatever was wanted; 0: no more */
+    /* shares of the distance: it breathes (camera_breath.h), and a blow pushes it */
+    float nearer, kick, prev_kick;
 } Orbit;
 
 typedef struct {              /* one display frame's camera */

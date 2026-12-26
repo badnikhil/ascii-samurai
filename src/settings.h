@@ -11,6 +11,7 @@
 #include <stdint.h>
 #include <stdio.h>
 
+#include "camera_breath.h"
 #include "grid.h"
 #include "hero_motion.h"
 #include "input.h"
@@ -30,6 +31,7 @@ typedef struct {
     HeroPace hero_pace; /* her speeds on level ground */
     uint32_t seed;
     bool blow_dim, blow_slow; /* after a hard blow in the 3D view (look_blow.h) */
+    CameraBreathWish camera_breath; /* of the 3D view */
     int32_t rain_pct; /* how often it clouds over and rains, 100 = as in Kyoto */
     bool combat;      /* optional later feature, off by default ("ask later") */
     bool sound;

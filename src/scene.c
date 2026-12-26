@@ -38,6 +38,7 @@ static void apply_debug_keys(Scene *s, const Input *in);
 static Input seen_from_camera(const Scene *s, const Input *in);
 static Vec3 look_at_the_fall(Scene *s);
 static void orbit_her(Scene *s, const Input *in);
+static void choose_distance(Scene *s, const Input *in);
 static void apply_clock_keys(Scene *s, const Input *in);
 static void next_rain(Scene *s);
 static float next_time_scale(float time_scale);
@@ -63,6 +64,7 @@ bool scene_init(Scene *s, const SceneConfig *config) {
     s->map = false;
     s->lacks_world_view = false;
     s->orbit = orbit_start(s->sim.world.ents[s->marker].pos);
+    s->breath = (CameraBreath){ 0 };
     s->blow = (Blow){ 0 };
     s->debug_layers = s->def->debug_layers;
     s->chose_distance = false;
@@ -113,6 +115,10 @@ void scene_set_display(Scene *s, ViewKind view, float cells_per_metre) {
 
 void scene_set_look_ahead(Scene *s, int32_t percent_of_screen) {
     s->camera.look_ahead = (float)percent_of_screen / 100;
+}
+
+void scene_set_camera_breath(Scene *s, CameraBreathWish wish) {
+    s->breath.wish = wish;
 }
 
 void scene_run_steps(Scene *s, InputState *input, int32_t steps) {
@@ -293,10 +299,9 @@ static Vec3 look_at_the_fall(Scene *s) {
 }
 
 static void orbit_her(Scene *s, const Input *in) {
-    if (scene_is_world_view(s)) {
-        orbit_move_in(&s->orbit, in->wheel);
-    }
+    choose_distance(s, in);
     if (s->sim.duel.runs) {
+        camera_breath_stop(&s->breath);
         const DuelView view = duel_view(&s->sim.duel, &s->sim.terrain);
         const Orbit to = { .yaw_rad = view.yaw_rad,
                            .held_pitch = view.pitch_rad,
@@ -305,12 +310,30 @@ static void orbit_her(Scene *s, const Input *in) {
         orbit_watch(&s->orbit, &to, view.per_s, SIM_DT_S);
         return;
     }
-    if (in->wheel != 0) {
-        s->chose_distance = true; /* from now on it stays where he puts it */
-    } else if (in->pressed[ACT_ZOOM]) {
-        s->chose_distance = s->orbit.stage != 0; /* back at the usual one the fall may move it */
+    if (!s->chose_distance) {
+        camera_breath_step(&s->breath, &s->sim);
     }
+    s->orbit.nearer = s->breath.nearer;
+    s->orbit.prev_kick = s->orbit.kick;
+    s->orbit.kick = camera_breath_kick(&s->breath, s->blow.breath_steps);
     orbit_step(&s->orbit, look_at_the_fall(s), SIM_DT_S);
+}
+
+/* What he chooses stays; only back at the usual distance may the camera move by itself again. */
+static void choose_distance(Scene *s, const Input *in) {
+    if (!scene_is_world_view(s) || (in->wheel == 0 && !in->pressed[ACT_ZOOM])) {
+        return;
+    }
+    camera_breath_stop(&s->breath);
+    if (in->wheel == 0) {
+        s->chose_distance = s->orbit.stage != 0;
+        return;
+    }
+    if (!s->chose_distance) {
+        s->orbit.wanted_m = s->orbit.distance_m; /* a click goes from what he sees */
+    }
+    s->chose_distance = true;
+    orbit_move_in(&s->orbit, in->wheel);
 }
 
 /* The debug keys that change the world. They come with a step's Input like any other key, so a

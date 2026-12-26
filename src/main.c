@@ -220,6 +220,7 @@ static void hold_orbit(App *app, int32_t frame) {
     orbit->yaw_rad = remainderf((a->yaw_deg + turned_deg) * DEG, TAU_F);
     orbit->held_pitch = a->pitch_deg * DEG;
     orbit->distance_m = orbit->prev_distance_m = orbit->wanted_m = a->distance_m;
+    orbit->kick = orbit->prev_kick = 0;
 }
 
 /* The sim knows no view: without --play the same seed and frame count print the same line in every

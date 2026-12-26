@@ -8,6 +8,7 @@
 #include <stdint.h>
 
 #include "camera.h"
+#include "camera_breath.h"
 #include "eye.h"
 #include "input.h"
 #include "look_blow.h"
@@ -39,9 +40,10 @@ typedef struct {
     bool map;              /* the whole ground from above instead of the view around her */
     float base_cells_per_metre;
     Orbit orbit; /* the camera of the world view */
+    CameraBreath breath;
     Blow blow;   /* and what it shows of her cuts */
     bool lacks_world_view;
-    bool chose_distance; /* he turned the wheel: no waterfall moves the camera away from there */
+    bool chose_distance; /* he turned the wheel: nothing moves the camera away from there */
 } Scene;
 
 MUST_CHECK bool scene_init(Scene *s, const SceneConfig *config);
@@ -55,6 +57,8 @@ void scene_set_display(Scene *s, ViewKind view, float cells_per_metre);
 void scene_give_up_world_view(Scene *s);
 /* how far back from the middle the hero stands while she runs; none in a new scene */
 void scene_set_look_ahead(Scene *s, int32_t percent_of_screen);
+/* how the camera of the world view comes nearer and goes back by itself; not in a new scene */
+void scene_set_camera_breath(Scene *s, CameraBreathWish wish);
 /* a display frame's share of the simulation: `steps` steps, each on its own Input from `input` */
 void scene_run_steps(Scene *s, InputState *input, int32_t steps);
 /* another day and time of day at once, with eyes used to its light */
