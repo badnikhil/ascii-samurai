@@ -39,7 +39,11 @@ typedef struct { /* one star on the card */
     uint8_t r, g, b, glyph;
 } CardStar;
 
+/* PERF: pictures. What only water shows of the sky moves by less than a texel in so many. */
+#define MIRROR_EVERY 4
+
 static struct {
+    uint32_t pictures;
     GLenum unit;
     int32_t width, height;
     GLuint air, coarse, fbo[2], mirror_fbo, stars_vao, stars;
@@ -111,6 +115,9 @@ static GLuint target(GLuint fbo, int32_t width, int32_t height) {
 }
 
 void glr_sky_make(GLuint program, const LookScene *look, bool is_seen) {
+    if (!is_seen && Y.pictures++ % MIRROR_EVERY != 0) {
+        return;
+    }
     glUseProgram(program);
     tell(program, look);
     const GLint step = glGetUniformLocation(program, "uStep");

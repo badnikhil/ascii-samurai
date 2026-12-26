@@ -51,7 +51,7 @@ static struct {
     bool is_on;
     int32_t width, height;
     const LookWork *work;
-    GLuint shadow_fbo[2], samples_fbo, samples_colour, samples_depth, picture_fbo;
+    GLuint shadow_fbo[2], samples_fbo, samples_colour, picture_fbo;
     GLuint her_fbo, her_depth;
     GLuint empty_vao;
     MeshBuffers hero, folk, things, set;
@@ -88,7 +88,7 @@ bool glr_look_init(const GlrLookConfig *config) {
     L.height = config->height;
     L.work = config->detail == DETAIL_LIGHT ? &LIGHT : &FULL;
     const GlrTextureSizes sizes = { config->width, config->height, config->text_cols,
-                                    config->text_rows };
+                                    config->text_rows, L.work->samples };
     const bool has_textures = glr_textures_init(&sizes);
     buffers_init();
     if (!has_textures || !targets_init() ||
@@ -130,8 +130,8 @@ void glr_look_shutdown(void) {
     const GLuint fbos[] = { L.shadow_fbo[0], L.shadow_fbo[1], L.samples_fbo, L.picture_fbo,
                             L.her_fbo };
     glDeleteFramebuffers(sizeof fbos / sizeof fbos[0], fbos);
-    const GLuint renderbuffers[] = { L.samples_colour, L.samples_depth, L.her_depth };
-    glDeleteRenderbuffers(3, renderbuffers);
+    const GLuint renderbuffers[] = { L.samples_colour, L.her_depth };
+    glDeleteRenderbuffers(2, renderbuffers);
     glDeleteVertexArrays(1, &L.empty_vao);
     glr_mesh_shutdown(&L.hero);
     glr_mesh_shutdown(&L.folk);
@@ -184,18 +184,14 @@ static bool shadow_targets_init(void) {
 static bool samples_target_init(void) {
     glGenFramebuffers(1, &L.samples_fbo);
     glGenRenderbuffers(1, &L.samples_colour);
-    glGenRenderbuffers(1, &L.samples_depth);
     glBindFramebuffer(GL_FRAMEBUFFER, L.samples_fbo);
     glBindRenderbuffer(GL_RENDERBUFFER, L.samples_colour);
     glRenderbufferStorageMultisample(GL_RENDERBUFFER, L.work->samples, GL_R11F_G11F_B10F, L.width,
                                      L.height);
     glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER,
                               L.samples_colour);
-    glBindRenderbuffer(GL_RENDERBUFFER, L.samples_depth);
-    glRenderbufferStorageMultisample(GL_RENDERBUFFER, L.work->samples, GL_DEPTH_COMPONENT32F,
-                                     L.width, L.height);
-    glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER,
-                              L.samples_depth);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D_MULTISAMPLE,
+                           glr_texture_of(UNIT_DEPTH), 0);
     return glr_fbo_is_whole("samples");
 }
 
@@ -204,8 +200,6 @@ static bool picture_target_init(void) {
     glBindFramebuffer(GL_FRAMEBUFFER, L.picture_fbo);
     glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D,
                            glr_texture_of(UNIT_PICTURE), 0);
-    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D,
-                           glr_texture_of(UNIT_DEPTH), 0);
     return glr_fbo_is_whole("picture");
 }
 
@@ -472,15 +466,13 @@ static void draw_people(const LookScene *look, ProgramId id, LookPass pass) {
 }
 
 static void develop(const LookScene *look, const GlrLayer *text, GlrTarget target) {
-    const bool is_air_lit = look->light.lamps > 0 && !is_off(look, LOOK_AIR);
     const bool has_rays = glr_rays_has_mirror(look) && !is_off(look, LOOK_RAYS);
     glBindFramebuffer(GL_READ_FRAMEBUFFER, L.samples_fbo);
     glBindFramebuffer(GL_DRAW_FRAMEBUFFER, L.picture_fbo);
-    glBlitFramebuffer(0, 0, L.width, L.height, 0, 0, L.width, L.height,
-                      GL_COLOR_BUFFER_BIT | (is_air_lit || has_rays ? GL_DEPTH_BUFFER_BIT : 0),
+    glBlitFramebuffer(0, 0, L.width, L.height, 0, 0, L.width, L.height, GL_COLOR_BUFFER_BIT,
                       GL_NEAREST);
     const GlrPeople people = people_of(look);
-    glr_through_draw(look, &people, &(GlrThroughConfig){ L.samples_fbo, L.width, L.height });
+    glr_through_draw(look, &people);
     glBindVertexArray(L.empty_vao);
     if (has_rays) {
         glr_rays_draw(look->quality.of[QUALITY_TRACED]);

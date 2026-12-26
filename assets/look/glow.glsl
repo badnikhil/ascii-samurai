@@ -13,7 +13,8 @@ void main() {
 #else
 in vec2 vUv;
 flat in vec3 vEyes[2];
-uniform sampler2D uPicture, uGlow, uDepth;
+uniform sampler2D uPicture, uGlow;
+uniform sampler2DMS uDepth;
 uniform int uStep;     // 0 what is bright, 1 down, 2 up
 uniform float uShare; // of the coarser copy
 out vec4 outColour;
@@ -24,7 +25,7 @@ vec3 lit_air() {
     vec2 off = (vUv - 0.5) * screen.xy / screen.z;
     vec3 way = fwd.xyz + right.xyz * off.x + up.xyz * off.y;
     float long_ = length(way), sum = 0.0;
-    float deep_m = long_ * 2.0 * ORBIT_NEAR_M / max(1.0 - (texture(uDepth, vUv).r * 2.0 - 1.0), 1e-4);
+    float deep_m = long_ * 2.0 * ORBIT_NEAR_M / max(1.0 - (texelFetch(uDepth, ivec2(vUv * screen.xy), 0).r * 2.0 - 1.0), 1e-4);
     way /= long_;
     for (int i = 0; i < lamp_count.x; i++) {
         float halo = IS_LIGHT ? lamp_halo[i / 4][i % 4] : 1.0; // the light picture has the air of a few

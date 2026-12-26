@@ -9,10 +9,10 @@ void main() {
 }
 #else
 in vec2 vUv;
-uniform sampler2D uDepth;
+uniform sampler2D uPicture; // heights from above
 out vec4 outColour;
 const float FAR_M[4] = float[](0.35, 1.0, 2.4, 5.5);
-float top_at(vec2 uv) { return SKY_SHADE_DEEP_M * (1.0 - 2.0 * texture(uDepth, uv).r); }
+float top_at(vec2 uv) { return SKY_SHADE_DEEP_M * (1.0 - 2.0 * texture(uPicture, uv).r); }
 void main() {
     float ground = height_at(sky_box.xy + vUv / sky_box.z) - sky_box.w, top = top_at(vUv);
     vec2 open = vec2(0.0);

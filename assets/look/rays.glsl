@@ -13,14 +13,15 @@ void main() {
 }
 #else
 in vec2 vUv;
-uniform sampler2D uPicture, uDepth;
+uniform sampler2D uPicture;
+uniform sampler2DMS uDepth;
 out vec4 outColour;
 const int NONE = 0, POND = 1, PUDDLE = 2, STILL = 3, RIVER = 4, WET = 5;
 struct Mirror { int kind; vec3 at; vec2 flow; float strong, bare; }; // bare: of wet ground, without grass
 
 // how far off the picture is there, along the way the camera looks
 float far_at(vec2 uv) {
-    float z = textureLod(uDepth, uv, 0.0).r * 2.0 - 1.0;
+    float z = texelFetch(uDepth, clamp(ivec2(uv * screen.xy), ivec2(0), ivec2(screen.xy) - 1), 0).r * 2.0 - 1.0;
     return 2.0 * ORBIT_FAR_M * ORBIT_NEAR_M / (ORBIT_FAR_M + ORBIT_NEAR_M - z * (ORBIT_FAR_M - ORBIT_NEAR_M));
 }
 // what mirrors at that place of the picture

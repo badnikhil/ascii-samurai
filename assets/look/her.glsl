@@ -51,13 +51,17 @@ float snow_on_her(vec4 form, vec2 cell) {
     return step(mix(0.96, is_robe(vStuff) ? 0.40 : 0.52, snow.w) + 0.34 * (unit(hash_at(ivec2(cell), 29u)) - 0.5), up_z);
 }
 #ifdef THROUGH
-uniform sampler2D uDepth;
+uniform sampler2DMS uDepth;
 const float THIN_M = 0.13; // so far round a place it is asked what is hidden: less than half of it is a rope or a twig
 // 1 where something stands before her that is no grass or kerb round her feet
 float hides(vec2 px) {
     float deep_m = 2.0 * ORBIT_NEAR_M / max(1.0 - (texelFetch(uDepth, ivec2(px), 0).r * 2.0 - 1.0), 1e-5), hers_m = 1.0 / gl_FragCoord.w;
     float high_m = eye.z + (vPos.z - eye.z) * deep_m / hers_m - her.z;
-    return smoothstep(0.12, 0.30, hers_m - deep_m) * smoothstep(0.55, 0.85, high_m);
+    float over_m = hers_m - deep_m;
+    if (over_m <= 0.12) return 0.0;
+    vec4 front = form_at(px); // what of her is nearest there: her own sleeve before her breast hides nothing
+    if (front.w > 0.0) over_m = min(over_m, front.z * hers_m / length(eye.xyz - vPos) - deep_m);
+    return smoothstep(0.12, 0.30, over_m) * smoothstep(0.55, 0.85, high_m);
 }
 // x: how much of this place is hidden, y: how much of what is round it
 vec2 hidden_at(vec2 px, float px_per_m) {
