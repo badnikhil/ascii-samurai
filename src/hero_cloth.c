@@ -38,7 +38,9 @@ static const float SCARF_LENGTH_M[2] = { 0.80f, 0.60f }; /* the long end and the
 
 /* The wind field ends at gusts of 5 m; what makes a ribbon flutter are eddies of its own size. */
 #define EDDY_M 0.5f
-#define EDDY_SPREAD 0.25f   /* of the wind at the node */
+#define EDDY_SPREAD 0.25f /* of the wind at the node */
+#define GUST_M 3.0f       /* and what makes a skirt or a sleeve swing are gusts of a body's size */
+#define GUST_SPREAD 0.22f
 #define NOISE_SPREAD 0.164f /* of noise2, sqrt(0.0268) */
 #define EDDY_SEED 0x636C6F74u
 
@@ -73,8 +75,8 @@ static const OutfitCloth CLOTHS[] = {
         { LOWER_BODY, 0.05f } },
     [KIND_HAKAMA] = { /* silk, with the depth of its pleats */
         { .cols = HAKAMA_COLS, .rows = HAKAMA_ROWS, .closed = true, .held_rows = 1,
-          .fold = HAKAMA_FOLD, .bend = 0.85f, .damping_per_s = 2.0f,
-          .drag_per_m = DRAG_PER_M(0.20f) },
+          .fold = HAKAMA_FOLD, .bend = 0.6f, .damping_per_s = 1.6f,
+          .drag_per_m = DRAG_PER_M(0.24f) },
         { LOWER_BODY, 0.02f } },
     [KIND_SCARF] = { /* light wool */
         { .cols = SCARF_COLS, .rows = SCARF_ROWS, .held_rows = 1, .fold = 0.72f, .bend = 0.6f,
@@ -368,7 +370,7 @@ static void feel_wind(HeroCloth *outfit, const Skeleton *body, const WindField *
         const float share =
             wind_height_factor(cloth->pos[i].z - ground_m[i], WIND_ROUGHNESS_SHORT_GRASS_M);
         const Vec2 mean = vec2_scale(open_wind, share);
-        const Vec2 eddy = vec2_scale(eddies[i], EDDY_SPREAD * vec2_len(mean));
+        const Vec2 eddy = vec2_scale(eddies[i], vec2_len(mean));
         const Vec2 at = { outfit->origin.x + cloth->pos[i].x, outfit->origin.y + cloth->pos[i].y };
         const bool is_ribbon = i >= cloth->pieces[OUTFIT_RIBBON_LEFT].first &&
                                i < cloth->pieces[OUTFIT_SLEEVE_LEFT].first;
@@ -401,10 +403,19 @@ static void find_eddies(Vec2 *eddies, const HeroCloth *outfit, const WindField *
         y[i] = from_y + (at.y + outfit->origin.z + at.z) / EDDY_M;
     }
     for (int32_t i = 0; i < count; i++) {
-        eddies[i].x = (noise2(x[i], y[i], EDDY_SEED) - 0.5f) / NOISE_SPREAD;
+        eddies[i].x = (noise2(x[i], y[i], EDDY_SEED) - 0.5f) * (EDDY_SPREAD / NOISE_SPREAD);
     }
     for (int32_t i = 0; i < count; i++) {
-        eddies[i].y = (noise2(x[i], y[i], EDDY_SEED + 1) - 0.5f) / NOISE_SPREAD;
+        eddies[i].y = (noise2(x[i], y[i], EDDY_SEED + 1) - 0.5f) * (EDDY_SPREAD / NOISE_SPREAD);
+    }
+    const float larger = EDDY_M / GUST_M;
+    for (int32_t i = 0; i < count; i++) {
+        eddies[i].x += (noise2(x[i] * larger, y[i] * larger, EDDY_SEED + 2) - 0.5f) *
+                       (GUST_SPREAD / NOISE_SPREAD);
+    }
+    for (int32_t i = 0; i < count; i++) {
+        eddies[i].y += (noise2(x[i] * larger, y[i] * larger, EDDY_SEED + 3) - 0.5f) *
+                       (GUST_SPREAD / NOISE_SPREAD);
     }
 }
 

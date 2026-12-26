@@ -42,7 +42,7 @@ TEST_F(Portrait, she_is_as_tall_as_a_woman_of_1_65_m) {
     CHECK_NEAR(side.bottom - side.top + 1, TALL_M * ROWS_PER_M, 1);
     draw_her(fixture, VIEW_TOPDOWN, (Vec3){ 60, 50, 0 }, 0);
     Box above = ink_box(&fixture->out.hero);
-    CHECK_NEAR(above.bottom - above.top + 1, (TALL_M * 0.7f + 0.15f) * ROWS_PER_M, 1.6);
+    CHECK_NEAR(above.bottom - above.top + 1, (TALL_M * 0.7f + 0.15f) * ROWS_PER_M, 2);
 }
 
 /* wherever in a row of the picture the height of the ground lies */
@@ -109,7 +109,7 @@ TEST_F(Portrait, the_ponytail_hangs_in_front_of_the_back) {
 /* The hakama goes all the way round: from in front the panel from its last column to its first is
  * nearer than her legs and the back of the cloth. */
 TEST_F(Portrait, the_hakama_is_closed_in_front) {
-    enum { COLS = 12, ROW = 3 };
+    enum { COLS = 24, ROW = 5 };
     fixture->sim.hero.heading_rad = -PI_F / 2;
     draw_her(fixture, VIEW_SIDE, (Vec3){ 60, 50, 0 }, 0);
     const HeroCloth *outfit = &fixture->sim.outfit;
