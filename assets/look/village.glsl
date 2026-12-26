@@ -8,7 +8,7 @@ layout(location = 1) in vec3 aAboveRight;
 layout(location = 2) in vec3 aBelowLeft;
 layout(location = 3) in vec3 aBelowRight;
 layout(location = 4) in uvec2 aCount; // letters across and down at the usual distance
-layout(location = 5) in uvec2 aKind;  // stuff, glow
+layout(location = 5) in uvec3 aKind;  // stuff, glow, 1 + the lamp behind it
 layout(location = 6) in uint aSeed;
 uniform vec3 uFrom; // the middle of the village
 uniform int uPass;  // 0 the picture, 1 + n shadow map n
@@ -39,7 +39,7 @@ void main() {
     vSize = vec2(max(length(above), length(below)), length(down));
     vCount = vec2(aCount);
     vStuff = int(aKind.x);
-    vGlow = float(aKind.y) / 255.0;
+    vGlow = float(aKind.y) / 255.0 * (aKind.z == 0u ? 1.0 : lamp_state[aKind.z - 1u].w);
     vSeed = aSeed;
     vSides = vec2(in_from(at, corner[0], corner[2], vAcross), in_from(at, corner[1], corner[3], -vAcross));
     vPos = at + uFrom;

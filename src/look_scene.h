@@ -69,6 +69,8 @@ typedef struct LookScene {
     float aspect; /* of the picture, breadth to height */
     Vec3 origin;  /* all places are counted from here: whole metres near her */
     Vec3 her;     /* her feet */
+    Vec3 about;   /* what the picture is of: she, or what a camera that stands looks at. How dense
+                     rain and grass are drawn goes by it, or they would change as she walks */
     Vec3 eyes[SIDE_COUNT];
     float eyes_open; /* 0..1: she blinks now and then */
     bool has_her;

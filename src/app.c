@@ -26,6 +26,7 @@ static bool open_hud(App *app);
 static bool start_world(App *app);
 static bool go_to_wanted_place(App *app);
 static void app_hear(App *app);
+static void run_take_up(App *app);
 static float loudness_of(const App *app);
 static void keep_to_budget(App *app, HudSample sample);
 
@@ -37,6 +38,7 @@ bool app_init(App *app) {
         hearing_init(&app->hearing, &app->scene.sim);
         nature_init(&app->nature, &app->scene.sim);
         sound_init(&app->sound, app->ui.settings.seed);
+        run_take_up(app);
         return true;
     }
     app_free(app);
@@ -209,10 +211,35 @@ void app_run_steps(App *app, int32_t steps) {
     }
     double t0 = platform_seconds();
     for (int32_t i = 0; i < steps; i++) {
+        if (app->args.has_take) {
+            app_step_take(app);
+            continue;
+        }
         scene_run_steps(&app->scene, app->input, 1);
         app_hear(app);
     }
     app->ms_step = (platform_seconds() - t0) * MS_PER_S / steps;
+}
+
+/* she is on her way, her clothes hang and the rain falls when the picture begins */
+static void run_take_up(App *app) {
+    if (!app->args.has_take) {
+        return;
+    }
+    take_begin(&app->args.take, &app->take, &app->scene);
+    const int32_t steps = (int32_t)(app->args.take.lead_s * SIM_HZ);
+    for (int32_t i = 0; i < steps; i++) {
+        app_step_take(app);
+    }
+}
+
+void app_step_take(App *app) {
+    const Take *take = &app->args.take;
+    const float at_s = (float)app->take_steps++ * SIM_DT_S - take->lead_s;
+    Input in;
+    take_step(take, &app->take, &app->scene, at_s, &in);
+    scene_step(&app->scene, &in);
+    app_hear(app);
 }
 
 void app_step_built_in_script(App *app) {

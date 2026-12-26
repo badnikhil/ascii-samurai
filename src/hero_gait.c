@@ -47,6 +47,13 @@
 #define LOOK_EASE_S 0.08f
 #define LOOK_MAX_RADPS 6.0f /* on top of the body's */
 
+/* A head that is turned to look at something, unhurried: by eye. A neck turns 70 to 80 degrees and
+ * bends back 60 or so; nobody walks with it at its stop. */
+#define GAZE_MAX_RAD 1.0f
+#define GAZE_MAX_UP_RAD 0.6f
+#define GAZE_EASE_S 0.22f
+#define GAZE_MAX_RADPS 2.2f
+
 /* The hips sink for a foot they could not reach otherwise: like a weight on a spring, never at
  * once.
  */
@@ -136,7 +143,12 @@ uint32_t hero_gait_hash(const HeroGait *gait) {
                             gait->hips_m,  gait->strives.x,   gait->strives.y,  gait->climb };
     const uint8_t flags = (uint8_t)(gait->running | gait->airborne << 1);
     hash = fnv1a_bytes(hash, state, sizeof state);
-    return fnv1a_bytes(hash, &flags, sizeof flags);
+    hash = fnv1a_bytes(hash, &flags, sizeof flags);
+    if (!gait->gaze.is_led) { /* so that the hashes from before a take could lead her stand */
+        return hash;
+    }
+    const float gaze[] = { gait->gaze.left_rad, gait->gaze.up_rad, gait->look_up_rad };
+    return fnv1a_bytes(hash, gaze, sizeof gaze);
 }
 
 static void track_motion(HeroGait *gait, const GaitStep *now) {
@@ -197,6 +209,14 @@ static Vec2 push_felt(HeroGait *gait, const GaitStep *now) {
 static void turn_to_face(HeroGait *gait, const GaitStep *now) {
     gait->facing_rad = now->motion->facing_rad;
     gait->heading_rad = now->motion->heading_rad;
+    const HeroGaze *gaze = &gait->gaze;
+    if (gaze->is_led) {
+        const float left = clampf(gaze->left_rad, -GAZE_MAX_RAD, GAZE_MAX_RAD);
+        const float up = clampf(gaze->up_rad, -GAZE_MAX_UP_RAD, GAZE_MAX_UP_RAD);
+        gait->look_rad += closer(left - gait->look_rad, GAZE_EASE_S, GAZE_MAX_RADPS, now->dt_s);
+        gait->look_up_rad += closer(up - gait->look_up_rad, GAZE_EASE_S, GAZE_MAX_RADPS, now->dt_s);
+        return;
+    }
     const float ahead = remainderf(gait->facing_rad - gait->heading_rad, TAU_F);
     const float look = clampf(ahead, -LOOK_MAX_RAD, LOOK_MAX_RAD);
     gait->look_rad += closer(look - gait->look_rad, LOOK_EASE_S, LOOK_MAX_RADPS, now->dt_s);

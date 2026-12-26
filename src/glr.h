@@ -83,5 +83,7 @@ float glr_gpu_ms(void);                         /* last available draw time */
 void glr_finish(void);                          /* wait for the GPU (bench only) */
 /* a still of the last offscreen frame, appended to a stream: one PPM after the other is a film */
 MUST_CHECK bool glr_write_ppm(FILE *f);
+/* the same as fb_w * fb_h * 3 bytes, the lowest row first */
+MUST_CHECK bool glr_read_pixels(uint8_t *out_rgb);
 void glr_shutdown(void);
 #endif

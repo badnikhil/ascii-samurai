@@ -154,21 +154,25 @@ bool glr_read_ppm(const char *path) {
     return fclose(f) == 0 && ok;
 }
 
-bool glr_write_ppm(FILE *f) {
+bool glr_read_pixels(uint8_t *out_rgb) {
     if (!R.cfg.offscreen) {
         fprintf(stderr, "glr: stills need the offscreen renderer\n");
         return false;
     }
+    glBindFramebuffer(GL_FRAMEBUFFER, R.fbo);
+    glPixelStorei(GL_PACK_ALIGNMENT, 1);
+    glReadPixels(0, 0, R.cfg.fb_w, R.cfg.fb_h, GL_RGB, GL_UNSIGNED_BYTE, out_rgb);
+    return true;
+}
+
+bool glr_write_ppm(FILE *f) {
     const size_t w = (size_t)R.cfg.fb_w, h = (size_t)R.cfg.fb_h;
     uint8_t *px = malloc(w * h * RGB_BYTES);
     if (!px) {
         fprintf(stderr, "glr: no memory for a still\n");
         return false;
     }
-    glBindFramebuffer(GL_FRAMEBUFFER, R.fbo);
-    glPixelStorei(GL_PACK_ALIGNMENT, 1);
-    glReadPixels(0, 0, R.cfg.fb_w, R.cfg.fb_h, GL_RGB, GL_UNSIGNED_BYTE, px);
-    bool ok = fprintf(f, "P6\n%d %d\n255\n", R.cfg.fb_w, R.cfg.fb_h) > 0;
+    bool ok = glr_read_pixels(px) && fprintf(f, "P6\n%d %d\n255\n", R.cfg.fb_w, R.cfg.fb_h) > 0;
     for (size_t y = h; y-- > 0 && ok;) { /* GL rows are bottom-up */
         ok = fwrite(px + y * w * RGB_BYTES, RGB_BYTES, w, f) == w;
     }

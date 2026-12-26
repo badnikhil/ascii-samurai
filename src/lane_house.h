@@ -25,4 +25,6 @@ static inline float lane_house_post_x(int32_t i) {
     const float bay_m = (LANE_HOUSE_EAST_M - LANE_HOUSE_WEST_M) / LANE_HOUSE_BAYS;
     return LANE_HOUSE_WEST_M + bay_m * (float)i + (i == 0 ? 0.06f : 0);
 }
+/* a paper lantern, its middle at `at`, on a cord from a hook at that height */
+void lane_hang_lantern(LookSet *set, Vec3 at, float hook_m);
 #endif
