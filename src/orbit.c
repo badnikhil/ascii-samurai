@@ -86,6 +86,10 @@ void orbit_next_stage(Orbit *orbit) {
     orbit->wanted_m = STAGES_M[orbit->stage];
 }
 
+float orbit_pitch(const Orbit *orbit) {
+    return orbit->held_pitch > 0 ? orbit->held_pitch : pitch_at(orbit->distance_m);
+}
+
 OrbitView orbit_view(const Orbit *orbit, const Terrain *terrain, float alpha) {
     Vec3 target = vec3_lerp(orbit->prev, orbit->follow, alpha);
     target.z += LOOK_HEIGHT_M;

@@ -41,6 +41,7 @@ void orbit_watch(Orbit *orbit, const Orbit *from, float per_s, float dt_s);
 void orbit_move_in(Orbit *orbit, float clicks);
 void orbit_next_stage(Orbit *orbit);
 OrbitView orbit_view(const Orbit *orbit, const Terrain *terrain, float alpha);
+float orbit_pitch(const Orbit *orbit); /* rad down, now */
 /* a direction on the screen (right, up) as the ground's (east, north) */
 Vec2 orbit_to_ground(const Orbit *orbit, Vec2 move);
 /* from metres counted from `origin` to the screen */

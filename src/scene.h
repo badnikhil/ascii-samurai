@@ -39,6 +39,8 @@ typedef struct {
     bool map;              /* the whole ground from above instead of the view around her */
     float base_cells_per_metre;
     Orbit orbit; /* the camera of the world view */
+    Orbit orbit_before; /* she set to work: from there it came */
+    bool is_at_work;
     Blow blow;   /* and what it shows of her cuts */
     bool lacks_world_view;
     bool chose_distance; /* he turned the wheel: no waterfall moves the camera away from there */

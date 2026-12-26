@@ -43,13 +43,15 @@ void cut_along(BladeCut *cut, const BladeWay *way) {
     }
     cut->count = CUT_PIECES;
     cut->energy_j = way->energy_j;
+    cut->blunt = way->blunt;
     cut->claimed_j = 0;
 }
 
 float cut_claim(BladeCut *cut, float joules) {
-    const float got_j = clampf(joules, 0, cut->energy_j - cut->claimed_j);
+    const float dearer = 1 + cut->blunt, needs_j = joules * dearer;
+    const float got_j = clampf(needs_j, 0, cut->energy_j - cut->claimed_j);
     cut->claimed_j += got_j;
-    return got_j;
+    return got_j < needs_j ? got_j / dearer : joules;
 }
 
 static CutSweep sweep_of_piece(const BladeWay *way, int32_t piece) {

@@ -18,6 +18,7 @@ typedef struct {   /* a hand, for the picture; the skeleton ends in a line from 
     BodyAxes axes; /* fwd along the fingers, up out of the palm (hero_hand.h) */
     float two;     /* 0 all of it at rest .. 1 index and middle finger out, the others shut */
     float nips;    /* and those two: 0 apart .. 1 on a blade between them */
+    float grips;   /* 1: it is on the hilt instead, wherever that is */
 } SitHand;
 
 typedef struct {

@@ -47,6 +47,8 @@ void hero_cloth_dress_seated(HeroCloth *outfit, const Skeleton *body, float floo
 /* She gets up: what was cut for sitting goes this share of what is left on its way to what hangs
  * from her when she stands. Once a step, at last with 1. */
 void hero_cloth_stand_up(HeroCloth *outfit, float share);
+/* the other way: she kneels down onto `floor_m` */
+void hero_cloth_sit_down(HeroCloth *outfit, float share, float floor_m);
 /* 0 .. 1: how much of it is as she sits */
 static inline float hero_cloth_seated(const HeroCloth *outfit) {
     return outfit->is_seated ? 1 - outfit->risen : 0;

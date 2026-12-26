@@ -4,6 +4,10 @@
 #define FALL_UP_SHARE \
     0.42f /* of the height of the picture, straight up: she stands in its lower third */
 #define TIME_SCALE_COUNT 3
+/* the camera while she kneels at her whetstone; the place is against her seat */
+#define WORK_FROM_M 4.1f
+#define WORK_PITCH_RAD 0.56f
+#define WORK_AT_M ((Vec3){ 0.34f, 0.06f, -0.56f })
 
 static const float ZOOM_FACTOR[ZOOM_STEPS] = { 1.0f, 0.5f, 2.0f }; /* default, wide, close */
 /* what the time scale key cycles through: real time, the default, a game day in 2.4 minutes */
@@ -37,6 +41,7 @@ static void apply_view_keys(Scene *s, const Input *in);
 static void apply_debug_keys(Scene *s, const Input *in);
 static Input seen_from_camera(const Scene *s, const Input *in);
 static Vec3 look_at_the_fall(Scene *s);
+static bool watch_her_work(Scene *s);
 static void orbit_her(Scene *s, const Input *in);
 static void apply_clock_keys(Scene *s, const Input *in);
 static void next_rain(Scene *s);
@@ -66,6 +71,7 @@ bool scene_init(Scene *s, const SceneConfig *config) {
     s->blow = (Blow){ 0 };
     s->debug_layers = s->def->debug_layers;
     s->chose_distance = false;
+    s->is_at_work = false;
     go_to_place(s, 0);
     if (s->def->placed) {
         s->def->placed(&s->sim);
@@ -275,6 +281,12 @@ static Input seen_from_camera(const Scene *s, const Input *in) {
         out.move = orbit_to_ground(&s->orbit, in->move);
         out.aim = orbit_to_ground(&s->orbit, in->aim);
     }
+    if (whetstone_runs(&s->sim.whetstone)) { /* a key goes along the stone or across it, not aslant */
+        const float quarter = PI_F / 2, heading = s->sim.whetstone.heading_rad;
+        const float turned = scene_is_world_view(s) ? s->orbit.yaw_rad - quarter : 0;
+        const float off = roundf((heading - turned) / quarter) * quarter;
+        out.move = vec2_rot(in->move, heading - off);
+    }
     return out;
 }
 
@@ -292,7 +304,34 @@ static Vec3 look_at_the_fall(Scene *s) {
     return seen;
 }
 
+/* While she sharpens her sword it goes close to her hands and looks from the usual side, or the things
+ * round her would show their open backs; as she rises it goes back to where it was. */
+static bool watch_her_work(Scene *s) {
+    const Whetstone *whet = &s->sim.whetstone;
+    Orbit *orbit = &s->orbit;
+    if (!whetstone_runs(whet)) {
+        orbit->held_pitch = s->is_at_work ? s->orbit_before.held_pitch : orbit->held_pitch;
+        s->is_at_work = false;
+        return false;
+    }
+    if (!s->is_at_work) {
+        s->orbit_before = *orbit;
+        orbit->held_pitch = orbit_pitch(orbit);
+        s->is_at_work = true;
+    }
+    Orbit to = s->orbit_before;
+    const bool leaves = whet->doing == WHET_RISES;
+    to.held_pitch = leaves ? orbit_pitch(&to) : WORK_PITCH_RAD;
+    to.wanted_m = leaves ? to.wanted_m : WORK_FROM_M;
+    to.follow = leaves ? whet->at : whetstone_place(whet, WORK_AT_M);
+    orbit_watch(orbit, &to, leaves ? 4.0f : 2.2f, SIM_DT_S);
+    return true;
+}
+
 static void orbit_her(Scene *s, const Input *in) {
+    if (watch_her_work(s)) {
+        return;
+    }
     if (scene_is_world_view(s)) {
         orbit_move_in(&s->orbit, in->wheel);
     }

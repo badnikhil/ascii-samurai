@@ -309,7 +309,7 @@ static float bite(const BladeWay *way, const Thing *thing, float share, BladeStr
         deepest = nearest_on(&thing->shape, &next);
         width_m = width_inside(&thing->shape, &next, deepest);
         const float area_m2 = 0.5f * (width_before_m + width_m) * vec3_len(vec3_cross(by, blade));
-        const float cost_j = thing->cut_j_per_m2 * area_m2;
+        const float cost_j = thing->cut_j_per_m2 * area_m2 * (1 + way->blunt);
         if (strike->energy_j + cost_j >= has_j) {
             const float paid = cost_j > 0 ? (has_j - strike->energy_j) / cost_j : 0;
             strike->kind = STRIKE_STUCK;

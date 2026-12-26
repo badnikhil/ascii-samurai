@@ -56,6 +56,22 @@ float tone_of(float facing) {
 }
 // Heavy silk: deep shade in a fold, a long slope into the light.
 float silk_tone(float facing) { return mix(0.10, 0.20, lit_rgb.w) + 0.32 * smoothstep(-0.40, 0.30, facing) + mix(0.58, 0.46, lit_rgb.w) * smoothstep(0.05, 0.85, facing); }
+// Her blade goes by one number, fresh.w. Blunt it is grey and takes a lamp as a stone does; ground, it is dark and
+// shows the lamp itself, where the steel throws it to the eye. Returns that.
+vec3 steel(vec3 normal, vec3 to_eye, inout vec3 colour, inout float shine) {
+    float keen = fresh.w, wide = mix(0.75, 0.17, keen);
+    float spots = 0.5 + 0.5 * sin(vWeave.y * 310.0 + 4.0 * sin(vWeave.y * 87.0 + vPlace.x * 19.0));
+    colour = mix(linear(vec3(88, 86, 86)) * mix(0.35, 1.0, spots), colour, smoothstep(0.0, 0.9, keen));
+    shine *= mix(0.10, 1.0, keen);
+    vec3 thrown = reflect(-to_eye, normal);
+    float sum = 0.0;
+    for (int i = 0; i < lamp_count.x; i++) {
+        vec3 to = lamp_now[i].xyz - vPos;
+        float far = length(to), off = acos(clamp(dot(thrown, to / far), -1.0, 1.0)) / wide;
+        sum += lamp_now[i].w * exp(-off * off) / (0.6 + 0.35 * far);
+    }
+    return WARM * sum * mix(0.10, 2.6, keen * keen);
+}
 void main() {
 #ifndef WHOLE
     if (is_under_water(vPos)) discard;
@@ -84,6 +100,7 @@ void main() {
         colour = mix(quiet(vStuff, colour), colour * (vStuff == HAKAMA ? 1.35 : 1.0), smoothstep(0.4, 0.9, tone));
     }
     float shine = pow(max(dot(normal, normalize(key + to_eye)), 0.0), 24.0);
+    vec3 lamps_in_it = vStuff == BLADE ? steel(normal, to_eye, colour, shine) : vec3(0.0);
     if (vStuff >= SCARF) {
         vec4 paint = armour_paint(vStuff, vPlace, vWeave, inside);
         colour = paint.rgb;
@@ -118,12 +135,12 @@ void main() {
     if (!has(LIGHTS)) gleam = 0.0;
     vec3 of_eyes = eye_light(vPos, normal) * mix(0.20, 0.03, lit_rgb.w);
     if (vStuff == HAIR || vStuff == TAIL) tint = mix(tint, vec3(0.80, 1.02, 1.55), 0.7);
-    vec3 seen = (colour + 0.07) * of_eyes + colour * tint * tone + colour * (0.9 * lamp_light(vPos, normal) + 0.6 * fly_lit(vPos)) + tint * gleam;
+    vec3 seen = (colour + 0.07) * of_eyes + colour * tint * tone + colour * (0.9 * lamp_light(vPos, normal) + 0.6 * fly_lit(vPos)) + tint * gleam + lamps_in_it;
     float hatless = vStuff == HAT ? 1.0 : hat_leaves(vPos, vec3(0.0)) * mix(0.20, 1.0, hat_leaves(vPos, key));
     if (vStuff == FACE || vStuff == EYE) hatless *= hatless * hatless; // nobody sees a face under it
     seen *= hatless;
     seen *= mix(1.22, 1.0, close_by(screen.z / length(eye.xyz - vPos))); // far off she leads the eye
-    outLight = vec4(seen, clamp((tone + gleam) * hatless + luminance(of_eyes), 0.0, 1.0));
+    outLight = vec4(seen, clamp((tone + gleam) * hatless + luminance(of_eyes + lamps_in_it), 0.0, 1.0));
     outForm = vec4(dot(normal, right.xyz), dot(normal, up_), length(eye.xyz - vPos), float(cloth_of(vStuff, vPart)));
 }
 #endif

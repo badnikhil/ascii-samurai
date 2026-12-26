@@ -42,12 +42,15 @@
 #include "stones.h"
 #include "world.h"
 /*  7 hero body */
+#include "blade_edge.h"
 #include "duel.h"
 #include "fight_world.h"
 #include "hero_cloth.h"
 #include "hero_gait.h"
 #include "hero_sit.h"
 #include "hero_sword.h"
+#include "whet_pose.h"
+#include "whetstone.h"
 /*  8 vegetation */
 #include "bamboo.h"
 #include "grass.h"
@@ -134,6 +137,9 @@ typedef struct Sim {
     HeroSword sword;        /* the same */
     HeroCloth outfit;       /* her hair and clothes; the same */
     HeroSit sit;            /* zeroed: she is on her feet */
+    BladeEdge edge;         /* of her sword */
+    Whetstone whetstone;    /* while it runs she kneels at it and the keys are its own */
+    WhetPose whet_pose;
     bool hero_has_hat;      /* for the 3D view alone */
     Duel duel;              /* while it runs it moves her, her sword and the bandits; keys do not */
     FightWorld fight_world; /* what the ground, the grass and the water make of her power */
@@ -170,6 +176,8 @@ void sim_shutdown(Sim *sim); /* safe after a failed sim_init and when called twi
 void sim_set_hero(Sim *sim, int32_t entity); /* an index that is no entity means no hero */
 /* She sits there on her heels, at once, and stays: keys move her no more. */
 void sim_seat_hero(Sim *sim, Vec3 at, float heading_rad);
+/* At a shore she kneels down to sharpen her sword; false: there is no water here. */
+bool sim_kneel(Sim *sim);
 /* at her who sits, from that side of the way she faces (to the left above 0); she will catch it */
 void sim_throw_katana(Sim *sim, float from_rad, float speed_mps, float flight_s);
 /* three men come at her from `way`; she stands at `place`. It runs by itself. */

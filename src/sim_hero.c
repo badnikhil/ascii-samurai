@@ -5,6 +5,7 @@
 #include "hero_distance.h"
 #include "physics_constants.h"
 #include "sim_grass.h"
+#include "sim_whet.h"
 
 #define BOWS_SINK_M 0.11f /* TASTE: under a load as heavy as she is */
 #define BOWS_LEAN 0.16f
@@ -132,16 +133,21 @@ void sim_hero_end_step(Sim *sim, const Entity *before) {
 }
 
 void sim_hero_body_step(Sim *sim, const FallWater *water) {
+    const SwordSurroundings near = { &sim->terrain, &sim->colliders, &sim->bodies,
+                                     blade_edge_blunt(&sim->edge) };
     if (sim->duel.runs && sim->hero_entity != SIM_NO_HERO) {
         duel_goes_on(sim);
+    } else if (whetstone_runs(&sim->whetstone)) {
+        sim_whet_body_step(sim, &near);
+        hero_cloth_step(&sim->outfit, &sim->gait.body, &sim->wind, &sim->terrain, SIM_DT_S);
     } else if (sim->hero_entity != SIM_NO_HERO) {
         const HeroMotion motion = sim_hero_motion(sim);
         sim->gait.stance = hero_sword_stance(&sim->sword);
         bow_under(&sim->gait.stance, load_on(water, &sim->world.ents[sim->hero_entity]));
         hero_gait_step(&sim->gait, &motion, &(EntitySurroundings){ &sim->terrain, &sim->colliders },
                        SIM_DT_S);
-        const SwordSurroundings near = { &sim->terrain, &sim->colliders, &sim->bodies };
         hero_sword_hold(&sim->sword, &sim->gait.body, &near, SIM_DT_S);
+        blade_edge_wear(&sim->edge, &sim->sword, &sim->colliders);
         katana_step(&sim->thrown, SIM_DT_S);
         bandits_step(&sim->bandits, &sim->terrain, sim->wind.mean_mps, SIM_DT_S);
         if (sim->sit.sits) {
@@ -207,6 +213,7 @@ static void duel_goes_on(Sim *sim) {
 
 static void stand_gait_still(Sim *sim) {
     sim->sit = (HeroSit){ 0 };
+    sim->whetstone = (Whetstone){ 0 };
     sim->thrown = (ThrownKatana){ 0 };
     if (sim->hero_entity == SIM_NO_HERO) {
         sim->gait = (HeroGait){ 0 };

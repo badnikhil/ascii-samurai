@@ -12,6 +12,7 @@
 #include "rng.h"
 #include "sim_grass.h"
 #include "sim_hero.h"
+#include "sim_whet.h"
 
 #define STILL_MPS 0.05f     /* of a stone in a pond */
 #define FALL_ASKS_STEPS 64u /* so often how much it has rained: 40 us */
@@ -145,7 +146,8 @@ void sim_shutdown(Sim *sim) {
  * (16) is view state: the caller steps it after sim_step. */
 void sim_step(Sim *sim, const Input *in) {
     const Input none = input_neutral();
-    in = sim->sit.sits || sim->duel.runs ? &none : in;
+    sim_whet_keys(sim, in);
+    in = sim->sit.sits || sim->duel.runs || whetstone_runs(&sim->whetstone) ? &none : in;
     /*  1 clock and calendar */
     clock_step(&sim->clock);
     /*  2 sky: under the clouds, so after them */
@@ -157,7 +159,9 @@ void sim_step(Sim *sim, const Input *in) {
     /*  5 agents decide */
     const SurfaceQuery surface = surface_uniform(&SURFACE_SHORT_GRASS);
     sim_hero_apply_throw(sim, in); /* before the new step: with the speed she really has */
-    hero_sword_step(&sim->sword, in, sim->gait.running, SIM_DT_S);
+    if (!sim->whetstone.has_blade) {
+        hero_sword_step(&sim->sword, in, sim->gait.running, SIM_DT_S);
+    }
     const Entity hero_before = sim_hero_apply_input(sim, in, &surface);
     /*  6 bodies */
     world_step(&sim->world, &sim->terrain, &sim->colliders, SIM_DT_S);
@@ -263,6 +267,8 @@ uint32_t sim_hash(const Sim *sim) {
         hero_sword_hash(&sim->sword),
         hero_cloth_hash(&sim->outfit),
         hero_sit_hash(&sim->sit),
+        blade_edge_hash(&sim->edge),
+        whetstone_hash(&sim->whetstone),
         duel_hash(&sim->duel),
         fight_world_hash(&sim->fight_world),
         /*  8 vegetation */
