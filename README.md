@@ -54,6 +54,7 @@ screen, and S is towards you. In the 3D view W is away from the camera, which al
 | F | right shoulder | throw a stone the way you last walked; hold for up to a second to throw harder | `throw` |
 | C | left shoulder | hold it and press J: one low level cut, for grass; alone it does nothing yet | `crouch` |
 | X | left stick click | sit (no use yet) | `sit` |
+| B | | bow, standing and with the sword away; the tame deer bows back | `bow` |
 | V | Back | switch view: top-down / side / 3D | `view` |
 | Mouse wheel | | 3D view: nearer, farther; Z changes between the usual distance and a close one | |
 | Z | right stick click | zoom, cycling the zoom from the settings (20 m across by default) -> twice as wide -> twice as close -> back | `zoom` |
@@ -372,6 +373,7 @@ On the island it may be cloudy at any of these hours; the scene `meadow` is alwa
     ./game --scene meadow --start 172:18.5    # day 172 at 18:30; sunset follows in three quarters of a real minute
     ./game --scene meadow --start 187:0       # full moon, midnight
     ./game --scene waterfall --view world --start 186:15.3    # a river falls over basalt columns; a rainbow in the spray
+    ./game --scene deer --view world           # a herd at dawn: stand still, B, and one bows back; run, and they flee
     ./game --scene waterfall --view world --start 320:15.2    # the same in low sun
     ./game --scene meadow --start 172:0       # no moon
     ./game --scene meadow --start 172:0 --night readable
