@@ -16,6 +16,7 @@
 #define TURNS_RADPS 5.0f
 #define STEP_INTO_M 0.30f
 #define STEP_INTO_MPS 1.3f
+#define STEP_BACK_MPS 0.6f
 #define FLIES_AT_MOST_S 12.0f
 #define SKIMS_STILL 1e-3f
 #define WATCHED_S 3.5f
@@ -52,8 +53,8 @@ SkimThrow skim_throw_for(float held_s, uint32_t chance) {
     return (SkimThrow){
         .speed_mps = lerpf(5, 12.5f, s) * (1 - fminf(0.2f * tired, 0.35f)) * (1 + 0.03f * by_too),
         .rise_rad = lerpf(38, -3, sqrtf(s)) * DEG,
-        .attack_rad = (lerpf(42, 17, s) + fminf(30 * tired, 40) + by) * DEG,
-        .roll_rad = (1.5f + by_too + fminf(10 * tired, 20)) * DEG,
+        .attack_rad = (lerpf(42, 16, s) + fminf(30 * tired, 40) + by) * DEG,
+        .roll_rad = (0.8f + 0.5f * by_too + fminf(10 * tired, 20)) * DEG,
         .spin_radps = TAU_F * lerpf(4, 14, s),
     };
 }
@@ -198,7 +199,9 @@ void sim_skim_step(Sim *sim) {
         if (skim->has_stone && skim->since_s >= SKIM_RELEASE_S) {
             release_stone(sim);
         }
-        if (skim->since_s >= SKIM_FLING_S) {
+        if (skim->since_s >= SKIM_FLING_S) { /* and back to where she stood */
+            const float back_m = -STEP_INTO_M * skim_wound(skim->held_s);
+            hero_take_step(&sim->hero, vec2_scale(skim->way, back_m), STEP_BACK_MPS);
             go_on(skim, SKIM_IDLE);
         }
     }

@@ -55,8 +55,8 @@ static struct {
     GLuint shadow_fbo[2], samples_fbo, samples_colour, picture_fbo;
     GLuint her_fbo, her_depth;
     GLuint empty_vao;
-    MeshBuffers hero, folk, things, set;
-    void (*set_from)(LookSet *set); /* whose set the card has */
+    MeshBuffers hero, folk, things, shore, set; /* shore: loose stones */
+    void (*set_from)(LookSet *set);             /* whose set the card has */
 } L;
 
 static bool targets_init(void);
@@ -134,30 +134,20 @@ void glr_look_shutdown(void) {
     glDeleteTextures(1, &L.samples_colour);
     glDeleteRenderbuffers(1, &L.her_depth);
     glDeleteVertexArrays(1, &L.empty_vao);
-    glr_mesh_shutdown(&L.hero);
-    glr_mesh_shutdown(&L.folk);
-    glr_mesh_shutdown(&L.things);
-    glr_mesh_shutdown(&L.set);
-    glr_grass_shutdown();
-    glr_land_shutdown();
-    glr_clippings_shutdown();
-    glr_leaves_shutdown();
-    glr_rain_shutdown();
-    glr_snow_shutdown();
-    glr_village_shutdown();
-    glr_life_shutdown();
-    glr_blow_shutdown();
-    glr_bamboo_shutdown();
-    glr_trees_shutdown();
-    glr_reeds_shutdown();
-    glr_glow_shutdown();
-    glr_rays_shutdown();
-    glr_sky_shade_shutdown();
-    glr_rings_shutdown();
-    glr_sky_shutdown();
-    glr_through_shutdown();
-    glr_fall_shutdown();
-    glr_deer_shutdown();
+    MeshBuffers *const MESHES[] = { &L.hero, &L.folk, &L.things, &L.shore, &L.set };
+    for (size_t i = 0; i < sizeof MESHES / sizeof MESHES[0]; i++) {
+        glr_mesh_shutdown(MESHES[i]);
+    }
+    static void (*const ENDS[])(void) = {
+        glr_grass_shutdown, glr_land_shutdown, glr_clippings_shutdown, glr_leaves_shutdown,
+        glr_rain_shutdown, glr_snow_shutdown, glr_village_shutdown, glr_life_shutdown,
+        glr_blow_shutdown, glr_bamboo_shutdown, glr_trees_shutdown, glr_reeds_shutdown,
+        glr_glow_shutdown, glr_rays_shutdown, glr_sky_shade_shutdown, glr_rings_shutdown,
+        glr_sky_shutdown, glr_through_shutdown, glr_fall_shutdown, glr_deer_shutdown,
+    };
+    for (size_t i = 0; i < sizeof ENDS / sizeof ENDS[0]; i++) {
+        ENDS[i]();
+    }
     memset(&L, 0, sizeof L);
 }
 
@@ -232,6 +222,7 @@ static void buffers_init(void) {
     glr_mesh_split(&L.hero);
     glr_mesh_split(&L.folk);
     glr_mesh_init(&L.things);
+    glr_mesh_init(&L.shore);
     glr_mesh_init(&L.set);
     glr_grass_init();
     glr_land_init();
@@ -259,6 +250,10 @@ static void upload(const LookScene *look) {
     glr_mesh_upload_her(&L.hero, look);
     glr_mesh_upload_folk(&L.folk, look);
     glr_mesh_upload(&L.things, &look->things);
+    if (L.shore.made != look->skim.shore_made) {
+        L.shore.made = look->skim.shore_made;
+        glr_mesh_upload(&L.shore, &look->skim.shore);
+    }
     if (L.set_from != look->dressed_by) {
         glr_mesh_upload(&L.set, &look->set.mesh);
         L.set_from = look->dressed_by;
@@ -330,6 +325,9 @@ static void draw_lamp_shadows(const LookScene *look) {
                             look->set.mesh.letter_count, set.from);
     glr_lamps_light_letters(look, letters, L.things.letter_vao, L.things.letter_lamps,
                             look->things.letter_count, (Vec3){ 0, 0, 0 });
+    glr_lamps_light_letters(look, letters, L.shore.letter_vao, L.shore.letter_lamps,
+                            look->skim.shore.letter_count,
+                            vec3_sub(look->skim.shore_from, look->origin));
 }
 
 static void draw_picture(const LookScene *look) {
@@ -444,6 +442,7 @@ static void draw_bodies(const LookScene *look, LookPass pass) {
 
 static void draw_other_bodies(const LookScene *look, LookPass pass) {
     glr_mesh_draw(&L.things, &look->things, (Vec3){ 0, 0, 0 }, pass);
+    glr_mesh_draw(&L.shore, &look->skim.shore, vec3_sub(look->skim.shore_from, look->origin), pass);
     glr_mesh_draw(&L.set, &look->set.mesh, vec3_sub(look->set.at, look->origin), pass);
     glr_program_use(PROGRAM_FALL_ROCK, pass);
     glr_fall_draw_rock(glr_program(PROGRAM_FALL_ROCK), look, pass == PASS_PICTURE);
@@ -451,6 +450,7 @@ static void draw_other_bodies(const LookScene *look, LookPass pass) {
 
 static void draw_all_letters(const LookScene *look) {
     glr_mesh_draw_letters(&L.things, &look->things, (Vec3){ 0, 0, 0 });
+    glr_mesh_draw_letters(&L.shore, &look->skim.shore, vec3_sub(look->skim.shore_from, look->origin));
     glr_mesh_draw_letters(&L.set, &look->set.mesh, vec3_sub(look->set.at, look->origin));
 }
 

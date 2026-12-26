@@ -3,10 +3,13 @@
  * field of look_rings. */
 #ifndef LOOK_SKIM_H
 #define LOOK_SKIM_H
+#include <stdbool.h>
 #include <stdint.h>
 
 #include "mat4.h"
+#include "must_check.h"
 #include "skim.h"
+#include "solid_mesh.h"
 #include "vec.h"
 
 struct LookFrom;
@@ -25,8 +28,16 @@ typedef struct {
     int32_t trail_count;
     Vec3 been[SKIM_TRAIL]; /* metres in the world, one a step, a ring */
     uint32_t been_count, been_step;
-    uint32_t rung; /* Skim.touched, in the last picture */
+    /* PERF: the loose stones, built anew only when others lie there */
+    SolidMesh shore; /* owned; places from shore_from */
+    Vec3 shore_from;
+    LooseStone built[SHORE_STONES]; /* what `shore` shows */
+    int32_t built_count;
+    uint32_t shore_made; /* the number of this building, 0: none yet */
+    uint32_t rung;       /* Skim.touched, in the last picture */
 } LookSkim;
 
+MUST_CHECK bool look_skim_init(LookSkim *skim);
+void look_skim_shutdown(LookSkim *skim);
 void look_skim_collect(struct LookScene *look, const struct LookFrom *from);
 #endif

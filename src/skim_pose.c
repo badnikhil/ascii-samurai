@@ -8,6 +8,11 @@
 #define HOLDS_AT 0.72f /* along the hand, from the wrist: between thumb and first finger */
 #define ARM_MOST_M (0.985f * (UPPER_ARM_M + FOREARM_M))
 #define ARM_FOLDED_M 0.16f
+#define WEIGHS_S 2.6f /* so long she weighs a new stone in her hand */
+#define WEIGHS_TIMES 3
+#define WEIGHS_ASIDE_RAD (42 * DEG)
+#define WEIGHS_UP_RAD (28 * DEG)
+#define WEIGHS_RAD (9 * DEG)
 #define FOLLOWS_S 0.20f /* so far behind the key she is while she winds up */
 
 /* By eye, after films of people who skip stones: side on, the weight on the leg behind, the arm low
@@ -51,6 +56,13 @@ void skim_pose_step(SkimPose *pose, Posture to, float since_s, float wound, floa
         float goal = POSTURE[to][i];
         if (to == POSTURE_WOUND) {
             goal = lerpf(POSTURE[POSTURE_HOLDS][i], goal, wound);
+        }
+        if (to == POSTURE_HOLDS && since_s < WEIGHS_S) { /* out to her side, up and down */
+            const float turn = TAU_F * since_s / WEIGHS_S, out = 0.5f - 0.5f * cosf(turn);
+            goal += i == SKIM_AROUND ? -WEIGHS_ASIDE_RAD * out
+                    : i == SKIM_RAISED
+                        ? out * (WEIGHS_UP_RAD + WEIGHS_RAD * sinf(WEIGHS_TIMES * turn))
+                        : 0;
         }
         if (to == POSTURE_THROWN && since_s < SWINGS[i].from_s) { /* not yet: it comes to rest */
             const float in_s = SWINGS[i].from_s - since_s;

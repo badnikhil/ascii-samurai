@@ -65,7 +65,7 @@ static void clear(void) {
 
 Vec4 glr_rings_place(const LookScene *look) {
     return (Vec4){ fmodf(look->origin.x, SIDE_M) / SIDE_M, fmodf(look->origin.y, SIDE_M) / SIDE_M,
-                   !W.is_empty && !(look->tricks_off & LOOK_RINGS), 0 };
+                   !W.is_empty && !(look->tricks_off & LOOK_RINGS), look->moon_wide };
 }
 
 /* dry land all round, or nothing has moved the water for long */

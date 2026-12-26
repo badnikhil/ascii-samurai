@@ -1,12 +1,16 @@
 #include "look_skim.h"
 
 #include <math.h>
+#include <string.h>
 
 #include "look_scene.h"
 #include "sim.h"
 
 #define STONE_COLS 14
 #define STONE_RINGS 7
+#define STONE_VERTICES ((STONE_COLS + 1) * STONE_RINGS)
+#define STONE_INDICES (STONE_COLS * (STONE_RINGS - 1) * 6)
+#define STONE_LETTERS 512 /* the largest has some 400 */
 #define LETTER_M 0.017f
 #define SEED 0x5714u
 #define HARD_J 6.0f /* the first touch of a good throw */
@@ -20,38 +24,62 @@
 #define FIELD_AHEAD_M 9.0f
 #define SHE_IS_THERE_M 4.0f
 
-static void add_stone(LookScene *look, const StoneShape *shape, Vec3 at, Vec3 up, Vec3 along);
+static void build_shore(LookSkim *out, const LooseStones *shore, Vec3 origin);
+static void add_stone(SolidMesh *mesh, const StoneShape *shape, Vec3 middle, Vec3 up, Vec3 along);
 static void collect_trail(LookScene *look, const LookFrom *from, Vec3 at);
 static void collect_touches(LookSkim *out, LookScene *look, const Sim *sim);
 static void ring(LookScene *look, const Skim *skim, uint32_t step);
 static float strength_of(const SkimTouch *touch);
 static float turned_rad(const Skim *skim, float alpha);
 
+bool look_skim_init(LookSkim *skim) {
+    return mesh_init(&skim->shore, SHORE_STONES * STONE_VERTICES, SHORE_STONES * STONE_INDICES,
+                     SHORE_STONES * STONE_LETTERS);
+}
+
+void look_skim_shutdown(LookSkim *skim) {
+    mesh_shutdown(&skim->shore);
+}
+
 void look_skim_collect(LookScene *look, const LookFrom *from) {
     const Skim *skim = &from->sim->skim;
     const Vec3 above = { 0, 0, 1 };
-    for (int32_t i = 0; i < skim->shore.count; i++) {
-        const LooseStone *stone = &skim->shore.near[i];
-        add_stone(look, &stone->shape, stone->at, above,
-                  (Vec3){ cosf(stone->turn_rad), sinf(stone->turn_rad), 0 });
-    }
+    build_shore(&look->skim, &skim->shore, look->origin);
     if (skim->has_stone) {
         const Skeleton *body = &from->sim->gait.body;
         const Vec3 wrist = skeleton_joint_at(body, JOINT_WRIST + SIDE_RIGHT, from->alpha);
         const Vec3 tip = skeleton_joint_at(body, JOINT_HAND + SIDE_RIGHT, from->alpha);
-        add_stone(look, &skim->wanted.shape, skim_pose_hand(body, from->alpha), above,
-                  vec3_sub(tip, wrist));
+        const Vec3 hand = vec3_sub(skim_pose_hand(body, from->alpha), look->origin);
+        add_stone(&look->things, &skim->wanted.shape, hand, above, vec3_sub(tip, wrist));
     }
     if (skim->flies) {
         const Vec3 at = vec3_lerp(skim->flight_was, skim->flight.at, from->alpha);
         const float turn = turned_rad(skim, from->alpha);
         collect_trail(look, from, at);
-        add_stone(look, &skim->flight.shape, at, skim->flight.up,
+        add_stone(&look->things, &skim->flight.shape, vec3_sub(at, look->origin), skim->flight.up,
                   (Vec3){ cosf(turn), sinf(turn), 0 });
     }
     look->skim.trail_count = skim->flies ? look->skim.trail_count : 0;
     collect_touches(&look->skim, look, from->sim);
     ring(look, skim, from->sim->clock.step);
+}
+
+static void build_shore(LookSkim *out, const LooseStones *shore, Vec3 origin) {
+    const size_t size = (size_t)shore->count * sizeof shore->near[0];
+    if (out->built_count == shore->count && memcmp(out->built, shore->near, size) == 0) {
+        return;
+    }
+    memcpy(out->built, shore->near, size);
+    out->built_count = shore->count;
+    out->shore_from = origin;
+    static uint32_t made; /* of all LookSkims, or the card would take one for the other */
+    out->shore_made = ++made;
+    mesh_clear(&out->shore);
+    for (int32_t i = 0; i < shore->count; i++) {
+        const LooseStone *stone = &shore->near[i];
+        add_stone(&out->shore, &stone->shape, vec3_sub(stone->at, origin), (Vec3){ 0, 0, 1 },
+                  (Vec3){ cosf(stone->turn_rad), sinf(stone->turn_rad), 0 });
+    }
 }
 
 /* how far it has turned round itself since it left her hand */
@@ -85,9 +113,8 @@ static void collect_trail(LookScene *look, const LookFrom *from, Vec3 at) {
 }
 
 /* a pebble: an oval, a little longer than broad */
-static void add_stone(LookScene *look, const StoneShape *shape, Vec3 at, Vec3 up, Vec3 along) {
+static void add_stone(SolidMesh *mesh, const StoneShape *shape, Vec3 middle, Vec3 up, Vec3 along) {
     const BodyAxes axes = body_axes_from(vec3_cross(up, along), up);
-    const Vec3 middle = vec3_sub(at, look->origin);
     MeshRing rings[STONE_RINGS];
     Vec3 points[STONE_RINGS * STONE_COLS];
     for (int32_t i = 0; i < STONE_RINGS; i++) {
@@ -100,8 +127,8 @@ static void add_stone(LookScene *look, const StoneShape *shape, Vec3 at, Vec3 up
     }
     mesh_net_round(rings, STONE_RINGS, STONE_COLS, points);
     const MeshNet net = { points, STONE_COLS, STONE_RINGS, true, THING_STONE, SEED };
-    mesh_add_net(&look->things, &net);
-    mesh_add_letters(&look->things, &net, (Vec2){ LETTER_M * 0.6f, LETTER_M });
+    mesh_add_net(mesh, &net);
+    mesh_add_letters(mesh, &net, (Vec2){ LETTER_M * 0.6f, LETTER_M });
 }
 
 static void collect_touches(LookSkim *out, LookScene *look, const Sim *sim) {

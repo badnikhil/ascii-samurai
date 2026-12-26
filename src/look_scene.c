@@ -24,6 +24,7 @@
 #include "villager_mesh.h"
 #include "world.h"
 
+static const float MOON_WIDE = 0.021f; /* four times the true one */
 static const Vec2 MOON_HANGS = { 0.068f, -0.075f };
 #define SHADOW_COMES_M 8.0f /* a man's, from beside the picture into it */
 #define EYES_LIT 2.5f       /* so much more light in them, by the story of her fight */
@@ -88,6 +89,7 @@ bool look_scene_init(LookScene *look) {
         !mesh_init(&look->hero, HERO_VERTICES, HERO_INDICES, HERO_LETTERS) ||
         !hero_shown_init(&look->shown, HERO_VERTICES) ||
         !mesh_init(&look->folk, FOLK_VERTICES, FOLK_INDICES, 1) ||
+        !look_skim_init(&look->skim) ||
         !mesh_init(&look->things, THING_VERTICES, THING_INDICES, THING_LETTERS) ||
         !mesh_init(&look->set.mesh, THING_VERTICES, THING_INDICES, THING_LETTERS)) {
         fprintf(stderr, "look: out of memory\n");
@@ -121,6 +123,7 @@ void look_scene_shutdown(LookScene *look) {
     mesh_shutdown(&look->hero);
     mesh_shutdown(&look->folk);
     hero_shown_shutdown(&look->shown);
+    look_skim_shutdown(&look->skim);
     mesh_shutdown(&look->things);
     mesh_shutdown(&look->set.mesh);
     *look = (LookScene){ 0 };
@@ -174,6 +177,7 @@ void look_scene_collect(LookScene *look, const LookFrom *from) {
     look_rings_collect(&look->rings, sim, look->origin, picture_time_s(from));
     look_skim_collect(look, from);
     look->moon_hangs = MOON_HANGS;
+    look->moon_wide = MOON_WIDE;
     look->rain = &sim->rain;
     look->puddles = &sim->puddles;
     look->snow = &sim->snow;

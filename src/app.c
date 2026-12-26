@@ -336,6 +336,7 @@ void app_draw(App *app, float alpha) {
         look_scene_collect(&app->look, &from);
         if (app->scene.def->moon_hangs.y != 0) {
             app->look.moon_hangs = app->scene.def->moon_hangs;
+            app->look.moon_wide = app->scene.def->moon_wide;
         }
         look_blow_collect(&app->look, &app->scene.blow, &app->scene.sim, s->blow_dim);
         const LeafSight sight = { &app->look.to_screen, app->look.origin, (1 - alpha) * SIM_DT_S,

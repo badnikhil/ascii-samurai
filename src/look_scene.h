@@ -132,6 +132,7 @@ typedef struct LookScene {
     LookWave wave;
     LookLife life;
     LookSkim skim;
+    float moon_wide; /* half of it, as a slope: the true one has 0.0046 */
     Vec2 moon_hangs; /* where in the picture calm water shows the moon: slopes, right and up */
     LookRings rings; /* what touches the water: look_rings_drop */
     LookDeer deer;
