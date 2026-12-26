@@ -8,7 +8,9 @@
 /* so much of her is hidden before the figure in the shade comes: her head and shoulders */
 #define COMES_AT 0.25f
 #define GOES_AT 0.16f /* and below this it goes again */
-#define THIN_AT 0.003f       /* so little is a rope: it is there, or it is not */
+/* So many points are a rope. PERF: one or two are the edge of a man beside her: with one the pass
+ * was drawn in half of the pictures of the fight. */
+#define THIN_POINTS 3
 #define FIGURE_TAKES_S 0.25f
 #define THIN_TAKES_S 0.10f
 #define LEAP_S 1.0f /* she was put somewhere else, or time was turned */
@@ -85,7 +87,7 @@ static void look_at_the_answer(void) {
     glGetQueryObjectui64v(H.whole, GL_QUERY_RESULT, &whole);
     const float share = whole > 0 ? (float)hidden / (float)whole : 0;
     H.comes = share > (H.comes ? GOES_AT : COMES_AT);
-    H.is_crossed = share > THIN_AT;
+    H.is_crossed = hidden >= THIN_POINTS;
     if (!H.has_answer) { /* the first picture of all: as it is, not on its way */
         H.figure = H.comes;
         H.thin = H.is_crossed;

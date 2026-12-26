@@ -319,7 +319,8 @@ vec2 letters_at(vec3 weave, int part, float cols, float tall_m) {
 // Robe and sleeves are one silk: they count their threads together (hero_dress_cloth in hero_dress.c), so its signs go
 // on from her breast over her shoulder into the sleeve. Twill, and in it lozenges woven the other way: they show by the lean of the signs alone.
 bool is_silk(int stuff) { return stuff == SHIRT || stuff == SLEEVE; }
-int cloth_of(int stuff, int part) { return stuff == SLEEVE ? ROBE_PART : part; }
+const int CLOTH_OF_MEN = 256; // and above: no man is taken for her
+int cloth_of(int stuff, int part) { return stuff == SLEEVE ? ROBE_PART : is_bandit(stuff) ? CLOTH_OF_MEN + part : part; }
 float silk_sign(vec2 cloth_m) {
     vec2 at = abs(fract(cloth_m / vec2(0.090, 0.140)) - 0.5), next = 0.5 - at;
     return min(at.x + at.y, next.x + next.y) < 0.27 ? 60.0 : 15.0; // \ or /
