@@ -126,6 +126,7 @@ void sim_shutdown(Sim *sim) {
     grass_shutdown(&sim->grass);
     ground_shutdown(&sim->ground);
     /*  7 hero body */
+    exchange_free(&sim->exchange);
     /*  6 bodies */
     bodies_shutdown(&sim->bodies);
     colliders_shutdown(&sim->colliders);
@@ -145,7 +146,7 @@ void sim_shutdown(Sim *sim) {
  * (16) is view state: the caller steps it after sim_step. */
 void sim_step(Sim *sim, const Input *in) {
     const Input none = input_neutral();
-    in = sim->sit.sits || sim->duel.runs ? &none : in;
+    in = sim->sit.sits || sim->duel.runs || sim->exchange.runs ? &none : in;
     /*  1 clock and calendar */
     clock_step(&sim->clock);
     /*  2 sky: under the clouds, so after them */

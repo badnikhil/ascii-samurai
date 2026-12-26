@@ -3,7 +3,7 @@
 
 #include "clip_parts.h"
 
-#define NAMES_MAX 7
+#define NAMES_MAX 8
 #define WAIST_UP 0.48f /* of the way from the hips to the neck; WAIST_TO_PELVIS_M */
 #define LOOKS_AT_FRAMES 40
 #define UPRIGHT 0.8f /* the pose at rest counts if he stands in it: cosine */
@@ -12,13 +12,13 @@
  * "right", ^ is "l" or "r". The first that is there is taken: an arm is before a shoulder, which
  * for some is the collarbone. */
 static const char *const NAMES[][NAMES_MAX] = {
-    [CLIP_HIP / 2] = { "*upleg", "*hip", "*upperleg", "upperleg^", "*thigh", "thigh^" },
-    [CLIP_KNEE / 2] = { "*leg", "*knee", "*lowerleg", "lowerleg^", "*shin", "calf^" },
-    [CLIP_ANKLE / 2] = { "*foot", "*ankle", "foot^" },
-    [CLIP_TOE / 2] = { "*toebase", "*toe", "toes^", "toe^", "ball^" },
-    [CLIP_SHOULDER / 2] = { "*arm", "*upperarm", "upperarm^", "*uparm", "*shoulder" },
-    [CLIP_ELBOW / 2] = { "*forearm", "*elbow", "*lowerarm", "lowerarm^", "*lowarm" },
-    [CLIP_WRIST / 2] = { "*hand", "*wrist", "hand^" },
+    [CLIP_HIP / 2] = { "*upleg", "*hip", "*upperleg", "upperleg^", "*thigh", "thigh^", "^leg" },
+    [CLIP_KNEE / 2] = { "*leg", "*knee", "*lowerleg", "lowerleg^", "*shin", "calf^", "^knee" },
+    [CLIP_ANKLE / 2] = { "*foot", "*ankle", "foot^", "^ankle" },
+    [CLIP_TOE / 2] = { "*toebase", "*toe", "toes^", "toe^", "ball^", "^ball" },
+    [CLIP_SHOULDER / 2] = { "*arm", "*upperarm", "upperarm^", "*uparm", "*shoulder", "^arm" },
+    [CLIP_ELBOW / 2] = { "*forearm", "*elbow", "*lowerarm", "lowerarm^", "*lowarm", "^elbow" },
+    [CLIP_WRIST / 2] = { "*hand", "*wrist", "hand^", "^wrist" },
 };
 
 static int32_t find_pair(const Bvh *bvh, int32_t point, int32_t side);
@@ -61,14 +61,30 @@ const char *clip_find_source(ClipSource *source, const Bvh *bvh) {
         return "his legs or arms have no length";
     }
     find_head(source);
+    static const char *const BLADES[2] = { "ownblade", "otherblade" };
+    for (int32_t i = 0; i < 2; i++) { /* the joint is its point, the end under it is by the guard */
+        const int32_t tip = find_one(bvh, BLADES[i]);
+        source->blade_tip[i] = tip;
+        source->blade_guard[i] = tip < 0 ? -1 : child_of(bvh, tip);
+    }
     return NULL;
 }
 
 void clip_read_frame(const ClipSource *source, int32_t frame, ClipFrame *out) {
     BvhPlace place[BVH_JOINTS_MAX];
     bvh_places(source->bvh, frame, place);
-    for (int32_t point = 0; point < CLIP_POINTS; point++) {
+    for (int32_t point = 0; point < CLIP_OTHER; point++) {
         out->at[point] = vec3_scale(point_at(source, place, point), source->per_leg);
+    }
+    for (int32_t i = 0; i < 2; i++) {
+        const bool is_there = source->blade_tip[i] >= 0 && source->blade_guard[i] >= 0;
+        const Vec3 tip = is_there ? place[source->blade_tip[i]].at : (Vec3){ 0, 0, 0 };
+        const Vec3 guard = is_there ? place[source->blade_guard[i]].at : tip;
+        const Vec3 way = z_up(source, vec3_scale(vec3_sub(tip, guard), source->per_leg));
+        *(i == 0 ? &out->blade : &out->other_blade) = way;
+        if (i == 1 && is_there) {
+            out->at[CLIP_OTHER] = vec3_scale(z_up(source, guard), source->per_leg);
+        }
     }
     const BvhPlace *head = &place[source->head];
     const Vec3 ways[2] = { source->head_left, source->head_up };

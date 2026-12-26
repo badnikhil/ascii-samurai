@@ -43,6 +43,7 @@
 #include "world.h"
 /*  7 hero body */
 #include "duel.h"
+#include "exchange.h"
 #include "fight_world.h"
 #include "hero_cloth.h"
 #include "hero_gait.h"
@@ -136,6 +137,7 @@ typedef struct Sim {
     HeroSit sit;            /* zeroed: she is on her feet */
     bool hero_has_hat;      /* for the 3D view alone */
     Duel duel;              /* while it runs it moves her, her sword and the bandits; keys do not */
+    Exchange exchange;      /* the same, against one man */
     FightWorld fight_world; /* what the ground, the grass and the water make of her power */
     Bandits bandits; /* the same: whoever directs them sets them, nothing in the sim reads them */
     /*  8 vegetation */
@@ -174,6 +176,8 @@ void sim_seat_hero(Sim *sim, Vec3 at, float heading_rad);
 void sim_throw_katana(Sim *sim, float from_rad, float speed_mps, float flight_s);
 /* three men come at her from `way`; she stands at `place`. It runs by itself. */
 void sim_begin_duel(Sim *sim, uint32_t seed, Vec2 place, Vec2 way);
+/* their blades meet over `place`, she looks along way_rad; without its clips nothing begins */
+void sim_begin_exchange(Sim *sim, Vec2 place, float way_rad);
 void sim_set_hero_pace(Sim *sim, HeroPace pace); /* HERO_WALK_MPS and so on until then */
 void sim_place_hero(Sim *sim, Vec2 at_m); /* onto the ground there, at rest; no hero: nothing */
 void sim_step(Sim *sim, const Input *in); /* one fixed step of SIM_DT_S */

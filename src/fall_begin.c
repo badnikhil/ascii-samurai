@@ -68,6 +68,12 @@ void fall_begin(Fall *fall, const Skeleton *now, Vec3 push_mps, const BodyBuild 
     give_way(fall, seed);
 }
 
+void fall_keeps_speed(Fall *fall, const Vec3 mps[JOINT_COUNT]) {
+    for (int32_t i = 0; i < JOINT_COUNT; i++) {
+        fall->was[i] = vec3_sub(fall->was[i], vec3_scale(mps[i], FALL_DT_S));
+    }
+}
+
 void fall_throw(Fall *fall, const Skeleton *now, Vec3 mps, Vec3 radps, const BodyBuild *build,
                 uint32_t seed) {
     fall_begin(fall, now, mps, build, seed);

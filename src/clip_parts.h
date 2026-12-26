@@ -10,7 +10,8 @@ typedef struct { /* which joints of the file are ours, and how they lie */
     int32_t up;        /* the axis of the file that goes up: 0 x, 1 y, 2 z */
     float per_leg;     /* 1 / the length of his leg in units of the file */
     float arm;
-    Vec3 head_left, head_up; /* in the axes of the head joint */
+    Vec3 head_left, head_up;              /* in the axes of the head joint */
+    int32_t blade_tip[2], blade_guard[2]; /* his and that of the other one; -1: not recorded */
 } ClipSource;
 
 /* clip_source.c. NULL: all are there */
@@ -21,6 +22,9 @@ void clip_read_frame(const ClipSource *source, int32_t frame, ClipFrame *out);
 bool clip_set_on_ground(Clip *clip);
 /* clip_sword.c: from the fists and the forearms. false: no memory */
 bool clip_find_sword(Clip *clip);
+
+/* all of a frame but its points */
+void clip_blend_ways(ClipFrame *from, const ClipFrame *to, float share);
 
 /* the part of `way` across `axis`, unit; any if there is none */
 static inline Vec3 clip_square_to(Vec3 way, Vec3 axis) {

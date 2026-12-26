@@ -16,6 +16,7 @@ typedef enum { /* pairs, the left one first */
                CLIP_WRIST = CLIP_ELBOW + SIDE_COUNT,
                CLIP_WAIST = CLIP_WRIST + SIDE_COUNT,
                CLIP_NECK,
+               CLIP_OTHER, /* the guard of the sword that comes at him, if it was recorded */
                CLIP_POINTS
 } ClipPoint;
 
@@ -25,6 +26,7 @@ typedef struct { /* floats only: clip_sample goes over them all alike */
     Vec3 at[CLIP_POINTS];
     Vec3 head_left, head_up; /* unit, as the two below */
     Vec3 blade, edge;        /* from the guard to the tip; out of the edge */
+    Vec3 other_blade;        /* the same of the other sword, unit; 0: not recorded */
     float left_holds;        /* 0 .. 1: the left hand is on the hilt too */
 } ClipFrame;
 

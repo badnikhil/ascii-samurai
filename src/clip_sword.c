@@ -36,8 +36,8 @@ bool clip_find_sword(Clip *clip) {
 }
 
 /* The right hand is at the guard, the left at the end of the hilt: from fist to fist goes the
- * blade. The edge is where knuckles and forearms go, as far as that is across the blade. When only
- * the right hand holds it, it keeps the way it had to that forearm.
+ * blade, if the file has not got it. The edge is where knuckles and forearms go, as far as that is
+ * across the blade. When only the right hand holds it, it keeps the way it had to that forearm.
  * ponytail: the turn of the hand joint is not used; it is, once a file shows that it is good. */
 static void read_hilt(ClipFrame *frame, const ClipFrame *before, float frame_s) {
     Vec3 arm[SIDE_COUNT];
@@ -46,8 +46,13 @@ static void read_hilt(ClipFrame *frame, const ClipFrame *before, float frame_s) 
     const Vec3 hilt = vec3_sub(right, left);
     const float apart = vec3_len(hilt);
     frame->left_holds = 1 - clampf((apart - HOLDS_UNDER) / (LETS_GO_OVER - HOLDS_UNDER), 0, 1);
-    const bool tells = frame->left_holds > 0 && apart > APART_LEAST;
-    frame->blade = tells ? vec3_scale(hilt, 1 / apart) : before ? before->blade : arm[SIDE_RIGHT];
+    if (vec3_len(frame->blade) > 0) { /* it was recorded itself */
+        frame->blade = vec3_norm(frame->blade);
+    } else if (frame->left_holds > 0 && apart > APART_LEAST) {
+        frame->blade = vec3_scale(hilt, 1 / apart);
+    } else {
+        frame->blade = before ? before->blade : arm[SIDE_RIGHT];
+    }
     const Vec3 out = vec3_add(arm[SIDE_LEFT], arm[SIDE_RIGHT]);
     const Vec3 across = vec3_sub(out, vec3_scale(frame->blade, vec3_dot(out, frame->blade)));
     if (!before) {

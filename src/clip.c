@@ -78,6 +78,14 @@ void clip_sample(const Clip *clip, float time_s, ClipFrame *out) {
     out->left_holds = clampf(out->left_holds, 0, 1);
 }
 
+void clip_blend_ways(ClipFrame *from, const ClipFrame *to, float share) {
+    from->head_left = vec3_norm(vec3_lerp(from->head_left, to->head_left, share));
+    from->head_up = clip_square_to(vec3_lerp(from->head_up, to->head_up, share), from->head_left);
+    from->blade = vec3_norm(vec3_lerp(from->blade, to->blade, share));
+    from->edge = clip_square_to(vec3_lerp(from->edge, to->edge, share), from->blade);
+    from->left_holds = lerpf(from->left_holds, to->left_holds, share);
+}
+
 float clip_fastest_s(const Clip *clip, float from_s, float to_s) {
     float best_s = from_s, best = -1;
     Vec3 was = { 0, 0, 0 };

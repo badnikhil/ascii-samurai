@@ -107,8 +107,8 @@ static ClipFrame laid_out(const ClipPlay *play, float leg_m) {
         const float x = at.x - play->from.x * leg_m, y = at.y - play->from.y * leg_m;
         out.at[i] = (Vec3){ play->at.x + c * x - s * y, play->at.y + s * x + c * y, at.z };
     }
-    Vec3 *const ways[] = { &out.head_left, &out.head_up, &out.blade, &out.edge };
-    for (int32_t i = 0; i < 4; i++) {
+    Vec3 *const ways[] = { &out.head_left, &out.head_up, &out.blade, &out.edge, &out.other_blade };
+    for (size_t i = 0; i < sizeof ways / sizeof ways[0]; i++) {
         const Vec3 way = *ways[i];
         *ways[i] = (Vec3){ c * way.x - s * way.y, s * way.x + c * way.y, way.z };
     }
@@ -119,11 +119,7 @@ static void blend(ClipFrame *from, const ClipFrame *to, float share) {
     for (int32_t i = 0; i < CLIP_POINTS; i++) {
         from->at[i] = vec3_lerp(from->at[i], to->at[i], share);
     }
-    from->head_left = vec3_norm(vec3_lerp(from->head_left, to->head_left, share));
-    from->head_up = clip_square_to(vec3_lerp(from->head_up, to->head_up, share), from->head_left);
-    from->blade = vec3_norm(vec3_lerp(from->blade, to->blade, share));
-    from->edge = clip_square_to(vec3_lerp(from->edge, to->edge, share), from->blade);
-    from->left_holds = lerpf(from->left_holds, to->left_holds, share);
+    clip_blend_ways(from, to, share);
 }
 
 static Vec2 hips_of(const ClipFrame *frame) {
@@ -210,7 +206,7 @@ static void pose_leg(const ClipFrame *seen, const BodyBuild *build, const Foot *
 static KatanaPose sword_of(const ClipActor *actor, const ClipFrame *seen, const Skeleton *body) {
     const BodyBuild *build = actor->build;
     const Vec3 left = vec3_cross(seen->edge, seen->blade);
-    KatanaPose sword = { fist_wanted(actor, seen, body, SIDE_RIGHT),
+    KatanaPose sword = { vec3_add(fist_wanted(actor, seen, body, SIDE_RIGHT), actor->hands_m),
                          body_axes_from(left, seen->edge) };
     sword.guard = vec3_add(sword.guard, vec3_scale(sword.axes.fwd, STANCE_RIGHT_GRIP_M));
     const float most_m = REACHES * (build->upper_arm_m + build->forearm_m + 0.5f * build->hand_m);

@@ -19,6 +19,7 @@ typedef struct {
     const BodyBuild *build; /* borrowed */
     ClipPlay now, was;
     float fades_s, faded_s; /* from `was` over to `now`; faded_s >= fades_s: only `now` */
+    Vec3 hands_m;           /* so far his hands are put aside, to meet what they shall meet */
 } ClipActor;
 
 /* He begins with this clip at from_s, his hips over `at`, and faces heading_rad there. */
