@@ -11,6 +11,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#include "skeleton.h"
 #include "vec.h"
 
 #define RAD_PER_DEG (PI_F / 180)
@@ -54,8 +55,22 @@ typedef enum {
     MOVE_SHEATHE,
     MOVE_LOW_CUT,    /* level, below her knees, from her right */
     MOVE_LOW_RETURN, /* and back, as one mows */
+    /* only when she learnt them: hero_sword_learn.h */
+    MOVE_OVERHEAD_CUT,
+    MOVE_HIGH_PARRY, /* the blade high and across before her */
     MOVE_COUNT
 } SwordMoveId;
+
+typedef struct { /* how the sword is held: axes.fwd to the tip, axes.up out of the edge */
+    Vec3 base;
+    BodyAxes axes;
+} SwordHold;
+
+#define MOMENT_S (1.0f / 120)
+typedef struct {    /* recorded: it stands for the first channels, SWORD_ARM to SWORD_LEAN */
+    SwordHold hold; /* against her chest */
+    float pelvis_rad, chest_rad, lean;
+} SwordMoment;
 
 typedef struct { /* her hands go forward: so far from the middle of her, and from when until when */
     float far_m, from_s, to_s;
@@ -77,7 +92,12 @@ typedef struct {
     /* Not 0: the plane is level however she bends, and so far below her shoulders. The point then
      * hangs lower than the hands, by this share of the blade's length. */
     float hands_low_m, point_low;
+    const SwordMoment *moment; /* NULL, or one for every MOMENT_S since the move began */
+    int32_t moments;
 } SwordMove;
+
+#define LEARNT_MEETS_S 0.34f     /* the point is fastest */
+#define HIGH_PARRY_MEETS_S 0.20f /* the blade is there */
 
 extern const SwordMove SWORD_MOVES[MOVE_COUNT];
 #endif

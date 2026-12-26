@@ -1,6 +1,7 @@
 #include "sim.h"
 
 #include <math.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "fnv.h"
@@ -127,6 +128,8 @@ void sim_shutdown(Sim *sim) {
     ground_shutdown(&sim->ground);
     /*  7 hero body */
     exchange_free(&sim->exchange);
+    hero_sword_forget(sim->lessons);
+    free(sim->walk);
     /*  6 bodies */
     bodies_shutdown(&sim->bodies);
     colliders_shutdown(&sim->colliders);

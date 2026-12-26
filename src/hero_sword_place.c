@@ -15,10 +15,14 @@ static const Vec3 EDGE_FLAT = { 0.48f, 0.87f, 0 };
 #define FOLLOWS_SLOPE 0.364f
 
 static SwordHold hold_in_line(const HeroSword *sword, const Skeleton *body);
+static SwordHold hold_raised(SwordHold hold, float raise_rad);
 
 SwordHold hero_sword_wanted_hold(const HeroSword *sword, const Skeleton *body) {
-    const SwordMove *move = &SWORD_MOVES[sword->move];
+    const SwordMove *move = hero_sword_move(sword, sword->move);
     const float *channel = sword->channel;
+    if (move->moment) {
+        return hold_raised(hero_sword_moment(move, sword->time_s).hold, sword->raised_rad);
+    }
     return move->in_line
                ? hold_in_line(sword, body)
                : hero_sword_move_hold(move,
@@ -83,6 +87,46 @@ SwordHold hero_sword_move_hold(const SwordMove *move, SwordPlace place, const Bo
     const Vec3 base = vec3_add(low, vec3_scale(hangs, RIGHT_GRIP_M));
     return (SwordHold){ against(chest, body_axes_vector(&level, base)),
                         axes_against(chest, &axes) };
+}
+
+SwordHold hero_sword_first_hold(const SwordMove *move, float raise_rad) {
+    if (move->moment) {
+        return hold_raised(move->moment[0].hold, raise_rad);
+    }
+    const float *first = move->keys[0].channel;
+    return hero_sword_free_hold((SwordPlace){ move->from_deg * RAD_PER_DEG,
+                                              first[SWORD_ARM] * RAD_PER_DEG, first[SWORD_REACH],
+                                              first[SWORD_BLADE] * RAD_PER_DEG + raise_rad });
+}
+
+SwordMoment hero_sword_moment(const SwordMove *move, float time_s) {
+    const float last = (float)(move->moments - 1);
+    const float at = clampf(move->then == MOVE_GUARD && move->over_s == 0
+                                ? fmodf(fmaxf(time_s, 0), last * MOMENT_S) / MOMENT_S
+                                : time_s / MOMENT_S,
+                            0, last);
+    const int32_t i = (int32_t)fminf(at, last - 1);
+    const SwordMoment *a = &move->moment[i], *b = a + 1;
+    const float share = at - (float)i;
+    return (SwordMoment){
+        { vec3_lerp(a->hold.base, b->hold.base, share),
+          axes_along(vec3_lerp(a->hold.axes.fwd, b->hold.axes.fwd, share),
+                     vec3_lerp(a->hold.axes.up, b->hold.axes.up, share)) },
+        lerpf(a->pelvis_rad, b->pelvis_rad, share),
+        lerpf(a->chest_rad, b->chest_rad, share),
+        lerpf(a->lean, b->lean, share),
+    };
+}
+
+/* about her hand on the hilt */
+static SwordHold hold_raised(SwordHold hold, float raise_rad) {
+    if (raise_rad == 0) {
+        return hold;
+    }
+    const Vec3 palm = vec3_sub(hold.base, vec3_scale(hold.axes.fwd, RIGHT_GRIP_M));
+    hold.axes = axes_turned(&hold.axes, (Vec3){ 0, -raise_rad, 0 });
+    hold.base = vec3_add(palm, vec3_scale(hold.axes.fwd, RIGHT_GRIP_M));
+    return hold;
 }
 
 Vec3 hero_shoulders_middle(const Skeleton *body) {

@@ -1,6 +1,7 @@
 /* The movement of a file on our people: whose joints are whose, bones as long as theirs, feet that
  * stand, fists on the hilt. The file is our own (tools/practice_clip.py): a cut from above. */
 #include "clip_actor.h"
+#include "clip_join.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -238,4 +239,19 @@ TEST(a_file_without_a_joint_we_need_is_refused) {
     CHECK(clip_make(&clip, &bvh) != NULL);
     CHECK(clip.frame == NULL);
     bvh_free(&bvh);
+}
+
+TEST(hurried_clip_is_at_its_moment_in_time_and_never_jumps_or_turns_back) {
+    const ClipPace pace = {
+        .clip_s = 0.7f, .meets_s = 0.34f, .fast = 3, .slow = 0.25f, .hurries_s = 0.24f
+    };
+    const float dt_s = 1 / 240.0f;
+    CHECK_NEAR(clip_pace_time(&pace, pace.meets_s), pace.clip_s, 1e-5f);
+    float before = pace.slow;
+    for (float t = 0; t < 1; t += dt_s) {
+        const float now = (clip_pace_time(&pace, t + dt_s) - clip_pace_time(&pace, t)) / dt_s;
+        CHECK(now > 0.2f && now < 3.05f);
+        CHECK(fabsf(now - before) < 0.3f);
+        before = now;
+    }
 }

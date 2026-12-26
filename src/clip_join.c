@@ -45,7 +45,7 @@ bool clip_join(Clip *out, const ClipJoin *how) {
 }
 
 static ClipFrame upper_at(const ClipJoin *how, float time_s) {
-    const float to_s = how->meets_s - time_s;
+    const float to_s = how->pace.meets_s - time_s;
     ClipFrame frame = seen_from(how->upper, upper_time(how, time_s), how->upper_ahead_rad);
     const float still =
         how->waits ? shape_smooth(how->over_s, how->over_s + how->over_in_s, to_s) : 0;
@@ -63,7 +63,7 @@ static ClipFrame upper_at(const ClipJoin *how, float time_s) {
 }
 
 static void put_on_legs(const ClipJoin *how, float time_s, ClipFrame *frame) {
-    const float low_s = how->lower_meets_s + time_s - how->meets_s;
+    const float low_s = how->lower_meets_s + time_s - how->pace.meets_s;
     const ClipFrame low =
         seen_from(how->lower, until(low_s, how->hips_stay_s), how->lower_ahead_rad);
     const Vec3 hips = hips_of(&low), aside = vec3_sub(hips, hips_of(frame));
@@ -88,18 +88,22 @@ static Vec3 hips_of(const ClipFrame *frame) {
     return vec3_lerp(frame->at[CLIP_HIP], frame->at[CLIP_HIP + 1], 0.5f);
 }
 
-/* The way of its clock: fastest at the moment that counts, softly up to it and softly down. */
 static float upper_time(const ClipJoin *how, float time_s) {
-    const float to_s = how->meets_s - time_s;
-    if (to_s <= 0 && how->is_stopped) { /* what is left of the blow gives way in the arms */
-        return how->upper_meets_s + GIVES_S * (1 - expf(to_s / GIVES_WITHIN_S));
+    const float past_s = time_s - how->pace.meets_s;
+    if (past_s >= 0 && how->is_stopped) { /* what is left of the blow gives way in the arms */
+        return how->pace.clip_s + GIVES_S * (1 - expf(-past_s / GIVES_WITHIN_S));
     }
-    const float sign = to_s < 0 ? -1.0f : 1.0f, other = to_s < 0 ? 1.0f : how->slow;
+    return clip_pace_time(&how->pace, time_s);
+}
+
+float clip_pace_time(const ClipPace *pace, float time_s) {
+    const float to_s = pace->meets_s - time_s;
+    const float sign = to_s < 0 ? -1.0f : 1.0f, other = to_s < 0 ? 1.0f : pace->slow;
     float own_s = 0;
     for (float t = 0.5f * CLOCK_S; t < fabsf(to_s); t += CLOCK_S) {
-        own_s += CLOCK_S * lerpf(how->fast, other, shape_smooth(0, how->hurries_s, t));
+        own_s += CLOCK_S * lerpf(pace->fast, other, shape_smooth(0, pace->hurries_s, t));
     }
-    return how->upper_meets_s - sign * own_s;
+    return pace->clip_s - sign * own_s;
 }
 
 /* time goes on as ever, and comes softly to its end at stays_s */

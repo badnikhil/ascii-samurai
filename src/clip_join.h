@@ -4,15 +4,21 @@
 #define CLIP_JOIN_H
 #include "clip.h"
 
+/* How a clip is played: its own clock is at clip_s when the other is at meets_s. There it goes
+ * `fast` times as fast; it hurries for so long before that, from `slow`, and in as long after it
+ * calms down to the pace it was recorded in. */
+typedef struct {
+    float clip_s, meets_s;
+    float fast, slow, hurries_s;
+} ClipPace;
+float clip_pace_time(const ClipPace *pace, float time_s);
+
 typedef struct {
     const Clip *upper, *lower;
-    const Clip *waits; /* NULL, or what the upper body does before: a guard */
-    /* the moment that counts, by the clock of each, and by that of the new clip */
-    float upper_meets_s, lower_meets_s, meets_s;
+    const Clip *waits;   /* NULL, or what the upper body does before: a guard */
+    ClipPace pace;       /* of the upper body; meets_s is the moment that counts */
+    float lower_meets_s; /* that moment by the clock of the lower one, which keeps its own pace */
     float long_s;
-    /* The upper body's own clock: so fast at the moment that counts, so slow in the wind-up; it
-     * hurries for so long before that moment, and as long it calms down after. */
-    float fast, slow, hurries_s;
     float over_s;    /* it goes over from `waits` until so long before the moment, */
     float over_in_s; /* within so long */
     bool is_stopped; /* by steel in that moment: nothing of it goes on */

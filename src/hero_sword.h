@@ -45,11 +45,6 @@ typedef struct {
     bool cutting;   /* a cut, and the edge goes first: not the way back or to the next one */
 } SwordSweep;
 
-typedef struct { /* how the sword is held: axes.fwd to the tip, axes.up out of the edge */
-    Vec3 base;
-    BodyAxes axes;
-} SwordHold;
-
 typedef struct {    /* the ground under her, for a cut that runs along it */
     Vec3 up;        /* unit, at right angles to it */
     float nearer_m; /* along that her shoulders are so much less far from it than upright */
@@ -60,7 +55,7 @@ typedef struct { /* the sheath: its mouth and the way the blade lies in it */
 } Sheath;
 
 /* the last key, pressed while a cut was under way: it comes after the cut */
-typedef enum { WISH_NONE, WISH_CUT, WISH_SHEATHE, WISH_LOW_CUT } SwordWish;
+typedef enum { WISH_NONE, WISH_CUT, WISH_SHEATHE, WISH_LOW_CUT, WISH_PARRY } SwordWish;
 
 typedef struct { /* what the sword is moved among; without colliders or bodies: NULL */
     const Terrain *terrain;
@@ -69,10 +64,12 @@ typedef struct { /* what the sword is moved among; without colliders or bodies: 
 } SwordSurroundings;
 
 typedef struct {
+    const SwordMove *moves; /* all that she can; NULL: SWORD_MOVES */
     SwordMoveId move;
     float time_s; /* in its table; it begins before 0 when there is a long way to go to it */
     float began_s, gather_s;
     bool begun;     /* in this very step */
+    bool steps_in;  /* no key carries her: in a learnt cut her front foot lands with the blow */
     float waited_s; /* for room, in vain */
     SwordWish wish;
     bool mows_back; /* the next low cut comes from her left */
@@ -105,7 +102,10 @@ typedef struct {
     int32_t trail_head; /* the newest */
 } HeroSword;
 
-/* in its sheath at her side; no matter what was before */
+static inline const SwordMove *hero_sword_move(const HeroSword *sword, SwordMoveId id) {
+    return &(sword->moves ? sword->moves : SWORD_MOVES)[id];
+}
+/* in its sheath at her side; no matter what was before, but for `moves` */
 void hero_sword_put_on(HeroSword *sword, const Skeleton *body);
 /* one step of what she does with it; `running`: her legs do. Of both keys in the same step the
  * attack key counts. */

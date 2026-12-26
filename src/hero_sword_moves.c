@@ -65,6 +65,15 @@ static const SwordKey SHEATHE[] = {
     { 0.20f, { 0, 0.30f,   0,    10,   18, 0.05f, 0.05f, 0.20f,   1, 0, 1,        1, 0.73f } },
     { 0.86f, { 0, 0.30f,   0,     2,    4, 0.02f, 0.02f, 0.06f,   1, 0, 1,        0, 0 } },
 };
+/* learnt: only depth and feet are from here */
+static const SwordKey OVERHEAD_CUT[] = {
+    { 0,    { 80, 0.36f, 130,     0,    0, -0.04f, 0.03f, 0.30f,  1, 1, 0,        0, 0 } },
+    { RAISE_S, { 80, 0.36f, 130,  0,    0, -0.04f, 0.03f, 0.30f,  1, 1, 0,        0, 0 } },
+    { CUT_END_S, { -40, 0.50f, -30, 0,  0, 0.18f, 0.12f, 0.50f,   1, 1, 0,        0, 0 } },
+};
+static const SwordKey PARRY[] = {
+    { 0,    { 45, 0.44f, 90,      0,    0, 0.00f, 0.03f, 0.30f,   1, 1, 0,        0, 0 } },
+};
 /* clang-format on */
 
 #define KEYS(table) .keys = table, .count = (int32_t)(sizeof table / sizeof table[0])
@@ -103,4 +112,10 @@ const SwordMove SWORD_MOVES[MOVE_COUNT] = {
                           .gather_s = 0.40f, .over_s = 0.74f, .then = MOVE_GUARD,
                           .next = MOVE_FALLING_CUT, .reach = { 0.62f, 0.36f, 0.44f },
                           .hands_low_m = 0.54f, .point_low = 0.21f },
+    [MOVE_OVERHEAD_CUT] = { "overhead cut", KEYS(OVERHEAD_CUT), .cut_key = 2, .from_deg = 90,
+                            .gather_s = 0.18f, .over_s = CUT_END_S + 0.15f, .then = MOVE_GUARD,
+                            .next = MOVE_FALLING_CUT, .step_m = 0.25f,
+                            .reach = { 0.48f, 0.28f, 0.34f } },
+    [MOVE_HIGH_PARRY] = { "parry", KEYS(PARRY), .from_deg = 90, .gather_s = 0.18f, .over_s = 0.60f,
+                     .then = MOVE_GUARD, .next = MOVE_FALLING_CUT },
 };

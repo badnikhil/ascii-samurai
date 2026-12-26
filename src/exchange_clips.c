@@ -39,8 +39,8 @@ bool exchange_make_cut(Clip *out) {
                      .hips_stay_s = 2.40f };
     FILE *recorded = fopen(CUT_FILE, "rb");
     if (!recorded) { /* the terms do not let it be passed on: then the one made by hand */
-        how.upper_meets_s = 1.6f;
-        how.fast = how.slow = 1;
+        how.pace.clip_s = 1.6f;
+        how.pace.fast = how.pace.slow = 1;
         return join_files(out, GUARD, COMES_ON, &how) &&
                clip_lay_cut(out, CUT[0], SHAPE_COUNT(CUT), EXCHANGE_MEETS_S);
     }
@@ -49,10 +49,10 @@ bool exchange_make_cut(Clip *out) {
     how.waits = &guard;
     how.over_s = 0.45f;
     how.over_in_s = 0.55f;
-    how.upper_meets_s = 0.71f;
-    how.fast = 3.0f; /* recorded was a slow practice swing: 6.6 m/s at the point */
-    how.slow = 0.25f;
-    how.hurries_s = 0.30f;
+    how.pace.clip_s = 0.71f;
+    how.pace.fast = 3.0f; /* recorded was a slow practice swing: 6.6 m/s at the point */
+    how.pace.slow = 0.25f;
+    how.pace.hurries_s = 0.30f;
     how.is_stopped = true;
     how.hips_turn = 0.6f;
     const bool is_made = clip_load(&guard, GUARD) && join_files(out, CUT_FILE, COMES_ON, &how);
@@ -61,11 +61,11 @@ bool exchange_make_cut(Clip *out) {
 }
 
 bool exchange_make_parry(Clip *out) {
-    ClipJoin how = { .upper_meets_s = 23 / 30.0f,
+    ClipJoin how = { .pace.clip_s = 23 / 30.0f,
                      .lower_meets_s = 2.30f, /* her rear foot is down: she brakes on it */
-                     .fast = 1.8f,
-                     .slow = 1,
-                     .hurries_s = 0.45f,
+                     .pace.fast = 1.8f,
+                     .pace.slow = 1,
+                     .pace.hurries_s = 0.45f,
                      .hips_turn = 0.25f,
                      .foot_stays_s = { 2.42f, 2.54f },
                      .hips_stay_s = 2.50f };
@@ -89,7 +89,7 @@ static bool join_files(Clip *out, const char *upper_path, const char *lower_path
         how->upper = &upper;
         how->upper_ahead_rad = how->waits_ahead_rad = TOUCHE_AHEAD_RAD;
         how->lower = &lower;
-        how->meets_s = EXCHANGE_MEETS_S;
+        how->pace.meets_s = EXCHANGE_MEETS_S;
         how->long_s = EXCHANGE_LONG_S;
         is_made = clip_join(out, how);
     }

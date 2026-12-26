@@ -1,5 +1,7 @@
 #include "sim_hero.h"
 
+#include <stdlib.h>
+
 #include "grass_shock.h"
 #include "grass_trail.h"
 #include "hero_distance.h"
@@ -28,6 +30,15 @@ void sim_set_hero(Sim *sim, int32_t entity) {
     }
     sim->hero_body = is_entity ? hero_body_add(&sim->bodies, &sim->world.ents[entity]) : BODY_NONE;
     stand_gait_still(sim);
+}
+
+void sim_learn_moves(Sim *sim) {
+    free(sim->walk);
+    sim->walk = hero_walk_learn();
+    sim->gait.walk = sim->walk;
+    hero_sword_forget(sim->lessons);
+    sim->lessons = hero_sword_learn();
+    sim->sword.moves = sim->lessons ? sim->lessons->move : NULL;
 }
 
 void sim_begin_duel(Sim *sim, uint32_t seed, Vec2 place, Vec2 way) {
@@ -112,7 +123,8 @@ Entity sim_hero_apply_input(Sim *sim, const Input *in, const SurfaceQuery *surfa
     const Swordswoman she = { &sim->hero, &sim->sword, hero };
     const EntitySurroundings around = { &sim->terrain, &sim->colliders };
     Input hers = hero_keep_distance(&she, &around, in);
-    if (SWORD_MOVES[sim->sword.move].hands_low_m > 0 && hero_sword_in_cut(&sim->sword)) {
+    if (hero_sword_move(&sim->sword, sim->sword.move)->hands_low_m > 0 &&
+        hero_sword_in_cut(&sim->sword)) {
         hers.move = (Vec2){ 0, 0 }; /* so low down she can neither walk nor leap */
         hers.pressed[ACT_JUMP] = false;
         if (!sim->gait.foot[SIDE_LEFT].planted || !sim->gait.foot[SIDE_RIGHT].planted) {
@@ -240,8 +252,8 @@ static void stand_gait_still(Sim *sim) {
     sim->sit = (HeroSit){ 0 };
     sim->thrown = (ThrownKatana){ 0 };
     if (sim->hero_entity == SIM_NO_HERO) {
-        sim->gait = (HeroGait){ 0 };
-        sim->sword = (HeroSword){ 0 };
+        sim->gait = (HeroGait){ .walk = sim->gait.walk };
+        sim->sword = (HeroSword){ .moves = sim->sword.moves };
         sim->outfit = (HeroCloth){ 0 };
         return;
     }

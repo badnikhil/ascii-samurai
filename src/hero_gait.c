@@ -16,10 +16,14 @@
 /* stride = 2.3 l Froude^0.3 for walking and running animals (Alexander 1976) */
 #define STRIDE_OF_LEG 2.3f
 #define STRIDE_FROUDE_POWER 0.3f
+#define HAKAMA_STEPS 0.86f       /* TASTE: so much shorter in long skirts: 0.55 m at a walk */
 #define MAX_STRIDE_HZ (3.1f / 2) /* faster than that she lengthens her steps instead */
 #define MIN_STRIDE_HZ 0.8f       /* slower than a stroll she shortens them instead */
 #define TURN_STEP_RAD 0.9f       /* she turns so far on one foot at most, by quicker steps ... */
 #define TURN_MAX_STRIDE_HZ 2.2f  /* ... than these there are none */
+#define LUNGE_SWING_S 0.20f
+#define LUNGE_VIGOUR 0.15f
+#define LUNGE_WAITS_HZ 0.01f
 #define WALK_DUTY 0.62f
 #define RUN_DUTY 0.35f
 /* The ground a running foot can stay on while the hips pass over it. It hardly grows with speed:
@@ -57,8 +61,9 @@ static bool creeps(const HeroMotion *motion);
 static float climb_before(const HeroGait *gait, const GaitStep *now);
 static void turn_to_face(HeroGait *gait, const GaitStep *now);
 static float closer(float gap, float ease_s, float most, float dt_s);
-static Stride stride_at(float speed_mps, float run);
+static Stride stride_at(const HeroGait *gait, float speed_mps);
 static Stride quick_enough_to_turn(Stride stride, float turn_radps);
+static float lunge_rate(HeroGait *gait, Stride stride);
 static void advance_phase(HeroGait *gait, const GaitStep *now);
 static void ease_phase(HeroGait *gait, float to, float share);
 static void sink_hips(HeroGait *gait, const GaitStep *now);
@@ -66,10 +71,12 @@ static void hold_hips_down(HeroGait *gait, const GaitStep *now);
 static float eased(float from, float to, float share);
 
 void hero_gait_stand(HeroGait *gait, const HeroMotion *motion, const EntitySurroundings *around) {
+    const HeroWalk *walk = gait->walk;
     memset(gait, 0, sizeof *gait);
+    gait->walk = walk;
     gait->heading_rad = motion->heading_rad;
     gait->facing_rad = motion->facing_rad;
-    const Stride none = stride_at(0, 0);
+    const Stride none = stride_at(gait, 0);
     GaitStep now = { motion, around, 0, 0, true, none, none };
     hero_pose_trunk(gait, motion->pos, none);
     for (int32_t side = 0; side < SIDE_COUNT; side++) {
@@ -92,11 +99,14 @@ void hero_gait_step(HeroGait *gait, const HeroMotion *motion, const EntitySurrou
                      .speed_mps = vec2_len((Vec2){ motion->vel.x, motion->vel.y }),
                      .creeps = creeps(motion) };
     track_motion(gait, &now);
-    now.stride = quick_enough_to_turn(stride_at(now.speed_mps, gait->run), motion->turn_radps);
+    now.stride = quick_enough_to_turn(stride_at(gait, now.speed_mps), motion->turn_radps);
     now.stride.rate_hz = fmaxf(now.stride.rate_hz, gait->stance.strides_hz);
+    if (gait->stance.lunge_in_s > 0) {
+        now.stride.rate_hz = lunge_rate(gait, now.stride);
+    }
     /* she does not bounce slower than at the slowest run, or she would fall for longer and deeper
      */
-    now.posture = stride_at(fmaxf(vec2_len(gait->vel), gait->run * gait_change_mps()), gait->run);
+    now.posture = stride_at(gait, fmaxf(vec2_len(gait->vel), gait->run * gait_change_mps()));
     advance_phase(gait, &now);
     hero_pose_trunk(gait, motion->pos, now.posture);
     sink_hips(gait, &now);
@@ -197,14 +207,15 @@ static float closer(float gap, float ease_s, float most, float dt_s) {
     return clampf(gap * (1 - expf(-dt_s / ease_s)), -most * dt_s, most * dt_s);
 }
 
-static Stride stride_at(float speed_mps, float run) {
+static Stride stride_at(const HeroGait *gait, float speed_mps) {
     const float froude = speed_mps * speed_mps / (GRAVITY_MPS2 * HIP_HEIGHT_M);
-    const float natural_m = STRIDE_OF_LEG * HIP_HEIGHT_M * powf(froude, STRIDE_FROUDE_POWER);
+    const float natural_m = STRIDE_OF_LEG * HIP_HEIGHT_M * powf(froude, STRIDE_FROUDE_POWER) *
+                            lerpf(1, HAKAMA_STEPS, hero_gait_recorded(gait));
     Stride stride;
     stride.rate_hz = clampf(speed_mps / fmaxf(natural_m, 1e-3f), MIN_STRIDE_HZ, MAX_STRIDE_HZ);
     stride.length_m = speed_mps / stride.rate_hz;
     const float run_duty = fminf(RUN_DUTY, RUN_CONTACT_MAX_M / fmaxf(stride.length_m, 1e-3f));
-    stride.duty = lerpf(WALK_DUTY, run_duty, run);
+    stride.duty = lerpf(WALK_DUTY, run_duty, gait->run);
     return stride;
 }
 
@@ -213,6 +224,21 @@ static Stride quick_enough_to_turn(Stride stride, float turn_radps) {
     const float rate_hz = fminf(fabsf(turn_radps) / (2 * TURN_STEP_RAD), TURN_MAX_STRIDE_HZ);
     stride.rate_hz = fmaxf(stride.rate_hz, rate_hz);
     return stride;
+}
+
+/* So fast the stride has to go for the right foot, down at phase 0.5, to be there in time. It
+ * leaves the ground as late as it can; a left one that is on its way comes down first. */
+static float lunge_rate(HeroGait *gait, Stride stride) {
+    const float leaves = stride.duty - 0.5f, in_s = gait->stance.lunge_in_s;
+    const bool stands = gait->foot[SIDE_LEFT].planted && gait->foot[SIDE_RIGHT].planted;
+    if (stands && gait->vigour < LUNGE_VIGOUR) { /* nothing of her swings with the phase yet */
+        gait->phase = leaves - 0.01f;
+    }
+    if (gait->phase >= 0.5f) {
+        return TURN_MAX_STRIDE_HZ;
+    }
+    const bool waits = gait->foot[SIDE_RIGHT].planted && in_s > LUNGE_SWING_S;
+    return waits ? LUNGE_WAITS_HZ : fminf((0.5f - gait->phase) / in_s, TURN_MAX_STRIDE_HZ);
 }
 
 /* In the air the stride waits as the next foot is about to strike: that one is ahead and will take
