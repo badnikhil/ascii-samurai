@@ -125,7 +125,7 @@ void main() {
     float back = fold * (is_folk(vStuff) ? 1.0 : mix(1.0, 0.74, smoothstep(0.04, 0.30, behind_m)));
     // In the shade of a tree or a cloud her own lamp and the sky have less as well. Asked 2 m towards the sun: she
     // herself is no shade to stand in.
-    float in_open = lit_at(vPos + to_light.xyz * 2.0, geometry);
+    float in_open = lit_at(vPos + to_light.xyz * 2.0, geometry, false);
     float by_sun = leads * shape(dot(normal, to_light.xyz)) * not_shaded * back;
     if (is_robe(vStuff)) by_sun += 0.34 * leads * max(-dot(normal, to_light.xyz), 0.0) * in_open * fold; // thin silk lets some through
     float by_lamp = mix(1.0, FILL_LEFT, leads) * shape(dot(normal, key)) * mix(0.30, 1.0, vStuff == HAT ? 1.0 : hat_leaves(vPos, key)) * back * mix(0.42, 1.0, in_open);

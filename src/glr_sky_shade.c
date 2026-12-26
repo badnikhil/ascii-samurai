@@ -96,11 +96,11 @@ bool glr_sky_shade_begin(const LookScene *look, Mat4 *out_from_above) {
 
 void glr_sky_shade_make(void) {
     glBindFramebuffer(GL_FRAMEBUFFER, K.shares_fbo);
-    glr_unit_activate(UNIT_DEPTH);
+    glr_unit_activate(UNIT_PICTURE);
     glBindTexture(GL_TEXTURE_2D, K.tops);
     glDisable(GL_DEPTH_TEST);
     glr_program_use(PROGRAM_SKY_SHADE, PASS_PICTURE);
     glDrawArrays(GL_TRIANGLES, 0, 3);
     glEnable(GL_DEPTH_TEST);
-    glBindTexture(GL_TEXTURE_2D, glr_texture_of(UNIT_DEPTH));
+    glBindTexture(GL_TEXTURE_2D, glr_texture_of(UNIT_PICTURE));
 }

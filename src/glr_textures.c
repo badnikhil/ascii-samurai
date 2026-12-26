@@ -32,7 +32,7 @@ static struct {
 static void grain_init(void);
 static void clouds_init(void);
 static void land_textures_init(void);
-static void target_textures_init(int32_t width, int32_t height);
+static void target_textures_init(const GlrTextureSizes *sizes);
 static bool glyphs_init(void);
 static void flat_texture(int32_t unit, GLint filter);
 static void upload_land(const LookScene *look);
@@ -50,7 +50,7 @@ bool glr_textures_init(const GlrTextureSizes *sizes) {
     flat_texture(UNIT_CELLS, GL_NEAREST);
     glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, T.text_cols, T.text_rows, 0, GL_RGBA, GL_UNSIGNED_BYTE,
                  NULL);
-    target_textures_init(sizes->width, sizes->height);
+    target_textures_init(sizes);
     flat_texture(UNIT_FLY_LIGHT, GL_LINEAR);
     glr_life_light_init();
     return glyphs_init();
@@ -97,7 +97,10 @@ void glr_textures_bind(void) {
     for (int32_t i = 0; i < UNIT_COUNT; i++) {
         glr_unit_activate((LookUnit)i);
         const bool is_array = i == UNIT_GLYPHS || i == UNIT_STREWN;
-        glBindTexture(is_array ? GL_TEXTURE_2D_ARRAY : GL_TEXTURE_2D, T.texture[i]);
+        glBindTexture(is_array          ? GL_TEXTURE_2D_ARRAY
+                      : i == UNIT_DEPTH ? GL_TEXTURE_2D_MULTISAMPLE
+                                        : GL_TEXTURE_2D,
+                      T.texture[i]);
     }
     for (int32_t i = 0; i < 2; i++) {
         glr_unit_activate((LookUnit)(UNIT_NEAR_DEEP + i));
@@ -189,7 +192,8 @@ static void land_textures_init(void) {
     glTexImage2D(GL_TEXTURE_2D, 0, GL_RG32F, WIND_NODES, WIND_NODES, 0, GL_RG, GL_FLOAT, NULL);
 }
 
-static void target_textures_init(int32_t width, int32_t height) {
+static void target_textures_init(const GlrTextureSizes *sizes) {
+    const int32_t width = sizes->width, height = sizes->height;
     glGenSamplers(1, &T.plain);
     glSamplerParameteri(T.plain, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
     glSamplerParameteri(T.plain, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
@@ -206,9 +210,11 @@ static void target_textures_init(int32_t width, int32_t height) {
     glTexImage2D(GL_TEXTURE_2D, 0, GL_R11F_G11F_B10F, width, height, 0, GL_RGB, GL_FLOAT, NULL);
     flat_texture(UNIT_SKY, GL_LINEAR);
     flat_texture(UNIT_SKY_SHADE, GL_LINEAR);
-    flat_texture(UNIT_DEPTH, GL_NEAREST);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH_COMPONENT32F, width, height, 0, GL_DEPTH_COMPONENT,
-                 GL_FLOAT, NULL);
+    /* PERF: read as it was drawn. A copy with one sample for each pixel cost 0.16 ms. */
+    glr_unit_activate(UNIT_DEPTH);
+    glBindTexture(GL_TEXTURE_2D_MULTISAMPLE, T.texture[UNIT_DEPTH]);
+    glTexImage2DMultisample(GL_TEXTURE_2D_MULTISAMPLE, sizes->samples, GL_DEPTH_COMPONENT32F, width,
+                            height, GL_TRUE);
     for (int32_t unit = UNIT_HER_LIGHT; unit <= UNIT_HER_FORM; unit++) {
         flat_texture(unit, GL_NEAREST);
         glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA16F, width, height, 0, GL_RGBA, GL_FLOAT, NULL);

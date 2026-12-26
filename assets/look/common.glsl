@@ -176,7 +176,7 @@ float sun_through(sampler2DShadow map, sampler2D deep, mat4 to, vec3 pos, vec3 n
         float gap = (at.z - textureLod(deep, at.xy + off * per_m, 0.0).r) * DEPTH_M + dot(slope, off);
         if (gap > 0.0 && gap * SUN_WIDE + 1.5 * texel_m > out_m) { far += gap; found += 1.0; }
     }
-    if (found <= 0.0) return textureLod(map, at, 0.0);
+    if (found <= 0.0) return 1.0; // PERF: most of the land: nothing that could throw a shadow here
     float soft_m = clamp(far / found * SUN_WIDE, 0.8 * texel_m, max(softest_m, 0.8 * texel_m)), sum = 0.0;
     int looks = 4 + int(2.0 * quality[QUALITY_TRACED] + 0.5);
     for (int i = 0; i < looks; i++) {
@@ -186,15 +186,20 @@ float sun_through(sampler2DShadow map, sampler2D deep, mat4 to, vec3 pos, vec3 n
     return sum / float(looks);
 }
 // 1 in the light, 0 in shadow
-float lit_at(vec3 pos, vec3 normal) {
+float lit_at(vec3 pos, vec3 normal, bool is_soft) {
     if (!has(SHADOW) || to_light.w <= 0.0) return 1.0;
     vec2 near = abs((to_shadow[0] * vec4(pos, 1.0)).xy), far = abs((to_shadow[1] * vec4(pos, 1.0)).xy);
     float inside = smoothstep(0.96, 0.88, max(near.x, near.y)), lit = 1.0; // the near map has all that stands there
     float soft = smoothstep(0.62, 0.45, max(near.x, near.y)); // some three metres round her, and all along her own shadow
     if (inside < 1.0 && max(far.x, far.y) < 0.98) lit = sun_through(uShadowFar, uFarDeep, to_shadow[1], pos, normal, 0.0);
-    if (inside > 0.0) lit = mix(lit, sun_through(uShadowNear, uNearDeep, to_shadow[0], pos, normal, has(SOFT) ? soft : 0.0), inside);
+    if (inside > 0.0) lit = mix(lit, sun_through(uShadowNear, uNearDeep, to_shadow[0], pos, normal, is_soft ? soft : 0.0), inside);
     return mix(1.0, lit * cloud_light(pos.xy), to_light.w);
 }
+#ifdef VERTEX // PERF: what is lit at its corners, as a blade of grass, is smaller than a soft edge is wide
+float lit_at(vec3 pos, vec3 normal) { return lit_at(pos, normal, false); }
+#else
+float lit_at(vec3 pos, vec3 normal) { return lit_at(pos, normal, has(SOFT)); }
+#endif
 // the sky that feet and stones hide from a place on the ground
 float contact_at(vec3 pos, vec3 normal) {
     if (!has(CONTACT) || distance(pos.xy, her.xy) > wave.y) return 1.0;

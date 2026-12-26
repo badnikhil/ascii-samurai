@@ -40,6 +40,7 @@ typedef struct { /* one star on the card */
     uint8_t r, g, b, glyph;
 } CardStar;
 
+
 static struct {
     GLenum unit;
     int32_t width, height;

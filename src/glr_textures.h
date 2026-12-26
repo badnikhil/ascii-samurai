@@ -17,6 +17,7 @@
 typedef struct {
     int32_t width, height;        /* pixels of the picture */
     int32_t text_cols, text_rows; /* the grid of the HUD */
+    int32_t samples;              /* of a pixel */
 } GlrTextureSizes;
 
 /* False with a message; glr_textures_shutdown frees what there is. */
