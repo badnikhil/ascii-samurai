@@ -23,7 +23,7 @@
 #define LEAVES_HOP_MAX 100
 #define LEAVES_WHIRLED_MAX 800 /* so many in all, and a gust takes up no more */
 #define LEAVES_AFLOAT_MAX 100
-#define LEAVES_LYING_MAX 8192 /* one more takes the place of another */
+#define LEAVES_LYING_MAX 10240 /* one more takes the place of another */
 #define LEAF_WHIRLS_MAX 24
 
 typedef enum { LEAF_MAPLE, LEAF_CHERRY, LEAF_BAMBOO, LEAF_PETAL, LEAF_KINDS } LeafKind;

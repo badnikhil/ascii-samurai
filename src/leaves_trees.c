@@ -9,7 +9,7 @@
 #define CROWNS_NEAR_M 14.0f
 /* past the reach of the two above, or a tree would be sown again and again */
 #define FORGETS_M (CROWNS_NEAR_M + UPWIND_M + 3)
-#define CARPETS_AT_LEAST 3  /* have room: no tree takes more than its part */
+#define CARPETS_AT_LEAST 5  /* have room: no tree takes more than its part */
 #define LOOK_EVERY 16       /* steps: are there new trees round her */
 #define TEARS_MPS 7.5f      /* a gust of this at 10 m takes LeafSeason.per_s */
 #define TEARS_IN_CALM 0.004f /* and still air so much of that: one now and then */
@@ -297,7 +297,7 @@ static void sow_under(Leaves *leaves, const Sim *sim, const LeafCrown *crown) {
         leaf.mark.look[0] = (uint8_t)(255 * sqrtf(fminf(colour.x, 1)));
         leaf.mark.look[1] = (uint8_t)(255 * sqrtf(fminf(colour.y, 1)));
         leaf.mark.look[2] = (uint8_t)(255 * sqrtf(fminf(colour.z, 1)));
-        const LeafRest rest = leaf_rest_under(leaves->tops, sim, over, own);
+        const LeafRest rest = leaf_rest_under(leaves->tops, sim, over, own, true);
         leaf_comes_to_rest(leaves, &leaf, &rest);
         if (leaf.state == LEAF_FLOATS) {
             (void)leaf_fly(leaves, &leaf);

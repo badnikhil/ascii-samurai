@@ -11,6 +11,7 @@
 
 #define NEW_SEASON_DAYS 3
 #define FREE_M 0.30f        /* so high over what it lands on it begins to come to rest */
+#define LOOKS_CLOSER_M 1.5f
 #define LOOKS_DOWN_EVERY 4  /* steps: what is under it */
 #define SLICES 24           /* of the lying ones one is asked in a step whether the wind takes it */
 #define HOP_FROM_MPS 6.5f   /* wind at 10 m that lifts the lightest; the last at twice that */
@@ -180,7 +181,8 @@ static void fall(Leaves *leaves, Leaf *leaf, const Sim *sim, bool looks_down) {
         leaf->phase_rad -= copysignf(TAU_F, leaf->phase_rad);
     }
     if (looks) {
-        const LeafRest rest = leaf_rest_under(leaves->tops, sim, leaf->at, leaf->own);
+        const LeafRest rest = leaf_rest_under(leaves->tops, sim, leaf->at, leaf->own,
+                                              leaf->at.z - leaf->rests_m < LOOKS_CLOSER_M);
         leaf->rests_m = rest.height_m;
         leaf->rests = rest.normal;
         leaf->over_water = rest.kind == UNDER_WATER;
@@ -235,7 +237,7 @@ static bool float_on(Leaves *leaves, Leaf *leaf, const Sim *sim) {
     leaf->vel_mps = vec3_lerp(leaf->vel_mps, (Vec3){ goes.x, goes.y, 0 },
                               0.03f * FLOAT_LOOKS_EVERY);
     const Vec3 to = vec3_add(leaf->at, vec3_scale(leaf->vel_mps, FLOAT_LOOKS_EVERY * SIM_DT_S));
-    const LeafRest rest = leaf_rest_under(leaves->tops, sim, to, leaf->own);
+    const LeafRest rest = leaf_rest_under(leaves->tops, sim, to, leaf->own, true);
     if (rest.kind == UNDER_WATER) {
         leaf->at.z = rest.height_m;
     } else {

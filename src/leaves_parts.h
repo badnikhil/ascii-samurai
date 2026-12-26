@@ -20,8 +20,10 @@ typedef struct {
     LeafUnder kind;
 } LeafRest;
 void leaf_tops_follow(struct LeafTops *tops, const Sim *sim, Vec2 her);
-/* below `at`; own: how deep it sinks into grass is its own */
-LeafRest leaf_rest_under(const struct LeafTops *tops, const Sim *sim, Vec3 at, uint32_t own);
+/* below `at`; own: how deep it sinks into grass is its own. closely: with the grass and the water
+ * on the ground, which take time to ask for and matter only to a leaf about to land */
+LeafRest leaf_rest_under(const struct LeafTops *tops, const Sim *sim, Vec3 at, uint32_t own,
+                         bool closely);
 /* something solid stands there and is a good deal higher than `z_m` */
 bool leaf_is_wall(const struct LeafTops *tops, const Sim *sim, Vec2 at, float z_m);
 /* out of the wind: in the lee of something, right before it, or in a hollow */

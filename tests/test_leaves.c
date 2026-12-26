@@ -62,7 +62,7 @@ static void lay(Garden *garden, Vec2 middle, float half_m, int32_t count) {
         const Vec3 at = { middle.x + half_m * (2 * hash_unit(0, 2, own) - 1),
                           middle.y + half_m * (2 * hash_unit(1, 2, own) - 1), 1 };
         Leaf leaf = leaf_new(LEAF_MAPLE, at, 330, own);
-        const LeafRest rest = leaf_rest_under(garden->leaves->tops, &garden->sim, at, own);
+        const LeafRest rest = leaf_rest_under(garden->leaves->tops, &garden->sim, at, own, true);
         leaf_comes_to_rest(garden->leaves, &leaf, &rest);
     }
 }
@@ -188,6 +188,8 @@ TEST_F(Garden, a_carpet_lies_once_under_a_tree_and_again_when_she_comes_back) {
     step(fixture, 40, (Vec2){ 0, 0 }, false);
     const int32_t first = fixture->leaves->lying_count;
     CHECK(first > 500);
+    const Vec3 one = fixture->leaves->lying[7].at;
+    CHECK(one.z > terrain_height(&fixture->sim.terrain, one.x, one.y) + 0.005f); /* on it, not in */
     step(fixture, 200, (Vec2){ 0, 0 }, false);
     CHECK(abs(fixture->leaves->lying_count - first) < 60);
     sim_place_hero(&fixture->sim, (Vec2){ 64, 100 });

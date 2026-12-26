@@ -3,7 +3,6 @@
 #include "footing.h"
 #include "leaves_parts.h"
 
-#define LOOKS_CLOSER_M 1.5f
 #define THICK_M 0.008f       /* over what it lies on: half of a dry, curled leaf */
 #define LANDS_ON_M 2.2f      /* on solid things no higher than this; a pole is no place to lie */
 #define WET_FROM_M 0.03f     /* as footing.c: deep enough to be water */
@@ -32,7 +31,8 @@ void leaf_tops_follow(struct LeafTops *tops, const Sim *sim, Vec2 her) {
     rain_map_follow(map, &around);
 }
 
-LeafRest leaf_rest_under(const struct LeafTops *tops, const Sim *sim, Vec3 at, uint32_t own) {
+LeafRest leaf_rest_under(const struct LeafTops *tops, const Sim *sim, Vec3 at, uint32_t own,
+                         bool closely) {
     const Rain *map = &tops->map;
     const Vec2 here = { at.x, at.y };
     const TerrainSample land = terrain_sample(&sim->terrain, at.x, at.y);
@@ -53,7 +53,7 @@ LeafRest leaf_rest_under(const struct LeafTops *tops, const Sim *sim, Vec3 at, u
             return (LeafRest){ floor_m + THICK_M, { 0, 0, 1 }, UNDER_SOLID };
         }
     }
-    if (at.z - ground_m > LOOKS_CLOSER_M) { /* PERF: what it is made of matters only close by */
+    if (!closely) {
         return (LeafRest){ ground_m, { 0, 0, 1 }, UNDER_GROUND };
     }
     const float level_m = water_m(sim, here, ground_m);
