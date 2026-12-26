@@ -24,7 +24,7 @@ in vec3 vWeave, vPos;
 in vec2 vPlace;
 flat in int vStuff, vPart;
 out vec4 outColour;
-const float GAIN = 0.95;
+const float GAIN = 0.75;
 const float FINER = 1.5;    // from one size of letters to the next
 const float NOBODY = 0.5;
 
@@ -35,11 +35,12 @@ bool is_mine(vec4 form) { return abs(form.w - float(cloth_of(vStuff, vPart))) < 
 // what is over a place and takes its light: 0 nothing, 1 all round
 float covered(vec2 px, float far, float reach_px) {
     const vec2 WAYS[8] = vec2[](vec2(1, 0), vec2(-1, 0), vec2(0, 1), vec2(0, -1), vec2(0.7, 0.7), vec2(-0.7, 0.7), vec2(0.7, -0.7), vec2(-0.7, -0.7));
+    vec3 lamp = mix(vec3(-0.78, 0.62, 0.0), vec3(dot(to_light.xyz, right.xyz), dot(to_light.xyz, cross(right.xyz, fwd.xyz)), 0.0), to_light.w);
     float sum = 0.0;
-    for (int i = 0; i < 16; i++) {
-        vec4 there = form_at(px + (WAYS[i & 7] * (i < 8 ? 1.0 : 0.45) + vec2(-0.25, 0.30)) * reach_px);
+    for (int i = 0; i < 16; i++) { // the ring leans towards the light: the shade falls away from it
+        vec4 there = form_at(px + (WAYS[i & 7] * (i < 8 ? 1.0 : 0.40) + 0.45 * lamp.xy) * reach_px);
         float over_m = far - there.z;
-        sum += smoothstep(0.004, 0.022, over_m) * smoothstep(0.22, 0.10, over_m);
+        sum += smoothstep(0.004, 0.030, over_m) * smoothstep(0.40, 0.16, over_m);
     }
     return sum / 16.0;
 }
@@ -47,7 +48,7 @@ struct Sheet { vec3 colour; float ink; };
 // one size of letters; tall_m: how high they are
 Sheet letters(vec3 weave, float tall_m, vec2 dWx, vec2 dWy) {
     float cols = cols_of(weave, tall_m);
-    vec2 q = letters_at(weave, vPart, cols, tall_m);
+    vec2 q = letters_at(weave, vStuff == HAT ? -1 : vPart, cols, tall_m);
     vec2 dx = vec2(dWx.x * cols, dWx.y / tall_m), dy = vec2(dWy.x * cols, dWy.y / tall_m);
     vec2 cell = floor(q), to_middle = cell + 0.5 - q;
     float turn = dx.x * dy.y - dx.y * dy.x;
@@ -57,6 +58,7 @@ Sheet letters(vec3 weave, float tall_m, vec2 dWx, vec2 dWy) {
     if (!is_mine(form_at(middle))) middle = gl_FragCoord.xy;
     vec4 light = light_at(middle);
     float glyph = is_silk(vStuff) ? silk_sign(vec2((cell.x + 0.5) * weave.z / cols, (cell.y + 0.5) * tall_m)) : glyph_for(vStuff, cell, vPart);
+    if (vStuff == HAT) light.rgb *= is_hat_ring(cell) ? 0.55 : 1.15;
     return Sheet(light.rgb, glyph_ink(glyph, (q - cell - 0.5) / vec2(1.0, 1.08) + 0.5, dx, dy, light.a));
 }
 void main() {
@@ -76,7 +78,7 @@ void main() {
     if (!is_mine(form)) { outColour = vec4(0.0, 0.0, 0.0, 1.0); return; }
     float px_per_m = screen.z / form.z;
 
-    // closer by nearly all of the gain goes into finer letters: they keep some 9 px
+    // closer by nearly all of the gain goes into finer letters: they grow from 9 px to 13 at 7 m
     float level = GAIN * log(USUAL_M / length(eye.xyz - her.xyz)) / log(FINER), whole = floor(level);
     float next = smoothstep(0.40, 0.60, level - whole);
     float tall_m = LETTER_M * pow(FINER, -whole) * finer_of(vStuff);
@@ -86,7 +88,7 @@ void main() {
         sheet = Sheet(mix(sheet.colour, finer.colour, next), mix(sheet.ink, finer.ink, next));
     }
     float near = vStuff == EYE ? smoothstep(270.0, 540.0, px_per_m) : close_by(px_per_m); // an eye of few pixels is a light, no picture
-    if (is_robe(vStuff)) { light.rgb *= mix(2.1, 1.0, near); sheet.colour *= mix(3.0, 1.0, near); } // white silk: from afar it is she who is seen first
+    if (is_robe(vStuff)) { float lit = smoothstep(0.18, 0.60, light.a); light.rgb *= mix(mix(1.0, 2.1, lit), 1.0, near); sheet.colour *= mix(mix(1.2, 3.0, lit), 1.0, near); } // white silk: from afar it is she who is seen first
     vec3 seen = (has(FILL) ? light.rgb * ground_of(vStuff, light.a) : vec3(0.0));
     // where one colour meets another the border goes straight through the letters
     vec3 other = normalize(sheet.colour + 1e-3) - normalize(light.rgb + 1e-3);
@@ -94,7 +96,7 @@ void main() {
     if (has(LETTERS)) seen = mix(seen, sheet.colour * ink_of(vStuff, light.a), sheet.ink);
 
     // where one form lies over another: a soft shade, and close to the edge a dark line
-    if (has(CONTACT)) seen *= 1.0 - (is_skin(vStuff) ? 0.42 : 0.80) * smoothstep(0.05, 0.55, covered(px, form.z, 0.050 * px_per_m));
+    if (has(CONTACT)) seen *= 1.0 - (is_skin(vStuff) ? 0.42 : mix(0.80, 0.60, lit_rgb.w)) * smoothstep(0.05, 0.65, covered(px, form.z, 0.085 * px_per_m));
     float line = 0.0, rim = 0.0;
     for (int i = 0; i < 4; i++) {
         vec2 by = vec2(i < 2 ? 1 - 2 * i : 0, i < 2 ? 0 : 5 - 2 * i);
@@ -110,7 +112,7 @@ void main() {
         rim = max(rim, smoothstep(0.06, 0.16, there - form.z));
     }
     if (has(RIM) && vStuff != HAIR && vStuff != TAIL) seen += (light.rgb * 0.5 + mix(vec3(0.16, 0.21, 0.30), vec3(0.24, 0.21, 0.16), lit_rgb.w)) * rim * smoothstep(0.05, 0.35, light.a) * mix(1.7, 1.0, near);
-    seen = min(seen, vec3(mix(2.4, 1.35, shade_rgb.w)));
+    seen = min(seen, vec3(is_steel(vStuff) ? 3.6 : mix(2.2, 1.35, shade_rgb.w))); // the glow begins at 2.3: her silk has none
     if (vStuff == EYE) { // white, iris, pupil and lashes; the iris is the light. From far off only that is left.
         float open = min(eyes[0].w, 1.0), inner = in_eye(vPlace, open), soft = clamp(fwidth(vPlace.y) * 2.0, 0.02, 0.6);
         float iris = iris_at(vPlace), round_ = clamp(fwidth(iris), 0.03, 0.5), day = lit_rgb.w;

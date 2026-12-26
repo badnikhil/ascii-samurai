@@ -28,7 +28,7 @@ void main() {
         return;
     }
     if (uPass == 3 && (vStuff == HAIR || vStuff == TAIL)) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; } // single hairs are thinner than a line
-    float grow = uPass == 3 ? 2.4 / screen.z * length(vPos - eye.xyz) : 0.0;
+    float grow = uPass == 3 ? 1.4 / screen.z * length(vPos - eye.xyz) : 0.0;
     gl_Position = mirrored_on_screen(vPos + vNormal * grow);
     gl_Position.z -= nearer_z(nearer_m(vStuff), gl_Position.w);
 }
