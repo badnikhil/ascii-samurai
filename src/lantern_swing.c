@@ -17,6 +17,23 @@
 #define TURNS_M2 (BROAD_M * BROAD_M / 8 + TALL_M * TALL_M / 12)
 #define CORD_RUBS_HZ 0.35f /* by eye: in still air a swing is down to a third after 6 s */
 
+/* Here the rim of its upper ring meets the eaves, 0.10 m below the hook: the rim is 0.09 m from the
+ * middle line and 0.20 m below the hook. It bumps and comes back; how much of its speed is left is
+ * by eye. */
+#define EAVES_RAD 0.67f
+#define BOUNCES 0.6f
+
+static void stop_at_eaves(LanternSwing *swing) {
+    const float lean = vec2_len(swing->lean);
+    if (lean <= EAVES_RAD) {
+        return;
+    }
+    const Vec2 out = vec2_scale(swing->lean, 1 / lean);
+    const float against = fmaxf(vec2_dot(swing->speed, out), 0);
+    swing->lean = vec2_scale(out, EAVES_RAD);
+    swing->speed = vec2_sub(swing->speed, vec2_scale(out, (1 + BOUNCES) * against));
+}
+
 static float drag_n_per_mps(Vec2 air_mps) {
     return 0.5f * AIR_DENSITY_KGM3 * DRAG_AREA_M2 * vec2_len(air_mps);
 }
@@ -26,7 +43,8 @@ LanternSwing lantern_swing_held(Vec2 air_mps) {
     if (mps < 1e-3f) {
         return (LanternSwing){ 0 };
     }
-    const float lean = atanf(drag_n_per_mps(air_mps) * mps / (MASS_KG * GRAVITY_MPS2));
+    const float pushed = drag_n_per_mps(air_mps) * mps / (MASS_KG * GRAVITY_MPS2);
+    const float lean = fminf(atanf(pushed), EAVES_RAD);
     return (LanternSwing){ .lean = vec2_scale(air_mps, lean / mps) };
 }
 
@@ -43,6 +61,7 @@ void lantern_swing_step(LanternSwing *swing, Vec2 air_mps, float cord_m) {
                                           vec2_scale(swing->speed, CORD_RUBS_HZ)));
     swing->speed = vec2_add(swing->speed, vec2_scale(faster, SIM_DT_S));
     swing->lean = vec2_add(swing->lean, vec2_scale(swing->speed, SIM_DT_S));
+    stop_at_eaves(swing);
 }
 
 /* as swing_way in lamps.glsl */

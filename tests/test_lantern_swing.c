@@ -60,6 +60,15 @@ TEST(swing_dies_away_after_a_gust) {
     CHECK(most_in(&swing, calm, 1.5f) < 0.02f * first);
 }
 
+/* 38 degrees: there its ring meets the eaves */
+TEST(storm_never_lifts_it_into_the_eaves) {
+    LanternSwing swing = { 0 };
+    CHECK_NEAR(most_in(&swing, (Vec2){ 25, 10 }, 5), 0.67f, 0.01f);
+    CHECK(most_in(&swing, (Vec2){ 0, 0 }, 0.4f) <= 0.671f);
+    CHECK(vec2_len(swing.lean) < 0.5f); /* and it comes back */
+    CHECK(vec2_len(lantern_swing_held((Vec2){ 40, 0 }).lean) < 0.68f);
+}
+
 TEST(lantern_keeps_its_shape_when_it_leans) {
     const Vec2 lean = { 0.3f, -0.4f };
     const Vec3 a = { 0.16f, 0.05f, -0.3f }, b = { -0.1f, 0.12f, -0.7f };
