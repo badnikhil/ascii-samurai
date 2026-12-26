@@ -61,6 +61,7 @@ typedef struct {
     Vec3 to_light;
     const WindField *wind;
     float aspect, alpha, time_s;
+    float far_quality; /* 0..1, Quality.of[QUALITY_FAR] */
     int32_t day_of_year;
 } TreesSeen;
 void look_trees_collect(LookTrees *look, const TreesSeen *seen);

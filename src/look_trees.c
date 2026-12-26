@@ -21,6 +21,7 @@
 /* the large signs of far clouds come as the small ones go; metres from the eye */
 #define FAR_FROM_M 27.0f
 #define FAR_ALL_M 34.0f
+#define FAR_LEAST_WORK 0.6f /* at the lowest quality they begin so much nearer */
 /* A crown does not close round the lens: what comes nearer than this shrinks away. */
 #define LENS_CLEAR_M 1.2f
 #define LENS_FREE_M 3.5f
@@ -352,7 +353,8 @@ static float free_of_lens(const TreesSeen *seen, Vec3 at, float radius_m) {
 
 static float far_share(const TreesSeen *seen, Vec3 at) {
     const Vec3 way = vec3_sub(vec3_add(at, seen->origin), seen->camera->eye);
-    return smooth(vec3_len(way), FAR_FROM_M, FAR_ALL_M);
+    const float nearer = lerpf(FAR_LEAST_WORK, 1, seen->far_quality);
+    return smooth(vec3_len(way), nearer * FAR_FROM_M, nearer * FAR_ALL_M);
 }
 
 /* The letters stay upright, or nearly, whichever way the wood grows. By the pitch the camera has at

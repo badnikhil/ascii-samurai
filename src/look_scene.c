@@ -365,6 +365,7 @@ static void collect_trees(LookScene *look, const LookFrom *from) {
                                          .aspect = look->aspect,
                                          .alpha = from->alpha,
                                          .time_s = look->time_s,
+                                         .far_quality = look->quality.of[QUALITY_FAR],
                                          .day_of_year = sim->clock.day_of_year,
                                      });
 }

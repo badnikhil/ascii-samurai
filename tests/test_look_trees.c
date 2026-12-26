@@ -129,6 +129,7 @@ static bool wood_setup(Wood *fixture) {
                                  .to_light = { 0.6f, 0, 0.8f },
                                  .aspect = 16.0f / 9,
                                  .alpha = 1,
+                                 .far_quality = 1,
                                  .day_of_year = 172 };
     return trees_init(&fixture->trees, 4) && colliders_init(&fixture->colliders, 4) &&
            look_trees_init(&fixture->look);
