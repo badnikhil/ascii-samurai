@@ -7,10 +7,14 @@ uniform float uWhole;
 const int NET = 40;
 bool is_drawn(vec2 px) {
     vec4 form = texelFetch(uHerForm, ivec2(px), 0);
-    if (form.w <= 0.5) return false;
+    if (form.w <= 0.5 || form.w >= float(CLOTH_OF_MEN)) return false;
     if (uWhole > 0.5) return true;
     vec2 at = (px * 2.0 - screen.xy) / (2.0 * screen.z);
     float up_way = normalize(fwd.xyz + right.xyz * at.x + up.xyz * at.y).z, deep_m = seen_m(uDepth, px);
+    for (int i = 0; i < 4; i++) { // on the edge of a man or of her sleeve the sample shows him or it: that hides nothing
+        vec4 beside = texelFetch(uHerForm, ivec2(px) + ivec2(i & 1, i >> 1) * 2 - 1, 0);
+        if (beside.w > 0.5) form.z = min(form.z, beside.z);
+    }
     return form.z - deep_m > 0.21 && eye.z + up_way * deep_m > her.z + 0.70; // as hides() in her.glsl
 }
 void main() {
