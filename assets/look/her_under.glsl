@@ -14,6 +14,9 @@ void main() {
     vPos = carried(aPos, aPart, aShare); vNormal = turned(aNormal, aPart, aShare); vPlace = aPlace; vWeave = aWeave; vStuff = int(aStuff); vPart = int(aPart);
     gl_Position = to_screen * vec4(eye_grown(vStuff, vPos), 1.0);
     gl_Position.z -= nearer_z(nearer_m(vStuff), gl_Position.w);
+#ifdef WHOLE
+    if (vStuff == EYE) gl_Position = vec4(2.0, 2.0, 2.0, 1.0); // it has holes (glr_people.c)
+#endif
 }
 #else
 in vec3 vPos, vNormal, vWeave;
@@ -54,8 +57,10 @@ float tone_of(float facing) {
 // Heavy silk: deep shade in a fold, a long slope into the light.
 float silk_tone(float facing) { return mix(0.10, 0.20, lit_rgb.w) + 0.32 * smoothstep(-0.40, 0.30, facing) + mix(0.58, 0.46, lit_rgb.w) * smoothstep(0.05, 0.85, facing); }
 void main() {
+#ifndef WHOLE
     if (is_under_water(vPos)) discard;
     if (is_off_eye(vStuff, vPlace)) discard;
+#endif
     float high_m = fold_m();
     vec3 to_eye = normalize(eye.xyz - vPos), geometry = normalize(vNormal);
     bool inside = dot(geometry, to_eye) < 0.0;

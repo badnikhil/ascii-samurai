@@ -14,6 +14,9 @@ void main() {
     vPos = carried(aPos, aPart, aShare); vPlace = aPlace; vWeave = aWeave; vStuff = int(aStuff); vPart = int(aPart);
     gl_Position = to_screen * vec4(eye_grown(vStuff, vPos), 1.0);
     gl_Position.z -= nearer_z(nearer_m(vStuff), gl_Position.w);
+#ifdef WHOLE
+    if (vStuff == EYE) gl_Position = vec4(2.0, 2.0, 2.0, 1.0); // it has holes (glr_people.c)
+#endif
 }
 #else
 uniform sampler2D uHerLight, uHerForm;
@@ -57,8 +60,10 @@ Sheet letters(vec3 weave, float tall_m, vec2 dWx, vec2 dWy) {
     return Sheet(light.rgb, glyph_ink(glyph, (q - cell - 0.5) / vec2(1.0, 1.08) + 0.5, dx, dy, light.a));
 }
 void main() {
+#ifndef WHOLE
     if (is_under_water(vPos)) discard;
     if (is_off_eye(vStuff, vPlace)) discard;
+#endif
     vec3 weave = vWeave;
     vec2 dWx = dFdx(weave.xy), dWy = dFdy(weave.xy);
     vec2 px = gl_FragCoord.xy;

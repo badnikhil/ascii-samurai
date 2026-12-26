@@ -14,14 +14,13 @@
 #include "glr_land.h"
 #include "glr_life.h"
 #include "glr_mesh.h"
+#include "glr_people.h"
 #include "glr_programs.h"
 #include "glr_rain.h"
 #include "glr_textures.h"
 #include "glr_village.h"
 #include "hero_mesh.h"
 
-/* Her finer forms have fewer triangles from here on: 14 m on 1080 lines. */
-#define HER_FAR_PX_PER_M 240.0f
 #define VERTICES_PER_LETTER 6
 #define SEEDS 420
 
@@ -65,7 +64,7 @@ static void draw_village(const LookScene *look, LookPass pass);
 static void draw_things(const MeshBuffers *buffers, const SolidMesh *mesh, Vec3 from);
 static void set_mirror(bool is_on);
 static void draw_her_under(const LookScene *look);
-static void draw_her(const LookScene *look, ProgramId id, LookPass pass);
+static void draw_people(const LookScene *look, ProgramId id, LookPass pass);
 static void develop(const LookScene *look, const GlrLayer *text, GlrTarget target);
 static bool is_off(const LookScene *look, uint32_t trick);
 
@@ -280,7 +279,7 @@ static void draw_picture(const LookScene *look) {
     glViewport(0, 0, L.width, L.height);
     glClearColor(0.0009f, 0.0010f, 0.0018f, 1); /* as BLACK in land.glsl: deep water */
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
-    draw_her(look, PROGRAM_HER, PASS_PICTURE);
+    draw_people(look, PROGRAM_HER, PASS_PICTURE);
     draw_other_bodies(look, PASS_PICTURE);
     draw_village(look, PASS_PICTURE);
     glr_bamboo_draw(look, PASS_PICTURE, L.work->blades);
@@ -290,7 +289,7 @@ static void draw_picture(const LookScene *look) {
     if (!is_off(look, LOOK_OUTLINE)) {
         glEnable(GL_CULL_FACE);
         glCullFace(GL_FRONT);
-        draw_her(look, PROGRAM_MESH, PASS_OUTLINE);
+        draw_people(look, PROGRAM_MESH, PASS_OUTLINE);
         glDisable(GL_CULL_FACE);
     }
     glr_land_draw(look, PASS_PICTURE, L.empty_vao);
@@ -377,7 +376,7 @@ static void set_mirror(bool is_on) {
 
 static void draw_bodies(const LookScene *look, LookPass pass) {
     if (pass != PASS_SHADOW_FAR) { /* too coarse for her: she would shade herself */
-        draw_her(look, PROGRAM_MESH, pass);
+        draw_people(look, PROGRAM_MESH, pass);
     }
     draw_other_bodies(look, pass);
 }
@@ -416,31 +415,12 @@ static void draw_her_under(const LookScene *look) {
     glClearBufferfv(GL_COLOR, 0, NO_LIGHT);
     glClearBufferfv(GL_COLOR, 1, NOBODY);
     glClear(GL_DEPTH_BUFFER_BIT);
-    draw_her(look, PROGRAM_HER_UNDER, PASS_PICTURE);
+    draw_people(look, PROGRAM_HER_UNDER, PASS_PICTURE);
 }
 
-/* and the men who are drawn as she is; no bones carry them */
-static void draw_her(const LookScene *look, ProgramId id, LookPass pass) {
-    glr_program_use(id, pass);
-    if (id == PROGRAM_MESH) {
-        glUniform3f(glr_program_place(id, "uFrom"), 0, 0, 0);
-    }
-    if (look->folk.index_count > 0) {
-        glBindVertexArray(L.folk.mesh_vao);
-        glDrawElements(GL_TRIANGLES, look->folk.index_count, GL_UNSIGNED_INT, NULL);
-    }
-    if (look->hero.vertex_count == 0) {
-        return;
-    }
-    const float away_m = vec3_len(vec3_sub(look->camera.eye, look->her));
-    const bool is_far = pass == PASS_SHADOW_NEAR || /* its texels are coarser than her hairs */
-                        (float)L.height / (2 * ORBIT_HALF_VIEW) < HER_FAR_PX_PER_M * away_m;
-    int32_t near_count, count;
-    forms_indices(false, &near_count);
-    forms_indices(is_far, &count);
-    glBindVertexArray(L.hero.mesh_vao);
-    glDrawElements(GL_TRIANGLES, count, GL_UNSIGNED_INT,
-                   (const void *)(is_far ? (size_t)near_count * sizeof(uint32_t) : 0));
+static void draw_people(const LookScene *look, ProgramId id, LookPass pass) {
+    const GlrPeople people = { &L.hero, &L.folk, (float)L.height / (2 * ORBIT_HALF_VIEW) };
+    glr_people_draw(look, &people, id, pass);
 }
 
 static void develop(const LookScene *look, const GlrLayer *text, GlrTarget target) {

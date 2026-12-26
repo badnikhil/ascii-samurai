@@ -106,6 +106,19 @@ bool look_land_level_near(const LookLand *land, Vec3 at_m, float *out_level_m) {
     return weight > 0;
 }
 
+bool look_land_has_water_within(const LookLand *land, Vec2 at_m, float reach_m) {
+    const int32_t x0 = floor_to_i32(at_m.x - reach_m), x1 = floor_to_i32(at_m.x + reach_m) + 1;
+    const int32_t y0 = floor_to_i32(at_m.y - reach_m), y1 = floor_to_i32(at_m.y + reach_m) + 1;
+    for (int32_t y = y0 > 0 ? y0 : 0; y <= y1 && y < land->rows && land->water; y++) {
+        for (int32_t x = x0 > 0 ? x0 : 0; x <= x1 && x < land->cols; x++) {
+            if (land->water[x + y * land->cols].depth > 0) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
 static bool is_same(const LookLand *out, MappedLand land) {
     return out->made > 0 && out->height == land.terrain->height &&
            out->posts_hash == land.terrain->posts_hash &&
