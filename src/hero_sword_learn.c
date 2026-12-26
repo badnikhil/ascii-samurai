@@ -129,6 +129,8 @@ SwordLessons *hero_sword_learn(void) {
                                                   .lands_s = 0.20f,
                                                   .step_m = 0.18f };
     lessons->move[MOVE_GUARD].gather_s = 0.50f;
+    static const SwordKey WORN = { 0, { [SWORD_REACH] = 0.30f, [SWORD_LEFT_MOUTH] = 1 } };
+    lessons->move[MOVE_SHEATHED].keys = &WORN;
     SwordMove *draw = &lessons->move[MOVE_DRAW], *draw_cut = &lessons->move[MOVE_DRAW_CUT];
     draw->keys = DRAW_KEYS;
     draw->step_m = STEP_IN_M;

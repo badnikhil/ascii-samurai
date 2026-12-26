@@ -5,6 +5,9 @@
 /* the sheath in her sash at the left hip, (forward, left, up) from the pelvis, turning with it: as
  * she wears it, and drawn back and laid flat for the draw */
 static const Sheath SHEATH_WORN = { { 0.10f, 0.150f, 0.185f }, { -0.779f, 0.120f, -0.616f } };
+/* the way she wears it when she learnt from swordsmen: its mouth at the lower edge of the sash, and
+ * steep, so that her hand finds it by her hip */
+static const Sheath SHEATH_STEEP = { { 0.150f, 0.140f, 0.170f }, { -0.690f, 0.170f, -0.704f } };
 static const Sheath SHEATH_FLAT = { { -0.08f, 0.170f, 0.185f }, { -0.870f, 0.480f, -0.113f } };
 static const Vec3 EDGE_WORN = { 0, 0, 1 }; /* a katana is worn edge up */
 static const Vec3 EDGE_FLAT = { 0.48f, 0.87f, 0 };
@@ -34,8 +37,9 @@ SwordHold hero_sword_wanted_hold(const HeroSword *sword, const Skeleton *body) {
 
 Sheath hero_sword_sheath_now(const HeroSword *sword, const Skeleton *body) {
     const float turn = sword->channel[SWORD_SHEATH_TURN];
-    const Vec3 mouth = vec3_lerp(SHEATH_WORN.mouth, SHEATH_FLAT.mouth, turn);
-    const Vec3 to_tip = vec3_norm(vec3_lerp(SHEATH_WORN.to_tip, SHEATH_FLAT.to_tip, turn));
+    const Sheath *worn = sword->moves ? &SHEATH_STEEP : &SHEATH_WORN;
+    const Vec3 mouth = vec3_lerp(worn->mouth, SHEATH_FLAT.mouth, turn);
+    const Vec3 to_tip = vec3_norm(vec3_lerp(worn->to_tip, SHEATH_FLAT.to_tip, turn));
     return (Sheath){ vec3_add(body->joint[JOINT_PELVIS], body_axes_vector(&body->pelvis, mouth)),
                      body_axes_vector(&body->pelvis, to_tip) };
 }
