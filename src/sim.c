@@ -146,6 +146,8 @@ void sim_shutdown(Sim *sim) {
 void sim_step(Sim *sim, const Input *in) {
     const Input none = input_neutral();
     in = sim->sit.sits || sim->duel.runs ? &none : in;
+    const Input hers = sim_skim_decide(sim, in);
+    in = &hers;
     /*  1 clock and calendar */
     clock_step(&sim->clock);
     /*  2 sky: under the clouds, so after them */
@@ -207,6 +209,7 @@ void sim_step(Sim *sim, const Input *in) {
     /* 11 ground */
     /* 12 fire */
     /* 13 objects */
+    sim_skim_step(sim);
     /* 14 particles */
     clippings_step(&sim->clippings, &sim->wind, &sim->terrain, SIM_DT_S);
     fireflies_live(sim);
@@ -279,6 +282,7 @@ uint32_t sim_hash(const Sim *sim) {
         /* 12 fire */
         /* 13 objects */
         katana_hash(&sim->thrown),
+        skim_hash(&sim->skim),
         /* 14 particles */
         clippings_hash(&sim->clippings),
         fireflies_hash(&sim->fireflies),

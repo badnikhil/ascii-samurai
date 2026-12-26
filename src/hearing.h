@@ -17,6 +17,7 @@
 #include "fight_sounds.h"
 #include "footsteps.h"
 #include "sim.h"
+#include "skim_sounds.h"
 #include "sound.h"
 #include "stone_sounds.h"
 #include "sword_sounds.h"
@@ -25,6 +26,7 @@ typedef struct {
     Footsteps steps;
     SwordSounds sword;
     StoneSounds stones;
+    SkimSounds skim;
     BanditSounds bandits;
     FightSounds fight;
 } Hearing;

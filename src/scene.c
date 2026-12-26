@@ -3,6 +3,8 @@
 #define FALL_SEEN_FROM_M 31.0f
 #define FALL_UP_SHARE \
     0.42f /* of the height of the picture, straight up: she stands in its lower third */
+#define THROW_SEEN_FROM_M 32.0f
+#define THROW_PAST_HER 0.45f /* metres for each that it steps back */
 #define TIME_SCALE_COUNT 3
 
 static const float ZOOM_FACTOR[ZOOM_STEPS] = { 1.0f, 0.5f, 2.0f }; /* default, wide, close */
@@ -37,6 +39,7 @@ static void apply_view_keys(Scene *s, const Input *in);
 static void apply_debug_keys(Scene *s, const Input *in);
 static Input seen_from_camera(const Scene *s, const Input *in);
 static Vec3 look_at_the_fall(Scene *s);
+static Vec3 look_along_the_throw(Scene *s, Vec3 seen);
 static void orbit_her(Scene *s, const Input *in);
 static void apply_clock_keys(Scene *s, const Input *in);
 static void next_rain(Scene *s);
@@ -292,6 +295,18 @@ static Vec3 look_at_the_fall(Scene *s) {
     return seen;
 }
 
+/* While she throws a flat stone the camera steps back and looks past her over the water: the whole
+ * way of the stone is in the picture, and she stands at its edge. */
+static Vec3 look_along_the_throw(Scene *s, Vec3 seen) {
+    Vec2 way;
+    if (!skim_is_watched(&s->sim.skim, &way)) {
+        return seen;
+    }
+    s->orbit.least_m = s->chose_distance ? 0 : THROW_SEEN_FROM_M;
+    const float past_m = THROW_PAST_HER * fmaxf(s->orbit.distance_m - s->orbit.wanted_m, 0);
+    return (Vec3){ seen.x + past_m * way.x, seen.y + past_m * way.y, seen.z };
+}
+
 static void orbit_her(Scene *s, const Input *in) {
     if (scene_is_world_view(s)) {
         orbit_move_in(&s->orbit, in->wheel);
@@ -310,7 +325,7 @@ static void orbit_her(Scene *s, const Input *in) {
     } else if (in->pressed[ACT_ZOOM]) {
         s->chose_distance = s->orbit.stage != 0; /* back at the usual one the fall may move it */
     }
-    orbit_step(&s->orbit, look_at_the_fall(s), SIM_DT_S);
+    orbit_step(&s->orbit, look_along_the_throw(s, look_at_the_fall(s)), SIM_DT_S);
 }
 
 /* The debug keys that change the world. They come with a step's Input like any other key, so a

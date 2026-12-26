@@ -86,6 +86,7 @@ typedef enum {
     PROGRAM_FALL_WATER,
     PROGRAM_FALL_POOL,
     PROGRAM_FALL_MIST,
+    PROGRAM_SKIM,
     PROGRAM_COUNT
 } ProgramId;
 

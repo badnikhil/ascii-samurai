@@ -103,6 +103,7 @@ static const char *const PROGRAMS[PROGRAM_COUNT] = {
     [PROGRAM_FALL_WATER] = "fall_water",
     [PROGRAM_FALL_POOL] = "fall_pool",
     [PROGRAM_FALL_MIST] = "fall_mist",
+    [PROGRAM_SKIM] = "skim",
 };
 /* clang-format on */
 

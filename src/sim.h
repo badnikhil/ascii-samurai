@@ -61,6 +61,7 @@
 /* 12 fire */
 /* 13 objects */
 #include "shock.h"
+#include "skim.h"
 #include "thrown_katana.h"
 #include "village.h"
 /* 14 particles */
@@ -152,6 +153,7 @@ typedef struct Sim {
     /* 13 objects */
     ThrownKatana thrown;
     Shock shock;     /* of a blade that was stopped */
+    Skim skim;       /* the flat stone she skips over the water */
     Village village; /* none until a scene lays one out; its solid things are in `colliders` */
     /* 14 particles */
     Clippings clippings; /* of the grass */
