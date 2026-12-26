@@ -22,7 +22,7 @@
 #define TURN_STEP_RAD 0.9f       /* she turns so far on one foot at most, by quicker steps ... */
 #define TURN_MAX_STRIDE_HZ 2.2f  /* ... than these there are none */
 #define LUNGE_SWING_S 0.20f
-#define LUNGE_VIGOUR 0.15f
+#define LUNGE_VIGOUR 0.3f
 #define LUNGE_WAITS_HZ 0.01f
 #define WALK_DUTY 0.62f
 #define RUN_DUTY 0.35f
@@ -231,7 +231,7 @@ static Stride quick_enough_to_turn(Stride stride, float turn_radps) {
 static float lunge_rate(HeroGait *gait, Stride stride) {
     const float leaves = stride.duty - 0.5f, in_s = gait->stance.lunge_in_s;
     const bool stands = gait->foot[SIDE_LEFT].planted && gait->foot[SIDE_RIGHT].planted;
-    if (stands && gait->vigour < LUNGE_VIGOUR) { /* nothing of her swings with the phase yet */
+    if (stands && gait->vigour < LUNGE_VIGOUR) { /* little of her swings with the phase yet */
         gait->phase = leaves - 0.01f;
     }
     if (gait->phase >= 0.5f) {

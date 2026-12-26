@@ -15,6 +15,8 @@
 #define MOMENTS ((int32_t)(LONGEST_S / MOMENT_S) + 1)
 #define STEP_IN_M 0.42f /* TASTE: her hips go on while the blade falls */
 #define LEANS 0.6f      /* TASTE: he who was recorded bows 40 degrees at the end of a cut */
+#define DRAW_CUT_MEETS_S 0.17f
+#define PARRY_HIGHER_M 0.08f /* she is smaller than he was: over her brow */
 #define PALM_M (0.5f * HAND_M)
 
 typedef struct {
@@ -32,41 +34,60 @@ typedef struct {
 #define ASLANT FOLDER "counter_cut_cmu0207_800-935_mirrored.bvh"
 #define PARRY FOLDER "parry_high_touche04_1105-1149.bvh"
 
-/* The recorded cuts are slow practice swings, 7 to 8 m/s at the point. The blade nearly waits over
+/* The recorded cuts are slow practice swings, 7 to 8 m/s at the point. The blade creeps back over
  * her shoulder, goes into the blow three times as fast as recorded, and settles as recorded. */
-#define SLANT_PACE { 0.66f, LEARNT_MEETS_S, 3.0f, 0.2f, 0.24f }
+#define MEETS_S 0.40f /* the point of a learnt cut is fastest */
+#define LANDS_S (MEETS_S - 0.02f)
+#define SLANT_PACE { 0.66f, MEETS_S, 3.0f, 0.45f, 0.22f }
 static const Lesson LESSONS[] = {
     { MOVE_GUARD, GUARD, -90, { 0, 0, 1, 1, 1 }, 1.95f, true, false },
     { MOVE_FALLING_CUT, ASLANT, -72, SLANT_PACE, 0.95f, false, true }, /* from her right */
     { MOVE_LEFT_CUT, ASLANT, -72, SLANT_PACE, 0.95f, false, false },
-    { MOVE_OVERHEAD_CUT,
-      DOWN,
-      -82,
-      { 0.71f, LEARNT_MEETS_S, 3.4f, 0.2f, 0.24f },
-      0.95f,
-      false,
-      false },
-    { MOVE_HIGH_PARRY, PARRY, -90, { 0.74f, 0.20f, 2.2f, 1.6f, 0.2f }, 1.0f, false, false },
+    { MOVE_OVERHEAD_CUT, DOWN, -82, { 0.71f, MEETS_S, 3.4f, 0.45f, 0.22f }, 0.95f, false, false },
+    { MOVE_HIGH_PARRY, PARRY, -90, { 0.74f, 0.16f, 1.6f, 0.8f, 0.2f }, 1.0f, false, false },
 };
-/* What the clips do not say of a learnt cut: how deep she goes and how far her feet are apart. */
+/* What the clips do not say of a learnt cut: how deep she goes and how far her feet are apart. Her
+ * knees give after the blow and come up again. */
 #define BOTH_HANDS [SWORD_RIGHT] = 1, [SWORD_LEFT] = 1
 static const SwordKey CUT_KEYS[] = {
     { 0, { [SWORD_SINK] = 0.03f, [SWORD_SPLIT] = 0.30f, BOTH_HANDS } },
     { 0.18f, { [SWORD_SINK] = 0.03f, [SWORD_SPLIT] = 0.30f, BOTH_HANDS } },
-    { 0.53f, { [SWORD_SINK] = 0.12f, [SWORD_SPLIT] = 0.50f, BOTH_HANDS } },
+    { 0.50f, { [SWORD_SINK] = 0.12f, [SWORD_SPLIT] = 0.50f, BOTH_HANDS } },
+    { 0.64f, { [SWORD_SINK] = 0.16f, [SWORD_SPLIT] = 0.50f, BOTH_HANDS } },
+    { 0.90f, { [SWORD_SINK] = 0.08f, [SWORD_SPLIT] = 0.45f, BOTH_HANDS } },
 };
 static const SwordKey PARRY_KEYS[] = {
-    { 0, { [SWORD_SINK] = 0.03f, [SWORD_SPLIT] = 0.30f, BOTH_HANDS } },
+    { 0, { [SWORD_SINK] = 0.05f, [SWORD_SPLIT] = 0.40f, BOTH_HANDS } },
+    { 0.20f, { [SWORD_SINK] = 0.13f, [SWORD_SPLIT] = 0.45f, BOTH_HANDS } },
+    { 0.50f, { [SWORD_SINK] = 0.08f, [SWORD_SPLIT] = 0.40f, BOTH_HANDS } },
 };
 static const SwordMove CUT = { .name = "cut",
                                .keys = CUT_KEYS,
-                               .count = 3,
+                               .count = 5,
                                .cut_key = 2,
-                               .gather_s = 0.18f,
-                               .over_s = 0.80f,
+                               .gather_s = 0.28f,
+                               .over_s = 0.62f,
                                .then = MOVE_GUARD,
+                               .lands_s = LANDS_S,
                                .step_m = STEP_IN_M,
                                .reach = { 0.52f, 0.34f, 0.40f } };
+
+/* The draw is not recorded. Hips and breast wind up to her left over the hilt while the left hand
+ * pulls the sheath back, then the hips open, the breast after them, and the blade comes last. */
+/* clang-format off */
+/*    s      arm  reach blade  pelvis chest  lean  sink  split  right left mouth  turn  out */
+static const SwordKey DRAW_KEYS[] = {
+    { 0,    {  0, 0.30f,   0,    26,   38, 0.10f, 0.07f, 0.20f,   1, 0, 1,     0.6f, 0 } },
+    { 0.05f, { 0, 0.30f,   0,    28,   42, 0.13f, 0.08f, 0.25f,   1, 0, 1,     1.1f, 0.02f } },
+    { 0.24f, { 0, 0.30f,   0,     6,   26, 0.16f, 0.11f, 0.45f,   1, 0, 1,     1.5f, 0.80f } },
+};
+static const SwordKey DRAW_CUT_KEYS[] = {
+    { 0,    { 10, 0.54f, 126,     4,   24, 0.16f, 0.11f, 0.45f,   1, 0, 1,     1.5f, 0 } },
+    { 0.32f, { -44, 0.59f, -34, -34,  -46, 0.20f, 0.15f, 0.55f,   1, 0, 1,     1.2f, 0 } },
+    { 0.48f, { -52, 0.58f, -44, -40,  -54, 0.16f, 0.18f, 0.55f,   1, 0, 1,     0.9f, 0 } },
+    { 0.75f, { -44, 0.54f, -26, -30,  -40, 0.08f, 0.09f, 0.45f,   1, 0, 1,     0.4f, 0 } },
+};
+/* clang-format on */
 #define LESSON_COUNT ((int32_t)(sizeof LESSONS / sizeof LESSONS[0]))
 
 static bool learn(const Lesson *lesson, SwordMoment *out);
@@ -94,11 +115,22 @@ SwordLessons *hero_sword_learn(void) {
     lessons->move[MOVE_OVERHEAD_CUT].next = MOVE_FALLING_CUT;
     lessons->move[MOVE_HIGH_PARRY] = (SwordMove){ .name = "parry",
                                                   .keys = PARRY_KEYS,
-                                                  .count = 1,
-                                                  .gather_s = 0.18f,
-                                                  .over_s = 0.60f,
+                                                  .count = 3,
+                                                  .gather_s = 0.12f,
+                                                  .over_s = 0.45f,
                                                   .then = MOVE_GUARD,
-                                                  .next = MOVE_FALLING_CUT };
+                                                  .next = MOVE_FALLING_CUT,
+                                                  .lands_s = 0.20f,
+                                                  .step_m = 0.18f };
+    lessons->move[MOVE_GUARD].gather_s = 0.50f;
+    SwordMove *draw = &lessons->move[MOVE_DRAW], *draw_cut = &lessons->move[MOVE_DRAW_CUT];
+    draw->keys = DRAW_KEYS;
+    draw->step_m = STEP_IN_M;
+    draw->lands_s = draw->over_s + DRAW_CUT_MEETS_S;
+    draw_cut->keys = DRAW_CUT_KEYS;
+    draw_cut->count = 4;
+    draw_cut->over_s = 0.45f;
+    draw_cut->lands_s = DRAW_CUT_MEETS_S;
     for (int32_t i = 0; i < LESSON_COUNT; i++, moment += MOMENTS) {
         if (!learn(&LESSONS[i], moment)) {
             hero_sword_forget(lessons);
@@ -130,6 +162,7 @@ static bool learn(const Lesson *lesson, SwordMoment *out) {
         ClipFrame frame;
         clip_sample(&clip, clip_pace_time(&lesson->pace, time_s), &frame);
         out[i] = moment_of(&clip, &frame, lesson->ahead_deg * RAD_PER_DEG);
+        out[i].hold.base.z += lesson->id == MOVE_HIGH_PARRY ? PARRY_HIGHER_M : 0;
         if (lesson->is_mirrored) {
             mirror(&out[i]);
         }

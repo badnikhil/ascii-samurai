@@ -88,6 +88,7 @@ typedef struct {
     float over_s;   /* so long after it began `then` comes by itself; itself: she stays */
     SwordMoveId then;
     SwordMoveId next; /* what the attack key gives after it */
+    float lands_s;    /* above 0: then her right foot comes down ahead, unless a key carries her */
     float step_m;     /* she steps so far forward as it begins, if she stands */
     SwordReach reach;
     /* Not 0: the plane is level however she bends, and so far below her shoulders. The point then
@@ -96,8 +97,6 @@ typedef struct {
     const SwordMoment *moment; /* NULL, or one for every MOMENT_S since the move began */
     int32_t moments;
 } SwordMove;
-
-#define LEARNT_MEETS_S 0.40f /* the point of a learnt cut is fastest */
 
 extern const SwordMove SWORD_MOVES[MOVE_COUNT];
 #endif
