@@ -118,6 +118,8 @@ static const char *const PROGRAMS[PROGRAM_COUNT] = {
     [PROGRAM_FALL_WATER] = "fall_water",
     [PROGRAM_FALL_POOL] = "fall_pool",
     [PROGRAM_FALL_MIST] = "fall_mist",
+    [PROGRAM_DEER] = "deer",
+    [PROGRAM_DEER_SHADOW] = "deer",
 };
 /* clang-format on */
 
@@ -128,6 +130,7 @@ static const char *const DEFINED[PROGRAM_COUNT] = {
     [PROGRAM_MESH_SHADOW] = "#define DEPTH_ONLY\n",
     [PROGRAM_LAND_SHADOW] = "#define DEPTH_ONLY\n",
     [PROGRAM_TREE_SHADOW] = "#define DEPTH_ONLY\n",
+    [PROGRAM_DEER_SHADOW] = "#define DEPTH_ONLY\n",
     [PROGRAM_HER_UNDER_WHOLE] = "#define WHOLE\n",
     [PROGRAM_HER_WHOLE] = "#define WHOLE\n",
     [PROGRAM_BAMBOO_CUT] = "#define CUT\n",

@@ -12,6 +12,7 @@
 #include "grass_wind.h"
 #include "physics_constants.h"
 #include "rng.h"
+#include "sim_deer.h"
 #include "sim_grass.h"
 #include "sim_hero.h"
 #include "sim_lantern.h"
@@ -75,6 +76,7 @@ bool sim_init_with_terrain(Sim *sim, const SimConfig *config, int32_t posts_x, i
               sim->atmosphere.wind_mean_mps);
     /*  5 agents decide */
     hero_init(&sim->hero);
+    deer_init(&sim->deer, rng_stream_seed(config->seed, RNG_STREAM_DEER));
     /*  6 bodies */
     world_init(&sim->world, config->seed);
     sim->hero_body = BODY_NONE;
@@ -184,8 +186,13 @@ void sim_step(Sim *sim, const Input *in) {
     sim_hero_apply_throw(sim, in); /* before the new step: with the speed she really has */
     hero_sword_step(&sim->sword, in, sim->gait.running, SIM_DT_S);
     const Entity hero_before = sim_hero_apply_input(sim, in, &surface);
+    sim_hero_step_bow(sim, in);
+    sim_deer_step(sim);
     /*  6 bodies */
     world_step(&sim->world, &sim->terrain, &sim->colliders, SIM_DT_S);
+    if (sim->hero_entity != SIM_NO_HERO) {
+        deer_keep_out(&sim->deer, &sim->world.ents[sim->hero_entity]);
+    }
     sim_hero_carry_body(sim);
     SurfaceProps lawns[GRASS_LENGTHS];
     const SurfaceQuery ground = sim_surface_by_grass(&sim->grass, lawns);
@@ -296,6 +303,7 @@ uint32_t sim_hash(const Sim *sim) {
         /*  5 agents decide */
         (uint32_t)sim->hero_entity,
         hero_hash(&sim->hero),
+        deer_hash(&sim->deer),
         /*  6 bodies */
         colliders_hash(&sim->colliders),
         world_hash(&sim->world),
@@ -306,6 +314,7 @@ uint32_t sim_hash(const Sim *sim) {
         hero_gait_hash(&sim->gait),
         hero_sword_hash(&sim->sword),
         hero_cloth_hash(&sim->outfit),
+        fnv1a_bytes(FNV1A_OFFSET_BASIS, &sim->bow, sizeof sim->bow),
         hero_sit_hash(&sim->sit),
         hero_kneel_hash(&sim->kneel),
         duel_hash(&sim->duel),

@@ -50,6 +50,7 @@ typedef struct {      /* what she does with her trunk besides walking: all 0 is 
     bool slides;      /* on guard: the right foot always ahead, the left one drawn up to it, both
                        * hardly off the ground */
     bool keeps_split; /* also while she goes on, not only as she stands */
+    float bow_rad;    /* bent forward from the hips, back straight */
 } HeroStance;
 
 typedef struct { /* where she looks when somebody directs her; all 0: where she goes */

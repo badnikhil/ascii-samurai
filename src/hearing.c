@@ -83,6 +83,7 @@ void hearing_init(Hearing *hearing, const Sim *sim) {
     stone_sounds_init(&hearing->stones, sim);
     bamboo_sounds_init(&hearing->bamboo, sim);
     bandit_sounds_init(&hearing->bandits, sim);
+    deer_sounds_init(&hearing->deer, sim);
     fight_sounds_init(&hearing->fight, sim_seed(sim));
     koi_sounds_init(&hearing->koi, &sim->koi_catch, sim_seed(sim) + 5);
 }
@@ -149,6 +150,7 @@ void hearing_step(Hearing *hearing, const HearingFrom *from, SoundStep *out) {
     bandit_sounds_hear(&hearing->bandits, from->sim, from->paved_at, &ears, out);
     stone_sounds_hear(&hearing->stones, from->sim, from->paved_at, &ears, out);
     koi_sounds_hear(&hearing->koi, &from->sim->koi_catch, &ears, out);
+    deer_sounds_hear(&hearing->deer, from->sim, from->paved_at, &ears, out);
     if (from->sim->duel.runs) {
         const ThrownKatana *thrown = &from->sim->thrown;
         if (duel_opening_catches(&from->sim->duel.opening, &from->sim->sit)) {

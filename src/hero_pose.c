@@ -41,6 +41,8 @@
 #define CLIMB_SINK_M 0.08f /* at a slope of 1 */
 #define STRIVE_LEAN 0.06f  /* no more: a wall is before her breast */
 #define PELVIS_LEAN_SHARE 0.5f
+#define BOW_PELVIS_SHARE 0.6f /* the rest is in the small of the back */
+#define BOW_HIPS_BACK_M 0.14f /* at a right angle: the weight stays over the feet */
 #define HEAD_LEAN_SHARE 0.3f
 
 typedef struct {
@@ -94,16 +96,19 @@ void hero_pose_trunk(HeroGait *gait, Vec3 at, Stride stride) {
         const float breath = sinf(TAU_F * gait->stands_s / BREATH_S) * rest;
         lean = vec2_add(lean, vec2_add(gait->sways, vec2_scale(facing, -BREATH_LEAN * breath)));
     }
+    const Vec2 bow = vec2_scale(facing, tanf(stance->bow_rad));
     float roll = swing.pelvis_roll + REST_ROLL_RAD * rest;
     float yaw = stance->pelvis_rad + swing.pelvis_yaw;
-    Vec3 up = { lean.x * PELVIS_LEAN_SHARE, lean.y * PELVIS_LEAN_SHARE, 1 };
+    Vec3 up = { lean.x * PELVIS_LEAN_SHARE + bow.x * BOW_PELVIS_SHARE,
+                lean.y * PELVIS_LEAN_SHARE + bow.y * BOW_PELVIS_SHARE, 1 };
     body->pelvis = body_axes(up, gait->heading_rad + yaw, roll);
 
     float chest_yaw = stance->chest_rad + swing.chest_yaw * (1 - stance->steady);
     float chest_roll = swing.chest_roll - REST_CHEST_ROLL_RAD * rest;
-    body->chest = body_axes((Vec3){ lean.x, lean.y, 1 }, gait->heading_rad + chest_yaw, chest_roll);
+    body->chest = body_axes((Vec3){ lean.x + bow.x, lean.y + bow.y, 1 },
+                            gait->heading_rad + chest_yaw, chest_roll);
 
-    Vec3 head_up = { lean.x * HEAD_LEAN_SHARE, lean.y * HEAD_LEAN_SHARE, 1 };
+    Vec3 head_up = { lean.x * HEAD_LEAN_SHARE + bow.x, lean.y * HEAD_LEAN_SHARE + bow.y, 1 };
     const float looks = gait->heading_rad + gait->look_rad, back = tanf(gait->look_up_rad);
     head_up.x -= back * cosf(looks);
     head_up.y -= back * sinf(looks);
@@ -112,8 +117,10 @@ void hero_pose_trunk(HeroGait *gait, Vec3 at, Stride stride) {
     float sway_m = swing.sway_m - REST_SHIFT_M * rest;
     float hips_m = hero_pose_hip_height(gait, stride, gait->phase) - stance->sink_m -
                    CLIMB_SINK_M * gait->climb - TURN_SINK * fabsf(gait->leads_rad);
+    const float back_m = BOW_HIPS_BACK_M * sinf(stance->bow_rad);
     body->joint[JOINT_PELVIS] =
-        (Vec3){ at.x - facing.y * sway_m, at.y + facing.x * sway_m, at.z + hips_m };
+        (Vec3){ at.x - facing.y * sway_m - facing.x * back_m,
+                at.y + facing.x * sway_m - facing.y * back_m, at.z + hips_m };
 }
 
 /* what of the swing is a walker's becomes the recorded one */

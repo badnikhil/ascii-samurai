@@ -31,4 +31,7 @@ void scene_island_setup(Sim *sim) {
     if (!trees_settle(&sim->trees, &sim->colliders)) {
         fprintf(stderr, "scene island: not every tree is solid\n");
     }
+    const Vec2 start = { ISLAND_HOME_X_M, ISLAND_HOME_Y_M };
+    deer_settle(&sim->deer, &sim->bodies, sim_land(sim), deer_home_near(sim_land(sim), start),
+                DEER_HERD);
 }

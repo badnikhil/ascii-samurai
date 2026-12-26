@@ -35,6 +35,7 @@
 /*  4 wind field */
 #include "wind.h"
 /*  5 agents decide */
+#include "deer.h"
 #include "hero.h"
 /*  6 bodies */
 #include "bodies.h"
@@ -45,6 +46,7 @@
 #include "duel.h"
 #include "exchange.h"
 #include "fight_world.h"
+#include "hero_bow.h"
 #include "hero_cloth.h"
 #include "hero_gait.h"
 #include "hero_kneel.h"
@@ -140,6 +142,7 @@ typedef struct Sim {
     /*  5 agents decide */
     int32_t hero_entity; /* index in world.ents of the body the input drives, or SIM_NO_HERO */
     Hero hero;           /* what moves that body */
+    DeerHerd deer;       /* none until a scene settles them */
     /*  6 bodies */
     Colliders colliders; /* the solid things that do not move, added by whoever owns them */
     World world;
@@ -152,6 +155,7 @@ typedef struct Sim {
     SwordLessons *lessons;  /* owned; NULL: she knows the moves of the tables */
     HeroWalk *walk;         /* owned; NULL: she walks by formulas */
     HeroCloth outfit;       /* her hair and clothes; the same */
+    HeroBow bow;            /* the same */
     HeroSit sit;            /* zeroed: she is on her feet */
     HeroKneel kneel;        /* zeroed: the same */
     KneelWish kneel_wish;   /* of the keys, in this step */

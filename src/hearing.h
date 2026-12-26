@@ -15,6 +15,7 @@
 #define HEARING_H
 #include "bamboo_sounds.h"
 #include "bandit_sounds.h"
+#include "deer_sounds.h"
 #include "fight_sounds.h"
 #include "footsteps.h"
 #include "koi_sounds.h"
@@ -29,6 +30,7 @@ typedef struct {
     StoneSounds stones;
     BambooSounds bamboo;
     BanditSounds bandits;
+    DeerSounds deer;
     FightSounds fight;
     KoiSounds koi;
 } Hearing;
