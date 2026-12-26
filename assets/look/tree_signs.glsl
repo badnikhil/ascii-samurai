@@ -13,6 +13,7 @@ out vec2 vAt;
 flat out vec3 vColour;
 flat out float vGlyph;
 flat out vec3 vUnder;
+flat out float vOver; // 1 over the dark body, 0 where it stands out over its rim
 const float LETTER = 0.055; // from column to column of the bark, metres
 // Needles are stiff and tremble a little; leaves turn on their stalks and are carried to and fro.
 const float TURNS[4] = float[](0.10, 0.16, 0.42, 0.36), CARRIED_M[4] = float[](0.006, 0.012, 0.022, 0.020);
@@ -22,7 +23,7 @@ void main() {
     const vec2 CORNER[4] = vec2[](vec2(-1, -1), vec2(1, -1), vec2(1, 1), vec2(-1, 1));
     vec2 corner = CORNER[gl_VertexID % 4];
     gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
-    vAt = vec2(0.0); vColour = vec3(0.0); vUnder = vec3(0.0); vGlyph = 0.0;
+    vAt = vec2(0.0); vColour = vec3(0.0); vUnder = vec3(0.0); vGlyph = 0.0; vOver = 1.0;
     float any = unit(aSeed), turn = aSign.x, tall = aSign.y, glyph = aSign.w;
     float size = smoothstep(0.0, 0.25, aOwn.x * 1.25 - unit(hash_u(aSeed ^ 11u)));
     if (size <= 0.0) return;
@@ -62,7 +63,11 @@ void main() {
         normal = normalize(right.xyz * n.x + ahead * n.y + vec3(0.0, 0.0, n.z));
         pos += right.xyz * aOn.z + up.xyz * aOn.w;
         colour = mix(aColour.rgb * vec3(0.18, 0.38, 0.40), aColour.rgb, any * any) * aSign.z * mix(0.45, 1.25, aColour.w);
-        shade = sky_on(ball.z);
+        // the sunny side of the crown, its shaded one, and the hollows under and between the limbs
+        shade = sky_on(ball.z) * crown_light(aTo.w, aColour.w);
+        if (int(aOwn.z) >= 2 && aTo.w > 0.45 && unit(hash_u(aSeed ^ 77u)) > 0.91) { colour *= vec3(1.5, 1.25, 0.5); shade *= 1.6; } // single leaves with the light in them
+        tall *= mix(0.66, 1.0, unit(hash_u(aSeed ^ 31u)));
+        vOver = 1.0 - smoothstep(0.58, 0.76, length(aOn.xy) + length(aOn.zw) / aAt.w);
         int kind = int(aOwn.z);
         float beat = screen.w * mix(8.0, 14.0, any) + 60.0 * unit(hash_u(aSeed ^ 23u)), blows = sqrt(aOwn.w);
         blows *= 0.65 + 0.35 * sin(0.9 * screen.w + 3.0 * aOn.x + 40.0 * aOwn.y); // eddies go through the crown
@@ -90,11 +95,12 @@ in vec2 vAt;
 flat in vec3 vColour;
 flat in float vGlyph;
 flat in vec3 vUnder;
+flat in float vOver;
 out vec4 outColour;
 void main() {
     float ink = ink_at(vGlyph, vAt);
     float dark = smoothstep(0.04, 0.22, texture(uGlyphs, vec3(vAt, vGlyph), 1.5).r); // the dark keeps each one apart
-    float cover = max(ink, dark);
+    float cover = max(ink, dark * vOver);
     if (cover < 0.1) discard;
     outColour = vec4(mix(vUnder, vColour, ink / cover) * world_left(), cover);
 }

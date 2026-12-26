@@ -78,9 +78,11 @@ typedef enum {
     PROGRAM_FIREFLIES,
     PROGRAM_BLOW,
     PROGRAM_BAMBOO,
-    PROGRAM_TREE_BODY,
+    PROGRAM_TREE_BODY, /* near ones, with ragged rims */
+    PROGRAM_TREE_FAR,
     PROGRAM_TREE_SHADOW,
     PROGRAM_TREE_SIGNS,
+    PROGRAM_REEDS,
     PROGRAM_BAMBOO_CUT, /* stumps and what fell from them */
     PROGRAM_RINGS,
     PROGRAM_SKY_SHADE,

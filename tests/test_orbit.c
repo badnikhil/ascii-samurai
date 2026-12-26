@@ -263,3 +263,34 @@ TEST(camera_sinks_behind_her_while_he_looks_up) {
     CHECK_NEAR(orbit_view(&orbit, &level, 1).eye.z, usual.eye.z, 1e-3);
     terrain_shutdown(&level);
 }
+
+/* a wall behind her: he looks up, and the camera stops before it; it goes back when the wall ends */
+TEST(camera_that_looks_up_stops_before_a_wall) {
+    Terrain level;
+    Colliders solid;
+    REQUIRE(terrain_init(&level, 64, 64));
+    REQUIRE(colliders_init(&solid, 8));
+    const Vec3 feet = { 32, 32, 0 };
+    Orbit orbit = orbit_start(feet);
+    const Vec2 behind = { -cosf(orbit.yaw_rad), -sinf(orbit.yaw_rad) };
+    const Shape house = shape_wall((Vec3){ 32 + 20 * behind.x, 32 + 20 * behind.y, -1 },
+                                   (Vec2){ 3, 3 }, 6);
+    const ColliderId id = colliders_add(&solid, &house, &SURFACE_WOOD);
+    orbit.looks_up = true;
+    for (int32_t i = 0; i < 300; i++) {
+        orbit_keep_clear(&orbit, &level, &solid);
+        orbit_step(&orbit, feet, SIM_DT_S);
+        CHECK(shape_gap(&house, orbit_view(&orbit, &level, 1).eye).gap_m > 0.1f);
+    }
+    const OrbitView view = orbit_view(&orbit, &level, 1);
+    CHECK(view.far_m > 12 && view.far_m < 17);
+    CHECK_NEAR(view.far_m * view.half_view, 24 * ORBIT_HALF_VIEW, 0.1); /* she is as large */
+    colliders_remove(&solid, id);
+    for (int32_t i = 0; i < 300; i++) {
+        orbit_keep_clear(&orbit, &level, &solid);
+        orbit_step(&orbit, feet, SIM_DT_S);
+    }
+    CHECK_NEAR(orbit_view(&orbit, &level, 1).far_m, 24, 0.3);
+    colliders_shutdown(&solid);
+    terrain_shutdown(&level);
+}

@@ -1,6 +1,5 @@
 /* glr_trees: what the card holds of the trees (look_trees.h) and the calls that draw them. Part of
- * glr_look, which has the shaders and chooses the target; each of these draws with the program in
- * use, tree_body.glsl or tree_signs.glsl. */
+ * glr_look, which chooses the target. The shadows are drawn with the program in use. */
 #ifndef GLR_TREES_H
 #define GLR_TREES_H
 #include <stdbool.h>
@@ -12,7 +11,6 @@
 MUST_CHECK bool glr_trees_init(void);
 void glr_trees_shutdown(void); /* safe without glr_trees_init */
 void glr_trees_upload(const LookTrees *look);
-void glr_trees_draw_bodies(uint32_t program, const LookTrees *look);
+void glr_trees_draw(const LookTrees *look); /* the picture */
 void glr_trees_draw_shadows(uint32_t program, const LookTrees *look, int32_t map);
-void glr_trees_draw_signs(uint32_t program, const LookTrees *look);
 #endif

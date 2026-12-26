@@ -16,8 +16,9 @@ typedef enum { FOLIAGE_PINE, FOLIAGE_CEDAR, FOLIAGE_MAPLE, FOLIAGE_CHERRY, FOLIA
 #define SIGN_SIDES 3
 #define SIGN_SIZES 3
 extern const float SIGN_CLOUD_M[SIGN_SIZES]; /* half the breadth that a pattern is made for */
-/* near: small signs, many; far: larger ones, a third as many */
-typedef enum { SIGNS_NEAR, SIGNS_FAR, SIGN_RANGES } SignRange;
+/* near: small signs, many; far: larger ones, a third as many; and twice
+ * more such a step, so that a sign is about as large in the picture wherever its tree stands */
+typedef enum { SIGNS_NEAR, SIGNS_FAR, SIGNS_FARTHER, SIGNS_FARTHEST, SIGN_RANGES } SignRange;
 
 #define SIGN_PATTERNS (FOLIAGES * SIGN_SIDES * SIGN_SIZES)
 #define BARK_ROWS 20 /* on a piece of wood, from its thick end */

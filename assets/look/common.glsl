@@ -322,7 +322,8 @@ vec3 stage_there(vec3 pos, vec3 normal, float open) {
     return mix(shade_rgb.rgb * mix(0.6, 1.0, open), lit_rgb.rgb, max(lit, 0.6 * sky.w)) + lamp_light(pos, normal);
 }
 // The top of each cloud of a crown has the sky, its lower rim hardly any light: `up` goes from -1 to 1 over it.
-float sky_on(float up) { return mix(0.10, 1.20, smoothstep(-0.20, 0.95, up)); }
+float crown_light(float faces, float open) { return mix(0.38, 1.35, smoothstep(0.18, 0.88, faces)) * mix(0.80, 1.15, open); }
+float sky_on(float up) { return mix(0.20, 1.20, smoothstep(-0.35, 0.90, up)); }
 
 // paper by day: pale and warm, dim under the eaves
 vec3 paper_by_day(vec3 stage) { return vec3(0.80, 0.63, 0.40) * (0.42 + 0.34 * stage); }

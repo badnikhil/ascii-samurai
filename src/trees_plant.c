@@ -15,6 +15,7 @@
 #define SHORE_M 1.8f    /* above the sea: salt and sand below that */
 #define STEEP 0.55f
 #define SHRINE_CLEAR_M 9.0f
+#define POND_SIGHT_M 34.0f /* so far before the middle of the pond nothing hides its shore */
 #define VILLAGE_TREES_PER_M2 0.008f /* people have planted them there */
 #define HOUSE_CLEAR_M 1.6f /* from eaves, fences and whatever else the village has */
 /* where one looks at the waterfall: round its edge, along its stream, and before its pool */
@@ -66,6 +67,7 @@ static void plant_near_eye(Trees *trees, MappedLand land, const TreesPlan *plan)
 static Tree tree_before(const Terrain *terrain, Vec2 on, uint32_t own);
 static bool is_clear_of_all(const Trees *trees, Vec2 at);
 static bool hides_the_fall(const TreesPlan *plan, Vec2 at);
+static bool hides_the_pond(MappedLand land, Vec2 at);
 static float wooded_at(const Biomes *biomes, Vec2 at);
 static float trees_per_m2_at(MappedLand land, const TreesPlan *plan, Vec2 at, float wooded);
 static bool is_clear_of_others(const Trees *trees, const Spots *spots, int32_t col, int32_t row,
@@ -212,7 +214,7 @@ static bool is_free_ground(MappedLand land, const TreesPlan *plan, Vec2 at) {
         vec2_len(vec2_sub(at, plan->home_m)) < TREES_HOME_CLEAR_M ||
         !can_stand_on(biomes_at(land.biomes, at.x, at.y)) ||
         (plan->village && village_covers(plan->village, at, HOUSE_CLEAR_M)) ||
-        hides_the_fall(plan, at) ||
+        hides_the_fall(plan, at) || hides_the_pond(land, at) ||
         (land.biomes->biome &&
          vec2_len(vec2_sub(at, places[PLACE_SHRINE].at_m)) < SHRINE_CLEAR_M)) {
         return false;
@@ -230,6 +232,13 @@ static bool is_free_ground(MappedLand land, const TreesPlan *plan, Vec2 at) {
 static bool can_stand_on(Biome biome) {
     return biome == BIOME_MEADOW || biome == BIOME_FOREST || biome == BIOME_WETLAND ||
            biome == BIOME_VILLAGE;
+}
+
+static bool hides_the_pond(MappedLand land, Vec2 at) {
+    const Vec2 off = vec2_sub(at, land.biomes->places[PLACE_POND].at_m);
+    const Orbit usual = orbit_start((Vec3){ 0, 0, 0 });
+    const Vec2 ahead = { cosf(usual.yaw_rad), sinf(usual.yaw_rad) };
+    return land.biomes->biome && vec2_len(off) < POND_SIGHT_M && vec2_dot(off, ahead) < 0;
 }
 
 static bool hides_the_fall(const TreesPlan *plan, Vec2 at) {

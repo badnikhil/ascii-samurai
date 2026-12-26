@@ -11,6 +11,7 @@ uniform float uWood;
 out vec3 vOn;         // on a cloud: the place on its unit ball
 out vec2 vPlane;      // metres from its middle in the plane of the picture
 out vec3 vLight;
+out float vFacing;    // the eye: 1 in the middle of the disc that the ball is in the picture, 0 on its rim
 flat out vec3 vColour;
 flat out float vOwn, vPxPerM;
 flat out uint vFour;  // the signs that close it
@@ -35,22 +36,29 @@ void main() {
         float turn = 6.2831853 * corner.x / float(COLS);
         float down = 3.1415927 * corner.y / float(ROWS);
         vOn = vec3(vec2(cos(turn), sin(turn)) * sin(down), cos(down));
-        // lumps, no egg
-        float lump = mix(0.78, 1.16, unit(hash_at(ivec2(int(corner.x) % COLS / 2, int(corner.y) / 2), uint(aOwn.y * 8191.0))));
+        // lumps, no egg; the coarse ball far off would have corners of them
+#ifdef RAGGED
+        const vec2 LUMPS = vec2(0.78, 1.16);
+#else
+        const vec2 LUMPS = vec2(0.92, 1.08);
+#endif
+        float lump = mix(LUMPS.x, LUMPS.y, unit(hash_at(ivec2(int(corner.x) % COLS / 2, int(corner.y) / 2), uint(aOwn.y * 8191.0))));
         vec3 ahead = normalize(vec3(fwd.xy, 0.0)), flat_ = vec3(vOn.x, vOn.y / aTo.x, vOn.z / aTo.y);
         normal = normalize(right.xyz * flat_.x + ahead * flat_.y + vec3(0.0, 0.0, flat_.z));
         pos = aAt.xyz + (right.xyz * vOn.x + ahead * vOn.y * aTo.x + vec3(0.0, 0.0, vOn.z * aTo.y)) * aAt.w * INSIDE * lump;
     }
     vPlane = vec2(dot(pos - aAt.xyz, right.xyz), dot(pos - aAt.xyz, up.xyz));
     vLight = vec3(0.0);
+    vFacing = uWood > 0.5 ? 1.0 : dot(vOn, normalize(vec3(0.0, -length(fwd.xy) / aTo.x, -fwd.z / aTo.y)));
     gl_Position = (uPass == 0 ? to_screen : to_shadow[max(uPass, 1) - 1]) * vec4(pos, 1.0);
     vPxPerM = screen.z / max(length(eye.xyz - aAt.xyz), 0.5);
-    if (uPass == 0) vLight = stage_there(pos, normal, aColour.w) * mix(0.55, 1.1, aColour.w) * (uWood > 0.5 ? 1.0 : sky_on(vOn.z)) * mix(0.16, 1.0, smoothstep(0.50, 0.85, length(eye.xyz - aAt.xyz) / eye.w)); // as in tree_signs.glsl
+    if (uPass == 0) vLight = stage_there(pos, normal, aColour.w) * mix(0.55, 1.1, aColour.w) * (uWood > 0.5 ? 1.0 : sky_on(vOn.z) * crown_light(aTo.w, aColour.w)) * mix(0.16, 1.0, smoothstep(0.50, 0.85, length(eye.xyz - aAt.xyz) / eye.w)); // as in tree_signs.glsl
 }
 #else
 in vec3 vOn;
 in vec2 vPlane;
 in vec3 vLight;
+in float vFacing;
 flat in vec3 vColour;
 flat in float vOwn, vPxPerM;
 flat in uint vFour;
@@ -70,6 +78,7 @@ const float CELL_M[2] = float[](0.088, 0.070), TURN[2] = float[](0.42, -0.55);
 void main() {
     vec3 dark = vec3(0.0009, 0.0010, 0.0018); // as deep water: nothing is blacker
     vec3 seen = dark + vColour * vLight * (uWood > 0.5 ? 0.05 : 0.010);
+    float whole = 1.0;
     for (int net = 0; net < 2 && uWood < 0.5; net++) {
         float c = cos(TURN[net]), s = sin(TURN[net]), cell_m = CELL_M[net];
         vec2 at = mat2(c, s, -s, c) * vPlane / cell_m + vOwn * 50.0, cell = floor(at);
@@ -82,9 +91,12 @@ void main() {
         float lod = log2(48.0 / (cell_m * big * vPxPerM)) - 0.5;
         float ink = smoothstep(0.08, 0.42, textureLod(uGlyphs, vec3(in_, one_of(vFour, own >> 5u)), max(lod, 0.0)).r) * inside;
         float tone = net == 0 ? mix(0.03, 0.10, chance(own, 10u)) : mix(0.05, 0.20, chance(own, 12u));
+#ifdef RAGGED // towards its rim the ball is only leaves, with nothing between them
+        if (net == 1 && vFacing < mix(0.28, 0.85, chance(own, 3u))) { whole = ink; tone = 0.45; }
+#endif
         seen = mix(seen, dark + vColour * vLight * tone, ink);
     }
-    outColour = vec4(seen * world_left(), 1.0);
+    outColour = vec4(seen * world_left(), whole);
 }
 #endif
 #endif

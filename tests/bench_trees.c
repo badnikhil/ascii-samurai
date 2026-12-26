@@ -83,8 +83,10 @@ BENCH(trees_gpu, "trees gpu (thickest forest)", BENCH_PART, GPU_BUDGET_US) {
             TreeParts *const all[] = { &trees->clouds,         &trees->wood,
                                        &trees->cast_clouds[0], &trees->cast_wood[0],
                                        &trees->cast_clouds[1], &trees->cast_wood[1],
-                                       &trees->signed_wood[0], &trees->signed_wood[1] };
-            for (int32_t i = 0; i < 8; i++) {
+                                       &trees->signed_wood[0], &trees->signed_wood[1],
+                                       &trees->signed_wood[2], &trees->signed_wood[3],
+                                       &trees->far_clouds };
+            for (int32_t i = 0; i < 11; i++) {
                 all[i]->count = 0;
             }
             memset(trees->by_pattern, 0, sizeof trees->by_pattern);

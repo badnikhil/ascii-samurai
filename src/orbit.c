@@ -21,11 +21,17 @@
 #define LOW_TILT_RAD 0.110f
 #define LOOK_UP_PER_S 5.0f
 #define CLEAR_OF_GROUND_M 0.30f
+#define EYE_ROUND_M 1.20f /* so near it does not come to a wall: the eaves stand out over it */
+#define LEAST_ROOM_M 3.0f
+#define COMES_IN_PER_S 12.0f /* before what it would run into, */
+#define GOES_BACK_PER_S 1.5f /* and slowly out again: a row of trunks does not rock it */
+#define WIDEST_HALF_VIEW 0.55f
 #define SIGHT_SAMPLES 12 /* between her and the camera */
 
 static const float STAGES_M[ORBIT_DISTANCES] = { USUAL_M, CLOSE_M };
 
 static float pitch_at(float distance_m);
+static float share_kept(const Orbit *orbit, const Terrain *terrain, const Colliders *colliders);
 static OrbitView look_from(Vec3 eye, Vec3 target, float half_view);
 static float lift_over_ground(const Terrain *terrain, Vec3 target, Vec3 eye);
 
@@ -46,7 +52,13 @@ void orbit_step(Orbit *orbit, Vec3 feet, float dt_s) {
     orbit->prev = orbit->follow;
     orbit->prev_distance_m = orbit->distance_m;
     orbit->prev_up = orbit->up;
-    spring_step(&orbit->up, &orbit->up_per_s, orbit->looks_up, LOOK_UP_PER_S, dt_s);
+    /* it comes in first and sinks then, or it would dip into the roof it is to stop before */
+    const float is_in = clampf(1 - 12 * (orbit->wanted_short - orbit->short_by), 0, 1);
+    spring_step(&orbit->up, &orbit->up_per_s, orbit->looks_up ? fmaxf(is_in, orbit->up) : 0,
+                LOOK_UP_PER_S, dt_s);
+    orbit->prev_short_by = orbit->short_by;
+    spring_step(&orbit->short_by, &orbit->short_per_s, orbit->wanted_short,
+                orbit->wanted_short > orbit->short_by ? COMES_IN_PER_S : GOES_BACK_PER_S, dt_s);
     const float per_s = FOLLOW_PER_S * USUAL_M / orbit->distance_m;
     spring_step(&orbit->follow.x, &orbit->follow_mps.x, feet.x, per_s, dt_s);
     spring_step(&orbit->follow.y, &orbit->follow_mps.y, feet.y, per_s, dt_s);
@@ -55,6 +67,28 @@ void orbit_step(Orbit *orbit, Vec3 feet, float dt_s) {
                 dt_s);
     const float wanted_m = fmaxf(orbit->wanted_m, orbit->least_m) * (1 - orbit->nearer);
     spring_step(&orbit->distance_m, &orbit->distance_mps, wanted_m, ZOOM_PER_S, dt_s);
+}
+
+void orbit_keep_clear(Orbit *orbit, const Terrain *terrain, const Colliders *colliders) {
+    orbit->wanted_short = 0;
+    if (!orbit->looks_up) {
+        return;
+    }
+    Orbit whole = *orbit; /* as if nothing were in the way: where it is, and where it is going */
+    whole.short_by = whole.prev_short_by = 0;
+    const float now = share_kept(&whole, terrain, colliders);
+    whole.up = 1;
+    orbit->wanted_short = 1 - fminf(now, share_kept(&whole, terrain, colliders));
+}
+
+static float share_kept(const Orbit *orbit, const Terrain *terrain, const Colliders *colliders) {
+    const OrbitView view = orbit_view(orbit, terrain, 1);
+    const Vec3 her = vec3_add(orbit->follow, (Vec3){ 0, 0, LOOK_HEIGHT_M });
+    const ShapePath path = { her, vec3_sub(view.eye, her), EYE_ROUND_M };
+    ColliderHit hit;
+    return colliders_sweep(colliders, &path, 0, &hit)
+               ? clampf(hit.share, LEAST_ROOM_M / view.far_m, 1)
+               : 1;
 }
 
 void orbit_watch(Orbit *orbit, const Orbit *from, float per_s, float dt_s) {
@@ -103,15 +137,17 @@ OrbitView orbit_view(const Orbit *orbit, const Terrain *terrain, float alpha) {
     const float kick = lerpf(orbit->prev_kick, orbit->kick, alpha);
     const float distance_m =
         lerpf(orbit->prev_distance_m, orbit->distance_m, alpha) * (1 - kick);
+    const float room = 1 - lerpf(orbit->prev_short_by, orbit->short_by, alpha);
     const float yaw = orbit->yaw_rad - (1 - alpha) * orbit->turned_rad;
     const float share = lerpf(orbit->prev_up, orbit->up, alpha), held = orbit->held_pitch;
     const float pitch =
         held < 0 ? 0 : lerpf(held > 0 ? held : pitch_at(distance_m), LOW_PITCH_RAD, share);
     const float tilt = held < 0 ? -held : LOW_TILT_RAD * share;
     const Vec3 fwd = { cosf(yaw) * cosf(pitch), sinf(yaw) * cosf(pitch), -sinf(pitch) };
-    Vec3 eye = vec3_sub(target, vec3_scale(fwd, distance_m));
+    Vec3 eye = vec3_sub(target, vec3_scale(fwd, distance_m * room));
     eye.z += lift_over_ground(terrain, target, eye);
-    OrbitView view = look_from(eye, target, ORBIT_HALF_VIEW);
+    const float half_view = fminf(ORBIT_HALF_VIEW / room, WIDEST_HALF_VIEW);
+    OrbitView view = look_from(eye, target, half_view);
     const Vec3 fwd_before = view.fwd;
     view.fwd = vec3_add(vec3_scale(fwd_before, cosf(tilt)), vec3_scale(view.up, sinf(tilt)));
     view.up = vec3_cross(view.right, view.fwd);

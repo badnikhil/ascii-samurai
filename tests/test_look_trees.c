@@ -52,7 +52,7 @@ TEST_F(Wood, signs_change_to_the_far_ones_without_a_gap) {
     plant(fixture, TREE_CHERRY, (Vec2){ 100, 100 });
     float last = 0;
     bool saw_both = false;
-    for (float distance_m = 20; distance_m <= 40; distance_m += 0.25f) {
+    for (float distance_m = 26; distance_m <= 56; distance_m += 0.25f) {
         look_from(fixture, distance_m);
         collect(fixture);
         const LookTrees *look = &fixture->look;
@@ -61,7 +61,7 @@ TEST_F(Wood, signs_change_to_the_far_ones_without_a_gap) {
             for (int32_t i = 0; i < look->by_pattern[run].count; i++) {
                 const float share =
                     look->signed_clouds.items[look->by_pattern[run].first + i].own.x;
-                *(run % SIGN_RANGES == SIGNS_FAR ? &far : &near) += share;
+                *(run % SIGN_RANGES >= SIGNS_FAR ? &far : &near) += share;
             }
         }
         const float clouds = (float)look->clouds.count;
@@ -72,6 +72,30 @@ TEST_F(Wood, signs_change_to_the_far_ones_without_a_gap) {
     }
     CHECK_NEAR(last, 1, 1e-4f);
     CHECK(saw_both);
+}
+
+/* as much crown and wood as before, by a fraction of the signs */
+TEST_F(Wood, far_tree_has_fewer_clouds_and_ever_larger_signs) {
+    plant(fixture, TREE_MAPLE, (Vec2){ 100, 100 });
+    look_from(fixture, 45);
+    collect(fixture);
+    const int32_t whole = fixture->look.clouds.count + fixture->look.far_clouds.count;
+    look_from(fixture, 160);
+    collect(fixture);
+    CHECK_INT(fixture->look.clouds.count, 0);
+    CHECK(fixture->look.far_clouds.count > 0 && fixture->look.far_clouds.count < whole / 2);
+    CHECK_INT(fixture->look.signed_wood[SIGNS_FAR].count, 0);
+    CHECK(fixture->look.signed_wood[SIGNS_FARTHER].count > 0);
+}
+
+/* through a lens seven times as wide it is as small as from seven times as far */
+TEST_F(Wood, wide_lens_counts_as_far_off) {
+    plant(fixture, TREE_MAPLE, (Vec2){ 100, 100 });
+    look_from(fixture, 24);
+    fixture->camera.half_view = 7 * ORBIT_HALF_VIEW;
+    collect(fixture);
+    CHECK_INT(fixture->look.clouds.count, 0);
+    CHECK(fixture->look.far_clouds.count > 0);
 }
 
 TEST_F(Wood, crown_does_not_close_round_the_lens) {

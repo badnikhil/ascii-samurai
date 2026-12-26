@@ -20,6 +20,7 @@
 #include "glr_programs.h"
 #include "glr_rain.h"
 #include "glr_rays.h"
+#include "glr_reeds.h"
 #include "glr_rings.h"
 #include "glr_sky.h"
 #include "glr_sky_shade.h"
@@ -147,6 +148,7 @@ void glr_look_shutdown(void) {
     glr_blow_shutdown();
     glr_bamboo_shutdown();
     glr_trees_shutdown();
+    glr_reeds_shutdown();
     glr_glow_shutdown();
     glr_rays_shutdown();
     glr_sky_shade_shutdown();
@@ -244,6 +246,7 @@ static void buffers_init(void) {
     glr_life_init();
     glr_blow_init();
     glr_bamboo_init();
+    glr_reeds_init();
     glr_fall_init();
     glr_deer_init();
     glBindVertexArray(L.empty_vao);
@@ -343,10 +346,10 @@ static void draw_picture(const LookScene *look) {
     draw_village(look, PASS_PICTURE);
     glr_bamboo_draw(look, PASS_PICTURE, L.work->blades);
     if (!is_off(look, LOOK_TREES)) {
-        glr_program_use(PROGRAM_TREE_BODY, PASS_PICTURE);
-        glr_trees_draw_bodies(glr_program(PROGRAM_TREE_BODY), &look->trees);
-        glr_program_use(PROGRAM_TREE_SIGNS, PASS_PICTURE);
-        glr_trees_draw_signs(glr_program(PROGRAM_TREE_SIGNS), &look->trees);
+        glr_trees_draw(&look->trees);
+    }
+    if (!is_off(look, LOOK_REEDS)) {
+        glr_reeds_draw(&look->reeds);
     }
     if (!is_off(look, LOOK_GRASS)) {
         glr_grass_draw(look, L.work->blades, L.work->bigger);

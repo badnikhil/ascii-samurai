@@ -9,7 +9,7 @@ const SceneDef scene_forest = {
     .setup = scene_island_setup,
     .on_key = scene_wind_key,
     .key_names = SCENE_WIND_KEY_NAMES,
-    .places = { { "inside", { 630, 502 } },
+    .places = { { "inside", { 631.5f, 499.5f } },
                 { "edge", { 600, 480 } },
                 { "lone pine", { 308, 228 } },
                 { "thickest", { 372, 732 } } },

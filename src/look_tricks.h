@@ -29,7 +29,8 @@
     TRICK(DEER, "deer")       /* the herd */                                       \
     TRICK(GRADE, "grade")     /* the colours of the hour over the whole picture */ \
     TRICK(SKYSHADE, "skyshade") /* dark under eaves and between houses */          \
-    TRICK(THROUGH, "through") /* she is seen through what hides her */
+    TRICK(THROUGH, "through") /* she is seen through what hides her */             \
+    TRICK(REEDS, "reeds")     /* along still water */
 
 /* how much of the 3D picture a card has to do; auto: light on a slow one */
 typedef enum { DETAIL_AUTO, DETAIL_FULL, DETAIL_LIGHT } LookDetail;
