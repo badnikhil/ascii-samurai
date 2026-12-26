@@ -69,6 +69,14 @@ static const SettingRow ROWS[] = {
       .label = "part of the gamepad stick's travel that reads as centred", .min = 0, .max = 0.9 },
     { "detail",          SETTING_ENUM,  offsetof(Settings, detail),          "auto",
       .label = "work for the graphics card in the 3D view", .words = "auto|full|light" },
+    { "camera_near",     SETTING_INT,   offsetof(Settings, camera_breath.near_pct), "25",
+      .label = "3D: nearer with sword or at rest, %", .min = 0, .max = 50,
+      .menu = SETTING_LIVE, .menu_step = 5 },
+    { "camera_far",      SETTING_INT,   offsetof(Settings, camera_breath.far_pct), "15",
+      .label = "3D: farther when running, %", .min = 0, .max = 40,
+      .menu = SETTING_LIVE, .menu_step = 5 },
+    { "blow_kick",       SETTING_BOOL,  offsetof(Settings, camera_breath.kicks), "1",
+      .label = "3D: hard blow pushes the camera", .menu = SETTING_LIVE },
 };
 /* clang-format on */
 enum { ROW_COUNT = sizeof ROWS / sizeof ROWS[0] };

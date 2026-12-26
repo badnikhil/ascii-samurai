@@ -120,7 +120,10 @@ on the screen at any display rate. The camera is no part of the simulation.
 ## The 3D view
 
 The third view (V, or `--view world`) looks down on the same world from high above, always the same way, and glides
-after her; W is up on the screen. Everything in it is made of characters on black: those of the ground stand in level
+after her; W is up on the screen. The camera comes nearer while her sword is out or once she has stood for four
+seconds, goes back while she runs, and gives a little at a hard blow (`camera_near`, `camera_far` and `blow_kick`, also in
+the settings screen; 0 switches each off). It never turns. After a turn of the mouse wheel it stays where you put it,
+until Z brings it back to the usual distance. Everything in it is made of characters on black: those of the ground stand in level
 rows, those of her clothes lie on the cloth and move with it, and the light picks each of them. `--scene lane` is a
 corner of a village by night, made for this view.
 
@@ -139,6 +142,7 @@ On still, mild June evenings fireflies come out over the grass, most of them nea
 | `--look-off NAME[,NAME...]` | leave out parts of the picture, to see what each does; a wrong name lists them |
 | `--film FILE` | with `--headless`: write every frame to FILE as PPM pictures, for example a pipe to ffmpeg; slow time after a hard blow is in it |
 | `--blow_dim 0`, `--blow_slow 0` | a hard blow does not darken the world, does not slow time; also in the settings screen |
+| `--camera_near N`, `--camera_far N`, `--blow_kick 0` | how much nearer and farther the camera goes by itself, in %; no push at a hard blow |
 
 The shaders are in `assets/look/` and are read when the game starts.
 
