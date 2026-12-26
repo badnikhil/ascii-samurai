@@ -32,7 +32,8 @@
 #define FALL_MORE_SHOWN 0.6f /* what is there already hides a part of what comes in addition */
 #define FULL_LOAD_N 500.0f
 
-enum { PART_HER, PART_GRASS, PART_WIND, PART_TILES, PART_MEN }; /* the longest first */
+/* the longest first: she, the ground, the men; then the wind and the tiles */
+enum { PART_HER, PART_GROUND, PART_MEN, PARTS_BESIDES = PART_MEN + 2 };
 
 typedef struct {
     LookScene *look;
@@ -248,7 +249,7 @@ static void collect_living(LookScene *look, const LookFrom *from) {
                                                    .bandits = bandits,
                                                    .origin = look->origin,
                                                    .alpha = from->alpha }) };
-    crew_share(look->crew, collect_part, &living, PART_MEN + folk_work_parts(&living.folk));
+    crew_share(look->crew, collect_part, &living, PARTS_BESIDES + folk_work_parts(&living.folk));
     folk_work_end(&living.folk);
     for (int32_t i = 0; i < bandits->count; i++) {
         const Skeleton *body = &bandits->all[i].body;
@@ -260,17 +261,18 @@ static void collect_part(void *about, int32_t part) {
     Living *living = about;
     LookScene *look = living->look;
     const Sim *sim = living->from->sim;
+    const int32_t man = part - PART_MEN, men = folk_work_parts(&living->folk);
     if (part == PART_HER) {
         collect_her(look, living->from, living->carried_m);
-    } else if (part == PART_GRASS) {
+    } else if (part == PART_GROUND) {
         look_grass_collect(&look->grass, &sim->grass, living->from->alpha);
         look_wet_collect(look, &sim->puddles, &sim->grass);
-    } else if (part == PART_WIND) {
+    } else if (man < men) {
+        folk_work_do(&living->folk, man);
+    } else if (man == men) {
         look_wind_collect(look, &sim->wind);
-    } else if (part == PART_TILES) {
-        look_tiles_collect(look);
     } else {
-        folk_work_do(&living->folk, part - PART_MEN);
+        look_tiles_collect(look);
     }
 }
 
