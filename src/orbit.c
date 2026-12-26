@@ -25,7 +25,7 @@
 #define LEAST_ROOM_M 3.0f
 #define COMES_IN_PER_S 12.0f /* before what it would run into, */
 #define GOES_BACK_PER_S 1.5f /* and slowly out again: a row of trunks does not rock it */
-#define WIDEST_HALF_VIEW 0.30f /* wider the whole forest is in the picture: 9.7 ms on the card */
+#define WIDEST_HALF_VIEW 0.55f
 #define SIGHT_SAMPLES 12 /* between her and the camera */
 
 static const float STAGES_M[ORBIT_DISTANCES] = { USUAL_M, CLOSE_M };
