@@ -336,7 +336,9 @@ static void collect_lamps(LookScene *look, const LookFrom *from) {
                                 .origin = look->origin,
                                 .her = look->her,
                                 .door_open_m = lerpf(sim->house.prev_open_m, sim->house.open_m,
-                                                     from->alpha) };
+                                                     from->alpha),
+                                .within = lerpf(sim->house.prev_within, sim->house.within,
+                                                from->alpha) };
     look_lamps_collect(&look->lamps, &look->set, &moment);
     look->lamps.haze = look_lamp_haze(atmosphere_relative_humidity(sim_atmosphere(sim)));
 }

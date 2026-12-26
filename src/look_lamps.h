@@ -46,6 +46,7 @@ typedef struct {
     float door_near_m; /* the paper is -ahead .. ahead both ways and so far ahead; 0: no door */
     Vec2 squares;
     bool is_in_room; /* walls stop its light in the air too */
+    bool is_hearth;  /* and what stands before it is a shadow on the paper of the doors */
 } LampLight;
 
 typedef struct {
@@ -64,6 +65,7 @@ typedef struct {
     float dusk;          /* LookLight.lamps */
     Vec3 origin, her;    /* metres in the world */
     float door_open_m;   /* so far the sliding door of the set is open */
+    float within;        /* 0 she is outside the house .. 1 inside */
 } LampMoment;
 void look_lamps_collect(LookLamps *lamps, const LookSet *set, const LampMoment *moment);
 

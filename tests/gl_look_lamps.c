@@ -46,6 +46,8 @@ TEST_F(Lane, her_eyes_shine_in_the_pond) {
 }
 
 TEST_F(Lane, lamps_leave_the_day_as_it_is) {
+    Sim *sim = &fixture->scene.sim; /* the fire burns by day too: behind a shut door nobody sees it */
+    house_set_door(&sim->house, 0, &sim->colliders);
     REQUIRE(take(fixture, (Change){ 0 }, whole));
     REQUIRE(take(fixture, (Change){ .no_lamps = true }, other));
     CHECK_INT(pixels_apart(whole, other), 0);
@@ -171,6 +173,7 @@ TEST_F(Lane, lantern_swings_and_paper_goes_dark_with_its_house) {
     static const Vec2 WINDS[] = { { 0, 0 }, { 14, 6 } };
     const Input still = input_neutral();
     int32_t swung[2];
+    REQUIRE(take(fixture, (Change){ 0 }, whole)); /* from here on it knows its camera */
     /* the western one: in the house the fire moves by day too */
     const PixelBox lantern = box_at(
         fixture, (Vec2){ LANE_HOUSE_WEST_M + 2.4f, LANE_HOUSE_SOUTH_M - 0.74f }, 2.58f, 12);

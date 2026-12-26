@@ -16,7 +16,7 @@ bool is_before_room(vec3 pos) {
     return on_floor || on_north || on_east;
 }
 // What hangs from the eaves goes with them, whole: cut through, a lantern was a dull disc in the air. (The hook of a door is out of sight.)
-vec3 hung(vec3 pos, uint lamp) { return lamp > 0u && lamp_hook[lamp - 1u].z < uCutOut.w + 1.0 ? vec3(pos.xy, max(pos.z, lamp_hook[lamp - 1u].z)) : pos; }
+vec3 hung(vec3 pos, uint lamp) { return lamp > 0u && lamp_state[lamp - 1u].z < uCutOut.w + 1.0 ? vec3(pos.xy, max(pos.z, lamp_state[lamp - 1u].z)) : pos; }
 bool is_cut_away(vec3 pos) {
     if (pos.z < uCutIn.w || uMirror > 0.0) return false;
     if (pos.x < uCutOut.x || pos.x > uCutIn.z || pos.y < uCutOut.y || pos.y > uCutOut.z) return false;

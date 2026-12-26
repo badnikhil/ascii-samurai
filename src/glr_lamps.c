@@ -151,7 +151,8 @@ void glr_lamps_upload(const LookScene *look) {
         if (i < LAMPS_WITH_SHADOW) {
             block.inside[i] = with_w(light->inside, light->shadow);
             block.door[i] =
-                (Vec4){ light->squares.x, light->squares.y, light->door_near_m, light->is_in_room };
+                (Vec4){ light->squares.x, light->squares.y, light->door_near_m,
+                        (float)(light->is_in_room + light->is_hearth) };
             block.across[i] = light->to_door[0];
             block.up[i] = light->to_door[1];
             block.ahead[i] = light->to_door[2];

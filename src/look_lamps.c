@@ -5,6 +5,7 @@
 
 #include "clock.h"
 #include "hash.h"
+#include "hero_shape.h"
 #include "noise.h"
 #include "physics_constants.h"
 #include "set_build.h"
@@ -46,6 +47,7 @@
 #define FIRE_LEAPS_M 0.055f
 #define FIRE_LEAPS_HZ 2.3f
 #define FIRE_BY_DAY 0.45f
+#define FIRE_SHOWS_M 0.25f /* the door is so far open when all of its light comes out */
 #define FIRE_FLICKERS 1.6f /* times what an oil lamp does */
 
 #define DOOR_LAMP_IN_M 2.2f /* so far behind the paper stands the lamp in the room */
@@ -214,7 +216,11 @@ static Vec4 state_of(const LookSet *set, int32_t i, const LampMoment *moment) {
         return (Vec4){ -moment->door_open_m / SLIDES_FROM_M, 0, SLIDES_FROM_M, lit };
     }
     if (lamp->kind == LAMP_HEARTH) {
-        return (Vec4){ 0, 0, 0, 1 };
+        /* behind a shut door it is no lamp for those outside: it would choose signs there by day */
+        const float shows = shape_smooth(0, FIRE_SHOWS_M, moment->door_open_m);
+        /* and it is only embers when the house has gone to bed */
+        const float burns = fmaxf(lit, 1 - moment->dusk);
+        return (Vec4){ 0, 0, 0, fmaxf(moment->within, shows * burns) };
     }
     if (lamp->kind != LAMP_HANGS) {
         return (Vec4){ 0, 0, 0, lit };
@@ -253,7 +259,7 @@ static int32_t nearest(const LookLamps *lamps, const LookSet *set, const LampMom
     for (int32_t i = 0; i < set->lamp_count; i++) {
         const uint8_t kind = set->lamp[i].kind;
         if (kind == LAMP_SLIDES ||
-            (kind != LAMP_HEARTH && moment->dusk <= 0 && lamps->state[i].w <= 0)) {
+            (lamps->state[i].w <= 0 && (kind == LAMP_HEARTH || moment->dusk <= 0))) {
             continue;
         }
         const Vec2 way = { set->at.x + set->lamps[i].x - moment->her.x,
@@ -330,9 +336,10 @@ static void shine(LampLight *light, const LookLamps *lamps, const LookSet *set,
         flicker = 1 + FIRE_FLICKERS * (flicker - 1);
     }
     light->now = light->steady * state.w * flicker;
+    light->steady *= set->lamp[i].kind == LAMP_HEARTH ? state.w : 1;
     light->door_near_m = 0;
-    light->is_in_room =
-        set->lamp[i].kind == LAMP_IN_ROOM || set->lamp[i].kind == LAMP_HEARTH;
+    light->is_hearth = set->lamp[i].kind == LAMP_HEARTH;
+    light->is_in_room = set->lamp[i].kind == LAMP_IN_ROOM || light->is_hearth;
     if (set->lamp[i].kind == LAMP_DOOR) {
         look_through_door(light, &set->lamp[i], from);
     }

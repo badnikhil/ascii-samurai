@@ -21,7 +21,8 @@
 
 static void open_house(LookScene *look, const Dwelling *house, float alpha);
 static void put_out_lanterns(LookScene *look);
-static void add_fire(LookScene *look, Vec3 ash);
+static void add_fire(LookScene *look, Vec3 ash, float burns);
+static float fire_burns(const LookScene *look);
 static void add_sign(LookScene *look, Vec3 at, Vec2 size_m, char glyph, float tone);
 static float draw(int32_t i, int32_t which);
 
@@ -34,7 +35,8 @@ void look_house_collect(LookScene *look, const LookFrom *from) {
     open_house(look, house, from->alpha);
     const Vec2 fire = vec2_sub(house->plan.hearth, (Vec2){ look->origin.x, look->origin.y });
     add_fire(look, (Vec3){ fire.x, fire.y,
-                           house->plan.door.z - LANE_FLOOR_M + LANE_ASH_M - look->origin.z });
+                           house->plan.door.z - LANE_FLOOR_M + LANE_ASH_M - look->origin.z },
+             fire_burns(look));
 }
 
 static void open_house(LookScene *look, const Dwelling *house, float alpha) {
@@ -71,7 +73,7 @@ static void put_out_lanterns(LookScene *look) {
 
 /* Tongues that rise out of the embers, narrow, tear off and are gone; each sign is on its own way,
  * dense and nearly white below, thin and red at the tip. */
-static void add_fire(LookScene *look, Vec3 ash) {
+static void add_fire(LookScene *look, Vec3 ash, float burns) {
     const float t = look->time_s;
     for (int32_t i = 0; i < EMBERS; i++) {
         const float turn = TAU_F * draw(i, 1), far = 0.22f * sqrtf(draw(i, 2));
@@ -80,7 +82,7 @@ static void add_fire(LookScene *look, Vec3 ash) {
                  (Vec3){ ash.x + far * cosf(turn), ash.y + far * sinf(turn), ash.z + 0.05f },
                  (Vec2){ 0.055f, 0.065f }, "%#x&"[i & 3], 0.16f + 0.22f * glows);
     }
-    for (int32_t i = 0; i < FLAMES; i++) {
+    for (int32_t i = 0; i < (int32_t)(burns * FLAMES); i++) {
         const float turns = t * (1.25f + 0.9f * draw(i, 1)) + draw(i, 2), part = turns - floorf(turns);
         const int32_t nth = i + 97 * (int32_t)fmodf(floorf(turns), 4096);
         const float turn = TAU_F * draw(nth, 3), reach = 0.35f + 0.65f * draw(nth, 5);
@@ -95,7 +97,7 @@ static void add_fire(LookScene *look, Vec3 ash) {
         add_sign(look, at, (Vec2){ 0.062f * wide, 0.095f * wide }, glyph,
                  (1.10f - 0.75f * part) * (0.55f + 0.45f * draw(nth, 6)));
     }
-    for (int32_t i = 0; i < SPARKS; i++) {
+    for (int32_t i = 0; i < (int32_t)(burns * SPARKS); i++) {
         const float turns = t * (0.33f + 0.2f * draw(i, 7)) + draw(i, 8), part = turns - floorf(turns);
         const int32_t nth = i + 31 * (int32_t)fmodf(floorf(turns), 4096);
         const float turn = TAU_F * draw(nth, 9), far = 0.08f + 0.30f * part;
@@ -105,6 +107,15 @@ static void add_fire(LookScene *look, Vec3 ash) {
             add_sign(look, at, (Vec2){ 0.032f, 0.046f }, '*', 0.8f * (1 - part));
         }
     }
+}
+
+static float fire_burns(const LookScene *look) {
+    for (int32_t i = 0; i < look->set.lamp_count; i++) {
+        if (look->set.lamp[i].kind == LAMP_HEARTH) {
+            return look->lamps.state[i].w;
+        }
+    }
+    return 0;
 }
 
 static float draw(int32_t i, int32_t which) {
