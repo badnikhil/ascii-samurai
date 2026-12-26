@@ -200,9 +200,12 @@ void leaf_comes_to_rest(Leaves *leaves, Leaf *leaf, const LeafRest *rest) {
     leaves->lying_changes++;
 }
 
-void leaves_show(Leaves *leaves, float back_s) {
+void leaves_show(Leaves *leaves, float back_s, float share) {
+    leaves->shown_count = 0;
     for (int32_t i = 0; i < leaves->flying_count; i++) {
-        leaves->shown[i] = mark_at(&leaves->flying[i], back_s);
+        if (hash_unit(15, 0, leaves->flying[i].own) <= share) {
+            leaves->shown[leaves->shown_count++] = mark_at(&leaves->flying[i], back_s);
+        }
     }
 }
 

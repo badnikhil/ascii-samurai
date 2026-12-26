@@ -52,6 +52,7 @@
 #include "bamboo.h"
 #include "grass.h"
 #include "ground.h"
+#include "trees.h"
 /*  9 precipitation */
 #include "rain.h"
 /* 10 water */
@@ -142,6 +143,7 @@ typedef struct Sim {
     GroundGrid ground; /* the 0.25 m grid; ahead of the first system that keeps its fields on it */
     Bamboo bamboo;     /* its colliders are in `colliders`; none where there is no map */
     Grass grass;       /* bare until a scene sows it; a layer of the grid, for its trails */
+    Trees trees;       /* none until a scene plants them */
     /*  9 precipitation */
     Rain rain; /* the drops round her; a scene adds what keeps them off (rain_add_cover) */
     /* 10 water */

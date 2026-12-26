@@ -26,7 +26,8 @@
     SHARED(LOOK_DEEP_M) SHARED(LOOK_FAST_MPS) SHARED(GRAIN_TEXELS)                                 \
     SHARED(STREWN_TEXELS) SHARED(STREWN_CELLS) SHARED(COMBED_LAYER) SHARED(LOOK_WATER_MM)          \
     SHARED(KOI_RING_MPS) SHARED(LAND_PLAIN) SHARED(LAND_BANK) SHARED(LAND_WILD)                    \
-    SHARED(LAND_CRACKED) SHARED(LOOK_SQUARE_M)                                             \
+    SHARED(LAND_CRACKED) SHARED(LOOK_SQUARE_M) SHARED(QUALITY_BLUR) SHARED(QUALITY_TRACED)        \
+    SHARED(QUALITY_FAR) SHARED(QUALITY_SMALL)                                                      \
     "#define STREWN_TALL 1.375\n#define COMBED_M 8.0\n"
 /* clang-format on */
 
@@ -85,6 +86,9 @@ static const char *const PROGRAMS[PROGRAM_COUNT] = {
     [PROGRAM_FIREFLIES] = "fireflies",
     [PROGRAM_BLOW] = "blow",
     [PROGRAM_BAMBOO] = "bamboo",
+    [PROGRAM_TREE_BODY] = "tree_body",
+    [PROGRAM_TREE_SHADOW] = "tree_body",
+    [PROGRAM_TREE_SIGNS] = "tree_signs",
     [PROGRAM_GLOW] = "glow",
     [PROGRAM_DEVELOP] = "develop",
     [PROGRAM_OVERLAY] = "overlay",
@@ -113,6 +117,7 @@ static const char *const PROGRAMS[PROGRAM_COUNT] = {
 static const char *const DEFINED[PROGRAM_COUNT] = {
     [PROGRAM_MESH_SHADOW] = "#define DEPTH_ONLY\n",
     [PROGRAM_LAND_SHADOW] = "#define DEPTH_ONLY\n",
+    [PROGRAM_TREE_SHADOW] = "#define DEPTH_ONLY\n",
     [PROGRAM_HER_UNDER_WHOLE] = "#define WHOLE\n",
     [PROGRAM_HER_WHOLE] = "#define WHOLE\n",
     [PROGRAM_PLAIN_LAND] = "#define LAND LAND_PLAIN\n",

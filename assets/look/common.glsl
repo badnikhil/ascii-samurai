@@ -31,6 +31,7 @@ layout(std140) uniform Frame {
     vec4 shock;         // of a blow that was stopped: its middle from the origin; how far its ring has run, metres; 0..1 how strong it is
     vec4 hat, hat_up;   // the apex of her hat from the origin, its radius or 0; its axis, how deep it is
     vec4 cracks[3];     // in the ground: their middle from the origin; how far they reach, metres, 0: none; a number of their own
+    vec4 quality;       // quality[QUALITY_BLUR] and so on, 0..1: how much work an effect of that group may do (quality.h)
 };
 uniform sampler2D uClouds;  // look_clouds.h
 layout(std140) uniform Bones { vec4 bones[2 * 4 * (FORMS_MAX + 1)]; }; // FormBones in hero_form.h: for each part x, y, z and where from, twice
@@ -56,7 +57,7 @@ uniform sampler2D uRough;   // its r
 uniform sampler2DShadow uShadowNear, uShadowFar;
 
 const int FILL = 0, LETTERS = 1, LIGHTS = 2, GRASS = 3, SHADOW = 4, CONTACT = 5, RIM = 6, GLOW = 7;
-const int OUTLINE = 8, SEEDS = 9, BLOW = 10, TOE = 11, CLOUDS = 12, AIR = 13; // as in look_tricks.h
+const int OUTLINE = 8, SEEDS = 9, BLOW = 10, TOE = 11, CLOUDS = 12, AIR = 13, TREES = 14; // as in look_tricks.h
 bool has(int trick) { return (counts.y & (1 << trick)) == 0; }
 
 uint hash_u(uint x) {
@@ -257,6 +258,20 @@ vec3 stage_of(vec3 pos, vec3 normal) {
     vec3 stage = stage_unlit(pos, normal, open);
     return stage + (lamp_light(pos, normal) + fly_lit(pos)) * mix(0.35, 1.0, open);
 }
+
+// the same for the crowns of trees, of which there are a hundred thousand signs: one tap of the far map
+float lit_there(vec3 pos) {
+    vec3 at = (to_shadow[1] * vec4(pos, 1.0)).xyz * 0.5 + 0.5;
+    if (any(lessThan(at, vec3(0.01))) || any(greaterThan(at, vec3(0.99)))) return 1.0;
+    return mix(1.0, textureLod(uShadowFar, vec3(at.xy, at.z - 0.0012), 0.0), to_light.w);
+}
+vec3 stage_there(vec3 pos, vec3 normal, float open) {
+    float faces = clamp(0.45 + 0.75 * dot(normal, to_light.xyz), 0.0, 1.0);
+    float lit = lit_there(pos + normal * 0.30) * mix(lit_rgb.w, faces, to_light.w);
+    return mix(shade_rgb.rgb * mix(0.6, 1.0, open), lit_rgb.rgb, max(lit, 0.6 * sky.w)) + lamp_light(pos, normal);
+}
+// The top of each cloud of a crown has the sky, its lower rim hardly any light: `up` goes from -1 to 1 over it.
+float sky_on(float up) { return mix(0.10, 1.20, smoothstep(-0.20, 0.95, up)); }
 
 // paper by day: pale and warm, dim under the eaves
 vec3 paper_by_day(vec3 stage) { return vec3(0.80, 0.63, 0.40) * (0.42 + 0.34 * stage); }

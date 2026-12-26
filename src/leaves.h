@@ -79,13 +79,15 @@ typedef struct Leaves {
     uint32_t sown[64];            /* the seeds of the trees whose leaves lie already; 0: none */
     struct LeafTops *tops;        /* owned: roofs, stones and walls round her */
     LeafMark shown[LEAVES_FLYING_MAX]; /* leaves_show */
+    int32_t shown_count;
 } Leaves;
 
 MUST_CHECK Leaves *leaves_make(void); /* NULL, with a message: out of memory */
 void leaves_free(Leaves *leaves);     /* NULL is fine */
 /* after each step of the simulation */
 void leaves_step(Leaves *leaves, const struct Sim *sim);
-/* fills `shown` with those in the air as they are `back_s` before the end of the step */
-void leaves_show(Leaves *leaves, float back_s);
+/* fills `shown` with those in the air as they are `back_s` before the end of the step; share: of
+ * them, always the same ones */
+void leaves_show(Leaves *leaves, float back_s, float share);
 uint32_t leaves_hash(const Leaves *leaves);
 #endif

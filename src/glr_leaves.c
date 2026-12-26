@@ -45,7 +45,7 @@ void glr_leaves_draw(const LookScene *look) {
     glEnable(GL_SAMPLE_ALPHA_TO_COVERAGE);
     const bool is_new = V.lying_of != leaves || V.lying_changes != leaves->lying_changes;
     draw(&V.lying, leaves->lying, leaves->lying_count, is_new);
-    draw(&V.flying, leaves->shown, leaves->flying_count, true);
+    draw(&V.flying, leaves->shown, leaves->shown_count, true);
     V.lying_of = leaves;
     V.lying_changes = leaves->lying_changes;
     glDisable(GL_SAMPLE_ALPHA_TO_COVERAGE);

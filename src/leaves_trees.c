@@ -1,6 +1,7 @@
 #include <math.h>
 
 #include "leaves_parts.h"
+#include "look_trees.h"
 #include "noise.h"
 
 #define CROWNS_MAX 48
@@ -14,6 +15,7 @@
 #define DRIFTS 0.45f        /* the share that the wind has carried on until something held it */
 #define DRIFT_STEP_M 0.35f
 #define DRIFT_STEPS 20
+#define BLOOM_ENDS_DAY 150
 #define LITTER_PER_S 90 /* that one whirl takes out of thick litter */
 #define LITTER_FROM_MPS 1.2f
 #define PATCH_M 1.1f        /* the others lie in patches */
@@ -138,12 +140,38 @@ static void from_bamboo(Leaves *leaves, const Sim *sim, Vec2 about) {
     }
 }
 
-/* the maples and cherries; feature/trees-island brings them */
+/* the maples and cherries, bent as the wind bends them */
 static int32_t crowns_near(const Sim *sim, Vec2 about, LeafCrown out[CROWNS_MAX]) {
-    (void)sim;
-    (void)about;
-    (void)out;
-    return 0;
+    const Trees *trees = &sim->trees;
+    if (trees->count == 0) {
+        return 0;
+    }
+    const int32_t day = sim_clock(sim)->day_of_year;
+    const TreeSquares near = trees_squares(trees, about, CROWNS_NEAR_M);
+    int32_t count = 0;
+    for (int32_t y = near.y0; y <= near.y1; y++) {
+        const int32_t *first = &trees->first_in_square[y * trees->squares_x];
+        for (int32_t i = first[near.x0]; near.x0 <= near.x1 && i < first[near.x1 + 1]; i++) {
+            const Tree *tree = &trees->items[i];
+            const bool in_bloom = tree->kind == TREE_CHERRY && day < BLOOM_ENDS_DAY;
+            const Vec2 off = { tree->foot.x - about.x, tree->foot.y - about.y };
+            if ((tree->kind != TREE_MAPLE && !in_bloom) || count == CROWNS_MAX ||
+                vec2_dot(off, off) > CROWNS_NEAR_M * CROWNS_NEAR_M) {
+                continue;
+            }
+            const float up_m = 0.5f * (tree->crown_base_m + tree->height_m);
+            const Vec2 aside = vec2_scale(trees->sway[i].tip_m, tree_bend_at(tree, up_m));
+            out[count++] = (LeafCrown){
+                { tree->foot.x + aside.x, tree->foot.y + aside.y, tree->foot.z + up_m },
+                tree->crown_m,
+                0.5f * (tree->height_m - tree->crown_base_m),
+                tree_dress(tree, day).leaves,
+                in_bloom ? LEAF_PETAL : LEAF_MAPLE,
+                tree->seed | 1u, /* 0 is none */
+            };
+        }
+    }
+    return count;
 }
 
 /* The dead leaves on the floor of a grove are drawn by the bamboo and are no marks of ours: out of

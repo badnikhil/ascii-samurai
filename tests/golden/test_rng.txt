@@ -40,3 +40,6 @@ bamboo_draw_2 ce277cf8
 lamps_seed 88613ebb
 lamps_draw_1 42300015
 lamps_draw_2 0462a08c
+trees_seed 1c5ff70c
+trees_draw_1 267d11a2
+trees_draw_2 0d6b6346

@@ -20,6 +20,7 @@
     TRICK(TOE, "toe")         /* dim signs sink into black, bright ones stay */    \
     TRICK(CLOUDS, "clouds")   /* their shadows on the land */                      \
     TRICK(AIR, "air")         /* damp air shines round a lamp */                   \
+    TRICK(TREES, "trees")     /* and their shadows */                              \
     TRICK(LEAVES, "leaves")   /* that fall and lie */
 
 /* how much of the 3D picture a card has to do; auto: light on a slow one */
