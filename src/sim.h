@@ -65,6 +65,7 @@
 #include "river_lantern.h"
 #include "water_knocker.h"
 /* 11 ground */
+#include "bamboo_snow.h"
 #include "snow.h"
 /* 12 fire */
 /* 13 objects */
@@ -175,6 +176,7 @@ typedef struct Sim {
     LanternHand lantern_hand;
     /* 11 ground */
     Snow snow; /* what falls and lies, and her prints in it */
+    BambooSnow bamboo_snow;
     /* 12 fire */
     /* 13 objects */
     ThrownKatana thrown;

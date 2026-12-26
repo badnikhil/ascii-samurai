@@ -131,12 +131,15 @@ void main() {
     if (aNormal.z > 0.3 && (stuff == FLAG || stuff == ROCK || stuff == PLANK || (stuff >= SHOJI && stuff != LANTERN && stuff != FLAME && stuff != SET_TILE))) {
         seen = when_wet(seen, pos, other);
     }
+    bool is_laden = has_snow() && stuff == NEEDLE && aNormal.z > 0.30 + 0.30 * other - 2.0 * min(snow_lies.y, 0.12); // a cushion on the spray
     if (has_snow() && stuff != PAPER && stuff != LAMP && stuff != FIRE && stuff != SHOJI && stuff != FLAME) {
         bool is_open = stuff == TILE || stuff == RIDGE || stuff == SET_TILE || stuff == NEEDLE || stuff == LANTERN;
-        float on = stuff == NEEDLE ? snow_lies.y * 0.8 : snow_on_thing(pos, aNormal, is_open); // it lies on the sprays of the pine
-        if (on > 0.003 + (stuff == NEEDLE ? 0.16 : 0.030) * other) {
+        float on = stuff == NEEDLE ? float(is_laden && any > 0.35) : snow_on_thing(pos, aNormal, is_open);
+        if (stuff == SET_LEAF + 3 || stuff == SET_LEAF + 4) on = 1.0; // blossom and iris: buried
+        if (on > 0.003 + 0.030 * other) {
             if (stuff != NEEDLE) glyph = snow_sign(aSeed);
-            seen = snow_light(stage, open, aNormal) * mix(0.85, 1.20, any);
+            if (!is_open && aNormal.z > 0.7) lamps = max(lamps, lamp_seen(lamp_sum(pos + vec3(0.0, 0.0, 0.05), aNormal, ON_SOIL))); // as bright as the snow of the ground beside it
+            seen = snow_light(unlit + lamps * mix(0.35, 1.0, open), open, aNormal) * mix(0.85, 1.20, any);
             stuff = ROCK + 100; // nothing below is for it
         }
     }
@@ -152,7 +155,7 @@ void main() {
         fill = vec2(1.0);
     }
     pos += (across * corner.x * aHalf.x * fill.x + grain_ * corner.y * aHalf.y * fill.y) * size + aNormal * 0.006;
-    vEdge = stuff != NEEDLE ? 0.0 : glyph == 0.0 ? 2.0 : 1.0;
+    vEdge = stuff != NEEDLE ? 0.0 : glyph == 0.0 ? (is_laden ? 3.0 : 2.0) : 1.0;
     vGlyph = glyph;
     vColour = seen * world_left(stuff == PAPER || stuff == LAMP || stuff == FIRE || stuff == SHOJI || stuff == LANTERN || stuff == FLAME);
     gl_Position = mirrored_on_screen(pos);
@@ -171,7 +174,7 @@ void main() {
         vec2 off = vAt * 2.0 - 1.0;
         float spike = abs(fract(atan(off.y, off.x) / 6.2831853 * SPIKES) - 0.5) * 2.0;
         if (length(off) > mix(0.60, 1.0, spike)) discard;
-        outColour = vec4(DARK * world_left(), 1.0);
+        outColour = vec4(vEdge > 2.5 ? vColour * 0.62 : DARK * world_left(), 1.0);
         return;
     }
     float ink = ink_at(vGlyph, vAt);

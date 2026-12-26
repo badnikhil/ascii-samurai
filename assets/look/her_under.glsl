@@ -155,11 +155,10 @@ void main() {
     }
     if (!has(LIGHTS)) gleam = 0.0;
     vec3 of_eyes = eye_light(vPos, normal) * mix(0.20, 0.03, lit_rgb.w);
-    if (snow.w > 0.0 && vPos.z > her.z + 1.05) { // snow on her head, her hat, her shoulders
-        float lies = smoothstep(0.45, 0.80, geometry.z + 0.25 * sin(vPos.x * 53.0 + 2.0 * sin(vPos.y * 41.0)) * (1.0 - snow.w)) * smoothstep(0.0, 0.5, snow.w);
-        if (is_skin(vStuff) || inside) lies = 0.0;
-        colour = mix(colour, vec3(0.78, 0.84, 0.92), 0.9 * lies);
-        tone = mix(tone, max(tone, 0.55), lies);
+    if (!inside && holds_snow(vStuff, vPos)) { // the white that closes under the letters of the snow (her.glsl)
+        float lies = smoothstep(mix(1.05, 0.62, snow.w), mix(1.10, 0.78, snow.w), geometry.z);
+        colour = mix(colour, vec3(0.62, 0.70, 0.84), lies);
+        tone = mix(tone, max(tone, 0.50), lies);
         gleam *= 1.0 - lies;
     }
     if (vStuff == HAIR || vStuff == TAIL) tint = mix(tint, vec3(0.80, 1.02, 1.55), 0.7);

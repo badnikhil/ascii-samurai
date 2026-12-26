@@ -148,6 +148,9 @@ void look_scene_collect(LookScene *look, const LookFrom *from) {
     look->rain = &sim->rain;
     look->puddles = &sim->puddles;
     look->snow = &sim->snow;
+    look->bamboo_snow = &sim->bamboo_snow;
+    look->her_mps = sim_hero_motion(sim).vel;
+    look->air_c = sim_atmosphere(sim)->temp_c;
     look_life_collect(&look->life, sim, look->origin, from->alpha);
     look->air_m = look_wind_air_at(&sim->wind, look->back_s);
     look->clouds =
@@ -363,6 +366,7 @@ static void collect_bamboo(LookScene *look, const LookFrom *from) {
                                 .her = look->her,
                                 .to_light = look->light.to_light,
                                 .shadow_near_m = LOOK_SHADOW_NEAR_M,
+                                .snow = from->sim->bamboo_snow.load,
                                 .back_s = (1 - from->alpha) * SIM_DT_S };
     look_bamboo_collect(&look->bamboo, &from->sim->bamboo, &sight);
 }

@@ -18,8 +18,7 @@ void main() {} // its depth is all: for the shadow maps
 in vec3 vPos;
 in float vUnder, vSnow;
 out vec4 outColour;
-vec3 snow_over(vec3 seen, vec2 at, vec3 stage, float open, uint seed, vec2 in_cell) { // at: a place of the world
-    float mark = ink_at(one_of(FOUR(14, 94, 7, 13), seed), in_cell); // . ~ ' -
+vec3 snow_over(vec3 seen, vec2 at, vec3 stage, float open, float mark, uint seed) { // at: a place of the world
     return vSnow <= 0.0 ? seen : mix(seen, snow_seen(snow_light(stage, open, vec3(0.0, 0.0, 1.0)), vec2(mark, unit(hash_u(seed)))), snow_white(vSnow, at));
 }
 
@@ -69,6 +68,15 @@ void main() {
     vec2 grid = vec2(dot(abs_xy, across), dot(abs_xy, ahead)) / cell_m;
     vec2 cell = floor(grid), at = grid - cell;
     uint seed = hash_at(ivec2(cell), 77u);
+    float snow_mark = ink_at(one_of(FOUR(14, 94, 7, 13), seed), vec2(at.x, 1.0 - at.y)); // . ~ ' -
+    if (vSnow > 0.0 && snow_white(vSnow, along) > 0.99) { // PERF: closed: all that is dear is under it
+        if (pond_at(vPos.xy) < 1.0) discard;
+        float open_sky;
+        vec3 light = stage_unlit(vPos, normal_at(vPos.xy, 0.7), open_sky);
+        light += (lamp_seen(lamp_on_land(vPos).x) + fly_lit(vPos)) * mix(0.35, 1.0, open_sky);
+        outColour = vec4((BLACK + snow_seen(snow_light(light, open_sky, vec3(0.0, 0.0, 1.0)), vec2(snow_mark, unit(hash_u(seed))))) * world_left(), 1.0);
+        return;
+    }
     vec2 aside = (0.5 - at) * cell_m;
     vec2 centre = vPos.xy + across * aside.x + ahead * aside.y;
     vec3 pos = vec3(centre, height_at(centre)), normal = normal_at(centre, 0.7);
@@ -112,12 +120,12 @@ void main() {
         vec3 fall = (stage + lamps) * by_day + 0.16, fall_here = (stage_unlit(vPos, normal, open_) * mix(0.25, 1.0, stand_shade(vPos.xy, 0.0)) + lamps) * by_day + 0.16;
         float dark = mix(1.0, 0.55, water.x) * (1.0 - band);
         vec3 seen = (soil * fall_here + what * mark * (0.45 + 0.55 * unit(hash_u(kind))) * fall) * dark + gleam * (0.02 + 0.5 * mark);
-        outColour = vec4((BLACK + snow_over(seen, along, stage_unlit(vPos, normal, open_) + lamps, open_, seed, vec2(at.x, 1.0 - at.y))) * world_left(), 1.0);
+        outColour = vec4((BLACK + snow_over(seen, along, stage_unlit(vPos, normal, open_) + lamps, open_, snow_mark, seed)) * world_left(), 1.0);
         return;
     }
     colour *= mix(1.0, 0.55, water.x) * (1.0 - band);
     colour += gleam * 1.8 / max(stage * mix(0.75, 1.35, level) + 0.14, 0.05);
     vec3 seen = colour * (stage * mix(0.75, 1.35, level) + 0.14) * ink * mix(GROUND_BY_DAY, 1.0, shade_rgb.w);
-    outColour = vec4((BLACK + snow_over(seen, along, stage_of(vPos, normal), open_, seed, vec2(at.x, 1.0 - at.y))) * world_left(), 1.0);
+    outColour = vec4((BLACK + snow_over(seen, along, stage_of(vPos, normal), open_, snow_mark, seed)) * world_left(), 1.0);
 }
 #endif

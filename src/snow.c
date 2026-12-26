@@ -41,7 +41,8 @@
 #define FILLS_M_H 0.02f      /* a hole, in the drift of twice that wind */
 
 #define ON_HER_MOST_MM 3.0f
-#define SHAKES_OFF_PER_M 0.04f /* of it, by each metre faster than a walk */
+#define ON_HER_HELD_MM 1.4f /* when a held snowfall begins */
+#define SHAKES_OFF_PER_M 0.12f /* of it, by each metre faster than a walk */
 #define SHAKES_FROM_MPS 1.8f
 #define ON_GROUND_M 0.05f /* higher she stands on a step or a stone */
 #define PRINT_LEAST_M 0.006f /* thinner snow keeps no print */
@@ -93,6 +94,7 @@ void snow_step(Snow *snow, const SnowAround *around) {
                 snow->lying_mm[i] = HELD_MM;
             }
             snow->kg_per_m3 = new_kg_per_m3(around->air->temp_c);
+            snow->on_her_mm = around->air->rain_rate_mm_h > 0 ? ON_HER_HELD_MM : 0;
         } else if (!around->air->is_held) {
             look_back(snow, around, now - LOOK_BACK_DAYS, now);
         }
@@ -217,7 +219,8 @@ static float drifts_at(Vec2 at) {
 
 void snow_tread(Snow *snow, const Terrain *terrain, const HeroGait *gait, float goes_mps) {
     const float over_mps = fmaxf(goes_mps - SHAKES_FROM_MPS, 0);
-    snow->on_her_mm *= expf(-SHAKES_OFF_PER_M * over_mps * SIM_DT_S);
+    snow->shakes_mm_s = snow->on_her_mm * SHAKES_OFF_PER_M * over_mps;
+    snow->on_her_mm -= snow->shakes_mm_s * SIM_DT_S;
     for (int32_t side = 0; side < SIDE_COUNT; side++) {
         const Foot *foot = &gait->foot[side];
         const bool lands = foot->planted && !snow->foot_was_down[side];

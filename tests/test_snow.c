@@ -4,6 +4,7 @@
 
 #include <stdlib.h>
 
+#include "bamboo_snow.h"
 #include "snow.h"
 
 #define COLD_C -3.0f
@@ -75,6 +76,17 @@ TEST_F(Yard, a_roof_keeps_it_off_and_shades_what_is_north_of_it) {
     fixture->snow.drifted = 0;
     CHECK(snow_depth_m(&fixture->snow, &fixture->terrain, (Vec2){ 32, 36.5f }) >
           1.2f * snow_depth_m(&fixture->snow, &fixture->terrain, (Vec2){ 32, 27 }));
+}
+
+TEST_F(Yard, no_snow_falls_through_the_ridge_of_two_slopes) {
+    for (int32_t side = -1; side <= 1; side += 2) {
+        const Vec2 at = { 32, 32.25f + 2 * (float)side }; /* they meet at the middle of a cell */
+        const RainCover slope = { at, { 3, 2 }, 3, 0.2f, { 0, 0 }, false, RAIN_ON_ROOF, 0 };
+        CHECK(rain_add_cover(&fixture->rain, &slope));
+    }
+    fixture->air.rain_rate_mm_h = 2;
+    hours(fixture, 1);
+    CHECK_NEAR(snow_depth_m(&fixture->snow, &fixture->terrain, (Vec2){ 32, 32.25f }), 0, 0);
 }
 
 TEST_F(Yard, a_foot_leaves_one_print_that_fills_again) {
@@ -161,4 +173,31 @@ static void hours(Yard *yard, int32_t count) {
         clock_step(&yard->clock);
         snow_step(&yard->snow, &yard->around);
     }
+}
+
+/* a culm of the grove bows under what falls on it, throws it off and stands up again */
+TEST(a_bamboo_bows_under_snow_and_springs_up) {
+    BambooCulm culm = { .height_m = 9, .radius_m = 0.04f, .leaf_from = 0.4f, .seed = 5 };
+    float lean_x = 0.1f, lean_y = 0, rate_x = 0, rate_y = 0;
+    const float rest_x = 0.1f, spring = bamboo_beam(9, 0.04f, 0.4f).spring_per_s2;
+    int32_t first[2] = { 0, 1 };
+    float springs[1] = { spring };
+    Bamboo bamboo = { .count = 1, .tiles_x = 1, .tiles_y = 1, .first = first, .culms = &culm };
+    bamboo.lean_x = &lean_x, bamboo.lean_y = &lean_y;
+    bamboo.rate_x = &rate_x, bamboo.rate_y = &rate_y;
+    bamboo.spring = springs;
+    BambooSnow on;
+    CHECK(bamboo_snow_init(&on, &bamboo));
+    const Snow snow = { .rate_mm_h = 40, .lying_mm = { 0.1f, 0.1f, 0.1f, 0.1f } };
+    float most = 0;
+    for (int32_t i = 0; i < 6000 && on.dumped == 0; i++) {
+        rate_x += (spring * (rest_x - lean_x) - 0.4f * sqrtf(spring) * rate_x) * SIM_DT_S;
+        lean_x += rate_x * SIM_DT_S;
+        bamboo_snow_step(&on, &bamboo, &snow, 1.0f / 3600, SIM_DT_S);
+        most = fmaxf(most, lean_x);
+    }
+    CHECK_INT(on.dumped, 1);
+    CHECK(most > 1.25f * rest_x);
+    CHECK(on.load[0] < 0.1f);
+    bamboo_snow_shutdown(&on);
 }

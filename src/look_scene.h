@@ -6,6 +6,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#include "bamboo_snow.h"
 #include "eye.h"
 #include "fight_world.h"
 #include "grass.h"
@@ -120,6 +121,9 @@ typedef struct LookScene {
     const Rain *rain; /* the sim's; its places count from the world's corner */
     const Puddles *puddles;
     const Snow *snow;
+    const BambooSnow *bamboo_snow;
+    Vec3 her_mps;
+    float air_c;
     float back_s;  /* so long before the end of the step is the moment of the picture */
     LookBlow blow; /* look_blow_collect fills it, after look_scene_collect */
     Vec4 hat;      /* its apex from the origin; w: its radius, 0 without one */
