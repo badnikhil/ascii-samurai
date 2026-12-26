@@ -68,6 +68,8 @@ typedef enum {
     PROGRAM_FIREFLIES,
     PROGRAM_BLOW,
     PROGRAM_BAMBOO,
+    PROGRAM_RAYS_TRACE, /* these two: glr_rays.c */
+    PROGRAM_RAYS,
     PROGRAM_GLOW,
     PROGRAM_DEVELOP,
     PROGRAM_OVERLAY,

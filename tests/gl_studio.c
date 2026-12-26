@@ -59,7 +59,7 @@ bool take(Studio *studio, Change change, uint8_t *out_px) {
                             studio->scene.def->dress };
     look_scene_collect(&studio->look, &from);
     look_blow_collect(&studio->look, &studio->scene.blow, &studio->scene.sim, !change.no_dim);
-    studio->look.tricks_off = change.tricks_off;
+    studio->look.tricks_off = change.tricks_off | (change.no_image ? LOOK_RAYS : 0);
     if (change.all_dark) {
         studio->look.blow.dim = 1;
     }

@@ -13,9 +13,6 @@ in vec3 vPos;
 out vec4 outColour;
 const vec2 CELL_M = vec2(0.066, 0.118);
 
-float swell(vec2 at, float t) { // 0..1, slow: a breath on a garden pond
-    return 0.5 + 0.20 * sin(dot(at, vec2(2.1, 3.7)) - t * 0.9) + 0.17 * sin(dot(at, vec2(-3.3, 5.1)) - t * 1.3) + 0.13 * sin(dot(at, vec2(6.7, 2.3)) - t * 1.7);
-}
 void main() {
     float shore = pond_at(vPos.xy), night = 1.0 - direct.w;
     bool is_puddle = shore > 1.05;

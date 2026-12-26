@@ -18,6 +18,7 @@
 #include "glr_people.h"
 #include "glr_programs.h"
 #include "glr_rain.h"
+#include "glr_rays.h"
 #include "glr_textures.h"
 #include "glr_village.h"
 #include "hero_mesh.h"
@@ -138,13 +139,15 @@ void glr_look_shutdown(void) {
     glr_blow_shutdown();
     glr_bamboo_shutdown();
     glr_glow_shutdown();
+    glr_rays_shutdown();
     glr_fall_shutdown();
     memset(&L, 0, sizeof L);
 }
 
 static bool targets_init(void) {
     return shadow_targets_init() && samples_target_init() && picture_target_init() &&
-           glr_glow_init(FIRST_UNIT + UNIT_GLOW, L.width, L.height) && her_target_init();
+           glr_glow_init(FIRST_UNIT + UNIT_GLOW, L.width, L.height) &&
+           glr_rays_init(L.width, L.height) && her_target_init();
 }
 
 static bool shadow_targets_init(void) {
@@ -332,9 +335,12 @@ static bool sees_sky(const OrbitView *camera) {
 /* what still water shows */
 static void draw_mirrored(const LookScene *look) {
     set_mirror(true);
-    draw_bodies(look, PASS_PICTURE);
+    if (is_off(look, LOOK_RAYS)) {
+        draw_bodies(look, PASS_PICTURE);
+        glEnable(GL_BLEND);
+        draw_all_letters(look);
+    }
     glEnable(GL_BLEND);
-    draw_all_letters(look);
     glDepthMask(GL_FALSE);
     glr_life_draw_fireflies(glr_program(PROGRAM_FIREFLIES), &look->life);
     glr_life_draw_koi(glr_program(PROGRAM_KOI), &look->life);
@@ -436,11 +442,16 @@ static void draw_people(const LookScene *look, ProgramId id, LookPass pass) {
 
 static void develop(const LookScene *look, const GlrLayer *text, GlrTarget target) {
     const bool is_air_lit = look->light.lamps > 0 && !is_off(look, LOOK_AIR);
+    const bool has_rays = glr_rays_has_mirror(look) && !is_off(look, LOOK_RAYS);
     glBindFramebuffer(GL_READ_FRAMEBUFFER, L.samples_fbo);
     glBindFramebuffer(GL_DRAW_FRAMEBUFFER, L.picture_fbo);
     glBlitFramebuffer(0, 0, L.width, L.height, 0, 0, L.width, L.height,
-                      GL_COLOR_BUFFER_BIT | (is_air_lit ? GL_DEPTH_BUFFER_BIT : 0), GL_NEAREST);
+                      GL_COLOR_BUFFER_BIT | (is_air_lit || has_rays ? GL_DEPTH_BUFFER_BIT : 0),
+                      GL_NEAREST);
     glBindVertexArray(L.empty_vao);
+    if (has_rays) {
+        glr_rays_draw();
+    }
     glr_program_use(PROGRAM_GLOW, PASS_PICTURE);
     glr_glow_draw(glr_program(PROGRAM_GLOW));
     glBindFramebuffer(GL_FRAMEBUFFER, target.framebuffer);

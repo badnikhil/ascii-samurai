@@ -1,5 +1,13 @@
-// Water that stands in the wild land, for wild_land.glsl; after common.glsl.
+// Water that stands or runs in the wild land and in the garden: its waves and its stones, for wild_land.glsl, pond.glsl and
+// rays.glsl; after common.glsl.
 vec2 to_world(vec2 xy) { return xy + mod(origin.xy, 1024.0); }
+vec2 swell_slope(vec2 at, float t) { // how fast swell() rises there
+    vec2 a = vec2(2.1, 3.7), b = vec2(-3.3, 5.1), c = vec2(6.7, 2.3);
+    return 0.20 * a * cos(dot(at, a) - t * 0.9) + 0.17 * b * cos(dot(at, b) - t * 1.3) + 0.13 * c * cos(dot(at, c) - t * 1.7);
+}
+float frayed(vec2 place, float deep) { // no bank is straight
+    return deep > -0.6 ? deep + 0.16 * (rough_at(place, 4.6) - 0.5) + 0.05 * (rough_at(place, 1.1) - 0.5) : deep;
+}
 float swell_over(vec2 at, float t) { // 0..1, slow: as on the pond of the lane, and breaths of wind that wander over it
     float air_ = rough_at(at * vec2(0.7, 1.0) + vec2(-0.20, 0.13) * t, 57.0) - 0.5, airs = rough_at(at + vec2(-0.31, 0.10) * t, 23.0) - 0.5;
     at += 0.9 * vec2(airs, air_);
@@ -59,4 +67,58 @@ vec3 still_water(vec2 top, float z, float deep, vec3 bed, float px_m) {
     vec3 seen = mix(body, sign_, max(ink, 0.30 * between));
     seen += sun_on_water() * (0.045 * share + share * 0.10 * disc + 1.5 * sun_on * disc);
     return seen + vec3(0.50, 0.58, 0.72) * shine * (0.25 + 0.9 * unit(hash_u(star))) * smoothstep(0.15, 0.55, swell_over(place * 1.7, screen.w * 1.3));
+}
+float swell(vec2 at, float t) { // 0..1, slow: a breath on a garden pond
+    return 0.5 + 0.20 * sin(dot(at, vec2(2.1, 3.7)) - t * 0.9) + 0.17 * sin(dot(at, vec2(-3.3, 5.1)) - t * 1.3) + 0.13 * sin(dot(at, vec2(6.7, 2.3)) - t * 1.7);
+}
+uniform sampler2DArray uStrewn; // strewn.glsl
+// The current as an ink brush draws it: combed noise (strewn.glsl), which goes with the water. It is combed one
+// way only, so it is laid down turned in WAYS ways, and the two next to that of the water are mixed.
+float combed(vec2 at, vec2 way, float lod) {
+    const float WAYS = 16.0;
+    float turn = fract(atan(way.y, way.x) / 3.14159265) * WAYS, part = fract(turn), sum = 0.0;
+    for (int k = 0; k < 2; k++) {
+        float a = mod(floor(turn) + float(k), WAYS) * 3.14159265 / WAYS;
+        vec2 along = vec2(cos(a), sin(a)), uv = vec2(dot(at, along), dot(at, vec2(-along.y, along.x))) / COMBED_M;
+        sum += (textureLod(uStrewn, vec3(uv, float(COMBED_LAYER)), lod).r - 0.5) * (k == 0 ? 1.0 - part : part);
+    }
+    return 0.5 + sum / length(vec2(1.0 - part, part)); // a mixture is flatter than each of the two
+}
+float threads(vec2 place, vec2 way, float speed, float px_m) {
+    float sum = 0.0, lod = max(log2(px_m / COMBED_M * float(STREWN_TEXELS)), 0.0);
+    for (int k = 0; k < 2; k++) { // two pictures in turn, each carried along for a while and then set back
+        float phase = fract(screen.w / 2.4 + 0.5 * float(k));
+        sum += combed(place - way * speed * 2.4 * (phase - 0.5) + float(k) * 5.3, way, lod) * (1.0 - abs(2.0 * phase - 1.0));
+    }
+    return sum;
+}
+// Stones as in the garden of the lane: rounded, each in a square of its own. x: 1 in the middle, 0 at the
+// edge, below 0 outside; y: a number of the stone; zw: the way its outline runs there
+vec4 boulder(vec2 place, float net_m, float share, uint salt) {
+    vec2 at = place / net_m;
+    at.x += 0.5 * mod(floor(at.y), 2.0);
+    vec2 cell = floor(at);
+    uint own = hash_at(ivec2(cell), salt), more = hash_u(own);
+    if (unit(own) > share) return vec4(-1.0, 0.0, 1.0, 0.0);
+    float size = 0.24 + 0.20 * unit(more), a = 6.28 * unit(hash_u(more));
+    vec2 aside = (vec2(more & 255u, (more >> 8) & 255u) / 255.0 - 0.5) * (1.0 - 2.0 * size) * 0.9;
+    vec2 v = at - cell - 0.5 - aside, d = vec2(cos(a), sin(a)), q = vec2(dot(v, d), dot(v, vec2(-d.y, d.x)) * 1.3) / size;
+    float turn = atan(q.y, q.x), far = length(q) * (1.0 + 0.07 * sin(3.0 * turn + a) + 0.04 * sin(5.0 * turn));
+    vec2 out_ = normalize(d * q.x + vec2(-d.y, d.x) * q.y * 1.3 + 1e-5);
+    return vec4(1.0 - far, unit(hash_u(more ^ 5u)), -out_.y, out_.x);
+}
+// the middle of the cell of boulder(): what is asked there is the same for the whole of a stone, and none is cut
+vec2 middle_of(vec2 place, float net_m) {
+    float row = floor(place.y / net_m), aside = 0.5 * mod(row, 2.0);
+    return vec2(floor(place.x / net_m + aside) + 0.5 - aside, row + 0.5) * net_m;
+}
+// The stones of the river, some half on its bank. Each stands whole or not at all: the water at the middle of its cell says it.
+const float RIVER_STONE_M = 1.5;
+vec4 river_stone(vec2 place) {
+    vec4 stone = boulder(place, RIVER_STONE_M, 0.24, 61u);
+    if (stone.x < -0.45) return stone;
+    vec2 xy = middle_of(place, RIVER_STONE_M) - mod(origin.xy, 1024.0);
+    vec4 water = water_at(xy);
+    if (height_at(xy) + water.x < origin.w + 0.18) return vec4(-1.0, 0.0, 1.0, 0.0); // the sea would cover a part of it: see sea_ends
+    return water.x > -0.9 && water.w > -0.3 && length(water.yz) > STILL_MPS ? stone : vec4(-1.0, 0.0, 1.0, 0.0);
 }

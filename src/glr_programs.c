@@ -26,7 +26,7 @@
     SHARED(LOOK_DEEP_M) SHARED(LOOK_FAST_MPS) SHARED(GRAIN_TEXELS)                                 \
     SHARED(STREWN_TEXELS) SHARED(STREWN_CELLS) SHARED(COMBED_LAYER) SHARED(LOOK_WATER_MM)          \
     SHARED(KOI_RING_MPS) SHARED(LAND_PLAIN) SHARED(LAND_BANK) SHARED(LAND_WILD)                    \
-    SHARED(LAND_CRACKED) SHARED(LOOK_SQUARE_M)                                             \
+    SHARED(LAND_CRACKED) SHARED(LOOK_SQUARE_M) SHARED(ORBIT_HALF_VIEW) SHARED(ORBIT_FAR_M)                                             \
     "#define STREWN_TALL 1.375\n#define COMBED_M 8.0\n"
 /* clang-format on */
 
@@ -85,6 +85,8 @@ static const char *const PROGRAMS[PROGRAM_COUNT] = {
     [PROGRAM_FIREFLIES] = "fireflies",
     [PROGRAM_BLOW] = "blow",
     [PROGRAM_BAMBOO] = "bamboo",
+    [PROGRAM_RAYS_TRACE] = "rays",
+    [PROGRAM_RAYS] = "rays",
     [PROGRAM_GLOW] = "glow",
     [PROGRAM_DEVELOP] = "develop",
     [PROGRAM_OVERLAY] = "overlay",
@@ -114,6 +116,7 @@ static const char *const DEFINED[PROGRAM_COUNT] = {
     [PROGRAM_LAND_SHADOW] = "#define DEPTH_ONLY\n",
     [PROGRAM_HER_UNDER_WHOLE] = "#define WHOLE\n",
     [PROGRAM_HER_WHOLE] = "#define WHOLE\n",
+    [PROGRAM_RAYS_TRACE] = "#define TRACE\n",
     [PROGRAM_PLAIN_LAND] = "#define LAND LAND_PLAIN\n",
     [PROGRAM_BANK_LAND] = "#define LAND LAND_BANK\n",
     [PROGRAM_WILD_LAND] = "#define LAND LAND_WILD\n",
