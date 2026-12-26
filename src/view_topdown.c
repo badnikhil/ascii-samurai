@@ -17,6 +17,7 @@
 /*  5 agents decide */
 /*  6 bodies */
 #include "colliders_draw.h"
+#include "villager_draw.h"
 /*  7 hero body */
 /*  8 vegetation */
 #include "grass_draw.h"
@@ -63,6 +64,7 @@ void view_topdown_draw(const ViewScene *scene, const ViewFrame *frame, ViewOut *
     /*  5 agents decide */
     /*  6 bodies */
     draw_entities(scene->sim, frame, out);
+    villagers_draw_topdown(&scene->sim->villagers, frame, out);
     stones_draw_topdown(&scene->sim->stones, &scene->sim->bodies, frame, out);
     colliders_draw_topdown(&scene->sim->colliders, &scene->sim->terrain, frame, out);
     /*  7 hero body */

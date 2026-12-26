@@ -43,9 +43,12 @@ typedef struct {      /* what she does with her trunk besides walking: all 0 is 
     float strides_hz; /* she steps no slower than that into a posture that she needs soon */
     bool stands_fast; /* a foot that is down stays, whether it is in its place or not, while its
                          leg reaches it */
+    float bow_rad;    /* bent forward from the hips, back straight */
+    float back_m;     /* the hips so far behind the feet, on a seat */
 } HeroStance;
 
 typedef struct {
+    const BodyBuild *build; /* borrowed: whose body it is, hers or a villager's */
     Skeleton body;
     HeroStance stance; /* set by whoever uses her arms, before hero_gait_step */
     Foot foot[SIDE_COUNT];
@@ -68,6 +71,9 @@ typedef struct {
 
 /* standing still at motion->pos, turned to motion->heading_rad */
 void hero_gait_stand(HeroGait *gait, const HeroMotion *motion, const EntitySurroundings *around);
+/* the same for another body than hers, which stays borrowed */
+void hero_gait_stand_as(HeroGait *gait, const BodyBuild *build, const HeroMotion *motion,
+                        const EntitySurroundings *around);
 /* one step, after the motion's own */
 void hero_gait_step(HeroGait *gait, const HeroMotion *motion, const EntitySurroundings *around,
                     float dt_s);

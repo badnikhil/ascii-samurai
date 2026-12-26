@@ -5,7 +5,6 @@
 #include "hero_feet.h"
 
 #define FOOT_ASIDE_M 0.065f /* off the middle line, when she stands */
-#define LEG_REACH_M (0.9995f * (THIGH_M + SHANK_M))
 #define FOOT_SWING_MIN_S 0.07f /* no foot is put down again sooner than this after it is lifted */
 
 /* 0 as its heel strikes */
@@ -35,8 +34,10 @@ Vec3 foot_landing_ground(const GaitStep *now, Vec2 at);
  * rim before the edge. */
 Vec3 foot_landing_ground_near(const GaitStep *now, Vec2 at, float rim_m);
 
+float leg_reach_m(const BodyBuild *build);
+
 /* how far to the side of a hip so high above it an ankle can be */
-float leg_level_reach(float height_m);
+float leg_level_reach(const BodyBuild *build, float height_m);
 
 /* `at`, or the place on the way there that is `radius_m` from the middle */
 Vec2 foot_landing_within(Vec2 middle, Vec2 at, float radius_m);

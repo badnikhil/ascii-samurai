@@ -40,6 +40,7 @@ float fold_m() {
     if (is_bandit_cloth(vStuff) && vWeave.z > 0.40) { // pulled from the shoulder and round the elbow, gathered at the belt
         return 0.0085 * ridge(round_ * 3.0 + 9.0 * vWeave.y + 1.4 * sin(7.0 * vWeave.y + float(vPart))) + 0.0040 * ridge(round_ * 7.0 - 5.0 * vWeave.y + 2.0 * sin(round_ + 11.0 * vWeave.y));
     }
+    if (is_folk_cloth(vStuff)) return 0.0050 * ridge(round_ * 5.0 + 1.2 * sin(down * 6.0 + float(vPart))) * smoothstep(0.0, 0.3, down);
     return 0.0;
 }
 // the way the surface faces with something so high upon it (Mikkelsen, Bump mapping unparametrized surfaces)
@@ -74,17 +75,18 @@ void main() {
     if (is_robe(vStuff)) tone *= silk_tone(dot(normal, key)) / tone_of(dot(normal, key));
     // the arm and the leg on the far side stand back
     float behind_m = dot(vPos.xy - her.xy, normalize(fwd.xy));
-    tone *= mix(1.0, 0.74, smoothstep(0.04, 0.30, behind_m));
+    if (is_folk(vStuff)) tone = max(tone * 0.80, vStuff == FOLK_FACE ? 0.42 : 0.0); // nobody is as bright as she is
+    else tone *= mix(1.0, 0.74, smoothstep(0.04, 0.30, behind_m));
     vec3 tint = mix(vec3(1.10, 1.18, 1.32), mix(vec3(1.0), lit_rgb.rgb / luminance(lit_rgb.rgb), 0.30) * 1.55, lit_rgb.w);
 
     float gleam = 0.0;
     vec3 colour = vec3(0.0);
-    if (vStuff < SCARF) {
+    if (vStuff < SCARF || is_folk(vStuff)) {
         colour = stuff_colour(vStuff, vPlace); // washed in the shade, its full colour in the light
         colour = mix(quiet(vStuff, colour), colour * (vStuff == HAKAMA ? 1.35 : 1.0), smoothstep(0.4, 0.9, tone));
     }
     float shine = pow(max(dot(normal, normalize(key + to_eye)), 0.0), 24.0);
-    if (vStuff >= SCARF) {
+    if (vStuff >= SCARF && !is_folk(vStuff)) {
         vec4 paint = armour_paint(vStuff, vPlace, vWeave, inside);
         colour = paint.rgb;
         if (vStuff == SCARF) { tone = mix(tone, 0.13 + 0.87 * smoothstep(-0.30, 0.65, dot(normal, key)), 0.6); tone = max(tone, 0.13); colour *= mix(0.62, 1.22, smoothstep(0.25, 0.95, tone)); } // paler along its folds

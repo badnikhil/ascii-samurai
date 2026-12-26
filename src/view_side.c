@@ -18,6 +18,7 @@
 /*  5 agents decide */
 /*  6 bodies */
 #include "colliders_draw.h"
+#include "villager_draw.h"
 /*  7 hero body */
 /*  8 vegetation */
 #include "grass_draw.h"
@@ -69,6 +70,7 @@ void view_side_draw(const ViewScene *scene, const ViewFrame *frame, ViewOut *out
     /*  5 agents decide */
     /*  6 bodies */
     draw_entities(scene->sim, frame, out);
+    villagers_draw_side(&scene->sim->villagers, frame, out);
     stones_draw_side(&scene->sim->stones, &scene->sim->bodies, frame, out);
     colliders_draw_side(&scene->sim->colliders, &scene->sim->terrain, frame, out);
     /*  7 hero body */

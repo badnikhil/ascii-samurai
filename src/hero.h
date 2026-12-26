@@ -96,7 +96,7 @@ float hero_grass_factor(float grass_m);
 
 /* Her body among the others. BODY_NONE for an entity that is no upright capsule, wider than it is
  * tall: then she meets none. */
-BodyId hero_body_add(Bodies *bodies, const Entity *hero);
+BodyId hero_body_add(Bodies *bodies, const Entity *hero, float mass_kg);
 void hero_body_carry(HeroBody body, const Entity *hero, float dt_s);
 /* After bodies_step: what she met has pushed her as hard as she pushed it. Then her step is taken
  * again from where she set out, along the way that left her. Only sideways: up and down her feet

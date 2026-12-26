@@ -423,11 +423,11 @@ static Vec2 at_most(Vec2 v, float limit) {
     return len > limit ? vec2_scale(v, limit / len) : v;
 }
 
-BodyId hero_body_add(Bodies *bodies, const Entity *hero) {
+BodyId hero_body_add(Bodies *bodies, const Entity *hero, float mass_kg) {
     BodySpawn body = { .pos = body_at(hero, hero->pos),
                        .radius_m = hero->radius_m,
                        .height_m = hero->height_m,
-                       .mass_kg = HERO_MASS_KG,
+                       .mass_kg = mass_kg,
                        .restitution = HERO_RESTITUTION,
                        .friction = HERO_FRICTION,
                        .kinematic = true };

@@ -8,6 +8,7 @@
 void sim_hero_apply_throw(Sim *sim, const Input *in);
 /* she as she sets out on the step; zeroed without a hero */
 Entity sim_hero_apply_input(Sim *sim, const Input *in, const SurfaceQuery *surface);
+void sim_hero_step_bow(Sim *sim, const Input *in);
 void sim_hero_carry_body(Sim *sim);
 void sim_hero_end_step(Sim *sim, const Entity *before);
 /* slot 7: her joints, the sword, the clothes and the bandits */
