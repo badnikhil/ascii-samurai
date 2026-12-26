@@ -181,6 +181,11 @@ static void note_times(App *app, HeadlessRun *run, int32_t frame) {
     run->cpu_ms[frame] = (float)(app->ms_step + app->ms_draw + app->ms_submit);
     run->sum_step_ms += app->ms_step;
     run->sum_draw_ms += app->ms_draw;
+    if (app->args.budget_ms > 0 && frame % SIM_HZ == 0) {
+        const Quality *q = &app->look.quality;
+        printf("%3d s: %5.2f ms, quality %.2f %.2f %.2f %.2f\n", frame / SIM_HZ, (double)q->work_ms,
+               (double)q->of[0], (double)q->of[1], (double)q->of[2], (double)q->of[3]);
+    }
 }
 
 static void dump_stills(const Args *a, int32_t frame) {
