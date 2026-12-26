@@ -14,6 +14,7 @@
 typedef struct {
     Vec2 at_m;
     double since_s;             /* sim_time_s when it was told */
+    float warmth;
     bool burns, burnt;          /* now, and before that, */
     bool burnt_by_its_own_hour; /* if nobody had told it anything before */
 } LampOrder;
@@ -28,6 +29,10 @@ typedef struct { /* zeroed: none */
 bool lamp_orders_light(LampOrders *orders, Vec2 at_m, double now_s);
 bool lamp_orders_put_out(LampOrders *orders, Vec2 at_m, double now_s);
 void lamp_orders_forget(LampOrders *orders); /* all of them keep their own hours again */
+
+/* What comes near warms a lamp that is out: 0 not at all .. 1, and its wick glows, before it is lit.
+ * Only for a lamp that was told something before. */
+void lamp_orders_warm(LampOrders *orders, Vec2 at_m, float warmth);
 
 /* 0 out, 1 burning, for a moment more while it flares; `own` is what its house makes of the hour */
 float lamp_orders_lit(const LampOrders *orders, Vec2 at_m, double now_s, float own);

@@ -11,6 +11,7 @@ wind 0.8 0.2
 lens 36
 lead 3
 length 22
+dry
 
 eye 0  1.0 6.1 1.5   8.9 19.8 2.3
 
@@ -66,6 +67,12 @@ light by:3.0  4.489 18.623
 light by:2.6  7.501 14.648
 light by:2.2  6.248 12.364
 light by:1.6  2.829 10.210
+
+# she turns to the next one, and it answers
+look by:3.4  8.003 20.498 1.9
+look by:4.6  7.501 14.648 1.8
+look by:3.0  2.829 10.210 1.8
+ahead 16.7
 
 out 19.10  2.829 10.210
 out 19.30  6.248 12.364

@@ -19,6 +19,7 @@
 #include "fight_sounds.h"
 #include "footsteps.h"
 #include "koi_sounds.h"
+#include "lamp_sounds.h"
 #include "sim.h"
 #include "skim_sounds.h"
 #include "sound.h"
@@ -37,12 +38,14 @@ typedef struct {
     FightSounds fight;
     KoiSounds koi;
     WhetSounds whet;
+    LampSounds lamps;
 } Hearing;
 
 typedef struct { /* borrowed for a call */
     const Sim *sim;
     Vec2 screen_right; /* as Ears.right */
     PavedAt paved_at;  /* or NULL */
+    const Vec3 *ears_at; /* NULL: her head; else a microphone that goes its own way */
 } HearingFrom;
 
 /* without a hero: a head's height over the middle of the ground */

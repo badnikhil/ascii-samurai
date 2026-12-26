@@ -94,7 +94,7 @@ TEST_F(Bank, her_fight_is_heard_as_it_happens) {
     for (int32_t i = 0; i < LONGEST_S * SIM_HZ && tale->beat != BEAT_THEY_LIE; i++) {
         sim_step(&fixture->sim, &none);
         SoundStep heard;
-        hearing_step(&fixture->hearing, &(HearingFrom){ sim, { 1, 0 }, NULL }, &heard);
+        hearing_step(&fixture->hearing, &(HearingFrom){ sim, { 1, 0 }, NULL, NULL }, &heard);
         CHECK(all_blows_heard(&fixture->hearing.fight, &sim->duel.fight, &heard));
         const float loud = played(&sound, &heard, &bent);
         steps++;
@@ -128,7 +128,7 @@ TEST_F(Bank, her_fight_is_heard_as_it_happens) {
         const int32_t was = sim->bandits.knocks;
         sim_step(&fixture->sim, &none);
         SoundStep heard;
-        hearing_step(&fixture->hearing, &(HearingFrom){ sim, { 1, 0 }, NULL }, &heard);
+        hearing_step(&fixture->hearing, &(HearingFrom){ sim, { 1, 0 }, NULL, NULL }, &heard);
         thuds += sim->bandits.knocks > was && heard.strike_count > 0;
     }
     CHECK(sim->bandits.knocks - knocks >= 3 && thuds >= 3);

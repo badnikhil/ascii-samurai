@@ -88,6 +88,7 @@ void hearing_init(Hearing *hearing, const Sim *sim) {
     fight_sounds_init(&hearing->fight, sim_seed(sim));
     koi_sounds_init(&hearing->koi, &sim->koi_catch, sim_seed(sim) + 5);
     whet_sounds_init(&hearing->whet, sim_seed(sim));
+    lamp_sounds_init(&hearing->lamps, sim_seed(sim) + 6, sim_time_s(sim));
 }
 
 /* From her leap until they lie, all else is almost silent; what is struck in it is heard as ever.
@@ -152,6 +153,9 @@ void hearing_step(Hearing *hearing, const HearingFrom *from, SoundStep *out) {
     footsteps_hear(&hearing->steps, from->sim, from->paved_at, &ears, out);
     bandit_sounds_hear(&hearing->bandits, from->sim, from->paved_at, &ears, out);
     stone_sounds_hear(&hearing->stones, from->sim, from->paved_at, &ears, out);
+    const LampsHeard lamps = { &from->sim->lamp_orders, &from->sim->terrain,
+                               sim_time_s(from->sim) };
+    lamp_sounds_hear(&hearing->lamps, &lamps, &ears, out);
     koi_sounds_hear(&hearing->koi, &from->sim->koi_catch, &ears, out);
     deer_sounds_hear(&hearing->deer, from->sim, from->paved_at, &ears, out);
     skim_sounds_hear(&hearing->skim, &from->sim->skim, &ears, out);
@@ -169,6 +173,9 @@ void hearing_step(Hearing *hearing, const HearingFrom *from, SoundStep *out) {
 
 Ears hearing_ears(const HearingFrom *from) {
     const Sim *sim = from->sim;
+    if (from->ears_at) {
+        return (Ears){ *from->ears_at, from->screen_right };
+    }
     Vec3 at = sim->gait.body.joint[JOINT_HEAD];
     if (sim->hero_entity == SIM_NO_HERO) {
         at = (Vec3){ 0.5f * sim->terrain.last_x_m, 0.5f * sim->terrain.last_y_m, 0 };
@@ -182,7 +189,7 @@ static void hear_wind(const HearingFrom *from, const Ears *ears, SoundBed *out) 
     const Sim *sim = from->sim;
     const float height_m = ears->at.z - terrain_height(&sim->terrain, ears->at.x, ears->at.y);
     const float share = wind_height_factor(height_m, WIND_ROUGHNESS_SHORT_GRASS_M);
-    const Vec3 goes = sim_hero_motion(sim).vel;
+    const Vec3 goes = from->ears_at ? (Vec3){ 0 } : sim_hero_motion(sim).vel;
     const Vec2 past = vec2_sub(vec2_scale(wind_at_ref(&sim->wind, ears->at.x, ears->at.y), share),
                                vec2_scale((Vec2){ goes.x, goes.y }, OWN_WIND_NOTICED));
     const float speed_mps = fmaxf(vec2_len(past), WIND_CALM_MPS);

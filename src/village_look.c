@@ -58,7 +58,7 @@ void village_look_collect(VillageLook *look, const Village *village, const Terra
 static void tie_paper_to_lamps(VillageLook *look, int32_t first_face, int32_t first_lamp) {
     for (int32_t i = first_face; i < look->face_count - look->cut_count; i++) {
         VillageFace *face = &look->faces[i];
-        if (face->stuff != FACE_PAPER || face->glow == 0) {
+        if ((face->stuff != FACE_PAPER && face->stuff != FACE_LANTERN) || face->glow == 0) {
             continue;
         }
         const Vec3 middle = vec3_lerp(face->corner[0], face->corner[3], 0.5f);

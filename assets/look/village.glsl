@@ -1,7 +1,7 @@
 // The village: flat faces of wood, thatch, paper and stone. A letter belongs to its place on its face; on every
 // face they are counted so that whole ones fit. Farther away one letter stands where four stood.
 const int DARK = 0, TIMBER = 1, BOARDS = 2, THATCH = 3, THATCH_END = 4, BUNDLE = 5, PLASTER = 6, PAPER = 7, DOOR = 8;
-const int TILE = 9, BLOCK = 10, SOIL = 11, LEAF = 12, FISH = 13, RED = 14, CANE = 15, WHITE = 16, LOGS = 17, STEP = 18; // as FaceStuff
+const int TILE = 9, BLOCK = 10, SOIL = 11, LEAF = 12, FISH = 13, RED = 14, CANE = 15, WHITE = 16, LOGS = 17, STEP = 18, ON_RIBS = 19; // as FaceStuff
 #ifdef VERTEX
 layout(location = 0) in vec3 aAboveLeft;
 layout(location = 1) in vec3 aAboveRight;
@@ -118,7 +118,7 @@ Letter letter_of(vec2 cell, vec2 count, vec2 at_m, uint seed) {
     if (vStuff == CANE) return Letter(is_long ? 29.0 : 92.0, mix(BAMBOO_IS, STRAW_IS, 0.6 * unit(vSeed)), 1.0);
     if (vStuff == LEAF) return Letter(one_of(GREEN, vSeed), mix(vec3(0.16, 0.38, 0.10), vec3(0.36, 0.62, 0.20), unit(hash_u(vSeed))), 1.0);
     if (vStuff == FISH) return Letter((seed & 1u) == 0u ? 8.0 : 9.0, vec3(0.74, 0.78, 0.84), 1.5 * uneven); // ( ) : scales
-    if (vStuff == WHITE) return Letter(58.0, vec3(0.95, 0.95, 0.92), 1.2); // Z
+    if (vStuff == WHITE) return Letter((vSeed & 1u) == 0u ? 28.0 : 30.0, vec3(0.95, 0.95, 0.92), 1.2); // < >: folded paper
     return Letter(0.0, vec3(0.10, 0.10, 0.13), 0.5);
 }
 
@@ -138,6 +138,26 @@ vec3 paper(vec2 dx_m, vec2 dy_m, vec3 stage) {
     vec3 sign = mix(max(lit, SHOJI_IS * stage * 0.25), SHOJI_IS * (0.86 + 0.14 * stage) * 0.42, day);
     float ink = glyph_ink(eight_of(PANE, seed), q - cell, dx_m / clear_m * letters, dy_m / clear_m * letters, 0.5); // 8 & @ #
     return mix(fill, sign, ink);
+}
+
+// Paper on ribs of bamboo: rows of = and -, and on it, painted dark, a crest: three leaves in a ring. The signs are too
+// small and too even to be read as text.
+vec3 paper_on_ribs(vec2 dx_m, vec2 dy_m, vec3 stage) {
+    float px_m = length(dy_m) + 1e-5, day = 1.0 - paper_lit(0u);
+    vec2 cells = max(floor(vSize / max(vec2(0.0165, 0.0230), vec2(4.0, 6.0) * px_m) + 0.5), 1.0), q = vAt / vSize * cells, cell = floor(q);
+    vec2 at = ((cell + 0.5) / cells - 0.5) * vSize;
+    float r = length(at), leaf = cos(1.5 * atan(at.x, at.y)), big = 0.115 * step(12.0, cells.x);
+    bool is_ring = r < big && r > big * 0.80, is_leaf = r > big * 0.10 && r < big * 0.68 * abs(leaf);
+    bool is_rib = mod(cell.y, 3.0) < 0.5;
+    float tone = 0.45 + 0.75 * exp(-14.0 * dot(at, at)); // the flame is behind the middle
+    vec3 hot = mix(SHOJI_DARK, SHOJI_HOT, clamp(tone - 0.2, 0.0, 1.0)) * tone * 1.10 * vGlow;
+    vec3 fill = mix(max(hot * 0.42, NIGHT_BODY), vec3(0.20, 0.18, 0.14) * 0.8, day);
+    vec3 plain = mix(max(hot, SHOJI_IS * stage * 0.20), SHOJI_IS * 0.40, day) * (is_rib ? 0.55 : 1.0);
+    vec3 paint = mix(max(vec3(0.30, 0.035, 0.012) * vGlow, RED_IS * stage * 0.16), RED_IS * 0.25, day);
+    bool is_crest = is_ring || is_leaf;
+    float sign = is_crest ? (is_ring ? 79.0 : 10.0) : is_rib ? 29.0 : 13.0; // o * = -
+    float ink = glyph_ink(sign, q - cell, dx_m / vSize * cells, dy_m / vSize * cells, 0.5);
+    return mix(is_crest ? paint * 0.35 : fill, is_crest ? paint : plain, ink);
 }
 
 // a flat stone, worn: a line of signs along its rim, a few thrown inside
@@ -199,6 +219,7 @@ void main() {
     vec3 normal = dot(vNormal, eye.xyz - vPos) < 0.0 ? -vNormal : vNormal;
     vec3 stage = stage_of(middle + normal * 0.03, normal);
     stage += mix(vec3(0.10, 0.12, 0.16), vec3(0.62, 0.60, 0.57) * horizon.w, lit_rgb.w) * (0.35 + 0.65 * abs(dot(normal, fwd.xyz))); // the side to the eye is never quite black
+    if (vStuff == ON_RIBS) { outColour = vec4(paper_on_ribs(dx_m, dy_m, stage) * world_left(true), 1.0); return; }
     if (vStuff == PAPER) { outColour = vec4(paper(dx_m, dy_m, stage) * world_left(true), 1.0); return; }
     if (vStuff == STEP) {
         outColour = flat_stone(dx_m, dy_m, stage) * vec4(vec3(world_left()), 1.0);
