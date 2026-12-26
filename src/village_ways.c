@@ -254,11 +254,11 @@ static void add_bench_and_well(const Survey *s) {
     for (int32_t k = 0, found = 0; village->has_well && k < 12 && found < 2; k++) {
         const float turn = TAU_F * (float)((k * 5) % 12) / 12;
         const Vec2 way = { cosf(turn), sinf(turn) };
-        const Vec2 before = vec2_add(village->well.at_m, vec2_scale(way, 1.6f));
+        const Vec2 before = vec2_add(village->well.at_m, vec2_scale(way, 1.85f));
         const int32_t had = s->ways->spot_count;
         add_spot(s,
                  /* sideways: one pail of his pole before him and one behind */
-                 (VillageSpot){ SPOT_WELL, vec2_add(village->well.at_m, vec2_scale(way, 1.25f)),
+                 (VillageSpot){ SPOT_WELL, vec2_add(village->well.at_m, vec2_scale(way, 1.42f)),
                                 remainderf(turn + 0.5f * PI_F, TAU_F), 0, -1, 0, false, before },
                  before);
         found += s->ways->spot_count > had;

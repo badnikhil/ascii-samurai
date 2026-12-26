@@ -27,7 +27,7 @@ void look_tapers_collect(LookScene *look, const Villagers *folk, float alpha) {
 static void add_flame(SolidMesh *things, Vec3 at, uint8_t lamp) {
     enum { RINGS = 4, COLS = 6 };
     static const Vec2 SHAPE[RINGS] = {
-        { 0.002f, 0.115f }, { 0.018f, 0.070f }, { 0.026f, 0.030f }, { 0.006f, 0.0f }
+        { 0.002f, 0.150f }, { 0.020f, 0.090f }, { 0.031f, 0.040f }, { 0.006f, 0.0f }
     };
     MeshRing rings[RINGS];
     for (int32_t i = 0; i < RINGS; i++) {
@@ -38,7 +38,7 @@ static void add_flame(SolidMesh *things, Vec3 at, uint8_t lamp) {
     Vec3 points[RINGS * COLS];
     mesh_net_round(rings, RINGS, COLS, points);
     const int32_t vertex = things->vertex_count, letter = things->letter_count;
-    const MeshNet net = { points, COLS, RINGS, true, SET_FLAME, MESH_KEPT + 9 };
+    const MeshNet net = { points, COLS, RINGS, true, THING_FIRE, MESH_KEPT + 9 };
     mesh_add_net(things, &net);
     mesh_add_letters(things, &net, (Vec2){ 0.6f * SIGN_M, SIGN_M });
     for (int32_t i = vertex; i < things->vertex_count; i++) {
@@ -46,6 +46,5 @@ static void add_flame(SolidMesh *things, Vec3 at, uint8_t lamp) {
     }
     for (int32_t i = letter; i < things->letter_count; i++) {
         things->letters[i].lamp = lamp;
-        things->letters[i].place.y = 1; /* how bright */
     }
 }

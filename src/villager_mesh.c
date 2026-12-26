@@ -83,7 +83,8 @@ void villager_mesh_add(SolidMesh *mesh, const Villager *v, Vec3 origin, float al
     if (v->tool == TOOL_STICK || v->tool == TOOL_TAPER) {
         const Vec3 grip = vec3_lerp(v->load.prev_grip, v->load.grip, alpha);
         add_rod(&f, grip, vec3_lerp(v->load.prev_foot, v->load.foot, alpha),
-                (Vec2){ 0.019f, 0.014f }, FOLK_WOOD);
+                v->tool == TOOL_TAPER ? (Vec2){ 0.010f, 0.014f } : (Vec2){ 0.019f, 0.014f },
+                FOLK_WOOD);
     } else if (v->tool == TOOL_PACK) {
         add_pack(&f);
     } else if (v->tool == TOOL_POLE) {
