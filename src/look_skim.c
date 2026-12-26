@@ -14,6 +14,8 @@
 #define DROPS_LAST_S 0.7f
 #define RING_PUSH 2.2f
 #define SLAP_M 0.11f
+#define WAKE_M 0.08f
+#define WAKE_PUSH 0.12f
 #define PLOP_M 0.14f
 #define FIELD_AHEAD_M 9.0f
 #define SHE_IS_THERE_M 4.0f
@@ -97,6 +99,10 @@ static void ring(LookScene *look, const Skim *skim, uint32_t step) {
         if (vec2_len(vec2_sub(her, skim->thrown_from)) < SHE_IS_THERE_M) {
             look->rings.centre = vec2_add(skim->thrown_from, vec2_scale(skim->way, FIELD_AHEAD_M));
         }
+    }
+    if (skim->flies && skim->flight.is_wet) { /* at last it glides: a wake of small ones */
+        look_rings_drop(&look->rings, (Vec2){ skim->flight.at.x, skim->flight.at.y }, WAKE_M,
+                        WAKE_PUSH);
     }
     for (; look->skim.rung != skim->touched; look->skim.rung++) {
         const SkimTouch *touch = &skim->touches[look->skim.rung % SKIM_TOUCHES];

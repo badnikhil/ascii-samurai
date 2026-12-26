@@ -11,10 +11,11 @@
 /* By the whole lever a stone thrown by hand, some 12 turns a second, would lie on its side after
  * the second touch, and real ones do not. No measured value was found: fitted, so that a good throw
  * leaps 6 to 10 times. The slowest speed that still leaps does not depend on it. */
-#define LEVER 0.2f
+#define LEVER 0.15f
 #define NEAR_WATER_PARTS 128 /* of a step at 60 Hz: a touch lasts some 10 ms */
 #define SUNK_RADII 1.0f      /* its middle so deep: the water has closed over it */
 #define LEVEL 1e-3f
+#define GRAZED_NS 0.02f /* less than that is no touch: a wave of a millimetre */
 
 typedef struct {
     float area_m2;
@@ -61,7 +62,7 @@ SkimEvent skim_step(SkimFlight *f, float water_m, float dt_s) {
         if (f->at.z < water_m - SUNK_RADII * f->shape.radius_m) {
             return SKIM_SANK;
         }
-        if (was_wet && !f->is_wet) {
+        if (was_wet && !f->is_wet && f->push_ns > GRAZED_NS) {
             event = SKIM_TOUCHED;
         }
     }
@@ -89,9 +90,10 @@ static void feel_push(SkimFlight *f, float water_m, float dt_s) {
     const Wetted wet = wetted_part(&f->shape, low_m, steep);
     const float speed = vec3_len(f->vel), flat = flatness(&f->shape);
     const float half_rho_s = 0.5f * WATER_DENSITY_KGM3 * wet.area_m2;
-    /* what is not flat of it is a ball, which the water only holds back */
+    /* what is not flat of it is a ball, which the water only holds back; of a thin stone it is its
+     * rim, thin and mostly behind the edge where the water leaves it: so the square */
     const Vec3 face = vec3_scale(f->up, -half_rho_s * flat * speed * vec3_dot(f->vel, f->up));
-    const Vec3 drag = vec3_scale(f->vel, -half_rho_s * (1 - flat) * speed * 0.47f);
+    const Vec3 drag = vec3_scale(f->vel, -half_rho_s * (1 - flat) * (1 - flat) * speed * 0.47f);
     const Vec3 push_ns = vec3_scale(vec3_add(face, drag), dt_s);
     f->vel = vec3_add(f->vel, vec3_scale(push_ns, 1 / f->shape.mass_kg));
     f->push_ns += vec3_len(push_ns);

@@ -8,7 +8,7 @@
 #include "skim_flight.h"
 
 #define RAD (PI_F / 180)
-#define HAND_M 0.7f
+#define RELEASED_M 0.5f
 #define TURNS(per_s) (TAU_F * (per_s))
 #define LEAPS_MAX 40
 
@@ -24,7 +24,7 @@ static const StoneShape FLAT = { 0.045f, 0.016f, 0.18f };
 /* over still water, the way going east */
 static Way fly(const StoneShape *shape, Vec3 vel, float attack_deg, float turns_per_s) {
     Way way = { 0 };
-    SkimFlight f = skim_begin(shape, (Vec3){ 0, 0, HAND_M }, vel);
+    SkimFlight f = skim_begin(shape, (Vec3){ 0, 0, RELEASED_M }, vel);
     skim_set_attitude(&f, attack_deg * RAD, 0, TURNS(turns_per_s));
     for (int32_t i = 0; i < 20 * SIM_HZ && !way.sank && way.leaps < LEAPS_MAX; i++) {
         const SkimEvent event = skim_step(&f, 0, SIM_DT_S);
@@ -45,7 +45,7 @@ static Vec3 thrown(float speed_mps, float rise_deg) {
 }
 
 TEST(a_good_throw_leaps_often_and_ever_shorter) {
-    const Way way = fly(&FLAT, thrown(14, -3), 18, 13);
+    const Way way = fly(&FLAT, thrown(11.5f, -3), 15, 14);
     CHECK(way.leaps >= 6);
     CHECK(way.sank);
     CHECK(!way.gained);
@@ -93,14 +93,15 @@ TEST(least_speed_is_needed_at_some_20_degrees) {
 
 typedef struct {
     Scene scene;
-    float hand_mps; /* the fastest */
+    Vec3 hand_mps; /* as the stone left it */
+    Vec3 stone_mps;
+    float hand_up_m;
 } Pond;
 
 static bool pond_setup(Pond *pond) {
     const SceneConfig config = {
         .def = scene_find("skim"), .sim = { .seed = 7 }, .view = VIEW_WORLD, .cells_per_metre = 8
     };
-    pond->hand_mps = 0;
     return scene_init(&pond->scene, &config);
 }
 static void pond_teardown(Pond *pond) {
@@ -110,10 +111,16 @@ FIXTURE(Pond, pond_setup, pond_teardown)
 
 static void run(Pond *pond, Input in, int32_t steps) {
     for (int32_t i = 0; i < steps; i++) {
-        const Vec3 was = skim_pose_hand(&pond->scene.sim.gait.body, 1);
+        const Sim *sim = &pond->scene.sim;
+        const Vec3 was = skim_pose_hand(&sim->gait.body, 1);
+        const int32_t thrown_before = sim->skim.thrown;
         scene_step(&pond->scene, &in);
-        const Vec3 by = vec3_sub(skim_pose_hand(&pond->scene.sim.gait.body, 1), was);
-        pond->hand_mps = fmaxf(pond->hand_mps, vec3_len(by) * SIM_HZ);
+        if (sim->skim.thrown != thrown_before) {
+            const Vec3 hand = skim_pose_hand(&sim->gait.body, 1);
+            pond->hand_mps = vec3_scale(vec3_sub(hand, was), SIM_HZ);
+            pond->stone_mps = sim->skim.flight.vel;
+            pond->hand_up_m = hand.z - sim->biomes.pond_level_m;
+        }
         in.pressed[ACT_THROW] = in.pressed[ACT_INTERACT] = false;
     }
 }
@@ -123,7 +130,6 @@ static void press_for(Pond *pond, int32_t steps) {
     in.aim = (Vec2){ 0, 1 }; /* up the picture: over the water */
     in.held[ACT_THROW] = in.pressed[ACT_THROW] = true;
     run(pond, in, steps);
-    pond->hand_mps = 0;
     in.held[ACT_THROW] = in.pressed[ACT_THROW] = false;
     in.released[ACT_THROW] = true;
     run(pond, in, 1);
@@ -150,12 +156,29 @@ TEST_F(Pond, she_picks_one_up_and_skips_it) {
     CHECK(takes_a_stone(fixture, FLAT));
     const int32_t bodies = fixture->scene.sim.stones.thrown;
     press_for(fixture, 54);
-    CHECK(skim->touched >= 6);
+    CHECK(skim->touched >= 7); /* the last one is the plop */
     CHECK(!skim->has_stone && !skim->flies);
     CHECK_INT(fixture->scene.sim.stones.thrown,
               bodies); /* it sank, and none of the old ones flew */
-    printf("touched %u times, hand %.1f m/s\n", skim->touched, (double)fixture->hand_mps);
-    CHECK_NEAR(fixture->hand_mps, 14, 4); /* the arm is as fast as the stone that leaves it */
+    printf("touched %u times, left the hand %.2f m over the water\n", skim->touched,
+           (double)fixture->hand_up_m);
+    const Vec3 her = fixture->scene.sim.world.ents[fixture->scene.marker].pos;
+    for (uint32_t i = 0; i < skim->touched; i++) {
+        const SkimTouch *touch = &skim->touches[i];
+        printf("  %.2f m away, aside %.2f, %.2f J, step %u\n",
+               (double)hypotf(touch->at.x - her.x, touch->at.y - her.y),
+               (double)(skim->way.x * (touch->at.y - her.y) - skim->way.y * (touch->at.x - her.x)),
+               (double)touch->energy_j, touch->step);
+    }
+    /* the hand goes as fast as the stone that leaves it, and the same way */
+    const float hand = vec3_len(fixture->hand_mps), stone = vec3_len(fixture->stone_mps);
+    printf("hand %.1f m/s, stone %.1f, %.0f degrees apart\n", (double)hand, (double)stone,
+           (double)(remainderf(atan2f(fixture->hand_mps.y, fixture->hand_mps.x) -
+                                   atan2f(fixture->stone_mps.y, fixture->stone_mps.x),
+                               TAU_F) /
+                    RAD));
+    CHECK_NEAR(hand, stone, 3);
+    CHECK(vec3_dot(fixture->hand_mps, fixture->stone_mps) > 0.93f * hand * stone);
 }
 
 TEST_F(Pond, a_short_press_is_a_toss_that_plunges) {

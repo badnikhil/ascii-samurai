@@ -18,14 +18,14 @@ static const float POSTURE[][SKIM_CHANNELS] = {
     [POSTURE_FREE]   = { 0,         0,        0,     0,     0,       -20 * DEG, -60 * DEG, 0.48f, 0,         0,   60 * DEG, -60 * DEG, 0.48f, 0,     0 },
     [POSTURE_BENT]   = { 12 * DEG,  22 * DEG, 1.05f, 0.40f, -0.34f,  -5 * DEG,  -60 * DEG, 0.50f, 0,         1,   15 * DEG, -50 * DEG, 0.40f, 0.6f,  1 },
     [POSTURE_HOLDS]  = { 0,         0,        0.02f, 0.02f, 0,       -12 * DEG, -52 * DEG, 0.34f, 25 * DEG,  1,   60 * DEG, -60 * DEG, 0.48f, 0,     0 },
-    [POSTURE_WOUND]  = { -42 * DEG, -72 * DEG, 0.10f, 0.15f, -0.56f, -82 * DEG, -20 * DEG, 0.40f, -48 * DEG, 1,   58 * DEG, -14 * DEG, 0.46f, 0.9f,  0 },
-    [POSTURE_THROWN] = { 34 * DEG,  58 * DEG, 0.36f, 0.20f, -0.60f,   38 * DEG, -12 * DEG, 0.46f, 40 * DEG,  1,  118 * DEG, -52 * DEG, 0.36f, 0.9f,  0 },
+    [POSTURE_WOUND]  = { -42 * DEG, -72 * DEG, 0.12f, 0.24f, -0.70f, -82 * DEG, -20 * DEG, 0.40f, -48 * DEG, 1,   58 * DEG, -14 * DEG, 0.46f, 0.9f,  0 },
+    [POSTURE_THROWN] = { 34 * DEG,  58 * DEG, 0.44f, 0.25f, -0.70f,   38 * DEG, -12 * DEG, 0.46f, 40 * DEG,  1,  118 * DEG, -52 * DEG, 0.36f, 0.9f,  0 },
 };
 /* of the throw: when each part sets out and how long it takes */
 static const struct { float from_s, takes_s; } SWINGS[SKIM_CHANNELS] = {
-    [SKIM_PELVIS] = { 0, 0.20f },         [SKIM_CHEST] = { 0.03f, 0.25f },
+    [SKIM_PELVIS] = { 0, 0.32f },         [SKIM_CHEST] = { 0.05f, 0.43f },
     [SKIM_LEAN] = { 0, 0.30f },           [SKIM_SINK] = { 0, 0.20f },
-    [SKIM_SPLIT] = { 0, 0.30f },          [SKIM_AROUND] = { 0.08f, 0.24f },
+    [SKIM_SPLIT] = { 0, 0.30f },          [SKIM_AROUND] = { 0.05f, 0.43f },
     [SKIM_RAISED] = { 0.05f, 0.34f },     [SKIM_REACH] = { 0.06f, 0.14f },
     [SKIM_WRIST] = { 0.14f, 0.12f },      [SKIM_ARM] = { 0, 0.05f },
     [SKIM_LEFT_AROUND] = { 0, 0.30f },    [SKIM_LEFT_RAISED] = { 0, 0.30f },
@@ -34,7 +34,7 @@ static const struct { float from_s, takes_s; } SWINGS[SKIM_CHANNELS] = {
 };
 /* clang-format on */
 /* At the release the arm is low and stretched, whatever it does before and after. */
-#define LOW_RAISED (-37 * DEG)
+#define LOW_RAISED (-43 * DEG)
 
 typedef struct {
     float around, raised, reach_m, wrist, weight;

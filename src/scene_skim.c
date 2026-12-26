@@ -20,7 +20,7 @@ const SceneDef scene_skim = {
     .ground = SIM_GROUND_ISLAND,
     .setup = setup,
     .placed = stand_at_shore,
-    .moon_hangs = { 0.001f, 0.088f }, /* where a good throw ends, 10 to 12 m before her */
+    .moon_hangs = { -0.003f, 0.116f }, /* where a good throw patters out, 14 m before her */
     .places = { { "home", { ISLAND_HOME_X_M, ISLAND_HOME_Y_M } } },
 };
 

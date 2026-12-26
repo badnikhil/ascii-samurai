@@ -36,8 +36,8 @@ typedef enum { POSTURE_FREE, POSTURE_BENT, POSTURE_HOLDS, POSTURE_WOUND, POSTURE
 
 #define SKIM_BEND_S 0.62f    /* until her hand is at the stone */
 #define SKIM_RELEASE_S 0.20f /* from the key let go until the stone leaves her hand */
-#define SKIM_FLING_S 0.42f   /* and until her arm has swung out */
-#define SKIM_RECOVER_S 0.75f
+#define SKIM_FLING_S 0.48f   /* and until her arm has swung out */
+#define SKIM_RECOVER_S 1.0f
 
 typedef struct {
     Glide channel[SKIM_CHANNELS]; /* per second */
