@@ -253,7 +253,8 @@ TEST(cloth_lies_on_a_limb_and_falls_away_beside_it) {
     static const Vec2 FORWARD[2] = { { 1, 0 }, { 1, 0 } };
     static Cloth cloth;
     const ClothPiece row = { .cols = 2, .rows = 1 };
-    const LimbRound limb = { { 0, 0, 0 }, { 1, 0, 0 }, { 0, 1, 0 }, FORWARD, 0.1f };
+    const LimbRound limb = { { 0, 0, 0 }, { 1, 0, 0 }, { 0, 1, 0 }, FORWARD, 0.1f,
+                             { 0, 0 },    { 0, 0 },    0,           2 };
     cloth.pos[0] = (Vec3){ -0.2f, 0, 0 };
     cloth.pos[1] = (Vec3){ -0.2f, 0.35f, 0 };
     cloth_keep_round(&cloth, &row, 0, limb);

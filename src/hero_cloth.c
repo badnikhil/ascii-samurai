@@ -32,7 +32,8 @@
 #define SCARF_ROWS 9
 #define SCARF_WIDE_M 0.105f /* spread out; it is gathered in the knot */
 #define SCARF_KNOT_WIDE 0.40f
-static const float SCARF_LENGTH_M[2] = { 0.80f, 0.60f }; /* the long end and the short one */
+#define SCARF_KG_M2 2.4f /* its folds shelter each other: at a walk it hangs, a run lifts it */
+static const float SCARF_LENGTH_M[2] = { 0.90f, 0.70f }; /* the long end and the short one */
 
 #define SETTLE_STEPS 40
 
@@ -75,12 +76,12 @@ static const OutfitCloth CLOTHS[] = {
         { LOWER_BODY, 0.05f } },
     [KIND_HAKAMA] = { /* silk, with the depth of its pleats */
         { .cols = HAKAMA_COLS, .rows = HAKAMA_ROWS, .closed = true, .held_rows = 1,
-          .fold = HAKAMA_FOLD, .bend = 0.6f, .damping_per_s = 1.6f,
+          .fold = HAKAMA_FOLD, .bend = 0.6f, .damping_per_s = 2.0f,
           .drag_per_m = DRAG_PER_M(0.24f) },
         { LOWER_BODY, 0.02f } },
     [KIND_SCARF] = { /* wool, laid double */
         { .cols = SCARF_COLS, .rows = SCARF_ROWS, .held_rows = 1, .fold = 0.72f, .bend = 0.6f,
-          .damping_per_s = 1.5f, .drag_per_m = DRAG_PER_M(0.45f) },
+          .damping_per_s = 1.5f, .drag_per_m = DRAG_PER_M(SCARF_KG_M2) },
         { UPPER_BODY | LOWER_BODY | ARMS, 0.058f } },
 };
 static const struct {
@@ -116,6 +117,7 @@ static void hold_to_body(HeroCloth *outfit, const BodyPose *pose);
 static void feel_wind(HeroCloth *outfit, const Skeleton *body, const WindField *wind,
                       const float *ground_m);
 static void find_eddies(Vec2 *eddies, const HeroCloth *outfit, const WindField *wind);
+static void keep_scarf_low(Cloth *cloth);
 static void keep_above_ground(Cloth *cloth, const float *ground_m);
 
 void hero_cloth_dress(HeroCloth *outfit, const Skeleton *body) {
@@ -342,6 +344,7 @@ static void move_with_body(HeroCloth *outfit, const Skeleton *body, const float 
         if (outfit->tail_low) {
             keep_tail_under_hat(outfit, &pose);
         }
+        keep_scarf_low(cloth);
         if (ground_m) {
             keep_above_ground(cloth, ground_m);
         }
@@ -418,6 +421,18 @@ static void find_eddies(Vec2 *eddies, const HeroCloth *outfit, const WindField *
     for (int32_t i = below; i < count; i++) {
         eddies[i].y += (noise2(x[i] * larger, y[i] * larger, EDDY_SEED + 3) - 0.5f) *
                        (GUST_SPREAD / NOISE_SPREAD);
+    }
+}
+
+/* The ends of the scarf never rise over their knot, or from the camera they stand on her head. */
+static void keep_scarf_low(Cloth *cloth) {
+    for (int32_t part = OUTFIT_SCARF_LONG; part <= OUTFIT_SCARF_SHORT; part++) {
+        const ClothPiece *piece = &cloth->pieces[part];
+        const float knot_m = cloth->pos[piece->first].z;
+        for (int32_t i = piece->first + piece->cols; i < piece->first + piece->cols * piece->rows;
+             i++) {
+            cloth->pos[i].z = fminf(cloth->pos[i].z, knot_m);
+        }
     }
 }
 

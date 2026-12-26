@@ -92,18 +92,19 @@ static bool keep_out_of_all(Nodes nodes, uint32_t stuffs, const BodySolids *was,
 #define TENT_COS 0.707106781f
 void cloth_keep_round(Cloth *cloth, const ClothPiece *piece, int32_t row, LimbRound limb) {
     const int32_t first = piece->first + row * piece->cols;
-    for (int32_t col = 0; col < piece->cols; col++) {
+    for (int32_t col = limb.first_col; col < limb.end_col; col++) {
         const Vec2 side = limb.sides[col];
         const Vec3 out = vec3_add(vec3_scale(limb.fwd, side.x), vec3_scale(limb.left, side.y));
         Vec3 *node = &cloth->pos[first + col];
         const Vec3 off = vec3_sub(*node, limb.middle);
         const float x_m = vec3_dot(off, limb.fwd), y_m = vec3_dot(off, limb.left);
         const float beside_m = fabsf(side.x * y_m - side.y * x_m);
-        const float on_limb_m =
-            sqrtf(fmaxf(limb.radius_m * limb.radius_m - beside_m * beside_m, 0));
-        const float lies_m = beside_m < limb.radius_m * TENT_SIN
+        const float radius_m = limb.radius_m - fmaxf(vec2_dot(side, limb.thinner), 0) +
+                               fmaxf(vec2_dot(side, limb.broader), 0);
+        const float on_limb_m = sqrtf(fmaxf(radius_m * radius_m - beside_m * beside_m, 0));
+        const float lies_m = beside_m < radius_m * TENT_SIN
                                  ? on_limb_m
-                                 : limb.radius_m / TENT_COS - beside_m * (TENT_SIN / TENT_COS);
+                                 : radius_m / TENT_COS - beside_m * (TENT_SIN / TENT_COS);
         const float short_m = fmaxf(lies_m, 0) - (x_m * side.x + y_m * side.y);
         if (short_m > 0) {
             *node = vec3_add(*node, vec3_scale(out, short_m));

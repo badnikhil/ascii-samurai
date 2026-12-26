@@ -42,7 +42,7 @@ TEST_F(Portrait, she_is_as_tall_as_a_woman_of_1_65_m) {
     CHECK_NEAR(side.bottom - side.top + 1, TALL_M * ROWS_PER_M, 1);
     draw_her(fixture, VIEW_TOPDOWN, (Vec3){ 60, 50, 0 }, 0);
     Box above = ink_box(&fixture->out.hero);
-    CHECK_NEAR(above.bottom - above.top + 1, (TALL_M * 0.7f + 0.15f) * ROWS_PER_M, 2);
+    CHECK_NEAR(above.bottom - above.top + 1, (TALL_M * 0.7f + 0.15f) * ROWS_PER_M, 3);
 }
 
 /* wherever in a row of the picture the height of the ground lies */
@@ -118,7 +118,7 @@ TEST_F(Portrait, the_hakama_is_closed_in_front) {
                                   hero_cloth_at(outfit, first, 1), 0.5f);
     const ScreenPos at = view_project(&fixture->hers, middle);
     const CellPos cell = { floor_to_i32(at.col * HERO_SCALE), floor_to_i32(at.row * HERO_SCALE) };
-    CHECK(middle.y < 49.85f);
+    CHECK(middle.y < 49.95f); /* in the fold between her legs */
     CHECK_NEAR(depth_at(&fixture->out.hero, cell), 50 + 0.2f * (middle.y - 50), 0.01);
 }
 

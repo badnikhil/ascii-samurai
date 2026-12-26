@@ -3,6 +3,7 @@
 #include <string.h>
 
 #include "cloth_body.h"
+#include "hero_shape.h"
 
 #define HAKAMA_LENGTH_M 0.90f
 /* Half the width of the open hakama, forward and to the left, at the waist and at the hem. Folded
@@ -19,7 +20,17 @@
  * themselves, more so the wider the cloth is. This is what gives it the shape of an A. */
 #define LEG_M (THIGH_M + SHANK_M)
 #define HAKAMA_OFF_HIP_M 0.085f
-#define HAKAMA_OFF_ANKLE_M 0.095f
+#define HAKAMA_OFF_ANKLE_M 0.12f
+
+#define RIDES_UP_M 0.12f
+#define SLIDES_DOWN 0.03f /* of the way in a substep: gone in a third of a second */
+#define FLARES_M 0.07f    /* outwards, at the hem */
+#define LEG_ALONE_M 0.05f /* the cloth goes no closer round it */
+#define CROSSED_M 0.05f
+#define SEWN_LOOSE_M 0.055f
+#define DIVIDED_ROW 3 /* the crotch hangs low */
+/* so far before and behind the middle between her legs the seam may lie, row by row */
+static const float SEAM_OPEN_M[HAKAMA_ROWS] = { 1, 1, 1, 0.09f, 0.06f, 0.045f, 0.04f };
 
 /* the A it is pressed into: half its width at the hips and at the hem, and from row to row */
 #define PRESSED_HIPS_FWD_M 0.13f
@@ -72,8 +83,23 @@ static const Vec2 COLUMN_SIDES[HAKAMA_COLS] = {
     { 0.5f, -COS_30 },  { COS_45, -COS_45 },  { COS_30, -0.5f },  { COS_15, -SIN_15 },
 };
 
+/* The same where it is divided: each half goes round its leg from the seam in front, over the inner
+ * side of the leg and its outer one, to the seam behind, 30 degrees a column. The seams have none.
+ */
+static const Vec2 TROUSER_SIDES[HAKAMA_COLS] = {
+    { 0, 0 },           { 0.5f, -COS_30 },  { COS_30, -0.5f },  { 1, 0 },
+    { COS_30, 0.5f },   { 0.5f, COS_30 },   { 0, 1 },           { -0.5f, COS_30 },
+    { -COS_30, 0.5f },  { -1, 0 },          { -COS_30, -0.5f }, { -0.5f, -COS_30 },
+    { 0, 0 },           { -0.5f, COS_30 },  { -COS_30, 0.5f },  { -1, 0 },
+    { -COS_30, -0.5f }, { -0.5f, -COS_30 }, { 0, -1 },          { 0.5f, -COS_30 },
+    { COS_30, -0.5f },  { 1, 0 },           { COS_30, 0.5f },   { 0.5f, COS_30 },
+};
+
 static void keep_pleats_in_order(HeroCloth *outfit, const BodyPose *pose);
 static void keep_legs_inside(HeroCloth *outfit, const BodyPose *pose);
+static void slide_down(Cloth *cloth, int32_t row, LimbRound leg);
+static void hold_sewn(Cloth *cloth, int32_t row, const LimbRound *legs, const BodyAxes *pelvis);
+static void hold_seam(Cloth *cloth, int32_t row, const LimbRound *legs, const BodyAxes *pelvis);
 static LimbRound leg_at(const BodyPose *pose, int32_t side, float below_hip_m);
 
 Vec3 hakama_cloth_open_place(int32_t col, int32_t row) {
@@ -151,6 +177,10 @@ static void keep_pleats_in_order(HeroCloth *outfit, const BodyPose *pose) {
     const BodyAxes *axes = &pose->axes[TURNS_WITH_PELVIS];
     for (int32_t i = HAKAMA_COLS; i < HAKAMA_COLS * HAKAMA_ROWS; i++) {
         const int32_t col = i % HAKAMA_COLS, next = (col + 1) % HAKAMA_COLS;
+        const bool at_seam = col % (HAKAMA_COLS / 2) == 0 || next % (HAKAMA_COLS / 2) == 0;
+        if (at_seam && i / HAKAMA_COLS >= DIVIDED_ROW) {
+            continue; /* it goes ahead there, into the other leg's half */
+        }
         const Vec2 on = vec2_norm(vec2_sub(COLUMN_SIDES[next], COLUMN_SIDES[col]));
         const Vec3 way = body_axes_vector(axes, (Vec3){ on.x, on.y, 0 });
         Vec3 *here = &cloth->pos[first + i], *there = &cloth->pos[first + i - col + next];
@@ -162,18 +192,84 @@ static void keep_pleats_in_order(HeroCloth *outfit, const BodyPose *pose) {
     }
 }
 
-/* A row stays round the places on her legs that it reaches when she stands: every column outside
- * both legs, as the hull of the two. So no leg can step out of it and it never gets into a
- * tangle. */
+/* A hakama is divided like trousers: each half of a row stays round its own leg, at the place that
+ * it reaches when she stands, and its middle in front and behind is the seam that runs between
+ * them. So no leg can step out of it and it never gets into a tangle. */
 static void keep_legs_inside(HeroCloth *outfit, const BodyPose *pose) {
-    const ClothPiece *hakama = &outfit->cloth.pieces[OUTFIT_HAKAMA];
+    Cloth *cloth = &outfit->cloth;
+    const ClothPiece *hakama = &cloth->pieces[OUTFIT_HAKAMA];
+    const BodyAxes *pelvis = &pose->axes[TURNS_WITH_PELVIS];
     for (int32_t row = 1; row < HAKAMA_ROWS; row++) {
         const float below_hip_m = HAKAMA_LENGTH_M * (float)row / (HAKAMA_ROWS - 1) - HAKAMA_TOP_M;
+        LimbRound legs[SIDE_COUNT];
         for (int32_t side = 0; side < SIDE_COUNT; side++) {
-            LimbRound leg = leg_at(pose, side, below_hip_m);
-            leg.middle = vec3_sub(leg.middle, outfit->origin);
-            cloth_keep_round(&outfit->cloth, hakama, row, leg);
+            legs[side] = leg_at(pose, side, below_hip_m);
+            legs[side].middle = vec3_sub(legs[side].middle, outfit->origin);
         }
+        const float half_gap_m = vec3_len(vec3_sub(legs[0].middle, legs[1].middle)) / 2;
+        for (int32_t side = 0; side < SIDE_COUNT; side++) {
+            LimbRound *leg = &legs[side];
+            if (row >= DIVIDED_ROW) {
+                const float inside_m = clampf(half_gap_m, LEG_ALONE_M, leg->radius_m);
+                leg->thinner.y = (side == SIDE_LEFT ? -1 : 1) * (leg->radius_m - inside_m);
+                leg->broader.y =
+                    (side == SIDE_LEFT ? 1 : -1) * FLARES_M * (float)row / (HAKAMA_ROWS - 1);
+                leg->sides = TROUSER_SIDES;
+                leg->first_col = side == SIDE_LEFT ? 1 : HAKAMA_COLS / 2 + 1;
+                leg->end_col = leg->first_col + HAKAMA_COLS / 2 - 1;
+            }
+            cloth_keep_round(cloth, hakama, row, *leg);
+            if (row >= DIVIDED_ROW) {
+                slide_down(cloth, row, *leg);
+            }
+        }
+        if (row >= DIVIDED_ROW) {
+            hold_seam(cloth, row, legs, pelvis);
+        } else {
+            hold_sewn(cloth, row, legs, pelvis);
+        }
+    }
+}
+
+/* A leap folds the hem up behind a leg, and there it would hang for good. What lies far above its
+ * place on the leg slides down it again. */
+static void slide_down(Cloth *cloth, int32_t row, LimbRound leg) {
+    Vec3 *nodes = &cloth->pos[cloth->pieces[OUTFIT_HAKAMA].first + row * HAKAMA_COLS];
+    const Vec3 up = vec3_cross(leg.fwd, leg.left);
+    for (int32_t col = leg.first_col; col < leg.end_col; col++) {
+        const float above_m = vec3_dot(vec3_sub(nodes[col], leg.middle), up) - RIDES_UP_M;
+        nodes[col] = vec3_sub(nodes[col], vec3_scale(up, SLIDES_DOWN * fmaxf(above_m, 0)));
+    }
+}
+
+/* Under the waist the pleats are sewn down: no slack stands off her hips when a leg goes back. */
+static void hold_sewn(Cloth *cloth, int32_t row, const LimbRound *legs, const BodyAxes *pelvis) {
+    Vec3 *nodes = &cloth->pos[cloth->pieces[OUTFIT_HAKAMA].first + row * HAKAMA_COLS];
+    for (int32_t col = 0; col < HAKAMA_COLS; col++) {
+        const Vec2 side = COLUMN_SIDES[col];
+        const Vec3 out =
+            vec3_add(vec3_scale(pelvis->fwd, side.x), vec3_scale(pelvis->left, side.y));
+        const float hips_m = fmaxf(vec3_dot(legs[0].middle, out), vec3_dot(legs[1].middle, out));
+        const float off_m = vec3_dot(nodes[col], out) - hips_m - legs[0].radius_m - SEWN_LOOSE_M;
+        nodes[col] = vec3_sub(nodes[col], vec3_scale(out, fmaxf(off_m, 0)));
+    }
+}
+
+/* The middle of a row in front and behind: between her legs, the lower the closer together. Where
+ * her feet cross, the fold between them closes, or one leg would be on the wrong side of it. */
+static void hold_seam(Cloth *cloth, int32_t row, const LimbRound *legs, const BodyAxes *pelvis) {
+    Vec3 *nodes = &cloth->pos[cloth->pieces[OUTFIT_HAKAMA].first + row * HAKAMA_COLS];
+    const Vec3 between = vec3_lerp(legs[0].middle, legs[1].middle, 0.5f);
+    const Vec3 apart = vec3_sub(legs[SIDE_LEFT].middle, legs[SIDE_RIGHT].middle);
+    const float crossed = shape_smooth(CROSSED_M, 0, vec3_dot(apart, pelvis->left)) *
+                          shape_smooth(0.35f, 0.2f, fabsf(vec3_dot(apart, pelvis->fwd)));
+    const float least_m = crossed * (legs[0].radius_m + 0.02f);
+    for (int32_t i = 0; i < 2; i++) {
+        Vec3 *node = &nodes[i * HAKAMA_COLS / 2];
+        const Vec3 out = vec3_scale(pelvis->fwd, i == 0 ? 1 : -1);
+        const float off_m = vec3_dot(vec3_sub(*node, between), out);
+        const float to_m = clampf(off_m, least_m, fmaxf(SEAM_OPEN_M[row], least_m));
+        *node = vec3_add(*node, vec3_scale(out, to_m - off_m));
     }
 }
 
@@ -182,6 +278,7 @@ static LimbRound leg_at(const BodyPose *pose, int32_t side, float below_hip_m) {
     const Vec3 ankle = pose->joint[JOINT_ANKLE + side];
     const float below_knee_m = below_hip_m - THIGH_M;
     LimbRound leg = { .sides = COLUMN_SIDES,
+                      .end_col = HAKAMA_COLS,
                       .radius_m =
                           lerpf(HAKAMA_OFF_HIP_M, HAKAMA_OFF_ANKLE_M, below_hip_m / LEG_M) };
     Vec3 up;
