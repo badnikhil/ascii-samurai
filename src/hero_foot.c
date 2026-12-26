@@ -65,7 +65,7 @@ static void cut_leg(float from_m, float to_m, float more_m, int32_t rows, uint8_
 void hero_foot_cut(int32_t side) {
     const float in = -side_sign(side); /* the big toe is there */
     cut_leg(LEG[0][0], 0.115f, 0, LEG_ROWS, STUFF_LEGGINGS);
-    cut_leg(SHAFT_TOP_M, 0.050f, 0.003f, SHAFT_ROWS, STUFF_SHIRT);
+    cut_leg(SHAFT_TOP_M, 0.050f, 0.003f, SHAFT_ROWS, STUFF_TABI);
     cut_sock(in);
     cut_sole(in);
     cut_thong(in);
@@ -83,7 +83,7 @@ static void cut_sock(float in) {
         halves[row] = (Vec2){ m[0], m[1] };
     }
     cut_foot(middles, halves, FOOT_ROWS, FOOT_COLS,
-             &(FormCut){ FOOT_COLS, FOOT_ROWS, true, STUFF_SHIRT });
+             &(FormCut){ FOOT_COLS, FOOT_ROWS, true, STUFF_TABI });
     share_with_toes(FOOT_COLS, FOOT_ROWS, middles);
 }
 

@@ -7,13 +7,16 @@
 
 #define ARM_POINTS 5
 #define HEM_POINTS 8
-#define SEAM_FALLS_M 0.012f
+#define SEAM_FALLS_M 0.016f
 #define CUFF_FALLEN 0.80f /* and out of an arm that is held up, down which it slides */
 #define BAG_LONG 0.94f    /* of the net of the cloth */
 #define BAG_CORNER 0.58f  /* the lower corner at the hand is round: so much is left there */
 #define BAG_ROUND_FROM 0.62f
 #define BAG_WIDEST_M 0.60f
-#define BAG_HANGING_M 0.19f
+#define BAG_HANGING_M 0.24f
+#define BAG_LEAST_M 0.17f /* beside an arm that hangs it is a flat bag still, not a pipe */
+#define BAG_FALLS_BACK 3.0f /* of that: so far it wants to lie behind such an arm */
+#define BAG_FALLS_OUT 0.10f
 /* a cut flings the net of the cloth up over her arm; drawn so it stands there like a board */
 #define BAG_FLIES_UP 0.3f
 #define RING_TURNS_RAD 0.20f /* round the arm, against the next one */
@@ -42,6 +45,8 @@ typedef struct { /* square to the arm at each ring: where the armhole's lower en
 } ArmRound;
 
 static void keep_off_trunk(Vec3 pelvis, Vec3 waist, SleeveRing *ring);
+static float flat_m(const SleeveRing *ring);
+static Vec3 falls_behind(const BodyAxes *chest, int32_t side, const SleeveRing *ring);
 static void find_bends(SleeveArm *arm);
 static void hang_bag(const Drape *drape, int32_t side, float straight, SleeveArm *arm);
 static Vec3 out_of_crook(const SleeveArm *arm, const SleeveRing *ring, Vec3 off);
@@ -122,6 +127,22 @@ static void keep_off_trunk(Vec3 pelvis, Vec3 waist, SleeveRing *ring) {
     }
 }
 
+/* the least breadth of the bag here */
+static float flat_m(const SleeveRing *ring) {
+    return BAG_LEAST_M * shape_smooth(0.05f, 0.75f, ring->share) *
+           shape_smooth(0.3f, 0.9f, -ring->along.z);
+}
+
+/* Which side of a hanging arm the cloth takes the simulation leaves to chance; it is cut so that it
+ * falls behind her. */
+static Vec3 falls_behind(const BodyAxes *chest, int32_t side, const SleeveRing *ring) {
+    const Vec3 way = vec3_add(vec3_scale(chest->fwd, -1),
+                              vec3_scale(chest->left, BAG_FALLS_OUT * side_sign(side)));
+    const Vec3 square = vec3_sub(way, vec3_scale(ring->along, vec3_dot(way, ring->along)));
+    /* behind an arm that swings back is above it */
+    return vec3_scale(square, BAG_FALLS_BACK * flat_m(ring) * shape_smooth(0.45f, 0.05f, square.z));
+}
+
 static void find_bends(SleeveArm *arm) {
     for (int32_t row = 1; row < SLEEVE_RINGS - 1; row++) {
         const SleeveRing *before = &arm->ring[row - 1], *after = &arm->ring[row + 1];
@@ -162,7 +183,9 @@ static void hang_bag(const Drape *drape, int32_t side, float straight, SleeveArm
                             (1 - (1 - BAG_CORNER) * by_hand * by_hand);
         /* it may trail behind along the arm, but never lie over her hand */
         const float trails_m = clampf(along_m, -trails_most_m(arm, ring->share), 0.01f);
-        const Vec3 off = out_of_crook(arm, ring, vec3_sub(hangs, vec3_scale(ring->along, along_m)));
+        const Vec3 off = vec3_add(
+            out_of_crook(arm, ring, vec3_sub(hangs, vec3_scale(ring->along, along_m))),
+            falls_behind(&drape->pose->axes[TURNS_WITH_CHEST], side, ring));
         /* beside an arm that hangs down its weight draws it close */
         const float widest_m =
             lerpf(BAG_WIDEST_M, BAG_HANGING_M, shape_smooth(0.5f, 1, -ring->along.z));
@@ -356,6 +379,8 @@ static void lead_bag(SleeveRing *ring, Vec3 *was, float most_m) {
     Vec3 bag = { long_m * cosf(off), long_m * sinf(off), vec3_dot(ring->bag, ring->along) };
     /* what flies up against the rest of the sleeve would draw its lower edge through her arm */
     bag.x = fmaxf(bag.x, BAG_OFF_ARM * fmaxf(-bag.z, 0));
+    /* where the arm points down it has nowhere to hang, and yet is as wide as it was sewn */
+    bag.x = fmaxf(bag.x, flat_m(ring));
     if (was && most_m >= 0) {
         const Vec3 way = vec3_sub(bag, *was);
         bag = vec3_add(*was, vec3_scale(way, fminf(most_m / fmaxf(vec3_len(way), 1e-6f), 1)));

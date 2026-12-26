@@ -37,6 +37,7 @@ float fold_m() {
         float bones = 0.0026 * exp(-pow((t - 0.545 + 1.1 * left_m) / 0.034, 2.0)) * smoothstep(0.006, 0.018, left_m);
         return sinews + bones + 0.003 * exp(-pow(turn_ / 0.20, 2.0)) * exp(-pow((t - 0.22) / 0.06, 2.0)) - 0.0012 * exp(-pow(left_m / 0.008, 2.0)) * smoothstep(0.62, 0.72, t);
     }
+    if (vStuff == SCARF && vWeave.z < 0.30) return 0.0035 * ridge(vPlace.x * TURN * 2.0 + 2.0 * vWeave.y); // its ends fall in folds along them
     if (vStuff == SHIRT) { // gathered by the sash: folds rise from it towards the shoulders and die away
         float left_m = (vWeave.x - 0.5) * CLOTH_WIDE_M, down_m = vWeave.y;
         float fan = left_m * (1.0 + 1.1 * down_m) * 62.0 + 1.3 * sin(9.0 * down_m + 14.0 * left_m);
@@ -61,6 +62,11 @@ float tone_of(float facing) {
 }
 // Heavy silk: deep shade in a fold, a long slope into the light.
 float silk_tone(float facing) { return 0.07 + 0.25 * smoothstep(-0.40, 0.35, facing) + 0.68 * smoothstep(0.15, 0.90, facing); }
+// Red cloth goes to wine in its folds and paler along their backs: with one red for all it is flat.
+vec3 red_at(float tone) {
+    vec3 deep = linear(vec3(104, 8, 30)), middle = linear(vec3(190, 18, 30)), back = linear(vec3(238, 44, 46));
+    return mix(mix(deep, middle, smoothstep(0.12, 0.68, tone)), back, 0.7 * smoothstep(0.70, 1.0, tone));
+}
 float shape(float facing) { return is_robe(vStuff) ? silk_tone(facing) : tone_of(facing); }
 vec3 hue(vec3 light, float kept) { return mix(vec3(1.0), light / luminance(light), kept); }
 // Sun or moon, as far as it throws shadows, shapes her; the lamp of her own only fills what it leaves.
@@ -93,7 +99,7 @@ void main() {
     float behind_m = dot(vPos.xy - her.xy, normalize(fwd.xy));
     tone *= mix(1.0, 0.74, smoothstep(0.04, 0.30, behind_m));
     // by day no side of her is without light: the sky gives it from above, the ground throws some back
-    float all_round = (0.13 + 0.06 * normal.z) * mix(0.55, 1.0, fold_open(vStuff, vPlace)) * lit_rgb.w;
+    float all_round = (0.13 + 0.06 * normal.z) * mix(0.55, 1.0, fold_open(vStuff, vPlace)) * (is_robe(vStuff) ? 1.0 : lit_rgb.w); // white silk finds some by night too
     tone = 1.0 - (1.0 - min(tone, 1.0)) * (1.0 - all_round);
     float bright = smoothstep(0.22, 0.78, tone); // what the light does not reach has the colour of the sky
     vec3 tint = mix(mix(vec3(0.74, 0.94, 1.62), vec3(1.10, 1.18, 1.32), bright), mix(hue(shade_rgb.rgb, 0.45) * 1.25, hue(lit_rgb.rgb, 0.42) * 1.60, bright), lit_rgb.w);
@@ -102,13 +108,13 @@ void main() {
     vec3 colour = vec3(0.0);
     if (vStuff < SCARF) {
         colour = stuff_colour(vStuff, vPlace); // washed in the shade, its full colour in the light
-        colour = mix(quiet(vStuff, colour), colour, smoothstep(0.4, 0.9, tone));
+        colour = vStuff == SASH ? red_at(tone) : mix(quiet(vStuff, colour), colour, smoothstep(0.4, 0.9, tone));
     }
     float shine = pow(max(dot(normal, normalize(key + to_eye)), 0.0), 24.0);
     if (vStuff >= SCARF) {
         vec4 paint = armour_paint(vStuff, vPlace, vWeave, inside);
         colour = paint.rgb;
-        if (vStuff == SCARF) { tone = mix(tone, 0.13 + 0.87 * smoothstep(-0.30, 0.65, dot(normal, key)), 0.6); tone = max(tone, 0.13); colour *= mix(0.62, 1.22, smoothstep(0.25, 0.95, tone)); } // paler along its folds
+        if (vStuff == SCARF) { tone = mix(tone, 0.13 + 0.87 * smoothstep(-0.30, 0.65, dot(normal, key)), 0.6); tone = max(tone, 0.13); colour = red_at(tone); }
         if (vStuff == HAT) { // straw runs out from the crown, so the light lies on it in two wedges (as on hair)
             vec3 round_ = normalize(cross(normal, hat_up.xyz) + 1e-5), out_ = cross(round_, normal);
             vec3 lamp = normalize(mix(key, to_light.xyz, leads));
