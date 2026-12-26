@@ -14,8 +14,8 @@
 #include "hero_mesh.h"
 #include "look_knocker.h"
 #include "look_river_lantern.h"
-#include "look_taper.h"
 #include "look_swim.h"
+#include "look_taper.h"
 #include "look_things.h"
 #include "look_whet.h"
 #include "sim.h"
@@ -25,7 +25,8 @@
 #include "world.h"
 
 static const Vec2 MOON_HANGS = { 0.068f, -0.075f };
-#define EYES_LIT 2.5f /* so much more light in them, by the story of her fight */
+#define SHADOW_COMES_M 8.0f /* a man's, from beside the picture into it */
+#define EYES_LIT 2.5f       /* so much more light in them, by the story of her fight */
 #define CRACK_REACHES_M 1.9f
 #define CRACK_RUNS_S 0.10f
 #define HERO_VERTICES 46000
@@ -60,6 +61,7 @@ static void place_her(LookScene *look, const LookFrom *from);
 static void collect_her(LookScene *look, const LookFrom *from);
 static void collect_head(LookScene *look, const Sim *sim, const BodyPose *pose);
 static void collect_living(LookScene *look, const LookFrom *from);
+static bool may_be_seen(const LookScene *look, Vec3 at);
 static void collect_villagers(LookScene *look, const LookFrom *from);
 static void collect_part(void *about, int32_t part);
 static float her_eyes_open(const Sim *sim, float time_s);
@@ -272,8 +274,8 @@ static void collect_head(LookScene *look, const Sim *sim, const BodyPose *pose) 
         const FormFrame skull = { pose->joint[JOINT_HEAD],
                                   pose->axes[TURNS_WITH_HEAD],
                                   { 0, 0, 0 } };
-        const FormFrame hat = hero_hat_turned(
-            hero_hat_frame(&skull, &sim->sit, look->back_s), look->hat_sway.turn);
+        const FormFrame hat =
+            hero_hat_turned(hero_hat_frame(&skull, &sim->sit, look->back_s), look->hat_sway.turn);
         const Vec3 at = vec3_sub(form_frame_point(&hat, (Vec3){ 0, 0, HAT_APEX_M }), look->origin);
         look->hat = (Vec4){ at.x, at.y, at.z, HAT_RADIUS_M };
         look->hat_up = hat.axes.up;
@@ -322,6 +324,12 @@ static void collect_part(void *about, int32_t part) {
     }
 }
 
+/* PERF: whether somebody there or his shadow may be in the picture: each takes 0.1 ms to make */
+static bool may_be_seen(const LookScene *look, Vec3 at) {
+    const Vec4 seen = mat4_point(&look->to_screen, vec3_sub(at, look->origin));
+    return fmaxf(fabsf(seen.x), fabsf(seen.y)) < seen.w + SHADOW_COMES_M / look->camera.half_view;
+}
+
 /* after the bandits in their mesh; the card takes the triangles anew when others are awake */
 static void collect_villagers(LookScene *look, const LookFrom *from) {
     const Villagers *folk = &from->sim->villagers;
@@ -338,7 +346,7 @@ static void collect_villagers(LookScene *look, const LookFrom *from) {
                               look->origin);
             who = who * 31 + 7;
         }
-        if (!villager_is_in(v)) {
+        if (!villager_is_in(v) && may_be_seen(look, entity_at(&v->body, from->alpha))) {
             villager_mesh_add(&look->folk, v, look->origin, from->alpha);
             look_add_sphere(look, entity_at(&v->body, from->alpha), 0.24f);
             who = who * 31 + 8 * (uint32_t)(v->id + 1) + (uint32_t)v->tool + 1 +
@@ -449,7 +457,7 @@ static void collect_trees(LookScene *look, const LookFrom *from) {
                                          .far_quality = look->quality.of[QUALITY_FAR],
                                          .day_of_year = sim->clock.day_of_year,
                                      });
-    look_reeds_collect(&look->reeds, &(ReedsSeen){ &look->land, &look->camera, look->origin,
-                                                   from->orbit->follow, look->aspect,
-                                                   sim->clock.day_of_year });
+    look_reeds_collect(&look->reeds,
+                       &(ReedsSeen){ &look->land, &look->camera, look->origin, from->orbit->follow,
+                                     look->aspect, sim->clock.day_of_year });
 }
