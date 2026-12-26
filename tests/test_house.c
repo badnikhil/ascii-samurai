@@ -69,16 +69,17 @@ TEST(she_goes_in_sits_by_the_fire_and_shuts_the_door_behind_her) {
     CHECK_NEAR(house_open_share(&sim->house), 0, 1e-6f);
     play_to(&scene, 5.5f);
     CHECK(house_open_share(&sim->house) > 0.9f);
-    play_to(&scene, 7.9f);
-    CHECK(sim->house.within == 1);
+    play_to(&scene, 8.4f);
+    CHECK(sim->house.within == 1 && sim->house.low > 0);
     CHECK_NEAR(her_place(&scene).z, LANE_FLOOR_M, 1e-3f);
     play_to(&scene, 14);
     CHECK(sim->sit.sits && hero_seiza_is_settled(&sim->seiza));
+    CHECK(sim->house.low == 0); /* the paper stands before her, with her shadow on it */
     CHECK_NEAR(sim->gait.body.joint[JOINT_PELVIS].z, LANE_FLOOR_M + 0.245f, 0.01f);
-    play_to(&scene, 19.5f);
+    play_to(&scene, 20.0f);
     CHECK(!sim->sit.sits && !sim->seiza.is_on);
     CHECK_NEAR(sim->gait.body.joint[JOINT_PELVIS].z, LANE_FLOOR_M + HIP_HEIGHT_M, 0.06f);
-    play_to(&scene, 26);
+    play_to(&scene, 27);
     CHECK(her_place(&scene).y < LANE_HOUSE_SOUTH_M);
     CHECK_NEAR(house_open_share(&sim->house), 0, 0.05f);
     scene_shutdown(&scene);

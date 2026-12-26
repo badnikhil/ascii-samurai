@@ -37,6 +37,7 @@ typedef struct {
     ColliderId door;
     float door_at_m;             /* how far open the collider has it */
     float open_m, prev_open_m;   /* 0 shut .. plan.runs_m */
+    bool is_near_wall;
     float door_mps;              /* above 0 it opens */
     float knock_mps;             /* it ran against its post in this step so fast, else 0 */
     HouseAct act;
@@ -46,6 +47,7 @@ typedef struct {
     Vec2 stands;                 /* where she goes to */
     float faces_rad;
     float within, prev_within;   /* 0 she is outside .. 1 inside: what the picture opens by */
+    float low, prev_low;         /* 0 the south wall stands .. 1 it is down: she is close behind it */
 } Dwelling;
 
 typedef struct { /* what she is in a step */

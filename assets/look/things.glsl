@@ -150,12 +150,13 @@ void main() {
     if (stuff == FLAG || stuff == ROCK) seen *= mix(1.0, 0.42, lit_rgb.w); // or they outshine her
     stuff = int(aStuff);
     bool is_sign = stuff == NEEDLE || stuff == BARK; // it turns to the eye
-    float size = is_sign ? 1.0 - uMirror : facing < 0.04 || is_cut_away(hung(pos, aLamp)) ? 0.0 : 1.0; // the pine is left out of the water
+    float size = is_sign ? 1.0 - uMirror : facing < 0.04 || house_moves(pos, aLamp) > ROOF_GONE_M ? 0.0 : 1.0; // the pine is left out of the water
     vAt = corner * 0.5 + 0.5;
     if (is_sign) { // in the plane of the picture, or it is squeezed
         across = normalize(cross(way, aGrain));
         fill = vec2(1.0);
     }
+    pos.z += house_moves(pos, aLamp);
     pos += (across * corner.x * aHalf.x * fill.x + grain_ * corner.y * aHalf.y * fill.y) * size + aNormal * 0.006;
     vEdge = stuff != NEEDLE ? 0.0 : glyph == 0.0 ? (is_laden ? 3.0 : 2.0) : 1.0;
     vGlyph = glyph;

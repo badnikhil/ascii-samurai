@@ -292,7 +292,8 @@ static int32_t nearest(const LookLamps *lamps, const LookSet *set, const LampMom
     int32_t count = 0;
     for (int32_t i = 0; i < set->lamp_count; i++) {
         const uint8_t kind = set->lamp[i].kind;
-        if (kind == LAMP_SLIDES ||
+        /* PERF: from outside, only the fire of the room is seen through its door */
+        if (kind == LAMP_SLIDES || (kind == LAMP_IN_ROOM && moment->within <= 0) ||
             (lamps->state[i].w <= 0 && (kind == LAMP_HEARTH || moment->dusk <= 0))) {
             continue;
         }

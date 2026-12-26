@@ -209,7 +209,7 @@ void main() {
     // Beside a lamp the lamp leads: warm on its side, and her own steps back.
     vec3 lamps = 1.4 * lamp_light(vPos, normal);
     float lamp_lit = clamp(luminance(lamps), 0.0, 1.0);
-    if (is_robe(vStuff)) lamps = mix(vec3(luminance(lamps)), lamps, 0.62) * mix(0.35, 1.0, fold) / (1.0 + 2.2 * luminance(lamps)); // or white silk beside a fire is one flat patch, the colour of her skin
+    if (is_robe(vStuff)) lamps = mix(vec3(luminance(lamps)), lamps, 0.95) * mix(0.35, 1.0, fold) * 1.7 / (1.0 + 2.0 * luminance(lamps)); // or white silk beside a fire is one flat patch, the colour of her skin
     tone *= 1.0 - 0.45 * smoothstep(0.02, 0.35, lamp_lit);
     vec3 seen = (colour + 0.07) * of_eyes + colour * tint * tone + colour * (lamps + 0.6 * fly_lit(vPos)) + tint * gleam + lamps_in_it;
     float hatless = vStuff == HAT ? 1.0 : hat_leaves(vPos, vec3(0.0));
