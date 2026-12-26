@@ -47,6 +47,8 @@ static const SetWeave BOARD_EDGE = { "====-", SET_WOOD, { 0.075f, 0.10f }, 1.25f
 static const SetWeave OLD_BOARDS = { "||l|!:|i", SET_BEAM, { 0.080f, 0.125f }, 0.75f, 0.35f };
 static const SetWeave POSTS = { "|l|H|I", SET_BEAM, { 0.055f, 0.110f }, 1.5f, 0.15f };
 static const SetWeave PLASTER = { "::%:;:%.", SET_PLASTER, { 0.064f, 0.090f }, 1.7f, 0.12f };
+static const SetWeave IN_PAPER = { "8#%", SET_PLASTER, { 0.048f, 0.056f }, 1.0f, 0.15f };
+static const SetWeave IN_PLASTER = { "%#8%&", SET_PLASTER, { 0.050f, 0.056f }, 0.75f, 0.30f };
 static const SetWeave STONES = { "oO%8o0", SET_STONE, { 0.070f, 0.090f }, 0.9f, 0.25f };
 static const SetWeave LOG_ENDS = { "O@O0", SET_WOOD, { 0.135f, 0.135f }, 1.0f, 0.40f };
 static const SetWeave LOGS = { "=-==~", SET_BEAM, { 0.080f, 0.135f }, 1.1f, 0.30f };
@@ -60,6 +62,9 @@ static void add_veranda(LookSet *set);
 static void add_doors(LookSet *set);
 static void add_sliding_door(LookSet *set);
 static void add_edge(LookSet *set, Vec3 at, Vec2 size_m, float tone);
+static void add_inner_side(LookSet *set);
+static void add_inner_leaf(LookSet *set, float west, float y);
+static SetFace face_north(float east, float y, float top);
 static void add_cut_edges(LookSet *set);
 static void add_shoji(LookSet *set, float west, float y);
 static void add_paper_signs(LookSet *set, const SetFace *paper, Vec2 clear, int32_t seed);
@@ -80,6 +85,7 @@ void lane_house_build(LookSet *set) {
     add_sliding_door(set); /* after the windows: they belong to the last lamp, and would slide too */
     lane_room_build(set);
     add_cut_edges(set);
+    add_inner_side(set);
     lane_roof_build(set);
     add_lantern(set, (Vec3){ WEST + 1.5f * BAY_M, SOUTH - LANTERN_OUT_M, LANTERN_M });
     add_lantern(set, (Vec3){ WEST + 4.0f * BAY_M, SOUTH - LANTERN_OUT_M, LANTERN_M });
@@ -175,6 +181,7 @@ static void add_sliding_door(LookSet *set) {
              (Vec3){ LANE_DOOR_M.x - 0.5f * LANE_DOOR_WIDE_M, LANE_DOOR_M.y + 0.03f,
                      DOOR_TOP_M + 0.004f },
              (Vec2){ LANE_DOOR_WIDE_M, 0.03f }, IN_WALL);
+    add_inner_leaf(set, LANE_DOOR_M.x - 0.5f * LANE_DOOR_WIDE_M, LANE_DOOR_M.y + 0.03f);
     look_lamps_slides(set, mark);
 }
 
@@ -193,6 +200,44 @@ static void add_cut_edges(LookSet *set) {
              IN_WALL);
     add_edge(set, (Vec3){ WEST - 0.05f, NORTH, WALL_TOP_M + 0.062f },
              (Vec2){ 0.11f, NORTH - SOUTH - LANE_WALL_M }, IN_WALL);
+}
+
+/* The south wall as she sees it from the fire, whose light and shadows lie on its paper. */
+static void add_inner_side(LookSet *set) {
+    for (int32_t leaf = 2; leaf < 2 * BAYS; leaf++) {
+        if (leaf != 2 * OPEN_BAY + 1) { /* the right one of a bay runs behind the left one */
+            add_inner_leaf(set, WEST + 0.5f * BAY_M * (float)leaf,
+                           SOUTH + (leaf % 2 == 0 ? 0.045f : 0.080f));
+        }
+    }
+    const SetFace over = face_north(EAST - LANE_WALL_M, SOUTH + 0.082f, WALL_TOP_M - 0.01f);
+    const Vec2 size = { EAST - WEST - 2 * LANE_WALL_M, WALL_TOP_M - DOOR_TOP_M - 0.16f };
+    set_signs(set, &over, size, &IN_PLASTER);
+    const SetFace lintel = face_north(EAST - LANE_WALL_M, SOUTH + 0.084f, DOOR_TOP_M + 0.13f);
+    set_signs(set, &lintel, (Vec2){ size.x, 0.11f }, &LANE_BEAMS);
+    const SetFace bay = face_north(WEST + BAY_M, SOUTH + 0.060f, DOOR_TOP_M);
+    set_signs(set, &bay, (Vec2){ BAY_M - LANE_WALL_M, DOOR_TOP_M - FLOOR_M }, &IN_PLASTER);
+}
+
+static void add_inner_leaf(LookSet *set, float west, float y) {
+    const float wide = 0.5f * BAY_M, high = DOOR_TOP_M - FLOOR_M;
+    const SetFace door = face_north(west + wide, y, DOOR_TOP_M);
+    const Vec2 pane = { (wide - 2 * FRAME_M) / PANES_ACROSS,
+                        (high - KOSHI_M - 2 * FRAME_M) / PANES_DOWN };
+    for (int32_t i = 0; i < PANES_DOWN * PANES_ACROSS; i++) {
+        const float across = FRAME_M + pane.x * (float)(i % PANES_ACROSS) + 0.5f * BAR_M;
+        const float down = FRAME_M + pane.y * (float)(i / PANES_ACROSS) + 0.5f * BAR_M;
+        const SetFace paper = face_north(west + wide - across, y, DOOR_TOP_M - down);
+        set_signs(set, &paper, (Vec2){ pane.x - BAR_M, pane.y - BAR_M }, &IN_PAPER);
+    }
+    add_shoji_bars(set, &door, (Vec2){ wide, high }, pane.y);
+    const SetFace board = face_north(west + wide - FRAME_M, y, FLOOR_M + KOSHI_M);
+    set_signs(set, &board, (Vec2){ wide - 2 * FRAME_M, KOSHI_M - FRAME_M }, &OLD_BOARDS);
+}
+
+/* it looks to the north */
+static SetFace face_north(float east, float y, float top) {
+    return (SetFace){ { east, y, top }, { -1, 0, 0 }, { 0, 0, -1 } };
 }
 
 /* A sliding door: paper on a lattice of thin bars, a board at its foot. The bars are gaps in the

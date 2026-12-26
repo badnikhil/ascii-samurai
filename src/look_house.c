@@ -10,7 +10,7 @@
 #define FLAMES 90
 #define EMBERS 30
 #define SPARKS 5
-#define STEAM 12
+#define STEAM 22
 #define FIRST_GLYPH ' '
 #define ROOF_UP_M 9.0f /* there it is out of the picture: ROOF_GONE_M in cutaway.glsl */
 #define ROOF_UP_BY 0.85f /* of the time that the house takes to open */
@@ -48,7 +48,9 @@ void look_house_collect(LookScene *look, const LookFrom *from) {
 
 static void open_house(LookScene *look, const Dwelling *house, float alpha) {
     const float open = lerpf(house->prev_within, house->within, alpha);
-    if (open <= 0 || (look->tricks_off & LOOK_CUT) != 0) {
+    const Vec3 eye = look->camera.eye;
+    if (open <= 0 || (look->tricks_off & LOOK_CUT) != 0 ||
+        house_is_inside(house, eye)) { /* a film from within the room */
         return;
     }
     const Vec3 at = vec3_sub(look->set.at, look->origin);
@@ -116,9 +118,9 @@ static void add_steam(LookScene *look, Vec3 kettle) {
     for (int32_t i = 0; i < STEAM; i++) {
         const float turns = 0.42f * t + (float)i / STEAM, part = turns - floorf(turns);
         const float sway = part * (0.10f * sinf(2.1f * t - 5 * part) + 0.06f * (draw(i, 11) - 0.5f));
-        const float wide = 0.045f + 0.075f * part;
+        const float wide = 0.026f + 0.040f * part;
         add_sign(look, (Vec3){ kettle.x + 0.12f + sway, kettle.y - 0.5f * sway, kettle.z + 0.20f + 0.75f * part },
-                 (Vec2){ wide, 1.2f * wide }, "~()s"[i & 3], 1.5f * (1 - part) * fminf(8 * part, 1),
+                 (Vec2){ wide, 1.2f * wide }, "~()s"[i & 3], 1.1f * (1 - part) * fminf(8 * part, 1),
                  SET_PLASTER);
     }
 }

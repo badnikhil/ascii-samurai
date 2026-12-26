@@ -26,6 +26,7 @@ const SceneDef scene_house = {
 
 static void setup(Sim *sim) {
     scene_lane_setup(sim);
+    sim->hero_has_hat = true; /* she lays it down by the fire */
     sim_set_calendar(sim, DUSK_DAY, DUSK_S);
     sim_hold_rain(sim, RAIN_MM_H);
 }
