@@ -145,7 +145,8 @@ HeroStance hero_sword_stance(const HeroSword *sword) {
                          .upright = hero_sword_in_cut(sword),
                          .strides_hz = lunges ? LUNGE_STRIDES_HZ : 0,
                          .lunge_in_s = steps_in ? move->lands_s - sword->time_s : 0,
-                         .keeps_split = steps_in,
+                         .slides = sword->move == MOVE_GUARD && move->moment,
+                         .keeps_split = steps_in || (sword->move == MOVE_GUARD && move->moment),
                          .stands_fast = lunges && sword->time_s > blow_s - LAST_LIFT_S };
 }
 

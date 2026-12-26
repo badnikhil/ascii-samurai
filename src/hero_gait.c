@@ -17,6 +17,7 @@
 #define STRIDE_OF_LEG 2.3f
 #define STRIDE_FROUDE_POWER 0.3f
 #define HAKAMA_STEPS 0.86f       /* TASTE: so much shorter in long skirts: 0.55 m at a walk */
+#define GUARD_STEPS 0.68f        /* TASTE: 0.43 m: no longer than her feet are apart on guard */
 #define MAX_STRIDE_HZ (3.1f / 2) /* faster than that she lengthens her steps instead */
 #define MIN_STRIDE_HZ 0.8f       /* slower than a stroll she shortens them instead */
 #define TURN_STEP_RAD 0.9f       /* she turns so far on one foot at most, by quicker steps ... */
@@ -242,8 +243,9 @@ static float closer(float gap, float ease_s, float most, float dt_s) {
 
 static Stride stride_at(const HeroGait *gait, float speed_mps) {
     const float froude = speed_mps * speed_mps / (GRAVITY_MPS2 * HIP_HEIGHT_M);
-    const float natural_m = STRIDE_OF_LEG * HIP_HEIGHT_M * powf(froude, STRIDE_FROUDE_POWER) *
-                            lerpf(1, HAKAMA_STEPS, hero_gait_recorded(gait));
+    const float natural_m =
+        STRIDE_OF_LEG * HIP_HEIGHT_M * powf(froude, STRIDE_FROUDE_POWER) *
+        lerpf(1, gait->stance.slides ? GUARD_STEPS : HAKAMA_STEPS, hero_gait_recorded(gait));
     Stride stride;
     stride.rate_hz = clampf(speed_mps / fmaxf(natural_m, 1e-3f), MIN_STRIDE_HZ, MAX_STRIDE_HZ);
     stride.length_m = speed_mps / stride.rate_hz;
