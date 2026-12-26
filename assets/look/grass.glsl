@@ -188,7 +188,7 @@ void main() {
     vColour = colour * (on_grass(light, 0.80) * 1.25 + 0.12 * horizon.w) * wave_light * mix(1.0, counts.w != 0 ? 0.90 : 1.0, lit_rgb.w); // in the lane a step back by day
     vColour += luminance(colour) * lamps * 2.2; // green gives little of so red a light back, its wax and dry tips do
     vTips = mix(colour, luminance(colour) * GOLDEN, max(GOLD, 0.30 * mix(1.0, 0.1 + 0.9 * smoothstep(0.60, 0.90, horizon.w), lit_rgb.w) + 0.50 * smoothstep(0.05, 0.45, (light.r - light.b) / max(light.r, 1e-3)))) * (light * mix(MOON_ON_TIPS, 2.5, lit_rgb.w) + 0.10 * horizon.w) * wave_light * mix(0.6, 1.0, unit(hash_u(seed ^ 0x62u)));
-    vTips += luminance(colour) * 3.0 * from_west(-vec3(normalize(fwd.xy), 0.0)) * open; // dry tips take the red of the west
+    vTips += luminance(colour) * 7.0 * west_on_tips() * open; // dry tips take the red of the west
     if (under > 0.0) { // dead straw of winter, white where it carries snow
         vColour = mix(vColour, luminance(vColour) * vec3(1.55, 1.10, 0.58), 0.75);
         vTips = unit(hash_u(seed ^ 0x59u)) < 0.35 + 0.5 * load ? snow_light(light, open, vec3(0.0, 0.0, 1.0)) * 1.3 : luminance(vTips) * vec3(1.40, 1.05, 0.62);

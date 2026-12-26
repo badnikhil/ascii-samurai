@@ -77,6 +77,7 @@ vec3 on_grass(vec3 light, float warm) { return mix(vec3(luminance(light)) * vec3
 
 // How much brighter or darker than the rest one blade or sign is; own: a number of it, 0..1. In a dim light few of them
 // catch it and shine, and the others sink into the dark: with one light for all a meadow by the moon is one grey cloth.
+vec3 west_on_tips() { return from_west(vec3(to_sun.xy, 0.0)); } // a dry tip is thin: it glows from whatever side one looks
 float in_dusk() { return smoothstep(0.80, 0.44, horizon.w) * mix(0.60, 1.0, to_light.w); } // most by a moon, which has one direction
 // Without the sun the light comes from the sky: from above one sees what faces it, from the side flanks that face half of it.
 float flank() { return mix(mix(0.42, 1.0, clamp(-fwd.z / 0.70, 0.0, 1.0)), 1.0, smoothstep(0.62, 0.90, horizon.w)); }
@@ -115,6 +116,7 @@ vec4 low_grass(vec3 pos, Slow slow, vec3 stage, vec3 earth) {
     float crest = slow.crest, clumps = slow.clumps, drift = slow.drift, lawn = lawn_of(here);
     vec3 light = stage * mix(0.45, 1.0, (IS_LIGHT ? slow.shade : stand_shade(pos.xy, 0.05)));
     vec3 lit = on_grass(light, 0.80) * low_grass_gain(lawn) + 0.12 * horizon.w;
+    vec3 tips = 0.55 * (1.0 - 0.7 * lawn) * west_on_tips(); // short grass has hardly any
     float cut = here.a > 0.0 ? 0.0 : smoothstep(0.12, 0.35, here.b); // where nothing lies, b is the share cut off
     float level = mix(0.55, 1.35, ground.w) * mix(0.50, 1.50, clumps) * mix(0.55, 1.20, lawn) * mix(1.0, gust_light(crest), mix(0.5, 1.0, lawn));
     float wind = clamp(dot(gusts.xy, across), -1.0, 1.0) * (0.12 + 0.45 * max(crest, 0.0));
@@ -153,7 +155,7 @@ vec4 low_grass(vec3 pos, Slow slow, vec3 stage, vec3 earth) {
         vec3 colour = is_bare ? earth * mix(0.45, 1.3, chance(most, 16u)) : is_clover ? ground.rgb * vec3(0.72, 0.80, 0.80) * mix(0.6, 1.3, chance(most, 16u)) : ground.rgb * catches(chance(most, 16u), mix(0.45, 1.40, chance(most, 16u)));
         if (is_stub) colour = mix(vec3(0.52, 0.62, 0.31), ground.rgb * 1.5, 0.5 * near) * mix(0.55, 1.15, chance(most, 16u)); // the pale inside of the stems
         else if (!is_bare) colour = mix(colour, luminance(colour) * vec3(0.42, 1.10, 0.95), GOLD) * level * mix(1.0, 0.12, cut) * (net == 3 ? 0.50 : net == 0 ? 0.65 : 1.0) * (0.85 + 0.5 * from.y);
-        sum = mix(sum, vec4(colour * (is_bare ? on_grass(light, 0.80) + 0.12 * horizon.w : lit), 1.0), ink);
+        sum = mix(sum, vec4(is_bare ? colour * (on_grass(light, 0.80) + 0.12 * horizon.w) : colour * lit + luminance(colour) * tips, 1.0), ink);
     }
     return vec4(sum.rgb / max(sum.a, 1e-3), sum.a);
 }
