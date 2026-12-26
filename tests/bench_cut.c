@@ -53,7 +53,7 @@ BENCH(sword_among_things, "hero_sword among posts and stones", BENCH_PART, SWORD
     HeroGait gait;
     HeroSword sword;
     const HeroMotion motion = { .pos = { 50, 50, 0 }, .grounded = true };
-    const SwordSurroundings around = { &ground, &colliders, &bodies };
+    const SwordSurroundings around = { &ground, &colliders, &bodies, 0 };
     for (int32_t i = 0; i < THINGS; i++) {
         const float round = TAU_F * ((float)i + 0.5f) / THINGS;
         const Vec3 at = { 50 + cosf(round), 50 + sinf(round), 0 };
