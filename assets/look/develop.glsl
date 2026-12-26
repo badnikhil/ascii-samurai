@@ -47,7 +47,7 @@ void main() {
             vec3 near = EYE_LIGHT * (0.130 * exp(-2.4 * off2) + 0.014 * exp(-0.35 * off2));
             glow += vEyes[i].w * mix(mix(far, between, smoothstep(5.0, 7.0, z)), near, smoothstep(7.0, 22.0, z));
         }
-        seen += glow * mix(1.4, 1.0, shade_rgb.w);
+        seen += glow * mix(1.0, 1.4, lit_rgb.w);
     }
     vec2 off = (vUv - 0.5) * vec2(1.0, 0.8);
     seen *= 1.0 - 0.45 * dot(off, off);

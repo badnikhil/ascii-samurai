@@ -48,10 +48,10 @@ vec3 bright(vec2 uv) {
     vec3 seen = max(texture(uPicture, uv).rgb, 0.0);
     // her eyes have a glow of their own (develop.glsl): the coarse levels would set it beside her face
     for (int i = 0; i < 2; i++) seen *= smoothstep(0.7, 1.0, distance(uv * screen.xy, vEyes[i].xy) / vEyes[i].z);
-    float level = luminance(seen), fiery = shade_rgb.w * smoothstep(3.0, 6.0, seen.r / max(seen.b, 1e-3));
-    vec2 edge = mix(mix(GLOWS_BY_DAY, GLOWS_BY_NIGHT, shade_rgb.w), PAPER_GLOWS, fiery);
+    float level = luminance(seen), fiery = lamps_left() * smoothstep(3.0, 6.0, seen.r / max(seen.b, 1e-3));
+    vec2 edge = mix(mix(GLOWS_BY_NIGHT, GLOWS_BY_DAY, lit_rgb.w), PAPER_GLOWS, fiery);
     if (texelFetch(uHerForm, ivec2(uv * screen.xy), 0).w > 0.5) edge = ON_HER;
-    vec3 low_sun = mix(vec3(1.35, 0.80, 0.34), vec3(1.0), max(smoothstep(0.15, 0.75, to_sun.z), shade_rgb.w)); // its glare is gold
+    vec3 low_sun = mix(vec3(1.35, 0.80, 0.34), vec3(1.0), max(smoothstep(0.15, 0.75, to_sun.z), 1.0 - lit_rgb.w)); // its glare is gold
     return min(seen * smoothstep(edge.x, edge.y, level), 2.2) * low_sun;
 }
 void main() {

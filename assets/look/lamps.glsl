@@ -35,7 +35,7 @@ vec3 swung(vec3 pos, uint lamp) {
     return hook + swing_way(pos - hook, lamp);
 }
 // how bright the paper of that lamp is, 0.05 .. 1; 0: of no lamp
-float paper_lit(uint lamp) { return mix(0.05, 1.0, shade_rgb.w * (lamp == 0u ? 1.0 : lamp_state[lamp - 1u].w)); }
+float paper_lit(uint lamp) { return mix(0.05, 1.0, smoothstep(0.0, 0.5, shade_rgb.w) * (lamp == 0u ? 1.0 : lamp_state[lamp - 1u].w)); }
 float lamps_left() { return paper_lit(0u); }
 // paper with no light behind it: by night no more than a pale thing in the dark
 float no_light_behind() { return mix(1.0, 0.16, shade_rgb.w); }
