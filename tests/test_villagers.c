@@ -95,6 +95,9 @@ TEST_F(Hamlet, age_and_load_shorten_the_step) {
     CHECK_NEAR(way_m[VILLAGER_ELDER] / 15, 0.72f, 0.1f);
     CHECK_NEAR(way_m[VILLAGER_WOMAN] / 15, 1.12f, 0.12f);
     CHECK(step_m[VILLAGER_ELDER] < 0.75f * step_m[VILLAGER_WOMAN]);
+    CHECK(step_m[VILLAGER_GRANDMOTHER] < step_m[VILLAGER_ELDER]);
+    CHECK(step_m[VILLAGER_BROAD] > step_m[VILLAGER_FARMER]);
+    CHECK(step_m[VILLAGER_CHILD] < step_m[VILLAGER_WOMAN]); /* and so quicker ones */
 }
 
 TEST_F(Hamlet, they_turn_to_her_and_bow_when_she_bows) {
@@ -288,6 +291,9 @@ static void add_all_kinds(Hamlet *h) {
     add(h, VILLAGER_ELDER, (Vec2){ 62.6f, 64 });
     add(h, VILLAGER_WOMAN, (Vec2){ 65.4f, 64 });
     add(h, VILLAGER_FARMER, (Vec2){ 66.8f, 64 });
+    add(h, VILLAGER_GRANDMOTHER, (Vec2){ 68.2f, 64 });
+    add(h, VILLAGER_BROAD, (Vec2){ 69.6f, 64 });
+    add(h, VILLAGER_CHILD, (Vec2){ 61.2f, 64 });
 }
 
 static void run(Hamlet *h, float seconds) {

@@ -305,7 +305,8 @@ static void collect_villagers(LookScene *look, const LookFrom *from) {
         if (!villager_is_in(v)) {
             villager_mesh_add(&look->folk, v, look->origin, from->alpha);
             look_add_sphere(look, entity_at(&v->body, from->alpha), 0.24f);
-            who = who * 31 + 8 * (uint32_t)(v->id + 1) + (uint32_t)v->tool + 1;
+            who = who * 31 + 8 * (uint32_t)(v->id + 1) + (uint32_t)v->tool + 1 +
+                  (v->day.cape ? 1000 : 0);
         }
     }
     mesh_motion(&look->folk, first, look->folk.vertex_count, look->folk_motion);

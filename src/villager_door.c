@@ -23,8 +23,7 @@ void villager_door_add(SolidMesh *mesh, const House *house, float open, Vec3 ori
     const float left = way.x - way.y, right = way.x + way.y;
     const BoardLine dark[2] = { { left, DARK_OUT_M }, { right, DARK_OUT_M } };
     add_board(mesh, house, origin, dark, 2, FOLK_DARKNESS);
-    const float eased = open * open * (3 - 2 * open);
-    const float slid_m = (house->door ? 1 : -1) * 2 * way.y * 0.94f * eased;
+    const float slid_m = house_door_slid_m(house, open);
     const float a = left + slid_m, b = right + slid_m;
     const BoardLine leaf[6] = { { a, 0 },
                                 { a, LEAF_OUT_M },

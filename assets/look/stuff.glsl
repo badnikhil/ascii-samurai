@@ -18,8 +18,9 @@ const vec3 FOLK_STUFF[16] = vec3[](
     vec3(206, 156, 122), vec3(214, 164, 130), vec3(44, 38, 38), vec3(158, 154, 148), vec3(158, 130, 80),
     vec3(112, 112, 102), vec3(136, 100, 56), vec3(146, 132, 108), vec3(58, 56, 66), vec3(52, 42, 38),
     vec3(98, 114, 140), vec3(120, 88, 56), vec3(138, 104, 60), vec3(80, 92, 50), vec3(134, 110, 68), vec3(188, 178, 156));
-bool is_folk(int stuff) { return stuff >= FOLK && stuff < 80; } // 80: the bandits
-bool is_folk_cloth(int stuff) { return stuff > FOLK_STRAW && stuff < FOLK_WOOD || stuff == 79; }
+const int FOLK_CAPE = 95; // after the bandits, who begin at 80
+bool is_folk(int stuff) { return stuff >= FOLK && stuff < 80 || stuff == FOLK_CAPE; }
+bool is_folk_cloth(int stuff) { return stuff > FOLK_STRAW && stuff < FOLK_WOOD || stuff == 79 || stuff == FOLK_CAPE; }
 vec3 linear(vec3 srgb) { return pow(srgb / 255.0, vec3(2.2)); }
 
 // The three who come for her: bandit_parts.h's BanditStuff. Dark cold cloth, so that her red leads.
@@ -29,7 +30,7 @@ const vec3 BANDIT_STUFF[15] = vec3[](
     vec3(186, 138, 110), vec3(186, 138, 110), vec3(30, 28, 34), vec3(66, 69, 80), vec3(42, 50, 72), vec3(92, 58, 44),
     vec3(136, 126, 108), vec3(40, 38, 44), vec3(56, 57, 68), vec3(74, 77, 84), vec3(190, 204, 222), vec3(70, 64, 60),
     vec3(44, 46, 58), vec3(44, 32, 32), vec3(5, 5, 6));
-bool is_bandit(int stuff) { return stuff >= BANDIT; }
+bool is_bandit(int stuff) { return stuff >= BANDIT && stuff < FOLK_CAPE; }
 bool is_bandit_cloth(int stuff) { return stuff >= BANDIT_COAT && stuff <= BANDIT_CLOTH; }
 vec4 bandit_paint(int stuff, vec2 place, vec3 weave) { // a: how much it gleams
     vec3 colour = linear(BANDIT_STUFF[clamp(stuff - BANDIT, 0, 14)]);
@@ -196,6 +197,10 @@ vec3 folk_foot(vec2 place, vec3 straw) {
     return sin(turn) < 0.25 || strap ? straw * 0.6 : linear(FOLK_STUFF[0]) * 0.55;
 }
 vec3 folk_colour(int stuff, vec2 place) {
+    if (stuff == FOLK_CAPE) { // three layers of straw, each over the next
+        float layer = fract(place.y * 3.0 + 0.10 * sin(place.x * 90.0));
+        return linear(vec3(172, 140, 84)) * mix(0.35, 1.0, smoothstep(0.0, 0.25, layer)) * (0.75 + 0.25 * sin(place.x * 260.0));
+    }
     vec3 colour = linear(FOLK_STUFF[clamp(stuff - FOLK, 0, 15)]);
     if (stuff == FOLK_FACE) return folk_face(place, colour);
     if (stuff >= FOLK_ASH && stuff <= FOLK_HEMP) return folk_robe(stuff, place, colour);

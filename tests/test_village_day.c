@@ -87,7 +87,7 @@ TEST_F(Hours, when_it_rains_they_go_under_a_roof_and_afterwards_on_with_their_wo
     }
     for (int32_t i = 0; i < fixture->sim.villagers.count; i++) {
         const Villager *v = &fixture->sim.villagers.all[i];
-        CHECK(v->day.stage == DAY_NONE || villager_is_in(v) ||
+        CHECK(v->day.stage == DAY_NONE || villager_is_in(v) || v->day.cape || v->day.spot == v->day.home ||
               fixture->sim.ways.spot[v->day.spot].is_dry);
     }
     fixture->around.rain_mm_h = 0;
@@ -95,6 +95,31 @@ TEST_F(Hours, when_it_rains_they_go_under_a_roof_and_afterwards_on_with_their_wo
         step(fixture);
     }
     CHECK(out_of_doors(fixture) >= 3);
+}
+
+TEST_F(Hours, one_of_them_lights_the_lanterns_at_dusk_and_puts_them_out_at_dawn) {
+    const Villagers *folk = &fixture->sim.villagers;
+    const uint32_t every = (1u << fixture->sim.village.post_count) - 1;
+    go_to(fixture, 18.9);
+    CHECK_INT(folk->lit, 0);
+    int32_t changes = 0;
+    for (int32_t i = 0; i < 2 * HOUR_STEPS; i++) {
+        const uint32_t before = folk->lit;
+        fixture->around.sun_z = 0;
+        step(fixture);
+        changes += folk->lit != before;
+    }
+    CHECK_INT(folk->lit, every);
+    CHECK_INT(changes, fixture->sim.village.post_count); /* one after the other */
+    fixture->around.calendar_day += 7.5 / 24;
+    fixture->around.sun_z = -0.5f;
+    step(fixture); /* the clock has jumped into the night */
+    CHECK_INT(folk->lit, every);
+    for (int32_t i = 0; i < 2 * HOUR_STEPS; i++) {
+        fixture->around.sun_z = 0.05f;
+        step(fixture);
+    }
+    CHECK_INT(folk->lit, 0);
 }
 
 static bool hours_setup(Hours *h) {

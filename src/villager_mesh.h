@@ -29,7 +29,8 @@ typedef enum { /* stuff.glsl reads these as well: after look_set.h's SET_ */
                FOLK_FOOT, /* bare, in a straw sandal */
                FOLK_LINEN,
                FOLK_END,
-               FOLK_DARKNESS = 94 /* the black lining of the bandits (stuff.glsl) */
+               FOLK_DARKNESS = 94, /* the black lining of the bandits (stuff.glsl) */
+               FOLK_CAPE = 95      /* straws that hang */
 } FolkStuff;
 
 /* MeshVertex.place.y of a robe: 0 .. 1 down the trunk, 1 .. 2 down the skirt, 2 .. 3 down a sleeve

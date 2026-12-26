@@ -22,9 +22,12 @@
 #include "world.h"
 
 #define VILLAGERS_MAX 12
+#define VILLAGER_BASKET_FILLS 6 /* so many rounds in the plots */
 #define VILLAGER_BASKETS 2 /* at the ends of the farmer's pole */
 
-typedef enum { VILLAGER_ELDER, VILLAGER_WOMAN, VILLAGER_FARMER, VILLAGER_KINDS } VillagerKind;
+typedef enum { VILLAGER_ELDER, /* each with a build, a walk and a day of its own */
+               VILLAGER_WOMAN, VILLAGER_FARMER,
+               VILLAGER_GRANDMOTHER, VILLAGER_BROAD, VILLAGER_CHILD, VILLAGER_KINDS } VillagerKind;
 
 typedef enum {
     VILLAGER_STANDS, /* and looks about */
@@ -41,10 +44,11 @@ typedef enum { /* what somebody has in his hands or on his back */
     TOOL_POLE, /* over a shoulder, with a load at each end */
     TOOL_BROOM,
     TOOL_TAPER, /* a pole with a small flame at its end */
+    TOOL_SNUFFER, /* the same pole with a small cap */
     TOOL_KINDS
 } VillagerTool;
 
-typedef enum { DUTY_HOME, DUTY_SWEEP, DUTY_WATER, DUTY_TEND, DUTY_REST, DUTY_LAMPS } VillagerDuty;
+typedef enum { DUTY_HOME, DUTY_SWEEP, DUTY_WATER, DUTY_TEND, DUTY_REST, DUTY_LAMPS, DUTY_PLAY } VillagerDuty;
 
 typedef enum {
     DAY_NONE,   /* he lives nowhere and walks his path */
@@ -63,9 +67,13 @@ typedef struct { /* villager_day.c */
     float left_s;             /* until he goes on, where he is */
     float door;               /* 0 shut .. 1 open: the door of his house */
     float sit;                /* 0 stands .. 1 sits */
+    float hand;               /* 0 .. 1: it is on the door, at `grip` */
+    Vec3 grip;
+    float cover;              /* 0 on her back .. 1 over her head: the basket, in the rain */
     float greet_s;            /* until he bows again to her when she passes */
     float stuck_s, gap_m;     /* so long no nearer than that to where he goes */
-    bool shelters;
+    bool shelters, runs;
+    bool cape; /* of straw: he works on in the rain */
     bool lights; /* the lanterns, in the evening */
 } VillagerDay;
 

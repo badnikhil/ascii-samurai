@@ -6,10 +6,11 @@
 #include "hero.h"
 #include "physics_constants.h"
 #include "villager_day.h"
+#include "villager_lanterns.h"
 #include "villager_load.h"
+#include "villager_people.h"
 #include "villager_steer.h"
 
-#define RADIUS_M 0.21f
 /* So far from her nobody sees them: the camera stands 40 m off at most. */
 #define SLEEP_M 90.0f
 #define WAKE_M 80.0f
@@ -33,32 +34,11 @@
 #define SEATED_BACK_M 0.46f
 #define SITS_LEAN_RAD 0.55f
 #define LIGHTING_MPS 1.0f /* he wants to be done before it is dark */
-#define RAIN_PACE 1.3f
 #define JUMP_DAYS (0.25 / 24) /* so much in a step is no passing of time */
 #define CLIMBS_M 0.45f
 #define CLIMBS_MPS 0.7f
 #define SPREAD 0.03f /* of the stature, from one to the next */
 #define HEAD_TURN_MAX_RAD (PI_F / 3)
-
-/* Men of the Edo time were 1.57 m tall, women 1.45 m (Hiramoto 1972, from their bones); an old man
- * has lost some of it. The masses are those of a body mass index of 21 and, for the load, a pole
- * with two full baskets of 13 kg each. Paces, steps and the lean are taste, guided by how much the
- * old and the laden slow down. */
-typedef struct {
-    float stature_m, mass_kg, load_kg;
-    float shoulders, hips; /* times hers */
-    float pace_mps, step;
-    float lean, sink_m; /* tangent, forward; and how far the knees stay bent */
-    float bow;          /* of BOW_RAD */
-    float work_bow_rad, work_sink_m;
-} Person;
-
-static const Person PEOPLE[VILLAGER_KINDS] = {
-    [VILLAGER_ELDER] = { 1.52f, 48, 1, 1.02f, 0.94f, 0.72f, 0.74f, 0.24f, 0.012f, 0.7f, 0.12f, 0 },
-    [VILLAGER_WOMAN] = { 1.47f, 45, 9, 0.98f, 1.0f, 1.12f, 0.90f, 0.09f, 0.004f, 1, 0.75f, 0.22f },
-    [VILLAGER_FARMER] = { 1.58f, 53, 28, 1.14f, 0.94f, 1.05f, 0.82f, 0.05f, 0.008f, 0.8f, 0.2f,
-                          0.30f },
-};
 
 static void sleep_or_wake(Villagers *all, Villager *v, const VillagersAround *around);
 static void put_in_place(Villagers *all, Villager *v, const VillagersAround *around);
@@ -69,12 +49,13 @@ static void notice_her(Villager *v, const VillagersAround *around);
 static void choose_next(Villagers *all, Villager *v);
 static void look_about(Villagers *all, Villager *v, const VillagersAround *around);
 static Vec2 wanted(const Villagers *all, Villager *v, const VillagersAround *around);
+static float pace_mps(const Villager *v);
 static void sit_down(Villager *v, const VillagersAround *around);
 static void turn(Villager *v, const VillagersAround *around, Vec2 vel, float dt_s);
 static HeroMotion motion_of(const Villager *v);
 
 float villager_mass_kg(VillagerKind kind) {
-    return PEOPLE[kind].mass_kg + PEOPLE[kind].load_kg;
+    return VILLAGER_PEOPLE[kind].mass_kg + VILLAGER_PEOPLE[kind].load_kg;
 }
 
 void villagers_init(Villagers *v, uint32_t seed) {
@@ -86,18 +67,20 @@ bool villagers_add(Villagers *all, const VillagerSpawn *spawn, const VillagersAr
     if (all->count == VILLAGERS_MAX) {
         return false;
     }
-    const Person *who = &PEOPLE[spawn->kind];
+    const VillagerPerson *who = &VILLAGER_PEOPLE[spawn->kind];
     Villager *v = &all->all[all->count];
     memset(v, 0, sizeof *v);
     const float stature_m = who->stature_m * (1 + rng_range(&all->rng, -SPREAD, SPREAD));
-    static const VillagerTool ALWAYS[] = { TOOL_STICK, TOOL_PACK, TOOL_POLE };
+    static const VillagerTool ALWAYS[VILLAGER_KINDS] = {
+        TOOL_STICK, TOOL_PACK, TOOL_POLE, TOOL_STICK, TOOL_NONE, TOOL_NONE
+    };
     v->kind = spawn->kind;
     v->tool = ALWAYS[v->kind];
     v->build = body_build_scaled(&HER_BUILD, stature_m / STATURE_M);
     v->build.half_shoulders_m *= who->shoulders;
     v->build.half_hips_m *= who->hips;
     v->build.step = who->step;
-    v->body = (Entity){ .radius_m = RADIUS_M, .height_m = stature_m, .wade_depth_m = 0.5f,
+    v->body = (Entity){ .radius_m = who->radius_m, .height_m = stature_m, .wade_depth_m = 0.5f,
                          .step_m = CLIMBS_M,
                          .climb_mps = CLIMBS_MPS };
     const Vec2 at = spawn->at_m;
@@ -204,13 +187,13 @@ void villagers_feel(Villagers *all, const VillagersAround *around) {
 void villagers_pose(Villagers *all, const VillagersAround *around) {
     for (int32_t i = 0; i < all->count; i++) {
         Villager *v = &all->all[i];
-        const Person *who = &PEOPLE[v->kind];
+        const VillagerPerson *who = &VILLAGER_PEOPLE[v->kind];
         if (v->sleeps || villager_is_in(v)) {
             continue;
         }
         const float down = v->stoop * v->stoop * (3 - 2 * v->stoop);
-        const bool picks = v->tool == TOOL_NONE; /* as she with the basket does */
-        const Person *as = picks ? &PEOPLE[VILLAGER_WOMAN] : who;
+        const bool picks = v->tool == TOOL_NONE && v->kind != VILLAGER_CHILD; /* as she with the basket does */
+        const VillagerPerson *as = picks ? &VILLAGER_PEOPLE[VILLAGER_WOMAN] : who;
         const float work_bow_rad = as->work_bow_rad, work_sink_m = as->work_sink_m;
         v->gait.stance = (HeroStance){
             .lean = who->lean,
@@ -264,9 +247,11 @@ uint32_t villagers_hash(const Villagers *all) {
                               v->load.prev_basket[1] };
         const int32_t day[] = { (int32_t)v->tool, (int32_t)v->day.stage, (int32_t)v->day.duty,
                                 v->day.home,      v->day.spot,           v->day.node,
-                                v->day.round,     v->day.shelters };
+                                v->day.round,     v->day.shelters, v->day.runs,
+                                v->day.cape };
         const float hours[] = { v->day.left_s,  v->day.door,    v->day.sit,
-                                v->day.greet_s, v->day.stuck_s, v->day.gap_m };
+                                v->day.greet_s, v->day.stuck_s, v->day.gap_m,
+                                v->day.hand,    v->day.cover };
         hash = fnv1a_bytes(hash, day, sizeof day);
         hash = fnv1a_bytes(hash, hours, sizeof hours);
         hash = fnv1a_bytes(hash, whole, sizeof whole);
@@ -334,7 +319,7 @@ static void make_up_for(Villagers *all, Villager *v, const VillagersAround *arou
     Vec2 at = { v->body.pos.x, v->body.pos.y };
     while (left_s > 0) {
         const float this_s = fminf(left_s, fmaxf(v->left_s, 0));
-        float go_m = v->does == VILLAGER_WALKS ? this_s * PEOPLE[v->kind].pace_mps : 0;
+        float go_m = v->does == VILLAGER_WALKS ? this_s * VILLAGER_PEOPLE[v->kind].pace_mps : 0;
         while (go_m > 0) {
             const Vec2 to = v->path.points[v->next], miss = vec2_sub(to, at);
             const float gap_m = vec2_len(miss);
@@ -424,6 +409,16 @@ static void look_about(Villagers *all, Villager *v, const VillagersAround *aroun
     }
 }
 
+static float pace_mps(const Villager *v) {
+    const VillagerPerson *who = &VILLAGER_PEOPLE[v->kind];
+    if (v->tool == TOOL_POLE) {
+        return who->pace_mps;
+    }
+    const float walks = v->tool == TOOL_TAPER || v->tool == TOOL_SNUFFER ? LIGHTING_MPS
+                                                                         : who->pace_mps;
+    return v->day.runs && v->day.stage == DAY_WAY ? who->run_mps : walks;
+}
+
 /* over the ground, before his feet limit it */
 static Vec2 wanted(const Villagers *all, Villager *v, const VillagersAround *around) {
     const VillagerWay her = villager_way_to(v, around->her.pos);
@@ -435,9 +430,7 @@ static Vec2 wanted(const Villagers *all, Villager *v, const VillagersAround *aro
         return villager_with_room(all, v, NULL, off);
     }
     if (v->day.stage != DAY_NONE) {
-        const bool hurries = v->day.shelters && v->tool != TOOL_POLE;
-        const float own_mps = v->tool == TOOL_TAPER ? LIGHTING_MPS : PEOPLE[v->kind].pace_mps;
-        const float pace = own_mps * (hurries ? RAIN_PACE : 1);
+        const float pace = pace_mps(v);
         const Vec2 way = v->bow.depth <= 0 && v->answer_s < 0
                              ? vec2_scale(villager_day_way(v, around), pace)
                              : (Vec2){ 0, 0 };
@@ -451,7 +444,7 @@ static Vec2 wanted(const Villagers *all, Villager *v, const VillagersAround *aro
         const Terrain *t = around->ground.terrain;
         const float rise = terrain_height(t, at.x + 0.5f * on.x, at.y + 0.5f * on.y) -
                            terrain_height(t, at.x - 0.5f * on.x, at.y - 0.5f * on.y);
-        vel = villager_along_path(v, PEOPLE[v->kind].pace_mps * hero_slope_factor(rise));
+        vel = villager_along_path(v, VILLAGER_PEOPLE[v->kind].pace_mps * hero_slope_factor(rise));
     }
     return villager_with_room(all, v, around->her.is_there ? &around->her : NULL, vel);
 }

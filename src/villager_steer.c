@@ -7,7 +7,7 @@
 #define ASIDE 0.9f      /* of the pace, to the left: as those pass who wear a sword on that side */
 #define NEAR_POINT_M 1.0f
 
-static Vec2 room_from(const Villager *v, Vec3 other, Vec2 vel);
+static Vec2 room_from(const Villager *v, Vec3 other, bool stays, Vec2 vel);
 
 /* ponytail: straight to the next point of the path. The steering of the animals (ANI-01) can take
  * this function's place: what it returns is the only thing the rest knows of paths. */
@@ -43,19 +43,22 @@ int32_t villager_nearest_point(const VillagerPath *path, Vec2 at_m) {
 Vec2 villager_with_room(const Villagers *all, const Villager *v, const HerSigns *her, Vec2 vel) {
     Vec2 sum = vel;
     for (int32_t i = 0; i < all->count; i++) {
-        if (&all->all[i] != v && !all->all[i].sleeps && all->all[i].day.stage != DAY_INSIDE) {
-            sum = vec2_add(sum, room_from(v, all->all[i].body.pos, vel));
+        const Villager *other = &all->all[i];
+        if (other != v && !other->sleeps && other->day.stage != DAY_INSIDE) {
+            const bool stays = other->day.stage == DAY_THERE;
+            sum = vec2_add(sum, room_from(v, other->body.pos, stays, vel));
         }
     }
     if (her) {
-        sum = vec2_add(sum, room_from(v, her->pos, vel));
+        sum = vec2_add(sum, room_from(v, her->pos, false, vel));
     }
     const float most = fmaxf(vec2_len(vel), BACK_MPS), speed = vec2_len(sum);
     return speed > most ? vec2_scale(sum, most / speed) : sum;
 }
 
-/* to the left past whoever is ahead, and straight away from whoever is too near */
-static Vec2 room_from(const Villager *v, Vec3 other, Vec2 vel) {
+/* To the left past whoever is ahead, and straight away from whoever is too near. One who stays where
+ * he is, on a bench perhaps, is passed on the side one is on: behind him there may be no way out. */
+static Vec2 room_from(const Villager *v, Vec3 other, bool stays, Vec2 vel) {
     const VillagerWay way = villager_way_to(v, other);
     const float pace = vec2_len(vel);
     if (way.m >= ROOM_M) {
@@ -64,7 +67,9 @@ static Vec2 room_from(const Villager *v, Vec3 other, Vec2 vel) {
     Vec2 room = { 0, 0 };
     if (pace > 0 && vec2_dot(way.to, vel) > 0.2f * pace) {
         const float aside = ASIDE * (1 - way.m / ROOM_M) + 0.3f;
-        room = (Vec2){ -vel.y * aside, vel.x * aside };
+        const bool is_left_of_me = vel.x * way.to.y - vel.y * way.to.x > 0;
+        const float left = stays && is_left_of_me ? -aside : aside;
+        room = (Vec2){ -vel.y * left, vel.x * left };
     }
     const float near = fmaxf(1 - way.m / KEEP_OFF_M, 0);
     return vec2_sub(room, vec2_scale(way.to, 2 * BACK_MPS * near));

@@ -6,9 +6,9 @@
 #define VILLAGE_WAYS_H
 #include "village.h"
 
-#define WAYS_NODES_MAX 240
+#define WAYS_NODES_MAX 254
 #define WAYS_NOWHERE UINT8_MAX
-#define WAYS_SPOTS_MAX 96
+#define WAYS_SPOTS_MAX 128
 
 typedef enum {
     SPOT_HOME,  /* before the steps of a house; `in` is the place behind its door */
@@ -51,4 +51,6 @@ int32_t village_spot_of(const VillageWays *ways, SpotKind kind, int32_t of, int3
 /* the half of its doorway that slides open: its middle and half its breadth on the axes of the
  * house, x along the front */
 Vec2 house_doorway(const House *house);
+/* how far along the front that half has slid; open: 0..1 */
+float house_door_slid_m(const House *house, float open);
 #endif

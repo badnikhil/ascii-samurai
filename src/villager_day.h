@@ -13,8 +13,6 @@ void villager_day_begin(Villagers *all, Villager *v, int32_t house, const Villag
 void villager_day_place(const Villagers *all, Villager *v, const VillagersAround *around);
 /* what he does next: sets `does` and the stage. After it: */
 void villager_day_decide(Villagers *all, Villager *v, const VillagersAround *around);
-/* once a step, before them all; jumped: the clock did */
-void villagers_keep_lanterns(Villagers *all, const VillagersAround *around, bool jumped);
 /* the way he wants to go now, m/s for a pace of 1 at the most */
 Vec2 villager_day_way(const Villager *v, const VillagersAround *around);
 /* where he turns to when he does not walk; false: nowhere in particular */

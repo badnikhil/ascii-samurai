@@ -71,8 +71,14 @@ void villager_load_step(Villager *v, const Terrain *terrain, float dt_s) {
         hold_pole(v, terrain, dt_s);
     } else if (v->tool == TOOL_BROOM) {
         hold_broom(v, terrain, dt_s);
-    } else if (v->tool == TOOL_TAPER) {
+    } else if (v->tool == TOOL_TAPER || v->tool == TOOL_SNUFFER) {
         hold_taper(v, terrain);
+    }
+    if (v->day.hand > 0) { /* on the door: the left one, for the right one is seldom free */
+        const Vec3 wrist = v->gait.body.joint[joint_of(JOINT_WRIST, SIDE_LEFT)];
+        const float share = v->day.hand * v->day.hand * (3 - 2 * v->day.hand);
+        arm_to(v, SIDE_LEFT, vec3_lerp(wrist, v->day.grip, share),
+               vec3_add(facing_of(v).fwd, (Vec3){ 0, 0, 0.5f }));
     }
 }
 
@@ -238,6 +244,12 @@ static void use_free_hands(Villager *v, const Terrain *terrain) {
                                 body->joint[joint_of(JOINT_WRIST, side)]);
         fingers = has_straps ? body->chest.up : fingers;
         wrist = vec3_lerp(wrist, thigh, bow);
+        if (v->day.cover > 0) { /* both hands hold the basket over the head */
+            const Vec3 rim =
+                vec3_add(body->joint[JOINT_HEAD],
+                         body_axes_vector(&body->head, (Vec3){ 0.05f, out * 0.19f, 0.10f }));
+            wrist = vec3_lerp(wrist, rim, v->day.cover);
+        }
         const bool picks = v->stoop > 0 && (has_straps || v->tool == TOOL_NONE);
         if (picks) {
             const float turn = (v->day.stage ? v->day.left_s : v->left_s) / PICK_S + 0.5f * (float)side;

@@ -12,7 +12,7 @@
 #define SEES_M 16.0f  /* the longest straight piece of a way */
 #define OFF_PATH 1.6f /* a metre across the meadow counts as much as so many on a path */
 #define NODES_APART_M 1.3f
-#define PATH_NODES_M 2.6f
+#define PATH_NODES_M 3.0f
 #define CORNER_M 0.80f /* round a house one goes so far off its walls and its veranda */
 #define FENCE_OFF_M 0.75f
 #define STAND_OFF_M 0.40f  /* before a seat, to sit down on it */
@@ -20,6 +20,7 @@
 #define SEAT_LEAST_M 0.30f
 #define SEAT_MOST_M 0.62f
 #define BEFORE_LANTERN_M 1.30f /* from the foot of its post */
+#define UNDER_EAVES_M 0.36f /* from the wall */
 #define BEHIND_DOOR_M 0.85f
 #define ROUND_BUSY_M 5.0f /* one goes so far round rather than close by who works or sits */
 #define NO_WAY 1e9f
@@ -43,6 +44,7 @@ static int32_t add_node(const Survey *s, Vec2 at, float apart_m);
 static void add_path_nodes(const Survey *s);
 static void add_house(const Survey *s, int32_t i);
 static void add_home(const Survey *s, int32_t i);
+static void add_side_eaves(const Survey *s, int32_t i, const HouseParts *parts);
 static void add_plot(const Survey *s, int32_t i);
 static void add_bench_and_well(const Survey *s);
 static void add_posts(const Survey *s);
@@ -194,13 +196,14 @@ static void add_home(const Survey *s, int32_t i) {
         spot.heading_rad = out_rad + (k & 1 ? 0.7f : -0.5f);
         add_spot(s, spot, spot.at_m);
     }
+    add_side_eaves(s, i, &parts);
     const float seat_x = parts.steps_from_m.x + inward * 1.75f;
     spot.is_dry = true;
     spot.heading_rad = out_rad;
     spot.seat_m = house->floor_m;
     if (house->veranda_m <= 0) {
         spot.kind = SPOT_EAVES;
-        spot.at_m = plot_to_world(walls, (Vec2){ seat_x, wall - 0.36f });
+        spot.at_m = plot_to_world(walls, (Vec2){ seat_x, wall - UNDER_EAVES_M });
         add_spot(s, spot, plot_to_world(walls, (Vec2){ seat_x, wall - 1.0f }));
         return;
     }
@@ -210,6 +213,27 @@ static void add_home(const Survey *s, int32_t i) {
         spot.seat_m - terrain_height(s->land.terrain, spot.at_m.x, spot.at_m.y);
     if (up_m > SEAT_LEAST_M && up_m < SEAT_MOST_M) {
         add_spot(s, spot, plot_to_world(walls, (Vec2){ seat_x, edge - BEFORE_SEAT_M }));
+    }
+}
+
+/* at the ends of the house, but not where the firewood is */
+static void add_side_eaves(const Survey *s, int32_t i, const HouseParts *parts) {
+    const Plot *walls = &s->village->houses[i].walls;
+    for (int32_t k = 0; k < 4; k++) {
+        const float side = k & 1 ? 1 : -1, y = (k & 2 ? 0.45f : -0.45f) * walls->half_m.y;
+        if (parts->has_wood && side * parts->wood_low.x > 0) {
+            continue;
+        }
+        const float x = side * (walls->half_m.x + UNDER_EAVES_M);
+        const VillageSpot spot = { SPOT_EAVES,
+                                   plot_to_world(walls, (Vec2){ x, y }),
+                                   remainderf(walls->turn_rad + (side > 0 ? 0 : PI_F), TAU_F),
+                                   0,
+                                   i,
+                                   0,
+                                   true,
+                                   walls->at_m };
+        add_spot(s, spot, plot_to_world(walls, (Vec2){ side * (walls->half_m.x + 1.1f), y }));
     }
 }
 
@@ -358,4 +382,8 @@ Vec2 house_doorway(const House *house) {
     const float bay_m = 2 * house->walls.half_m.x / (float)house->bays_x;
     const float middle = -house->walls.half_m.x + bay_m * ((float)house->door + 0.5f);
     return (Vec2){ middle + (house->door ? -0.25f : 0.25f) * bay_m, 0.25f * bay_m };
+}
+
+float house_door_slid_m(const House *house, float open) {
+    return (house->door ? 1 : -1) * 1.88f * house_doorway(house).y * open * open * (3 - 2 * open);
 }
