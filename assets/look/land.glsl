@@ -66,6 +66,7 @@ void main() {
     vec2 cell_m = vec2(COL_M, ROW_M / max(-fwd.z, 0.2)) * size;
     vec2 abs_xy = vPos.xy + mod(origin.xy, 1024.0);
     vec2 grid = vec2(dot(abs_xy, across), dot(abs_xy, ahead)) / cell_m;
+    grid.y += unit(hash_at(ivec2(int(floor(grid.x)), 0), 78u)); // each column at its own height, or the garden is a ruled page
     vec2 cell = floor(grid), at = grid - cell;
     uint seed = hash_at(ivec2(cell), 77u);
     float snow_mark = ink_at(one_of(FOUR(14, 94, 7, 13), seed), vec2(at.x, 1.0 - at.y)); // . ~ ' -

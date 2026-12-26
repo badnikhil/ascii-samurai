@@ -23,6 +23,11 @@ Yard yard_frayed(vec2 xy, vec2 place) {
     if (yard.cart_m < 1.6) yard.cart_m = yard_at(xy + 0.10 * aside).cart_m; // but wheels run straight
     return yard;
 }
+// how much of the snow feet have trodden away: along the ways the earth looks through in patches, with a frayed edge
+float snow_trodden(vec2 xy, vec2 place, float deep) {
+    float walked = yard_frayed(xy, place).walked;
+    return smoothstep(0.35, 0.70, walked * (0.55 + 0.9 * rough_at(place + 8.0, 1.7))) * smoothstep(0.45, 0.20, deep);
+}
 // the grass of a meadow, by the hour as there
 vec3 ground_green() { return mix(vec3(0.042, 0.125, 0.105), vec3(0.075, 0.165, 0.034), lit_rgb.w); }
 // ground: its colour in the light there, without signs; signs: those of bare earth
@@ -35,10 +40,12 @@ vec3 yard_ground(Yard yard, vec3 ground, float signs, vec2 place, float px_m, ve
     vec2 grit = strewn(place * 1.03, px_m, 0.050 * coarse, 17); // , . ~ :
     signs = mix(signs * 0.92, mix(0.44 + (0.10 + 0.72 * dust.y) * dust.x, 1.00 + 0.45 * grit.y, grit.x), 0.92 * smoothstep(0.15, 0.60, calm));
     ground *= mix(0.70, 1.62, smoothstep(0.10, 0.75, yard.walked)) * mix(1.0, 1.12, yard.swept) * signs;
-    if (yard.swept > 0.05) { // the strokes lie in fans
-        float turn = 3.0 * rough_at(place, 9.7);
-        vec2 stroke = strewn(vec2(dot(place, vec2(cos(turn), sin(turn))), dot(place, vec2(-sin(turn), cos(turn)))), px_m, 0.115 * coarse, 5); // ~ - _
-        ground *= 1.0 + 0.75 * stroke.x * (stroke.y - 0.25) * smoothstep(0.10, 0.60, yard.swept);
+    if (yard.swept > 0.05) { // the strokes lie in fans, each round the feet of who swept there
+        vec2 fan = floor(place / 2.3);
+        float turn = 0.9 * (unit(hash_at(ivec2(fan), 141u)) - 0.5) + (mod(fan.x + fan.y, 2.0) < 0.5 ? 0.6 : 2.2);
+        vec2 way = vec2(cos(turn), sin(turn)), from = place - (fan + 0.5) * 2.3 + 2.4 * way;
+        vec2 stroke = strewn(vec2(2.4 * atan(dot(from, vec2(-way.y, way.x)), dot(from, way)), length(from)) + 3.7 * fan, px_m, 0.105 * coarse, 5); // ~ - _
+        ground *= 1.0 + (1.25 * stroke.x * (0.3 + stroke.y) - 0.28) * smoothstep(0.10, 0.60, yard.swept);
     }
     // the wheels of the cart, a pace apart, worn in here and there, with a rim that they have pushed up
     float off = abs(yard.cart_m - 0.60), worn = smoothstep(0.30, 0.52, rough_at(place + 21.0, 13.0)) * 0.6 + 0.4;

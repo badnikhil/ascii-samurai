@@ -400,6 +400,7 @@ void main() {
     float white = 0.0; // how much of the ground the snow hides
     if (HAS_SNOW && !is_wet) {
         white = snow_white(vSnow, place);
+        if (yards.z > 0.0) white *= 1.0 - 0.80 * snow_trodden(xy, place, vSnow);
         vec3 way_up = normalize(vec3(-vForm.xy, 1.0));
         if (white > 0.99) { // PERF: most of it, and all that is dear is under it
             outColour = vec4((BLACK + snow_ground(place, px_m, lit_place(lit_at(vPos, way_up), vPos, way_up), way_up)) * world_left(), 1.0);
