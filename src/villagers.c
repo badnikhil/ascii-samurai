@@ -23,6 +23,7 @@
 #define FELT_MPS 0.35f  /* a jolt that puts them off their stride */
 #define STEADY_MPS 0.15f
 #define TURN_RADPS 2.5f
+#define TURN_LADEN_RADPS 1.0f
 #define TURN_EASE_S 0.25f
 #define STOOP_S 1.1f
 #define BOW_RAD 0.62f
@@ -469,7 +470,9 @@ static void turn(Villager *v, const VillagersAround *around, Vec2 vel, float dt_
         heading = atan2f(vel.y, vel.x);
     }
     const float gap = remainderf(heading - v->heading_rad, TAU_F);
-    const float rate = clampf(gap / TURN_EASE_S, -TURN_RADPS, TURN_RADPS);
+    /* with a pail at each end of a long pole one comes round slowly, or the water is gone */
+    const float most = v->tool == TOOL_POLE ? TURN_LADEN_RADPS : TURN_RADPS;
+    const float rate = clampf(gap / TURN_EASE_S, -most, most);
     v->turn_radps = rate;
     v->heading_rad = remainderf(v->heading_rad + rate * dt_s, TAU_F);
     const float off = remainderf(to_her - v->heading_rad, TAU_F);

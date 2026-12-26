@@ -14,7 +14,7 @@
 #define GRIP_M 0.05f         /* below the top of the stick */
 #define WRIST_BACK_M 0.055f  /* the stick is in the fist, not in the wrist */
 #define ON_SHOULDER_M 0.055f /* the pole over the joint */
-#define SWAY_LOSS_PER_S 0.8f /* the ropes and the air; not measured */
+#define SWAY_LOSS_PER_S 2.5f /* the ropes, and his hands that calm them; not measured */
 #define PICK_S 1.7f          /* from one herb to the next */
 #define STROKE_S 1.25f       /* of the broom, there and back */
 #define STROKE_PULLS 0.62f   /* of it, along the ground; the rest it goes back over it */
