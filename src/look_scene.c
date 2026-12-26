@@ -140,6 +140,8 @@ void look_scene_collect(LookScene *look, const LookFrom *from) {
     look->rain = &sim->rain;
     look->puddles = &sim->puddles;
     look->snow = &sim->snow;
+    look->her_mps = sim_hero_motion(sim).vel;
+    look->air_c = sim_atmosphere(sim)->temp_c;
     look_life_collect(&look->life, sim, look->origin, from->alpha);
     look->air_m = look_wind_air_at(&sim->wind, look->back_s);
     look->clouds =

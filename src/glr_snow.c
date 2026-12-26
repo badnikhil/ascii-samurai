@@ -10,11 +10,21 @@
 #define SEEN_FROM_MM_H 0.01f
 #define PRINTS_SEEN_M 45.0f
 #define CORNERS 6
+#define BREATH_SIGNS 170
+#define STEAMS_BELOW_C 9.0f /* breath is seen from about here on, */
+#define STEAMS_WITHIN_C 7.0f /* and so many degrees colder fully */
+#define SHED_SIGNS 90
+#define SHAKES_SEEN_MM_S 0.01f
+
+typedef enum { FLAKES, NEAR_FLAKES, BREATH, SHED } Part; /* uKind in snowfall.glsl */
 
 typedef struct {
     float x, y, z, heading_rad; /* from the origin */
     float deep_m, own;
 } PrintSeen;
+
+static void set_hers(GLuint program, const LookScene *look, float much);
+static void draw_part(GLuint program, Part part, float count);
 
 static struct {
     GLuint vao, prints_vao, prints;
@@ -73,16 +83,32 @@ void glr_snow_draw_prints(GLuint program, const LookScene *look) {
 }
 
 void glr_snow_draw_fall(GLuint program, const LookScene *look, float share) {
-    const float rate = look->snow->rate_mm_h;
-    if (rate < SEEN_FROM_MM_H || (look->tricks_off & LOOK_SNOW)) {
+    const Snow *snow = look->snow;
+    if (look->tricks_off & LOOK_SNOW) {
         return;
     }
-    const float much = share * fminf(powf(rate / THICK_MM_H, MORE_FLAKES_POWER), 1.6f);
+    const float much = snow->rate_mm_h < SEEN_FROM_MM_H
+                           ? 0
+                           : share * fminf(powf(snow->rate_mm_h / THICK_MM_H, MORE_FLAKES_POWER), 1.6f);
+    const float steams = clampf((STEAMS_BELOW_C - look->air_c) / STEAMS_WITHIN_C, 0, 1);
     glBindVertexArray(S.vao);
     glUseProgram(program);
-    const GLint is_near = glGetUniformLocation(program, "uIsNear");
-    glUniform1i(is_near, 0);
-    glDrawArraysInstanced(GL_TRIANGLES, 0, CORNERS, (GLsizei)(FLAKES_MOST * much));
-    glUniform1i(is_near, 1);
-    glDrawArraysInstanced(GL_TRIANGLES, 0, CORNERS, (GLsizei)(NEAR_FLAKES_MOST * much));
+    draw_part(program, FLAKES, FLAKES_MOST * much);
+    draw_part(program, NEAR_FLAKES, NEAR_FLAKES_MOST * much);
+    set_hers(program, look, steams);
+    draw_part(program, BREATH, look->has_her && steams > 0 ? BREATH_SIGNS : 0);
+    set_hers(program, look, fminf(snow->shakes_mm_s, 1));
+    draw_part(program, SHED, snow->shakes_mm_s > SHAKES_SEEN_MM_S ? SHED_SIGNS : 0);
+}
+
+static void set_hers(GLuint program, const LookScene *look, float much) {
+    glUniform4f(glGetUniformLocation(program, "uHers"), look->her_mps.x, look->her_mps.y,
+                look->her_mps.z, much);
+}
+
+static void draw_part(GLuint program, Part part, float count) {
+    if (count >= 1) {
+        glUniform1i(glGetUniformLocation(program, "uKind"), part);
+        glDrawArraysInstanced(GL_TRIANGLES, 0, CORNERS, (GLsizei)count);
+    }
 }

@@ -43,6 +43,12 @@ float covered(vec2 px, float far, float reach_px) {
     }
     return sum / 16.0;
 }
+// Snow that has gathered on her: letters of its own, in the cells of the cloth that look up, so they go with it. 0..1
+float snow_on_her(vec4 form, vec2 cell) {
+    if (!holds_snow(vStuff, vPos)) return 0.0;
+    float up_z = form.y * up.z - fwd.z * sqrt(max(1.0 - form.x * form.x - form.y * form.y, 0.0)); // how much it faces the sky
+    return step(mix(0.96, is_robe(vStuff) ? 0.40 : 0.52, snow.w) + 0.34 * (unit(hash_at(ivec2(cell), 29u)) - 0.5), up_z);
+}
 struct Sheet { vec3 colour; float ink; };
 // one size of letters; tall_m: how high they are
 Sheet letters(vec3 weave, float tall_m, vec2 dWx, vec2 dWy) {
@@ -56,7 +62,12 @@ Sheet letters(vec3 weave, float tall_m, vec2 dWx, vec2 dWy) {
     vec2 middle = gl_FragCoord.xy + off;
     if (!is_mine(form_at(middle))) middle = gl_FragCoord.xy;
     vec4 light = light_at(middle);
+    float white = snow_on_her(form_at(middle), cell);
     float glyph = is_silk(vStuff) ? silk_sign(vec2((cell.x + 0.5) * weave.z / cols, (cell.y + 0.5) * tall_m)) : glyph_for(vStuff, cell, vPart);
+    if (white > 0.0) { // small mounds, close to each other
+        glyph = snow_sign(hash_at(ivec2(cell), 31u));
+        light = vec4(mix(vec3(0.55, 0.66, 0.90), vec3(0.95, 0.98, 1.05), lit_rgb.w) * mix(0.75, 1.0, light.a), 1.0);
+    }
     return Sheet(light.rgb, glyph_ink(glyph, (q - cell - 0.5) / vec2(1.0, 1.08) + 0.5, dx, dy, light.a));
 }
 void main() {

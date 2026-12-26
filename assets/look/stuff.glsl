@@ -224,6 +224,9 @@ bool is_robe(int stuff) { return stuff == SHIRT || stuff == SLEEVE || stuff == C
 bool is_skin(int stuff) { return stuff == SKIN || stuff == FACE || stuff == EYE || stuff == BANDIT || stuff == BANDIT_FACE; }
 bool is_smooth(int stuff) { return is_skin(stuff) || stuff == BLADE || stuff == BANDIT_STEEL || stuff == BANDIT_LACQUER || stuff == BANDIT_MASK || stuff == BANDIT_LINING; }
 bool is_cloth(int stuff) { return stuff == SHIRT || stuff == SLEEVE || stuff == COLLAR || stuff == HAKAMA || stuff == UNDER || stuff == LEGGINGS; }
+bool holds_snow(int stuff, vec3 pos) { // what flies in the wind or is polished holds none
+    return snow.w > 0.0 && pos.z > her.z + 0.95 && length(pos.xy - her.xy) < 0.27 && (is_robe(stuff) || stuff == HAIR || stuff == SCARF || stuff == HAT || stuff == HOOD);
+}
 float finer_of(int stuff) { return is_skin(stuff) ? 0.50 : is_robe(stuff) ? 0.85 : is_bandit(stuff) ? (stuff == BANDIT_STEEL || stuff == BANDIT_GRIP ? 0.40 : 0.55) : stuff == SCARF || stuff == HAIR || stuff == TAIL ? 0.75 : stuff == HAT ? 0.55 : 1.0; }
 float ground_of(int stuff, float light) {
     if (is_skin(stuff)) return 0.86; // a closed skin

@@ -49,7 +49,8 @@ typedef struct {
     float kg_per_m3;           /* of what lies: light when new, it settles */
     float drifted;             /* 0 as it fell .. 1 blown into drifts */
     double filled_m;           /* so much would have come into a hole since the start */
-    float on_her_mm;           /* on her head and shoulders; for the picture alone */
+    float on_her_mm;           /* on her head and shoulders; for the picture alone, as the next: */
+    float shakes_mm_s;         /* so much of it falls off her now, in real seconds */
 
     double calendar_day; /* the moment all this stands at */
     bool has_begun;
