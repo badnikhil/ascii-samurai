@@ -61,6 +61,7 @@ static const Vec3 THUMB_CLOSED[4] = {
     { 0.058f, 0.031f, 0.044f },
     { 0.064f, 0.010f, 0.055f },
 };
+#define CUPPED 0.42f /* of a fist: fingers up round what lies in the hand */
 #define THUMB_RADIUS_M 0.0098f
 /* the middle of what a closed hand holds */
 #define GRIP_AHEAD_M 0.070f
@@ -184,6 +185,7 @@ static Finger finger_laid(int32_t nth, const HandLaid *laid) {
     for (int32_t i = 0; i < 3; i++) {
         finger.open[i] = lerpf(finger.open[i], FLAT[i], laid->weight);
         finger.open[i] = lerpf(finger.open[i], nth < 2 ? OUT[i] : FINGER[nth].closed[i], laid->two);
+        finger.open[i] = lerpf(finger.open[i], FINGER[nth].closed[i], CUPPED * laid->cups);
     }
     if (nth < 2) {
         finger.spread = lerpf(finger.spread, lerpf(APART[nth], NIPS[nth], laid->nips), laid->two);

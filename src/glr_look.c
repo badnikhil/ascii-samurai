@@ -348,6 +348,9 @@ static void draw_blended(const LookScene *look) {
     glEnable(GL_BLEND);
     glDepthMask(GL_FALSE);
     draw_all_letters(look);
+    if (!is_off(look, LOOK_CATCH)) {
+        glr_life_draw_catch(glr_program(PROGRAM_KOI), &look->life);
+    }
     glr_program_use(PROGRAM_SMOKE, PASS_PICTURE);
     glr_village_draw_smoke(&look->village, look->origin,
                            glr_program_place(PROGRAM_SMOKE, "uSmoke"));

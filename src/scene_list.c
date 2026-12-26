@@ -38,6 +38,7 @@
     /*  9 precipitation */ \
     /* 10 water */ \
     SCENE(waterfall) \
+    SCENE(koi) \
     /* 11 ground */ \
     /* 12 fire */ \
     /* 13 objects */ \

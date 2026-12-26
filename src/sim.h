@@ -46,6 +46,7 @@
 #include "fight_world.h"
 #include "hero_cloth.h"
 #include "hero_gait.h"
+#include "hero_kneel.h"
 #include "hero_sit.h"
 #include "hero_sword.h"
 /*  8 vegetation */
@@ -56,6 +57,7 @@
 #include "rain.h"
 /* 10 water */
 #include "koi.h"
+#include "koi_catch.h"
 #include "puddles.h"
 /* 11 ground */
 /* 12 fire */
@@ -134,6 +136,8 @@ typedef struct Sim {
     HeroSword sword;        /* the same */
     HeroCloth outfit;       /* her hair and clothes; the same */
     HeroSit sit;            /* zeroed: she is on her feet */
+    HeroKneel kneel;        /* zeroed: the same */
+    KneelWish kneel_wish;   /* of the keys, in this step */
     bool hero_has_hat;      /* for the 3D view alone */
     Duel duel;              /* while it runs it moves her, her sword and the bandits; keys do not */
     FightWorld fight_world; /* what the ground, the grass and the water make of her power */
@@ -147,6 +151,7 @@ typedef struct Sim {
     /* 10 water */
     Puddles puddles; /* what of it lies on the ground, by the cells of the ground grid */
     Koi koi;         /* none until a scene has a pond for them (koi_live_in) */
+    KoiCatch koi_catch; /* her hand and they */
     /* 11 ground */
     /* 12 fire */
     /* 13 objects */

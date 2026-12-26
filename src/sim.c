@@ -12,6 +12,7 @@
 #include "rng.h"
 #include "sim_grass.h"
 #include "sim_hero.h"
+#include "sim_koi.h"
 
 #define STILL_MPS 0.05f     /* of a stone in a pond */
 #define FALL_ASKS_STEPS 64u /* so often how much it has rained: 40 us */
@@ -23,7 +24,6 @@ static GroundRect ground_extent_of(const Terrain *terrain);
 static Vec2 activity_centre(const Sim *sim);
 static void world_answers_her(Sim *sim);
 static void sink_stones(Sim *sim);
-static void koi_live(Sim *sim);
 static void fireflies_live(Sim *sim);
 
 bool sim_init(Sim *sim, const SimConfig *config) {
@@ -95,6 +95,7 @@ bool sim_init_with_terrain(Sim *sim, const SimConfig *config, int32_t posts_x, i
         goto fail;
     }
     koi_init(&sim->koi, rng_stream_seed(config->seed, RNG_STREAM_KOI));
+    koi_catch_init(&sim->koi_catch, rng_stream_seed(config->seed, RNG_STREAM_KOI) + 1);
     /* 11 ground */
     /* 12 fire */
     /* 13 objects */
@@ -156,6 +157,8 @@ void sim_step(Sim *sim, const Input *in) {
     wind_step(&sim->wind, activity_centre(sim), sim->atmosphere.wind_mean_mps, SIM_DT_S);
     /*  5 agents decide */
     const SurfaceQuery surface = surface_uniform(&SURFACE_SHORT_GRASS);
+    const Input left = sim_koi_input(sim, in); /* what her hand does not take */
+    in = &left;
     sim_hero_apply_throw(sim, in); /* before the new step: with the speed she really has */
     hero_sword_step(&sim->sword, in, sim->gait.running, SIM_DT_S);
     const Entity hero_before = sim_hero_apply_input(sim, in, &surface);
@@ -196,7 +199,7 @@ void sim_step(Sim *sim, const Input *in) {
     if (sim->hero_entity != SIM_NO_HERO) {
         puddles_tread(&sim->puddles, &sim->gait, &sim->rain);
     }
-    koi_live(sim);
+    sim_koi_step(sim);
     sink_stones(sim);
     if (sim->waterfall.is_there && sim->clock.step % FALL_ASKS_STEPS == 0) {
         const double now = clock_calendar_day(&sim->clock);
@@ -274,6 +277,8 @@ uint32_t sim_hash(const Sim *sim) {
         /* 10 water */
         puddles_hash(&sim->puddles),
         koi_hash(&sim->koi),
+        hero_kneel_hash(&sim->kneel),
+        koi_catch_hash(&sim->koi_catch),
         fnv1a_bytes(FNV1A_OFFSET_BASIS, &sim->waterfall.fullness, sizeof sim->waterfall.fullness),
         /* 11 ground */
         /* 12 fire */
@@ -363,21 +368,6 @@ static void sink_stones(Sim *sim) {
             (void)bodies_set_velocity(&sim->bodies, id, sinks);
         }
     }
-}
-
-/* A pond is as warm as the days have been, not as the hour is. */
-static void koi_live(Sim *sim) {
-    const HeroMotion her = sim_hero_motion(sim);
-    const KoiAround around = {
-        .has_her = sim->hero_entity != SIM_NO_HERO,
-        .her_m = { her.pos.x, her.pos.y },
-        .her_mps = { her.vel.x, her.vel.y },
-        .sky = &sim->sky,
-        .bodies = &sim->bodies,
-        .water_c = climate_on(sim->clock.day_of_year).temp_c + sim->atmosphere.warmer_c,
-        .rain_mm_h = sim->rain.rate_mm_h,
-    };
-    koi_step(&sim->koi, &around, SIM_DT_S);
 }
 
 static void fireflies_live(Sim *sim) {
