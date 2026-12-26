@@ -74,7 +74,7 @@ vec3 hue(vec3 light, float kept) { return mix(vec3(1.0), light / luminance(light
 float sun_leads() { return min(2.2 * to_light.w, 1.0); }
 const float SUN_LEADS = 0.90, FILL_LEFT = 0.50;
 // How much light the hour has for her against noon: the number the land goes by, but she stays the clearest thing on it.
-float of_hour() { return 0.22 + 0.78 * horizon.w; }
+float of_hour() { return 0.55 + 0.45 * horizon.w; }
 // Light from behind her on every edge that turns away: from the sun when it stands there, else from the sky.
 vec3 rim_light(vec3 normal, vec3 to_eye, vec3 up_, float in_open) { // in_open: 0 in the shade of a tree
     float behind = sun_leads() * smoothstep(-0.10, 0.45, dot(to_light.xyz, fwd.xyz)) * in_open;

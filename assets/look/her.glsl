@@ -122,7 +122,7 @@ void main() {
         float there = form_at(px + LIT[i]).z;
         rim = max(rim, smoothstep(0.06, 0.16, there - form.z));
     }
-    if (has(RIM) && vStuff != HAIR && vStuff != TAIL) seen += (light.rgb * 0.5 + mix(vec3(0.16, 0.21, 0.30), vec3(0.24, 0.21, 0.16), lit_rgb.w)) * rim * smoothstep(0.05, 0.35, light.a) * mix(1.7, 1.0, near) * (0.22 + 0.78 * horizon.w);
+    if (has(RIM) && vStuff != HAIR && vStuff != TAIL) seen += (light.rgb * 0.5 + mix(vec3(0.16, 0.21, 0.30), vec3(0.24, 0.21, 0.16), lit_rgb.w)) * rim * smoothstep(0.05, 0.35, light.a) * mix(1.7, 1.0, near) * (0.55 + 0.45 * horizon.w);
     seen *= min(1.0, (is_steel(vStuff) ? 3.6 : mix(2.2, 1.35, shade_rgb.w)) / max(max(seen.r, max(seen.g, seen.b)), 1e-3)); // all of it, or orange light on white silk is cut to white. The glow begins at 2.3
     if (vStuff == EYE) { // white, iris, pupil and lashes; the iris is the light. From far off only that is left.
         float open = min(eyes[0].w, 1.0), inner = in_eye(vPlace, open), soft = clamp(fwidth(vPlace.y) * 2.0, 0.02, 0.6);
