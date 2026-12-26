@@ -450,7 +450,7 @@ static void develop(const LookScene *look, const GlrLayer *text, GlrTarget targe
                       GL_NEAREST);
     glBindVertexArray(L.empty_vao);
     if (has_rays) {
-        glr_rays_draw();
+        glr_rays_draw(look->quality.of[QUALITY_TRACED]);
     }
     glr_program_use(PROGRAM_GLOW, PASS_PICTURE);
     glr_glow_draw(glr_program(PROGRAM_GLOW));

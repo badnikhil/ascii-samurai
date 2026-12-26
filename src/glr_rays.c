@@ -4,6 +4,7 @@
 #include "glr_textures.h"
 
 #define COARSER 3 /* pixels of the picture to one ray, each way */
+#define LEAST_SHARE 0.6f /* of them each way, when time is short */
 #define SEEN_ROUND_HER 0.7f /* the picture reaches so far on the ground, by the camera's distance */
 
 static struct {
@@ -49,11 +50,14 @@ bool glr_rays_has_mirror(const LookScene *look) {
            look_land_has_water_within(&look->land, (Vec2){ look->her.x, look->her.y }, reach_m);
 }
 
-void glr_rays_draw(void) {
+void glr_rays_draw(float quality) {
+    const float share = LEAST_SHARE + (1 - LEAST_SHARE) * quality;
+    const int32_t cols = (int32_t)((float)(R.width / COARSER) * share);
+    const int32_t rows = (int32_t)((float)(R.height / COARSER) * share);
     glr_unit_activate(UNIT_GLOW);
     glBindTexture(GL_TEXTURE_2D, 0);
     glBindFramebuffer(GL_FRAMEBUFFER, R.found_fbo);
-    glViewport(0, 0, R.width / COARSER, R.height / COARSER);
+    glViewport(0, 0, cols, rows);
     glr_program_use(PROGRAM_RAYS_TRACE, PASS_PICTURE);
     glDrawArrays(GL_TRIANGLES, 0, 3);
     glBindTexture(GL_TEXTURE_2D, R.found);
@@ -62,6 +66,7 @@ void glr_rays_draw(void) {
     glEnable(GL_BLEND);
     glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
     glr_program_use(PROGRAM_RAYS, PASS_PICTURE);
+    glUniform2f(glr_program_place(PROGRAM_RAYS, "uFoundPx"), (float)cols, (float)rows);
     glDrawArrays(GL_TRIANGLES, 0, 3);
     glDisable(GL_BLEND);
 }

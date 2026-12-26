@@ -58,7 +58,6 @@ Mirror mirror_at(vec2 uv) {
 
 #ifdef TRACE
 const float REACH_M = 6.0, THICK_M = 0.30; // how far a ray is followed; how thick what it meets is taken to be
-const int STEPS = 14;
 const float MOON_WIDE = 0.020; // by eye: half of it, as a slope; four times the true one
 const vec2 MOON_HANGS = vec2(0.068, -0.092); // where in the picture calm water shows it: slopes to the right and up
 
@@ -85,9 +84,10 @@ vec2 on_picture(vec4 at) { return at.xy / at.w * 0.5 + 0.5; }
 // what the ray meets; w: how sure that is, 0..1
 vec4 met_by(vec3 from, vec3 ray, float jitter, bool is_rough) {
     vec4 start = to_screen * vec4(from, 1.0), going = to_screen * vec4(ray, 0.0);
+    int steps = int(mix(9.0, 14.0, quality[QUALITY_TRACED]) + 0.5);
     float reach = min(REACH_M, 2.6 * ORBIT_HALF_VIEW * start.w), was_m = 0.0;
-    for (int i = 0; i < STEPS; i++) {
-        float along = reach * pow((float(i) + jitter) / float(STEPS), 1.4);
+    for (int i = 0; i < steps; i++) {
+        float along = reach * pow((float(i) + jitter) / float(steps), 1.4);
         vec4 at = start + going * along;
         vec2 uv = on_picture(at);
         if (any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0)))) break;
@@ -163,9 +163,11 @@ void main() {
     outColour = vec4(light, met.a) * gives;
 }
 #else
-uniform sampler2D uGlow; // what TRACE has found
+uniform sampler2D uGlow;  // what TRACE has found
+uniform vec2 uFoundPx;    // so much of it is in use
+vec4 found_at(vec2 uv) { return textureLod(uGlow, clamp(uv * uFoundPx, vec2(0.5), uFoundPx - 0.5) / vec2(textureSize(uGlow, 0)), 0.0); }
 void main() {
-    vec4 near = textureLod(uGlow, vUv, 0.0);
+    vec4 near = found_at(vUv);
     if (max(luminance(near.rgb), 0.1 * near.a) < 0.003) discard; // nothing that the eye would find
     Mirror m = mirror_at(vUv);
     if (m.kind == NONE) discard;
@@ -182,7 +184,7 @@ void main() {
     uint own = hash_at(ivec2(cell), 117u);
     vec2 off = (0.5 - at) * cell_m;
     vec4 there = to_screen * vec4(m.at + vec3(across * off.x + ahead * off.y, 0.0), 1.0);
-    vec4 found = textureLod(uGlow, there.xy / there.w * 0.5 + 0.5, 0.0);
+    vec4 found = found_at(there.xy / there.w * 0.5 + 0.5);
     float ink;
     if (is_wet) { // drops and runs of water between the crumbs, thick in some places and lost in others
         float film = smoothstep(0.42, 0.62, 0.5 * rough_at(place, 5.0) + 0.5 * rough_at(place, 1.3) + 0.10 * (chance(own, 8u) - 0.5));
