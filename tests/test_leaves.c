@@ -1,5 +1,6 @@
 /* Leaves: how fast they fall and where to, what takes them up again; they change nothing. */
 #include <math.h>
+#include <stdlib.h>
 
 #include "check.h"
 
@@ -177,4 +178,22 @@ TEST_F(Garden, the_same_steps_give_the_same_leaves_and_change_nothing) {
     leaves_step(fixture->leaves, &fixture->sim);
     CHECK(sim_hash(&fixture->sim) == before);
     garden_teardown(&other);
+}
+
+TEST_F(Garden, a_carpet_lies_once_under_a_tree_and_again_when_she_comes_back) {
+    const Tree tree = tree_grown((TreeSort){ TREE_MAPLE, 0.6f, 34 }, (Vec3){ 64, 60, 0 });
+    trees_add(&fixture->sim.trees, &tree);
+    REQUIRE(trees_settle(&fixture->sim.trees, &fixture->sim.colliders));
+    sim_set_calendar(&fixture->sim, 330, 43200);
+    step(fixture, 40, (Vec2){ 0, 0 }, false);
+    const int32_t first = fixture->leaves->lying_count;
+    CHECK(first > 500);
+    step(fixture, 200, (Vec2){ 0, 0 }, false);
+    CHECK(abs(fixture->leaves->lying_count - first) < 60);
+    sim_place_hero(&fixture->sim, (Vec2){ 64, 100 });
+    step(fixture, 400, (Vec2){ 0, 0 }, false);
+    CHECK_INT(fixture->leaves->lying_count, 0);
+    sim_place_hero(&fixture->sim, (Vec2){ 60, 60 });
+    step(fixture, 40, (Vec2){ 0, 0 }, false);
+    CHECK(fixture->leaves->lying_count > 500);
 }

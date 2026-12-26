@@ -7,7 +7,9 @@
 #define CROWNS_MAX 48
 #define UPWIND_M 5.0f       /* in a wind leaves come from trees outside the picture */
 #define CROWNS_NEAR_M 14.0f
-#define SOW_NEAR_M 17.0f
+/* past the reach of the two above, or a tree would be sown again and again */
+#define FORGETS_M (CROWNS_NEAR_M + UPWIND_M + 3)
+#define CARPETS_AT_LEAST 3  /* have room: no tree takes more than its part */
 #define LOOK_EVERY 16       /* steps: are there new trees round her */
 #define TEARS_MPS 7.5f      /* a gust of this at 10 m takes LeafSeason.per_s */
 #define TEARS_IN_CALM 0.004f /* and still air so much of that: one now and then */
@@ -112,10 +114,23 @@ static float bump(float day, float at, float broad) {
     return expf(-off * off);
 }
 
+/* those far behind her are forgotten: their leaves are gone */
+static void forget_carpets(Leaves *leaves, Vec3 her) {
+    for (int32_t i = 0; i < LEAF_CARPETS_MAX; i++) {
+        const Vec2 off = { leaves->sown[i].at.x - her.x, leaves->sown[i].at.y - her.y };
+        if (vec2_len(off) > FORGETS_M) {
+            leaves->sown[i].seed = 0;
+        }
+    }
+}
+
 static void from_crowns(Leaves *leaves, const Sim *sim, Vec2 about) {
     LeafCrown crowns[CROWNS_MAX];
     const int32_t count = crowns_near(sim, about, crowns);
     const int32_t day = sim_clock(sim)->day_of_year;
+    if (leaves->step % LOOK_EVERY == 1) {
+        forget_carpets(leaves, sim->world.ents[sim->hero_entity].pos);
+    }
     for (int32_t i = 0; i < count; i++) {
         loosen(leaves, sim, &crowns[i], crowns[i].share * leaf_season(crowns[i].kind, day).per_s);
         if (leaves->step % LOOK_EVERY == 1) {
@@ -247,22 +262,23 @@ static void loosen(Leaves *leaves, const Sim *sim, const LeafCrown *crown, float
 /* What has fallen in the days before she came. Once for each tree, until she has been far away.
  * ponytail: a tree she comes back to, while leaves of it still lie, sheds them once more */
 static void sow_under(Leaves *leaves, const Sim *sim, const LeafCrown *crown) {
-    const Vec3 her = sim->world.ents[sim->hero_entity].pos;
-    const float far_m = vec2_len((Vec2){ crown->middle.x - her.x, crown->middle.y - her.y });
-    const int32_t slots = (int32_t)(sizeof leaves->sown / sizeof leaves->sown[0]);
-    uint32_t *sown = &leaves->sown[hash_u32(crown->seed) % (uint32_t)slots];
-    if (*sown == crown->seed) {
-        *sown = far_m > LEAVES_REACH_M - 2 ? 0 : crown->seed;
+    LeafCarpet *free_ = NULL;
+    for (int32_t i = 0; i < LEAF_CARPETS_MAX; i++) {
+        LeafCarpet *carpet = &leaves->sown[i];
+        if (carpet->seed == crown->seed) {
+            return;
+        }
+        free_ = carpet->seed == 0 ? carpet : free_;
+    }
+    if (!free_) {
         return;
     }
-    if (far_m > SOW_NEAR_M) {
-        return;
-    }
-    *sown = crown->seed;
+    *free_ = (LeafCarpet){ crown->seed, { crown->middle.x, crown->middle.y } };
     const int32_t day = sim_clock(sim)->day_of_year;
     const float size = crown->wide_m * crown->wide_m / 9; /* the count is that of 3 m */
-    const int32_t count = (int32_t)(fminf(size, 2.6f) * leaf_season(crown->kind, day).lying);
     const int32_t most = LEAVES_LYING_MAX - LYING_LEFT_FREE;
+    const float lie = fminf(size, 2.6f) * leaf_season(crown->kind, day).lying;
+    const int32_t count = (int32_t)fminf(lie, (float)most / CARPETS_AT_LEAST);
     for (int32_t i = 0; i < count && leaves->lying_count < most; i++) {
         const uint32_t own = hash2_u32(i, day, crown->seed);
         const float turn = TAU_F * hash_unit(0, 1, own);

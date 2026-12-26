@@ -75,6 +75,12 @@ typedef struct {
     bool is_hers;
 } LeafWhirl;
 
+#define LEAF_CARPETS_MAX 48
+typedef struct { /* a tree whose leaves lie already */
+    uint32_t seed; /* 0: none */
+    Vec2 at;
+} LeafCarpet;
+
 struct Sim;
 struct LeafTops;
 typedef struct Leaves {
@@ -92,7 +98,7 @@ typedef struct Leaves {
     uint32_t made;                /* every chance is a hash of this count */
     uint32_t step;
     int32_t day_of_year;          /* of the last step: after a leap to another season all is new */
-    uint32_t sown[64];            /* the seeds of the trees whose leaves lie already; 0: none */
+    LeafCarpet sown[LEAF_CARPETS_MAX];
     struct LeafTops *tops;        /* owned: roofs, stones and walls round her */
     LeafMark shown[LEAVES_FLYING_MAX]; /* leaves_show */
     int32_t shown_count;
