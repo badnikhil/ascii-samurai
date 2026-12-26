@@ -84,6 +84,7 @@ void hearing_init(Hearing *hearing, const Sim *sim) {
     bamboo_sounds_init(&hearing->bamboo, sim);
     bandit_sounds_init(&hearing->bandits, sim);
     fight_sounds_init(&hearing->fight, sim_seed(sim));
+    koi_sounds_init(&hearing->koi, &sim->koi_catch, sim_seed(sim) + 5);
 }
 
 /* From her leap until they lie, all else is almost silent; what is struck in it is heard as ever.
@@ -147,6 +148,7 @@ void hearing_step(Hearing *hearing, const HearingFrom *from, SoundStep *out) {
     footsteps_hear(&hearing->steps, from->sim, from->paved_at, &ears, out);
     bandit_sounds_hear(&hearing->bandits, from->sim, from->paved_at, &ears, out);
     stone_sounds_hear(&hearing->stones, from->sim, from->paved_at, &ears, out);
+    koi_sounds_hear(&hearing->koi, &from->sim->koi_catch, &ears, out);
     if (from->sim->duel.runs) {
         const ThrownKatana *thrown = &from->sim->thrown;
         if (duel_opening_catches(&from->sim->duel.opening, &from->sim->sit)) {

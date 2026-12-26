@@ -44,6 +44,7 @@
     SCENE(waterfall) \
     SCENE(knocker) \
     SCENE(lantern) \
+    SCENE(koi) \
     /* 11 ground */ \
     /* 12 fire */ \
     /* 13 objects */ \

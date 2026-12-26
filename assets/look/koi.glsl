@@ -4,7 +4,10 @@
 #ifdef VERTEX
 uniform vec4 uKoi[27];  // three of each: LookKoi
 uniform vec4 uRipple[16]; // place, age, strength
-uniform int uRings, uIsRing;
+uniform vec4 uNose;       // w 1: it lies in her hand, out of the water, and points this way
+uniform vec4 uDrops[64];  // place, size
+uniform vec4 uDip;        // the water over her hand: x, y, radius, how much of it
+uniform int uRings, uIsRing; // 0 the fish, 1 rings, 2 drops, 3 the water over her hand
 out vec2 vAt;
 flat out vec4 vColour; // w: how solid
 flat out float vGlyph; // below 0: the body, all of it
@@ -31,6 +34,8 @@ vec2 bent_by_water(vec2 xy, float under) {
     }
     return off * clamp(under * 3.0, 0.15, 1.0);
 }
+// in her hand it is as round as in the water, and one sees the side that looks this way
+vec3 its_left() { return normalize(cross(normalize(eye.xyz - uKoi[0].xyz), uNose.xyz)); }
 vec3 on_fish(float s, float t) {
     vec4 at = uKoi[gl_InstanceID * 3], shape = uKoi[gl_InstanceID * 3 + 1];
     float u = 0.5 - s, turn = shape.y * u;
@@ -39,6 +44,11 @@ vec3 on_fish(float s, float t) {
     float swing = shape.w * (0.020 - 0.080 * s + 0.160 * s * s) * sin(shape.z - 6.2831853 * s / 1.15);
     float wide = half_at(s);
     vec2 body = along + aside * (swing + t * wide);
+    if (uNose.w > 0.0) {
+        vec3 left = its_left();
+        float thick = sqrt(max(1.0 - t * t, 0.0)) * wide * step(s, 1.0);
+        return at.xyz + (uNose.xyz * body.x + left * body.y + cross(uNose.xyz, left) * thick) * shape.x;
+    }
     vec2 ahead = vec2(cos(at.w), sin(at.w));
     vec2 xy = at.xy + (ahead * body.x + vec2(-ahead.y, ahead.x) * body.y) * shape.x;
     float back = sqrt(max(1.0 - t * t, 0.0)) * 0.9 * wide * step(s, 1.0) * shape.x; // it is round
@@ -61,6 +71,9 @@ vec3 koi_colour(float s, float t) {
     if (kind == 2 && black > 0.70 && s > 0.22) return KOI_INK;
     return red > 0.50 && s > 0.06 ? KOI_RED : KOI_WHITE;
 }
+// to the left of a way along it, as the eye sees it
+vec3 left_of(vec3 way) { return uNose.w > 0.0 ? normalize(cross(normalize(eye.xyz - uKoi[0].xyz), way)) : vec3(-way.y, way.x, 0.0); }
+vec3 along_fish(vec3 way) { return normalize(uNose.w > 0.0 ? way : vec3(way.xy, 0.0)); }
 void hide() { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); }
 
 void draw_ring() {
@@ -85,6 +98,22 @@ void draw_ring() {
     gl_Position = to_screen * vec4(pos, 1.0);
 }
 
+void draw_drop(vec2 corner) {
+    vec4 drop = uDrops[gl_InstanceID];
+    float high = max(drop.w * 2.3, 4.0 * length(eye.xyz - drop.xyz) / screen.z);
+    vGlyph = float(int[](79, 7, 14, 10)[gl_InstanceID & 3]); // o ' . *
+    vColour = vec4(vec3(0.74, 0.86, 1.0) * (stage_of(drop.xyz, vec3(0.0, 0.0, 1.0)) * 0.9 + 0.10), 0.95);
+    gl_Position = to_screen * vec4(drop.xyz + (right.xyz * corner.x * 0.6 + up.xyz * corner.y) * high, 1.0);
+}
+
+// The pond is drawn behind everything, so what is dipped into it would stand before its water.
+void draw_dip(vec2 corner) {
+    vec3 at = vec3(uDip.xy, water_z() + 0.002);
+    vGlyph = -2.0;
+    vColour = vec4(mix(vec3(0.0030, 0.0050, 0.0095), vec3(0.0110, 0.0260, 0.0380), direct.w), 0.66 * uDip.w);
+    gl_Position = to_screen * vec4(at + vec3(corner * uDip.z, 0.0), 1.0);
+}
+
 void main() {
     vec2 corner = CORNER[gl_VertexID % 6];
     int nth = gl_VertexID / 6;
@@ -95,12 +124,18 @@ void main() {
         vAt = vec2(corner.x, -corner.y) * 0.5 + 0.5;
         return;
     }
+    if (uIsRing == 2) { draw_drop(corner); vAt = vec2(corner.x, -corner.y) * 0.5 + 0.5; return; }
+    if (uIsRing == 3) { draw_dip(corner); return; }
     vec4 at = uKoi[gl_InstanceID * 3], shape = uKoi[gl_InstanceID * 3 + 1];
     float long_ = shape.x, under = -at.z;
-    vec3 middle = vec3(at.xy, water_z());
+    vec3 middle = uNose.w > 0.0 ? at.xyz : vec3(at.xy, water_z());
     float px_per_m = screen.z / length(eye.xyz - middle);
     // by day the pond is black and what swims in it is lit through the surface, the deeper the less and the bluer
     vec3 light = (stage_of(middle, vec3(0.0, 0.0, 1.0)) * mix(0.42, 0.62, direct.w) + mix(0.006, 0.030, direct.w)) * exp(-under * vec3(2.3, 1.6, 1.4));
+    if (uNose.w > 0.0) { // wet, in the open air; from three places, or the edge of her shadow makes all of it blink
+        vec3 out_ = normalize(normalize(eye.xyz - at.xyz) + vec3(0.0, 0.0, 1.5)), part = uNose.xyz * 0.3 * long_;
+        light = (stage_of(at.xyz, out_) + stage_of(at.xyz + part, out_) + stage_of(at.xyz - part, out_)) * 0.27 + 0.10;
+    }
     int rows = clamp(int(0.22 * long_ * screen.z / length(eye.xyz - her.xyz) / 9.0 + 0.5), 2, ROWS); // by the zoom, not by where it swims: its letters stay its own
     float tall = 0.22 / float(rows), broad = tall * 0.60; // of a letter, in parts of the length
     if (nth < SLICES) {
@@ -121,12 +156,12 @@ void main() {
         t = (float(row) + 0.5) / float(here) * 2.0 - 1.0;
         if (row >= here || s > TAIL_FROM) { hide(); return; }
         vec3 centre = on_fish(s, t), ahead = on_fish(s - 0.02, t) - on_fish(s + 0.02, t);
-        vec2 to = normalize(ahead.xy), left = vec2(-to.y, to.x);
+        vec3 to = along_fish(ahead), left = left_of(to);
         float high = wide / float(here); // half of it
-        pos = centre + vec3(to * corner.x * broad * 0.47 + left * corner.y * high * 1.18, 0.0) * long_;
+        pos = centre + (to * corner.x * broad * 0.47 + left * corner.y * high * 1.18) * long_;
         uint seed = hash_at(ivec2(col, row), uint(uKoi[gl_InstanceID * 3 + 2].y * 65535.0));
         // it is round: the side to the light is bright, the flanks go into the dark
-        float round_ = sqrt(max(1.0 - 0.80 * t * t, 0.0)) * (1.0 + 0.22 * dot(left, normalize(up.xy)) * t);
+        float round_ = sqrt(max(1.0 - 0.80 * t * t, 0.0)) * (1.0 + 0.22 * dot(left.xy, normalize(up.xy)) * t);
         seed_light = round_ * (0.86 + 0.28 * unit(seed));
         const int SCALES[6] = int[](56, 40, 5, 46, 40, 3);   // X H % N H #
         vGlyph = float(SCALES[clamp(int(sqrt(max(1.0 - 0.80 * t * t, 0.0)) * 5.6 - 0.6 + 1.2 * (unit(hash_u(seed)) - 0.5)), 0, 5)]);
@@ -139,9 +174,9 @@ void main() {
         float reach = mix(0.15, TAIL_END - TAIL_FROM, t * t), part = reach / float(RAY_SIGNS);
         s = TAIL_FROM + part * (float(step_) + 0.5);
         vec3 from = on_fish(s - 0.5 * part, t), to = on_fish(s + 0.5 * part, t);
-        vec2 along = to.xy - from.xy, across = normalize(vec2(-along.y, along.x));
+        vec3 along = to - from, across = left_of(along_fish(along));
         float high = max(half_at(s) * 1.80 / float(TAIL_RAYS), 0.010) * long_;
-        pos = mix(from, to, 0.5) + vec3(along * corner.x * 0.52 + across * corner.y * high, 0.004);
+        pos = mix(from, to, 0.5) + (uNose.w > 0.0 ? along : vec3(along.xy, 0.0)) * corner.x * 0.52 + across * corner.y * high + vec3(0.0, 0.0, 0.004);
         vGlyph = step_ == RAY_SIGNS - 1 ? 13.0 : 29.0; // = = = -
         seed_light = ((ray & 1) == 0 ? 0.72 : 0.50) * (1.0 - 0.10 * float(step_));
     } else {
@@ -153,10 +188,10 @@ void main() {
         float root = is_front ? 0.25 + 0.022 * float(ray) : 0.54 + 0.016 * float(ray), reach = is_front ? 0.150 : 0.085;
         s = root; t = side;
         vec3 foot = on_fish(root, side * 0.92), ahead = on_fish(root - 0.02, 0.0) - on_fish(root + 0.02, 0.0);
-        vec2 to = normalize(ahead.xy), left = vec2(-to.y, to.x) * side;
+        vec3 to = along_fish(ahead), left = left_of(to) * side;
         float turn = 1.05 + 0.13 * float(ray) + 0.16 * sin(shape.z * 0.5 + side) - 0.30 * min(shape.w, 1.5);
-        vec2 way = left * cos(turn - 0.5) - to * sin(turn - 0.5), across = vec2(-way.y, way.x);
-        pos = foot + vec3(way * (reach * (float(step_) + 0.5 + 0.5 * corner.x) / 3.0) + across * corner.y * (0.028 + 0.004 * float(step_)), -0.02) * long_;
+        vec3 way = left * cos(turn - 0.5) - to * sin(turn - 0.5), across = left_of(way);
+        pos = foot + (way * (reach * (float(step_) + 0.5 + 0.5 * corner.x) / 3.0) + across * corner.y * (0.028 + 0.004 * float(step_)) - vec3(0.0, 0.0, 0.02)) * long_;
         vGlyph = float(int[](29, 29, 13)[step_]); // = = -
         seed_light = 0.55 - 0.08 * float(step_);
     }
@@ -171,6 +206,7 @@ flat in float vGlyph;
 out vec4 outColour;
 void main() {
     float letter = ink_at(max(vGlyph, 0.0), vAt), ink = vGlyph < 0.0 ? 1.0 : letter;
+    if (vGlyph < -1.5) ink = 1.0 - smoothstep(0.45, 1.0, length(vAt)); // water, with no edge
     if (ink < 0.03) discard;
     outColour = vec4(vColour.rgb * world_left(), ink * vColour.w);
 }

@@ -61,6 +61,7 @@
 /* 10 water */
 #include "knocker_hand.h"
 #include "koi.h"
+#include "koi_catch.h"
 #include "puddles.h"
 #include "river_lantern.h"
 #include "water_knocker.h"
@@ -169,6 +170,7 @@ typedef struct Sim {
     /* 10 water */
     Puddles puddles;      /* what of it lies on the ground, by the cells of the ground grid */
     Koi koi;              /* none until a scene has a pond for them (koi_live_in) */
+    KoiCatch koi_catch;   /* her hand and they */
     WaterKnocker knocker; /* none until a scene sets one up (water_knocker_set_up) */
     KnockerHand knocker_hand;
     RiverLanterns lanterns;

@@ -8,6 +8,7 @@
 #include "physics_constants.h"
 #include "sim_grass.h"
 #include "sim_lantern.h"
+#include "sim_koi.h"
 
 #define BOWS_SINK_M 0.11f /* TASTE: under a load as heavy as she is */
 #define BOWS_LEAN 0.16f
@@ -170,6 +171,7 @@ void sim_hero_body_step(Sim *sim, const FallWater *water) {
         hero_gait_step(&sim->gait, &motion, &(EntitySurroundings){ &sim->terrain, &sim->colliders },
                        SIM_DT_S);
         sim_lantern_body(sim);
+        sim_koi_body(sim);
         const SwordSurroundings near = { &sim->terrain, &sim->colliders, &sim->bodies };
         hero_sword_hold(&sim->sword, &sim->gait.body, &near, SIM_DT_S);
         knocker_hand_reach(&sim->knocker_hand, &sim->knocker, &sim->gait.body);

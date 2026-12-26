@@ -60,6 +60,7 @@ typedef struct {
     uint32_t rung;    /* rings since the start; ring n is rings[n % KOI_RINGS] */
     float watched_s;  /* so long somebody has stood still at the edge */
     float liveliness; /* 0 asleep .. 1 a warm day */
+    uint32_t held; /* a bit for each that somebody else moves (koi_catch.h) */
     Rng rng;
 } Koi;
 
@@ -70,6 +71,8 @@ typedef struct { /* what they notice, borrowed for a step */
     const Bodies *bodies; /* its impacts of this step */
     float water_c;
     float rain_mm_h;
+    bool has_lure; /* she kneels: the longer she is still, the nearer they come to this place */
+    Vec2 lure_m;
 } KoiAround;
 
 void koi_init(Koi *koi, uint32_t seed);
@@ -77,6 +80,9 @@ void koi_init(Koi *koi, uint32_t seed);
 void koi_live_in(Koi *koi, KoiPond pond);
 void koi_add_ring(Koi *koi, Vec2 at_m, float strength);
 void koi_step(Koi *koi, const KoiAround *around, float dt_s);
+/* One that flees already is not startled again. */
+void koi_frighten(Koi *koi, int32_t which, Vec2 from_m);
+void koi_add_ring(Koi *koi, Vec2 at_m, float strength);
 uint32_t koi_hash(const Koi *koi);
 
 /* 0 in the middle, 1 on the shore: the outline of pond_at in assets/look/common.glsl */

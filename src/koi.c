@@ -21,6 +21,8 @@
  * beat a few times and glide (Wu, Yang and Zeng 2007, burst-and-coast). */
 #define CRUISE_LPS 0.75f
 #define DASH_LPS 4.0f
+/* the start of an escape, the peak measured on carp (Spierts and van Leeuwen 1999) */
+#define C_START_MPS2 54.0f
 #define STRIDE_L 0.6f
 #define LEAST_WAY 0.3f /* of its cruising speed: here a glide is over */
 #define LEAST_BEATS_HZ 0.9f
@@ -64,6 +66,9 @@
 #define HER_REACH_M 1.6f /* she stands at the edge when it is so near */
 #define STANDS_MPS 0.15f
 #define WATCHED_AFTER_S 2.0f
+#define AT_HER_IN 0.25f /* so far from the edge to the middle they gather */
+#define TRUST_FROM_S 4.0f
+#define TRUST_S 16.0f
 #define RUNS_MPS 2.5f
 #define RUN_FRIGHT_M 2.6f /* from her feet */
 #define WADE_FRIGHT_M 1.2f
@@ -88,18 +93,19 @@ typedef struct {
     Vec2 way;   /* where it would like to go; its length is how much */
     float pace; /* of the cruising speed */
     float under_m;
+    float shuns_edge; /* how strongly it turns away from the shore */
     bool is_at_her, dives; /* dives: another swims over it */
 } Wish;
 
 static void notice(Koi *koi, const KoiAround *around, float dt_s);
-static void frighten(Koi *koi, Vec2 from_m, float reach_m);
+static void frighten_near(Koi *koi, Vec2 from_m, float reach_m);
 static Vec2 edge_near(const KoiPond *pond, Vec2 at_m);
 static Wish wish_of(const Koi *koi, const KoiFish *fish, const KoiAround *around);
 static Vec2 among_others(const Koi *koi, const KoiFish *fish);
 static void swim(Koi *koi, KoiFish *fish, const Wish *wish, float dt_s);
 static void turn_to(KoiFish *fish, Vec2 way, float most_radps, float dt_s);
 static void beat_or_glide(Koi *koi, KoiFish *fish, const Wish *wish, float dt_s);
-static void come_to_her(Wish *wish, const KoiFish *fish, Vec2 edge, Vec2 middle_m);
+static void come_to_her(Wish *wish, const KoiFish *fish, Vec2 place_m);
 static Vec2 away_from_edges(const KoiPond *pond, const KoiFish *fish, Vec2 way, float push);
 static float under_the_others(const Koi *koi, const KoiFish *fish);
 static float apart_m(const KoiFish *a, const KoiFish *b);
@@ -148,6 +154,9 @@ void koi_step(Koi *koi, const KoiAround *around, float dt_s) {
     notice(koi, around, dt_s);
     for (int32_t i = 0; i < koi->count; i++) {
         KoiFish *fish = &koi->fish[i];
+        if (koi->held >> i & 1u) {
+            continue;
+        }
         fish->prev = fish->now;
         const Wish wish = wish_of(koi, fish, around);
         swim(koi, fish, &wish, dt_s);
@@ -183,38 +192,41 @@ static void notice(Koi *koi, const KoiAround *around, float dt_s) {
         const Vec2 at = { bodies->impacts[i].pos.x, bodies->impacts[i].pos.y };
         if (bodies->impacts[i].normal_speed_mps > SPLASH_MPS && koi_shore(&koi->pond, at) < 1) {
             koi_add_ring(koi, at, STONE_RING);
-            frighten(koi, at, STONE_FRIGHT_M);
+            frighten_near(koi, at, STONE_FRIGHT_M);
         }
     }
     const float speed = around->has_her ? vec2_len(around->her_mps) : 0;
     const Vec2 edge = edge_near(&koi->pond, around->her_m);
     const bool is_near = around->has_her && vec2_len(vec2_sub(around->her_m, edge)) < HER_REACH_M;
     if (is_near && speed > RUNS_MPS) {
-        frighten(koi, around->her_m, RUN_FRIGHT_M);
+        frighten_near(koi, around->her_m, RUN_FRIGHT_M);
     } else if (is_near && speed > STANDS_MPS && koi_shore(&koi->pond, around->her_m) < 1) {
-        frighten(koi, around->her_m, WADE_FRIGHT_M);
+        frighten_near(koi, around->her_m, WADE_FRIGHT_M);
     }
     koi->watched_s = is_near && speed < STANDS_MPS ? koi->watched_s + dt_s : 0;
 }
 
-/* The nearer ones only, each in a way of its own; one that flees already is not startled again. */
-static void frighten(Koi *koi, Vec2 from_m, float reach_m) {
-    if (koi->liveliness <= 0) {
+static void frighten_near(Koi *koi, Vec2 from_m, float reach_m) {
+    for (int32_t i = 0; i < koi->count; i++) {
+        if (vec2_len(vec2_sub(koi->fish[i].now.at_m, from_m)) <= reach_m) {
+            koi_frighten(koi, i, from_m);
+        }
+    }
+}
+
+/* each in a way of its own */
+void koi_frighten(Koi *koi, int32_t which, Vec2 from_m) {
+    KoiFish *fish = &koi->fish[which];
+    if (koi->liveliness <= 0 || fish->fright_s > 0) {
         return;
     }
-    for (int32_t i = 0; i < koi->count; i++) {
-        KoiFish *fish = &koi->fish[i];
-        const Vec2 away = vec2_sub(fish->now.at_m, from_m);
-        if (fish->fright_s > 0 || vec2_len(away) > reach_m) {
-            continue;
-        }
-        const float aside = rng_range(&koi->rng, -FLEES_ASIDE_RAD, FLEES_ASIDE_RAD);
-        const bool is_on_it = vec2_len(away) < 1e-3f;
-        const Vec2 ahead = vec2_rot((Vec2){ 1, 0 }, fish->now.heading_rad);
-        fish->flees = vec2_rot(is_on_it ? ahead : vec2_norm(away), aside);
-        fish->fright_s = FRIGHT_S;
-        fish->shy_s = SHY_S;
-    }
+    const Vec2 away = vec2_sub(fish->now.at_m, from_m);
+    const float aside = rng_range(&koi->rng, -FLEES_ASIDE_RAD, FLEES_ASIDE_RAD);
+    const bool is_on_it = vec2_len(away) < 1e-3f;
+    const Vec2 ahead = vec2_rot((Vec2){ 1, 0 }, fish->now.heading_rad);
+    fish->flees = vec2_rot(is_on_it ? ahead : vec2_norm(away), aside);
+    fish->fright_s = FRIGHT_S;
+    fish->shy_s = SHY_S;
 }
 
 /* the point of the pond nearest to a place, near enough: straight towards the middle */
@@ -229,17 +241,21 @@ static Wish wish_of(const Koi *koi, const KoiFish *fish, const KoiAround *around
     const Vec2 own = vec2_rot((Vec2){ 1, 0 }, fish->now.heading_rad + fish->wander_rad);
     const float unit = unit_from_u32(hash_u32(fish->looks));
     Wish wish = { vec2_add(own, vec2_scale(round, ROUND)), 0.75f + 0.5f * unit,
-                  lerpf(UNDER_LEAST_M, UNDER_MOST_M, unit), false, false };
+                  lerpf(UNDER_LEAST_M, UNDER_MOST_M, unit), 9.0f, false, false };
     if (fish->shy_s > 0) {
         wish.under_m = UNDER_SHY_M;
     } else if (koi->watched_s > WATCHED_AFTER_S && koi->liveliness > 0.3f) {
-        come_to_her(&wish, fish, edge_near(pond, around->her_m), pond->middle_m);
+        const Vec2 edge = edge_near(pond, around->her_m);
+        const Vec2 before = vec2_lerp(edge, pond->middle_m, AT_HER_IN);
+        const float trust = around->has_lure ? smoothf(TRUST_FROM_S, TRUST_S, koi->watched_s) : 0;
+        come_to_her(&wish, fish, vec2_lerp(before, around->lure_m, trust));
+        wish.shuns_edge = wish.is_at_her ? lerpf(2.0f, 0.4f, trust) : wish.shuns_edge;
     }
     wish.way = vec2_add(wish.way, among_others(koi, fish));
     if (fish->fright_s > 0) {
         wish.way = vec2_scale(fish->flees, 3);
     }
-    wish.way = away_from_edges(pond, fish, wish.way, wish.is_at_her ? 2.0f : 9.0f);
+    wish.way = away_from_edges(pond, fish, wish.way, wish.shuns_edge);
     wish.under_m += UNDER_RAIN_M * smoothf(0, FULL_RAIN_MM_H, around->rain_mm_h);
     wish.pace *= koi->liveliness;
     wish.under_m = lerpf(pond->deep_m, wish.under_m, smoothf(0.05f, 0.5f, koi->liveliness));
@@ -249,10 +265,9 @@ static Wish wish_of(const Koi *koi, const KoiFish *fish, const KoiAround *around
     return wish;
 }
 
-/* edge: the shore at her feet */
-static void come_to_her(Wish *wish, const KoiFish *fish, Vec2 edge, Vec2 middle_m) {
+static void come_to_her(Wish *wish, const KoiFish *fish, Vec2 place_m) {
     const Vec2 own = vec2_rot((Vec2){ 1, 0 }, fish->now.heading_rad + fish->wander_rad);
-    const Vec2 to = vec2_sub(vec2_lerp(edge, middle_m, 0.25f), nose_of(fish));
+    const Vec2 to = vec2_sub(place_m, nose_of(fish));
     const float far = vec2_len(to);
     wish->is_at_her = far < 2 * fish->length_m;
     wish->way = vec2_add(vec2_scale(own, 0.4f), vec2_scale(to, 1.6f / fmaxf(far, 0.5f)));
@@ -369,7 +384,7 @@ static void beat_or_glide(Koi *koi, KoiFish *fish, const Wish *wish, float dt_s)
     const float wanted = flees ? DASH_LPS * fish->length_m : cruise;
     const bool beats = flees || (fish->stroke_s > 0 && fish->speed_mps < 1.5f * wanted);
     if (beats) {
-        const float quick = flees ? 5 * SPEED_UP_PER_S : SPEED_UP_PER_S;
+        const float quick = flees ? C_START_MPS2 / wanted : SPEED_UP_PER_S;
         fish->speed_mps += (wanted * (flees ? 1.0f : 1.25f) - fish->speed_mps) * quick * dt_s;
     } else { /* water takes the more the faster it goes */
         const float lps = fish->speed_mps / fish->length_m;
