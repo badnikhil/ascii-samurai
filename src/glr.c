@@ -196,6 +196,18 @@ void glr_finish(void) {
     glFinish();
 }
 
+void glr_stay_two_ahead(void) {
+    static GLsync sent[2]; /* the last two pictures */
+    static int32_t turn;
+    if (sent[turn]) {
+        glClientWaitSync(sent[turn], GL_SYNC_FLUSH_COMMANDS_BIT, 1000000000u);
+        glDeleteSync(sent[turn]);
+    }
+    sent[turn] = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
+    glFlush();
+    turn = 1 - turn;
+}
+
 void glr_shutdown(void) {
     if (!glGetString) {
         return;

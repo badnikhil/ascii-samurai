@@ -55,6 +55,8 @@ bool args_parse(Args *a, Ui *ui, int argc, char **argv) {
             a->headless = true;
         } else if (!strcmp(key, "--costs")) {
             a->costs = true;
+        } else if (!strcmp(key, "--rate")) {
+            a->rate = true;
         } else if (!strcmp(key, "--debug")) {
             ui->hud = HUD_FULL;
             a->debug = true;
@@ -95,6 +97,8 @@ void args_usage(FILE *out) {
         "            [--quality 0..1]   hold the work for effects there: 1 all, 0 the least\n"
         "            [--budget MS]   or let them save until a picture takes no longer than that\n"
         "            [--costs]   with --headless and --dump: ms for each layer of the world view\n"
+        "            [--rate]   with --headless and --dump: pictures a second, as in a window at "
+        "144\n"
         "            [--film PATH]   with --headless: every frame as a PPM, one after the other\n"
         "            [--wav PATH]   with --headless: all that is heard, as a sound file\n"
         "            [--take NAME]   the game plays assets/takes/NAME.take by itself, in its own\n"
