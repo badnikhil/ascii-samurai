@@ -69,11 +69,18 @@ vec4 meadow_at(vec2 at) {
     float hue = clamp(0.5 + 0.30 * sin(at.x * 0.31 - at.y * 0.22 + 1.3 * sin(at.y * 0.4)) + 0.4 * (fine - 0.5), 0.0, 1.0);
     vec3 colour = mix(vec3(0.030, 0.150, 0.088), vec3(0.070, 0.190, 0.050), hue);
     colour *= mix(vec3(1.0), vec3(1.12, 1.05, 0.60), lit_rgb.w); // by day fresh, not mint
-    colour = mix(luminance(colour) * vec3(1.10, 0.92, 1.30), colour, mix(0.55, 1.0, smoothstep(0.22, 0.75, horizon.w))); // in the dusk its green goes first
+    colour = mix(luminance(colour) * mix(vec3(0.42, 1.06, 1.18), vec3(0.20, 1.27, 0.36), lit_rgb.w), colour, mix(0.30, 1.0, smoothstep(0.30, 0.85, horizon.w))); // in the dusk its green is deep and cool
     return vec4(colour, clamp(0.75 * broad + 0.25 * fine, 0.0, 1.0));
 }
 // Light on grass: nearly all of its colour, or the meadow stays green as at noon under a red sky
 vec3 on_grass(vec3 light, float warm) { return mix(vec3(luminance(light)) * vec3(0.92, 1.03, 0.90), light, warm); }
+
+// How much brighter or darker than the rest one blade or sign is; own: a number of it, 0..1. In a dim light few of them
+// catch it and shine, and the others sink into the dark: with one light for all a meadow by the moon is one grey cloth.
+float in_dusk() { return smoothstep(0.80, 0.44, horizon.w) * mix(0.60, 1.0, to_light.w); } // most by a moon, which has one direction
+// Without the sun the light comes from the sky: from above one sees what faces it, from the side flanks that face half of it.
+float flank() { return mix(mix(0.42, 1.0, clamp(-fwd.z / 0.70, 0.0, 1.0)), 1.0, smoothstep(0.62, 0.90, horizon.w)); }
+float catches(float own, float by_day) { return mix(by_day, 0.05 + 15.0 * pow(own, 6.0), in_dusk()) * flank(); }
 
 // A gust as light: the grass that bows on its crest shows the sky its pale side, before and behind it is darker.
 float gust_light(float crest) { return (1.0 + 1.6 * max(crest, 0.0)) * mix(0.80, 1.0, smoothstep(-0.15, 0.25, crest)); }
@@ -104,7 +111,7 @@ vec4 low_grass(vec3 pos, Slow slow, vec3 stage, vec3 earth) {
     vec4 ground = slow.ground;
     float crest = slow.crest, clumps = slow.clumps, drift = slow.drift, lawn = 1.0 - smoothstep(0.10, 0.40, here.g * 2.55); // short: this layer is all there is
     vec3 light = stage * mix(0.45, 1.0, (IS_LIGHT ? slow.shade : stand_shade(pos.xy, 0.05)));
-    vec3 lit = on_grass(light, 0.80) * mix(mix(8.0, 3.4, to_light.w), 1.2, lit_rgb.w) + 0.12 * horizon.w; // by the moon the signs, not the soil
+    vec3 lit = on_grass(light, 0.80) * mix(mix(8.0, 3.4, to_light.w) * mix(1.0, 0.32, lawn), 1.2, lit_rgb.w) + 0.12 * horizon.w; // by the moon the signs, not the soil
     float cut = here.a > 0.0 ? 0.0 : smoothstep(0.12, 0.35, here.b); // where nothing lies, b is the share cut off
     float level = mix(0.55, 1.35, ground.w) * mix(0.50, 1.50, clumps) * mix(0.55, 1.20, lawn) * mix(1.0, gust_light(crest), mix(0.5, 1.0, lawn));
     float wind = clamp(dot(gusts.xy, across), -1.0, 1.0) * (0.12 + 0.45 * max(crest, 0.0));
@@ -137,7 +144,7 @@ vec4 low_grass(vec3 pos, Slow slow, vec3 stage, vec3 earth) {
         if (abs(in_.x - 12.0) > 12.0 || abs(in_.y - 24.0) > 24.0) continue;
         float ink = smoothstep(0.08, 0.42, textureLod(uGlyphs, vec3(in_ / vec2(24.0, 48.0), glyph), log2(units / (cell_m * px_per_m)) - 0.5).r);
         if (net == 3) ink *= near;
-        vec3 colour = is_bare ? earth * mix(0.45, 1.3, chance(most, 16u)) : is_clover ? ground.rgb * vec3(0.72, 0.80, 0.80) * mix(0.6, 1.3, chance(most, 16u)) : ground.rgb * mix(0.45, 1.40, chance(most, 16u));
+        vec3 colour = is_bare ? earth * mix(0.45, 1.3, chance(most, 16u)) : is_clover ? ground.rgb * vec3(0.72, 0.80, 0.80) * mix(0.6, 1.3, chance(most, 16u)) : ground.rgb * catches(chance(most, 16u), mix(0.45, 1.40, chance(most, 16u)));
         if (is_stub) colour = mix(vec3(0.52, 0.62, 0.31), ground.rgb * 1.5, 0.5 * near) * mix(0.55, 1.15, chance(most, 16u)); // the pale inside of the stems
         else if (!is_bare) colour = mix(colour, luminance(colour) * vec3(0.42, 1.10, 0.95), GOLD) * level * mix(1.0, 0.12, cut) * (net == 3 ? 0.50 : net == 0 ? 0.65 : 1.0) * (0.85 + 0.5 * from.y);
         sum = mix(sum, vec4(colour * (is_bare ? on_grass(light, 0.80) + 0.12 * horizon.w : lit), 1.0), ink);

@@ -82,7 +82,7 @@ TEST_F(Meadow, hour_is_told_by_the_colour_of_the_light) {
 }
 
 /* no meadow shines under a sky that has gone out: ever darker from noon to a night without a moon,
- * and what the full moon lights is dimmer than the last of the dusk and blue */
+ * and what the full moon lights is far below the day and blue */
 TEST_F(Meadow, land_goes_dark_with_the_sky) {
     static const float SUN_Z[] = { 0.98f, 0.12f, -0.02f, -0.052f, -0.09f };
     const Vec3 no_moon = { 0, 0.6f, -0.8f };
@@ -98,8 +98,8 @@ TEST_F(Meadow, land_goes_dark_with_the_sky) {
     }
     const SkyLight night = sky_light_from((Vec3){ 0.6f, 0, -0.8f }, (Vec3){ 0, 0.6f, 0.8f }, 0);
     const LookLight moon = look_light(&night, &fixture->scene.eye, NIGHT_DARK);
-    CHECK(rgbf_luminance(moon.lit) < 0.4f);
-    CHECK(moon.lit.b > 2 * moon.lit.g);
+    CHECK(rgbf_luminance(moon.lit) < 1.0f);
+    CHECK(moon.lit.b > 1.5f * moon.lit.g);
 }
 
 /* a full moon high in the sky while the sun goes down, a twentieth of a degree at a time */

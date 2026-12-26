@@ -68,7 +68,7 @@ in float vUnder, vHollow, vShade;
 out vec4 outColour;
 uniform sampler2D uFallen; // where leaves of bamboo lie, a point for each metre of the land
 const float DAY_GAIN = 0.62; // she leads
-const float MOON_GAIN = 2.0; // the moon must still draw the shape of the land
+const float MOON_GAIN = 1.55; // the moon must still draw the shape of the land
 // as in ground_material.h
 const int EARTH = 0, SAND = 1, WET_SAND = 2, ROCK = 3, PEBBLES = 4, LITTER = 5, SHEATHS = 6, MUD = 7, TRODDEN = 8;
 const vec3 TINT[9] = vec3[](
