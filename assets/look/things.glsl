@@ -112,6 +112,7 @@ void main() {
     float open;
     vec3 unlit = stage_unlit(pos + aNormal * 0.02, aNormal, open), lamps = lamp_seen(stuff == SHOJI ? 0.0 : aLamps.x);
     unlit += vec3(0.80, 0.90, 1.15) * 0.22 * max(facing, 0.0); // the side to the eye is never quite black
+    unlit *= under_sky(pos);
     vec3 stage = unlit + (lamps + fly_lit(pos)) * mix(0.35, 1.0, open);
     vec3 still = unlit + lamp_seen_still(aLamps.y) * mix(0.35, 1.0, open); // chooses the sign
     float level = clamp(pow(luminance(still), 0.6) * (0.55 + 0.45 * facing) + 0.24 * (any - 0.5), 0.0, 0.999);

@@ -13,6 +13,7 @@ struct LookScene;
 
 typedef struct { /* cutaway.glsl; places from the origin. All 0: nothing is cut */
     Vec4 in;     /* west of x and south of y all over w is cut away; it ends east of z */
+    Vec4 room;   /* where it ends in the east and north, and its floor */
     Vec4 out;    /* and begins east of x and north of y, ends at north z; over w all is cut */
 } LookCut;
 

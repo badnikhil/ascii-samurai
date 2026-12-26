@@ -43,7 +43,6 @@ vec2 top_at(vec2 xy) { // its height from the origin, and what it is
     vec2 top = texelFetch(uTops, cell, 0).rg;
     return vec2(top.r - origin.z, top.g);
 }
-bool is_open_house() { return uCutIn.w != 0.0; } // no rain on the roof that is not drawn
 float grass_at(vec2 xy) { vec4 tuft = tuft_at(xy, vec2(0.0)); return tuft.g * 2.55 * step(0.1, tuft.r); }
 float px_per_m(vec3 pos) { return screen.z / max(dot(pos - eye.xyz, fwd.xyz), 0.1); }
 // close by a letter is larger, but by less than the thing: rain stays fine
@@ -87,7 +86,7 @@ void falling(bool is_streak, bool is_far) {
     vec3 speed = vec3(uRain.yz * (is_streak ? 0.9 : 1.15), -1.0) * fast;
     vec3 pos = vec3(uTile.xy + start * uTile.z + speed.xy / fast * (down - 0.6 * HIGH_M), uRain.w + HIGH_M - down);
     vec2 under = top_at(pos.xy);
-    if (pos.z < under.x || (under.y == ROOF && is_open_house())) return;
+    if (pos.z < under.x || is_before_room(pos)) return;
     if (is_far && draw() > smoothstep(1.0, 1.4, dot(pos - eye.xyz, fwd.xyz) / dot(her.xyz - eye.xyz, fwd.xyz))) return;
     float begins = clamp(down / FADES_M, 0.0, 1.0);
     bright = mix(0.30, 1.0, bright * bright) * begins;
@@ -109,7 +108,7 @@ void passing() {
     float edge = min(min(0.5 * BOX.x - abs(pos.x), 0.5 * BOX.y - abs(pos.y)), 0.5 * BOX.z - abs(pos.z));
     pos.xy += uRain.yz * 0.8 * -pos.z;
     pos += middle;
-    if (length(pos - her.xyz) < 5.0) return;
+    if (length(pos - her.xyz) < 5.0 || is_before_room(pos)) return;
     put_streak(pos, speed, 5, mix(13.0, 19.0, draw()), 0.5, 0.34 * clamp(edge, 0.0, 1.0) * mix(0.5, 1.0, draw()));
 }
 // where they land: on something hard a crown of a few signs that jump, among grass a spark, on water a glitter; and rings
@@ -196,7 +195,7 @@ void drip() {
 }
 // what bursts on her head, her shoulders and her sleeves
 void on_her() {
-    if (her.w < 0.5) return;
+    if (her.w < 0.5 || under_sky(her.xyz) < 1.0) return;
     lottery = hash_u(uint(gl_InstanceID) + 313u);
     int nth = gl_VertexID / 4;
     if (nth > 2) return;

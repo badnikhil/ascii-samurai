@@ -254,6 +254,7 @@ static void set_cut(const LookCut *cut) {
         glUseProgram(glr_program(CUT[i]));
         glUniform4fv(glr_program_place(CUT[i], "uCutIn"), 1, &cut->in.x);
         glUniform4fv(glr_program_place(CUT[i], "uCutOut"), 1, &cut->out.x);
+        glUniform4fv(glr_program_place(CUT[i], "uCutRoom"), 1, &cut->room.x);
     }
 }
 

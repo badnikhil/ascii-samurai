@@ -14,15 +14,18 @@
 #define TOP_M LANE_WALL_TOP_M
 #define UNDER_ROOF_M 3.42f /* so high the walls go on behind the eaves: no light gets out there */
 #define BOARD_M 0.25f
+#define MATS_FROM_M -0.30f
 #define FRAME_M 0.10f /* of the hearth */
-#define KETTLE_M 0.98f
+#define KETTLE_M 0.92f
 #define FIRE_M 0.80f /* from where its light comes */
 
-static const SetWeave BOARDS = { "==-==#=", SET_WOOD, { 0.075f, 0.105f }, 0.80f, 0.12f };
+static const SetWeave BOARDS = { "=-=~==-", SET_WOOD, { 0.085f, 0.070f }, 0.85f, 0.35f };
+static const SetWeave MATS = { "=#==#=", SET_TATAMI, { 0.060f, 0.066f }, 0.80f, 0.15f };
+static const SetWeave MAT_EDGES = { "#", SET_INDIGO, { 0.050f, 0.050f }, 1.2f, 0.0f };
 static const SetWeave FRAME = { "=H=", SET_WOOD, { 0.070f, 0.080f }, 1.6f, 0.10f };
 static const SetWeave POSTS = { "|l|H|I", SET_BEAM, { 0.055f, 0.110f }, 1.6f, 0.15f };
 static const SetWeave PANELS = { "||l|!:|i", SET_BEAM, { 0.080f, 0.125f }, 0.85f, 0.30f };
-static const SetWeave PLASTER = { ":;%:;:.", SET_PLASTER, { 0.070f, 0.100f }, 0.60f, 0.15f };
+static const SetWeave PLASTER = { "%#%x%", SET_PLASTER, { 0.055f, 0.074f }, 0.42f, 0.25f };
 static const SetWeave IRON = { "%#", SET_STONE, { 0.040f, 0.046f }, 1.1f, 0.10f };
 static const SetWeave EDGE = { "=", SET_STRAW, { 0.075f, 0.060f }, 1.0f, 0.08f };
 
@@ -70,11 +73,23 @@ static void add_floor(LookSet *set) {
                                    { fire.x + half, EAST } };
         for (int32_t part = 0; part < (is_cut ? 2 : 1); part++) {
             SetWeave board = BOARDS;
-            board.tone *= 0.78f + 0.44f * hash_unit(i, part, 11);
+            board.tone *= 0.55f + 0.75f * hash_unit(i, part, 11);
             const SetFace face = set_face_up(ends[part][0], north, FLOOR_M);
             const float long_m = ends[part][1] - ends[part][0];
             set_body(set, &face, (Vec2){ long_m, BOARD_M }, SET_WOOD);
-            set_signs(set, &face, (Vec2){ long_m, BOARD_M - 0.03f }, &board);
+            set_signs(set, &face, (Vec2){ long_m, BOARD_M - 0.045f }, &board);
+        }
+    }
+    /* the half where one sleeps has mats, 0.9 m broad, two by two */
+    const float mat_m = (NORTH - SOUTH) / 4, long_m = EAST - MATS_FROM_M;
+    for (int32_t i = 0; i < 4; i++) {
+        const float north = SOUTH + mat_m * (float)(i + 1);
+        const SetFace mat = set_face_up(MATS_FROM_M, north, FLOOR_M + 0.012f);
+        set_cover(set, &mat, (Vec2){ long_m, mat_m }, &MATS);
+        for (int32_t side = 0; side < 2; side++) {
+            const SetFace edge = set_face_up(
+                MATS_FROM_M, north - (side == 0 ? 0 : mat_m - 0.05f), FLOOR_M + 0.018f);
+            set_cover(set, &edge, (Vec2){ long_m, 0.05f }, &MAT_EDGES);
         }
     }
     const SetFace sill = set_face_up(LANE_HOUSE_WEST_M, SOUTH, FLOOR_M); /* the groove */
@@ -167,7 +182,7 @@ static void add_hearth(LookSet *set) {
         mesh_net_round(rings, 2, 8, points);
         set_net(set, points, 8, 2, true, &CHAR);
     }
-    set_lamp(set, (Vec3){ at.x, at.y, FIRE_M }, 1.5f);
+    set_lamp(set, (Vec3){ at.x, at.y, FIRE_M }, 2.2f);
     look_lamps_is_hearth(set);
 }
 
@@ -241,11 +256,11 @@ static void add_table(LookSet *set, const LaneThing *thing) {
     add_tea(set, (Vec3){ 0.5f * (at.x + at.z), 0.5f * (at.y + at.w), top });
 }
 
-/* of plaited straw, round */
+/* a flat square of padded cloth, a little askew as somebody left it */
 static void add_cushion(LookSet *set, Vec2 at) {
-    static const Vec2 DISC[] = { { 0.02f, 0.030f }, { 0.28f, 0.026f }, { 0.29f, 0.0f } };
-    static const SetWeave STRAW = { "=~=-", SET_STRAW, { 0.070f, 0.075f }, 0.75f, 0.12f };
-    set_turned(set, (Vec3){ at.x, at.y, FLOOR_M }, DISC, 3, 16, &STRAW);
+    static const SetWeave CLOTH = { "%#%&", SET_RED, { 0.060f, 0.070f }, 0.85f, 0.20f };
+    set_box(set, (Vec3){ at.x - 0.29f, at.y - 0.27f, FLOOR_M },
+            (Vec3){ at.x + 0.29f, at.y + 0.27f, FLOOR_M + 0.035f }, &CLOTH, &CLOTH);
 }
 
 /* one pot and one cup */
