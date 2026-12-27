@@ -8,7 +8,10 @@
 #define ARRIVES_M 0.06f
 #define LAST_STEPS_MPS 0.7f
 #define TURNED_RAD 0.18f
-#define GIVES_UP_S 9.0f
+#define GIVES_UP_S 15.0f
+#define GETS_ON_M 0.15f /* who goes no farther than this */
+#define STAYS_S 1.0f    /* in so long is held up by something */
+#define LED_ON_M 2.5f   /* the horse stops a metre before that */
 #define ROUND_AHEAD_M 1.55f /* round its head she keeps this far from its middle */
 #define ROUND_ASIDE_M 0.85f
 #define FEET_UP_M 0.70f /* in the stirrups */
@@ -18,6 +21,7 @@
 
 #define LEFT_BEHIND_M 70.0f
 
+static void choose_side(Sim *sim);
 static Input go_to_its_side(Sim *sim);
 static void whistle(Sim *sim, Vec2 her);
 
@@ -47,6 +51,7 @@ Input sim_ride_input(Sim *sim, const Input *in) {
     }
     const bool may = in->pressed[ACT_INTERACT] && her->grounded && sim->sword.move == MOVE_SHEATHED;
     if (may && ride_begin(ride, horse, her)) {
+        choose_side(sim);
         Input none = input_neutral();
         none.aim = in->aim;
         return none;
@@ -75,49 +80,128 @@ static void whistle(Sim *sim, Vec2 her) {
     horse->way = way;
 }
 
-/* From its right side she goes round its head: nobody walks past behind a horse. */
+static HorseSurroundings round_the_horse(const Sim *sim) {
+    const bool has_her = sim->hero_entity != SIM_NO_HERO;
+    const Vec2 at = horse_at(&sim->horse);
+    return (HorseSurroundings){ .land = sim_land(sim),
+                                .colliders = &sim->colliders,
+                                .her = has_her ? &sim->world.ents[sim->hero_entity] : NULL,
+                                .she_cuts = has_her && hero_sword_in_cut(&sim->sword) &&
+                                            !ride_carries(&sim->ride),
+                                .wind_mps = vec2_scale(wind_at_ref(&sim->wind, at.x, at.y), 0.6f),
+                                .dt_s = SIM_DT_S };
+}
+
+/* could she stand on that side of the horse? */
+static bool has_room(const Sim *sim, bool on_right) {
+    const Ride there = { .from_right = on_right };
+    const Vec2 at = ride_beside(&there, &sim->horse);
+    const Entity *her = &sim->world.ents[sim->hero_entity];
+    const float ground_m = terrain_height(&sim->terrain, at.x, at.y);
+    ColliderId near[8];
+    const int32_t count = colliders_query_circle(&sim->colliders, at, her->radius_m, near, 8);
+    for (int32_t i = 0; i < count; i++) {
+        const Shape *shape = &colliders_get(&sim->colliders, near[i])->shape;
+        if (shape->z1 > ground_m + HERO_STEP_M && shape->z0 < ground_m + her->height_m) {
+            return false;
+        }
+    }
+    return true;
+}
+
+static void choose_side(Sim *sim) {
+    sim->ride.from_right = !has_room(sim, false) && has_room(sim, true);
+    sim->ride.tried_both = false;
+}
+
+/* The horse takes a step or two away from what stands beside it, ahead or a little aside. */
+static void lead_on(Sim *sim) {
+    static const float ASIDE_RAD[] = { 0, 0.5f, -0.5f, 1.0f, -1.0f };
+    Horse *horse = &sim->horse;
+    const HorseSurroundings around = round_the_horse(sim);
+    for (size_t i = 0; i < sizeof ASIDE_RAD / sizeof ASIDE_RAD[0]; i++) {
+        const Vec2 on = vec2_rot((Vec2){ LED_ON_M, 0 }, horse->walker.heading_rad + ASIDE_RAD[i]);
+        const Vec2 to = vec2_add(horse_at(horse), on);
+        if (horse_can_go(horse, &around, to)) {
+            horse_change_to(horse, HORSE_WANDERS);
+            horse->goal_m = to;
+            return;
+        }
+    }
+    sim->ride.state = RIDE_NOT;
+}
+
+/* Something holds her up: round to the other side, or the horse has to move. */
+static void try_another_way(Sim *sim) {
+    Ride *ride = &sim->ride;
+    ride->stays_s = 0;
+    if (!ride->tried_both && has_room(sim, !ride->from_right)) {
+        ride->from_right = !ride->from_right;
+        ride->tried_both = true;
+    } else {
+        lead_on(sim);
+    }
+}
+
+static bool is_held_up(Ride *ride, Vec2 at_m) {
+    if (vec2_len(vec2_sub(at_m, ride->was_m)) > GETS_ON_M) {
+        ride->was_m = at_m;
+        ride->stays_s = 0;
+    }
+    ride->stays_s += SIM_DT_S;
+    return ride->stays_s > STAYS_S;
+}
+
+/* From its other side she goes round its head: nobody walks past behind a horse. */
 static Input go_to_its_side(Sim *sim) {
     Horse *horse = &sim->horse;
+    Ride *ride = &sim->ride;
+    if (horse->mood == HORSE_WANDERS) { /* she lets it go on, and looks for a free side then */
+        ride->stays_s = 0;
+        return input_neutral();
+    }
+    if (horse->mood == HORSE_GRAZES) { /* it is there */
+        horse_change_to(horse, HORSE_WAITS);
+        choose_side(sim);
+    }
     const HeroMotion her = sim_hero_motion(sim);
     const Vec2 at = { her.pos.x, her.pos.y };
-    const Vec2 off = vec2_rot(vec2_sub(at, horse_at(horse)), -horse->walker.heading_rad);
-    Vec2 to = ride_beside(horse);
+    const float side = ride_side(ride);
+    Vec2 off = vec2_rot(vec2_sub(at, horse_at(horse)), -horse->walker.heading_rad);
+    off.y *= side; /* above 0 she is on the side where she gets up */
+    Vec2 to = ride_beside(ride, horse);
     if (off.y < 0.3f) {
         const float aside_m = off.x < ROUND_AHEAD_M - 0.3f ? copysignf(ROUND_ASIDE_M, off.y) : ROUND_ASIDE_M;
-        to = vec2_add(horse_at(horse), vec2_rot((Vec2){ ROUND_AHEAD_M, aside_m }, horse->walker.heading_rad));
+        to = vec2_add(horse_at(horse), vec2_rot((Vec2){ ROUND_AHEAD_M, side * aside_m }, horse->walker.heading_rad));
     }
     const Vec2 left_m = vec2_sub(to, at);
     Input keys = input_neutral();
+    if (is_held_up(ride, at)) {
+        try_another_way(sim);
+        return keys;
+    }
     if (off.y < 0.3f || vec2_len(left_m) > COMES_NEAR_M) {
         keys.move = keys.aim = vec2_norm(left_m);
         keys.move = vec2_scale(keys.move, KEYS_WALK);
         return keys;
     }
-    sim->hero.facing_rad = ride_faces_rad(horse);
+    sim->hero.facing_rad = ride_faces_rad(ride, horse);
     if (vec2_len(left_m) > ARRIVES_M) {
         hero_take_step(&sim->hero, left_m, LAST_STEPS_MPS);
         return keys;
     }
-    const float turned = remainderf(her.heading_rad - ride_faces_rad(horse), TAU_F);
+    const float turned = remainderf(her.heading_rad - ride_faces_rad(ride, horse), TAU_F);
     if (fabsf(turned) < TURNED_RAD && vec2_len((Vec2){ her.vel.x, her.vel.y }) < HERO_STILL_MPS &&
         horse->walker.speed_mps < HERO_STILL_MPS) {
-        sim->ride.state = RIDE_MOUNTS;
-        sim->ride.climbs_s = 0;
+        ride->state = RIDE_MOUNTS;
+        ride->climbs_s = 0;
     }
     return keys;
 }
 
 void sim_horse_step(Sim *sim) {
-    const bool has_her = sim->hero_entity != SIM_NO_HERO;
-    const Vec2 at = horse_at(&sim->horse);
-    horse_step(&sim->horse, &sim->bodies,
-               &(HorseSurroundings){ .land = sim_land(sim),
-                                     .colliders = &sim->colliders,
-                                     .her = has_her ? &sim->world.ents[sim->hero_entity] : NULL,
-                                     .she_cuts = has_her && hero_sword_in_cut(&sim->sword) &&
-                                                 !ride_carries(&sim->ride),
-                                     .wind_mps = vec2_scale(wind_at_ref(&sim->wind, at.x, at.y), 0.6f),
-                                     .dt_s = SIM_DT_S });
+    const HorseSurroundings around = round_the_horse(sim);
+    horse_step(&sim->horse, &sim->bodies, &around);
 }
 
 void sim_ride_carry(Sim *sim) {
@@ -131,7 +215,7 @@ void sim_ride_carry(Sim *sim) {
         horse_keep_out(horse, her);
         return;
     }
-    const Vec2 beside = ride_beside(horse);
+    const Vec2 beside = ride_beside(ride, horse);
     const Vec3 on_ground = { beside.x, beside.y, terrain_height(&sim->terrain, beside.x, beside.y) };
     const Vec3 in_saddle = vec3_add(horse->body.pos, (Vec3){ 0, 0, FEET_UP_M });
     her->pos = vec3_lerp(on_ground, in_saddle, smoothf(1.0f, 2.3f, ride->climbs_s));
@@ -140,13 +224,16 @@ void sim_ride_carry(Sim *sim) {
     if (ride->climbs_s > 1) {
         sim->hero.facing_rad = sim->hero.heading_rad = horse->walker.heading_rad;
     } else {
-        sim->hero.facing_rad = sim->hero.heading_rad = ride_faces_rad(horse);
+        sim->hero.facing_rad = sim->hero.heading_rad = ride_faces_rad(ride, horse);
     }
 }
 
 void sim_ride_body(Sim *sim) {
     Ride *ride = &sim->ride;
     Horse *horse = &sim->horse;
+    if (ride->state == RIDE_SITS && ride->gets_down) {
+        choose_side(sim); /* where she will land */
+    }
     if (!ride_carries(ride) || !ride_step(ride, horse, &sim->gait.body, SIM_DT_S)) {
         return;
     }

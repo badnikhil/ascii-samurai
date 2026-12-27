@@ -26,7 +26,8 @@
 #define PALM_M (0.55f * HAND_M)
 #define LADEN_RAD 0.07f
 
-/* The way up: metres from the ground under the middle of the horse: ahead, left, up. */
+/* The way up on the left side; on the right one it is the same in a mirror. Metres from the ground
+ * under the middle of the horse: ahead, left, up. */
 typedef struct {
     float at_s;
     Vec3 pelvis;
@@ -53,8 +54,8 @@ static const MountKey WAY_UP[] = {
     { RIDE_UP_S, { 0.108f, 0, SEAT_Z }, 0, 0.03f, IN_LEFT, IN_RIGHT },
 };
 #define WAY_UP_KEYS SHAPE_COUNT(WAY_UP)
-/* her hands on the way: the left one on the mane before the saddle all the time, the right one on
- * the saddle's back arch until she stands in the stirrup, then on the front one; at last both take
+/* her hands on the way, in the mirror too: the left one on the mane before the saddle all the time,
+ * the right one on the saddle's back arch until she stands in the stirrup, then on the front one; at last both take
  * the reins (REINS: the left hand) */
 static const Vec3 ON_MANE = { 0.31f, 0.045f, 1.405f }, ON_CANTLE = { -0.115f, 0.07f, 1.455f },
                   ON_POMMEL = { 0.25f, -0.05f, 1.475f }, REINS = { 0.37f, 0.07f, 1.53f };
@@ -73,13 +74,13 @@ static Vec3 on_horse(const HorsePose *pose, Vec3 at_m) {
 
 /* ---- to it ---- */
 
-Vec2 ride_beside(const Horse *horse) {
-    return vec2_add(horse_at(horse), vec2_rot((Vec2){ BESIDE_AHEAD_M, BESIDE_LEFT_M },
-                                              horse->walker.heading_rad));
+Vec2 ride_beside(const Ride *ride, const Horse *horse) {
+    const Vec2 beside = { BESIDE_AHEAD_M, ride_side(ride) * BESIDE_LEFT_M };
+    return vec2_add(horse_at(horse), vec2_rot(beside, horse->walker.heading_rad));
 }
 
-float ride_faces_rad(const Horse *horse) {
-    return horse->walker.heading_rad + BESIDE_FACES_RAD;
+float ride_faces_rad(const Ride *ride, const Horse *horse) {
+    return horse->walker.heading_rad + ride_side(ride) * BESIDE_FACES_RAD;
 }
 
 bool ride_begin(Ride *ride, Horse *horse, const Entity *her) {
@@ -89,7 +90,7 @@ bool ride_begin(Ride *ride, Horse *horse, const Entity *her) {
         return false;
     }
     ride->state = RIDE_GOES;
-    ride->goes_s = 0;
+    ride->goes_s = ride->stays_s = 0;
     horse_change_to(horse, HORSE_WAITS);
     return true;
 }
@@ -170,7 +171,8 @@ bool ride_step(Ride *ride, Horse *horse, const Skeleton *body, float dt_s) {
     /* its whole weight hangs in one stirrup */
     horse->gait.laden_rad =
         ride_carries(ride)
-            ? LADEN_RAD * shape_smooth(1.2f, 1.7f, ride->climbs_s) * shape_smooth(2.7f, 2.2f, ride->climbs_s)
+            ? ride_side(ride) * LADEN_RAD * shape_smooth(1.2f, 1.7f, ride->climbs_s) *
+                  shape_smooth(2.7f, 2.2f, ride->climbs_s)
             : 0;
     return true;
 }
@@ -207,19 +209,25 @@ static MountKey way_up_at(float at_s) {
     return out;
 }
 
+static Vec3 mirrored(Vec3 on_left, float side) {
+    return (Vec3){ on_left.x, side * on_left.y, on_left.z };
+}
+
 static Seat seat_on_the_way(const Ride *ride, const Horse *horse) {
     const HorsePose *pose = &horse->gait.pose;
     const MountKey key = way_up_at(ride->climbs_s);
-    const float heading = horse->walker.heading_rad + key.yaw_rad;
+    const float mounts_on = ride_side(ride);
+    const float heading = horse->walker.heading_rad + mounts_on * key.yaw_rad;
     const Vec3 lean = { cosf(heading) * key.lean, sinf(heading) * key.lean, 1 };
     const Vec3 half = { 0.4f * lean.x, 0.4f * lean.y, 1 };
-    Seat seat = { .pelvis = on_horse(pose, key.pelvis),
+    Seat seat = { .pelvis = on_horse(pose, mirrored(key.pelvis, mounts_on)),
                   .hips = body_axes(half, heading, 0),
                   .chest = body_axes(lean, heading, 0),
                   .head = body_axes(half, heading, 0) };
-    const Vec3 soles[SIDE_COUNT] = { key.left_sole, key.right_sole };
+    const Vec3 soles[SIDE_COUNT] = { ride->from_right ? key.right_sole : key.left_sole,
+                                     ride->from_right ? key.left_sole : key.right_sole };
     for (int32_t side = 0; side < SIDE_COUNT; side++) {
-        seat.sole[side] = on_horse(pose, soles[side]);
+        seat.sole[side] = on_horse(pose, mirrored(soles[side], mounts_on));
         seat.sole[side].z = fmaxf(seat.sole[side].z, horse->body.pos.z);
     }
     return seat;
@@ -358,24 +366,28 @@ void ride_pose(Ride *ride, const Horse *horse, const HeroStance *stance, HeroGai
     if (t < LAYS_ON_HER_S) { /* from how she stands; her feet stay where they are */
         skeleton_come_from(body, &stands, shape_smooth(0, LAYS_ON_HER_S, t));
     }
-    const Vec3 down = vec3_scale(trunk->up, -1), right = vec3_scale(trunk->left, -1);
+    const float mounts_on = ride_side(ride);
+    const int32_t near = ride->from_right ? SIDE_RIGHT : SIDE_LEFT, far = 1 - near;
+    const Vec3 down = vec3_scale(trunk->up, -1);
+    const Vec3 to_near = vec3_scale(trunk->left, mounts_on), to_far = vec3_scale(to_near, -1);
     const Vec3 ahead = vec3_norm(vec3_add(trunk->fwd, vec3_scale(down, 0.35f)));
-    /* the left one: the mane, and in the saddle the reins */
-    const Vec3 mane = on_horse(pose, ON_MANE);
+    /* the one nearer to its head: the mane, and in the saddle the reins */
+    const Vec3 mane = on_horse(pose, mirrored(ON_MANE, mounts_on));
     /* her hands go with the head of the horse, so that the reins stay as tight as they are */
     const float gives_m = GIVES_M * horse_stretched(&horse->gait);
     const Vec3 gives = { gives_m, 0, -0.3f * gives_m };
-    const Vec3 reins = on_horse(pose, vec3_add(REINS, gives));
-    const Vec3 over = vec3_norm(vec3_add(right, vec3_scale(down, 0.6f)));
-    hold(body, SIDE_LEFT, vec3_lerp(mane, reins, sits), vec3_norm(vec3_lerp(over, ahead, sits)),
-         vec3_lerp(down, right, sits), shape_smooth(0.05f, 0.45f, t), sits);
-    /* the right one: from the back of the saddle to its front, and from there to the reins */
+    const Vec3 reins = on_horse(pose, vec3_add(mirrored(REINS, mounts_on), gives));
+    const Vec3 over = vec3_norm(vec3_add(to_far, vec3_scale(down, 0.6f)));
+    hold(body, near, vec3_lerp(mane, reins, sits), vec3_norm(vec3_lerp(over, ahead, sits)),
+         vec3_lerp(down, to_far, sits), shape_smooth(0.05f, 0.45f, t), sits);
+    /* the other: from the back of the saddle to its front, and from there to the reins */
     const float changes = shape_smooth(1.75f, 2.10f, t);
-    const Vec3 at = vec3_add(vec3_lerp(on_horse(pose, ON_CANTLE), on_horse(pose, ON_POMMEL), changes),
+    const Vec3 arch = mirrored(vec3_lerp(ON_CANTLE, ON_POMMEL, changes), mounts_on);
+    const Vec3 at = vec3_add(on_horse(pose, arch),
                              vec3_scale(trunk->up, 0.10f * sinf(PI_F * changes)));
-    const Vec3 beside = on_horse(pose, vec3_add((Vec3){ REINS.x, -REINS.y, REINS.z }, gives));
-    hold(body, SIDE_RIGHT, vec3_lerp(at, beside, sits), vec3_norm(vec3_lerp(over, ahead, changes)),
-         vec3_lerp(down, trunk->left, sits), shape_smooth(0.15f, 0.55f, t), sits);
+    const Vec3 beside = on_horse(pose, vec3_add(mirrored(REINS, -mounts_on), gives));
+    hold(body, far, vec3_lerp(at, beside, sits), vec3_norm(vec3_lerp(over, ahead, changes)),
+         vec3_lerp(down, to_near, sits), shape_smooth(0.15f, 0.55f, t), sits);
     if (ride->state == RIDE_DISMOUNTS && t < LANDS_S) { /* her gait has her feet again */
         return;
     }
@@ -391,6 +403,6 @@ uint32_t ride_hash(uint32_t hash, const Ride *ride) {
     }
     const float parts[] = { (float)ride->state, ride->climbs_s,  ride->back_s,
                             ride->lean.at,      ride->rises_m.at, ride->back_m.at,
-                            ride->aside_rad.at };
+                            ride->aside_rad.at,   ride_side(ride) };
     return fnv1a_bytes(hash, parts, sizeof parts);
 }
