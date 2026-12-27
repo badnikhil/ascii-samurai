@@ -65,6 +65,8 @@ void main() {
     // when time is short, far blades go one after the other, from every tuft, or the field would be bald; those that
     // stay are larger. Each shrinks into the ground, none is there and then not
     float kept = 1.0 - GRASS_FAR_SAVES * (1.0 - quality[QUALITY_FAR]) * smoothstep(9.0, GRASS_FAR_M, there.w);
+    // seen flat they stand one behind the other, and all of them were one green wall
+    kept *= 1.0 - 0.65 * smoothstep(7.0, 22.0, there.w) * smoothstep(0.5, 0.15, -fwd.z);
     // the last ones of a tile go first: so of a far one glr_grass.c need not send them
     float left = clamp((kept * (1.0 + GRASS_FADES) - min(float(nth) / float(uUpright), 1.0)) / GRASS_FADES, 0.0, 1.0);
     if (left <= 0.0) return;
@@ -182,7 +184,7 @@ void main() {
     colour *= mix(0.80, 1.20, unit(hash_u(clump ^ 9u)));
     // few in the light, most in the shade of the others
     float luck = unit(hash_u(seed ^ 0x95u));
-    colour *= catches(luck, mix(0.45, 1.50, luck * luck)) * mix(0.62, 1.30, ground.w) * mix(1.0, 1.05, lit_rgb.w);
+    colour *= catches(luck, mix(0.22, 1.60, luck * luck)) * mix(0.62, 1.30, ground.w) * mix(1.0, 1.05, lit_rgb.w);
     if (is_down) { // the moon runs along a blade that lies across its light, as along a hair
         vGlyph = -2.0;
         vec3 half_way = normalize(to_light.xyz + normalize(eye.xyz - root));
@@ -291,7 +293,7 @@ void main() {
     float up_ = clamp(middle + half_, 0.0, 1.0), rise = up_ * mix(0.75, 1.0, vRise); // one colour a sign
     vec3 seen = vGlyph < -1.5 ? vColour * (0.75 + 0.75 * up_)
               : vColour * mix(0.10, 1.15, smoothstep(0.05, 0.85, rise)) + vTips * smoothstep(0.62, 1.0, rise);
-    seen *= min(1.0, 0.80 / max(luminance(seen), 1e-3));
+    seen /= 1.0 + 1.6 * luminance(seen); // or in the sun all far blades are one bright green
     outColour = vec4((seen + BLACK) * world_left(), ink);
 }
 #endif

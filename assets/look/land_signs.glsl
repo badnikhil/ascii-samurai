@@ -17,10 +17,10 @@ vec2 rows_ahead() {
     float yaw = USUAL_YAW + YAW_STEP * floor((atan(fwd.y, fwd.x) - USUAL_YAW) / YAW_STEP + 0.5);
     return vec2(cos(yaw), sin(yaw));
 }
-// slope: how fast the ground rises there, east and north; bigger: than signs of the ground usually are
-LandCell land_cell(vec3 pos, vec2 slope, float bigger, uint salt) {
+// slope: how fast the ground rises there, east and north
+LandCell land_cell(vec3 pos, vec2 slope) {
     vec3 way = pos - eye.xyz;
-    float far = length(way), wide_m = bigger * LAND_WIDE * min(screen.x, screen.y) / 1080.0 * far / screen.z;
+    float far = length(way), wide_m = LAND_WIDE * min(screen.x, screen.y) / 1080.0 * far / screen.z;
     float steep = max((-way.z + dot(slope, way.xy)) / far, 0.08); // a metre of the land is so much higher in the picture
     vec2 ahead = rows_ahead(), across = vec2(ahead.y, -ahead.x), world = pos.xy + mod(origin.xy, 1024.0);
     vec2 cell_m = vec2(stepped(wide_m), stepped(wide_m * LAND_TALL / steep));
@@ -28,8 +28,8 @@ LandCell land_cell(vec3 pos, vec2 slope, float bigger, uint salt) {
     // From here straight up or down the picture to the middle of the row: a way ahead over the land leans, and with it the signs did.
     vec3 seen_x = right.xyz - fwd.xyz * dot(way, right.xyz) / dot(way, fwd.xyz);
     float lean = dot(vec3(ahead, dot(slope, ahead)), seen_x) / dot(vec3(across, dot(slope, across)), seen_x), aside_m = -up_m * lean;
-    float col = (dot(world, across) + aside_m) / cell_m.x + unit(hash_at(ivec2(int(row), 0), salt)); // each row begins elsewhere
-    uint own = hash_at(ivec2(int(floor(col)), int(row)), salt + 1u);
+    float col = (dot(world, across) + aside_m) / cell_m.x + unit(hash_at(ivec2(int(row), 0), 77u)); // each row begins elsewhere
+    uint own = hash_at(ivec2(int(floor(col)), int(row)), 78u);
     float in_y = 0.5 - 1.12 * up_m / cell_m.y + 0.24 * (chance(own, 0u) - 0.5); // no sign stands quite on its line, or it is a ruled page
     return LandCell(across * (aside_m + (floor(col) + 0.5 - col) * cell_m.x) + ahead * up_m, vec2(fract(col), mix(0.86, 0.14, in_y)),
                     own, max(log2(24.0 * far / screen.z / cell_m.x), 0.0)); // 24: texels of a glyph
@@ -39,4 +39,6 @@ float land_ink(LandCell cell, float glyph) {
 }
 // ground: its colour in the light there. The sign carries it, and the paper has what is left.
 const float LAND_PAPER = 0.20, LAND_INK = 1.7;
-vec3 land_shown(vec3 ground, LandCell cell, float ink) { return ground * mix(LAND_PAPER, LAND_INK * mix(0.65, 1.35, chance(cell.own, 8u)), ink); }
+// In strong light it gets hardly brighter: beside a lamp or a fire the ground was one orange wash.
+vec3 land_paper(vec3 ground) { return LAND_PAPER * ground / (1.0 + 3.0 * luminance(ground)); }
+vec3 land_shown(vec3 ground, LandCell cell, float ink) { return mix(land_paper(ground), ground * LAND_INK * mix(0.65, 1.35, chance(cell.own, 8u)), ink); }

@@ -403,7 +403,6 @@ float ink_at(float glyph, vec2 at) {
     return smoothstep(0.42 - sharp, 0.42 + sharp, ink);
 }
 // of the ground
-const float ROW_M = 0.104, COL_M = 0.054; // of the letters, as the eye sees them
 const float GROUND_BY_DAY = 0.62; // how bright its signs are by day: she stands on it
 const vec3 BLACK = vec3(0.0009, 0.0010, 0.0018);
 // look_grain.h, laid out so that it comes round again after so many metres
