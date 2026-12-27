@@ -2,11 +2,12 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "look_tricks.h"
 #include "take.h"
 
 #define TAKE_PATH "assets/takes/%s.take"
 #define PATH_CHARS 96
-#define LINE_CHARS 160
+#define LINE_CHARS 400 /* `without` with every layer in it */
 #define WORDS_MAX 8
 #define SEPARATORS " \t\r\n"
 #define REMARK "#"
@@ -36,6 +37,7 @@ static bool parse_place(Take *take, const Words *words);
 static bool parse_way(Take *take, const Words *words);
 static bool parse_cue(Take *take, const Words *words);
 static bool parse_key(Take *take, const Words *words);
+static bool parse_without(Take *take, const Words *words);
 static bool parse_eye(Take *take, const Words *words);
 static bool parse_focus(Take *take, const Words *words);
 static bool parse_numbers(const Words *words, int32_t first, Numbers numbers);
@@ -94,8 +96,8 @@ bool take_parse_line(Take *take, const char *line) {
         words.word[words.count++] = word;
     }
     return words.count == 0 || parse_header(take, &words) || parse_way(take, &words) ||
-           parse_cue(take, &words) || parse_key(take, &words) || parse_eye(take, &words) ||
-           parse_focus(take, &words);
+           parse_cue(take, &words) || parse_key(take, &words) || parse_without(take, &words) ||
+           parse_eye(take, &words) || parse_focus(take, &words);
 }
 
 static bool is(const Words *words, const char *order) {
@@ -145,6 +147,11 @@ static bool parse_header(Take *take, const Words *words) {
         return parse_numbers(words, 1, (Numbers){ { &take->snow_mm_h, &take->snow_c }, 2 }) &&
                take->snow_mm_h >= 0 && take->snow_mm_h <= SNOW_MOST_MM_H &&
                take->snow_c >= SNOW_COLDEST_C && take->snow_c <= ATMOSPHERE_SNOW_BELOW_C;
+    }
+    if (is(words, "mist")) {
+        take->has_mist = true;
+        return parse_numbers(words, 1, (Numbers){ { &take->over_dew_c }, 1 }) &&
+               take->over_dew_c >= 0;
     }
     if (is(words, "rain")) {
         return parse_numbers(words, 1, (Numbers){ { &take->rain_mm_h }, 1 }) &&
@@ -246,6 +253,16 @@ static bool parse_key(Take *take, const Words *words) {
     return cue->key != ACT_COUNT && parse_number(words->word[1], &cue->when) &&
            parse_numbers(words, 3, (Numbers){ { &cue->held_s, &cue->at_m.x, &cue->at_m.y }, 3 }) &&
            cue->held_s > 0;
+}
+
+static bool parse_without(Take *take, const Words *words) {
+    if (!is(words, "without") || words->count != 3 || take->cue_count == TAKE_CUES_MAX) {
+        return false;
+    }
+    TakeCue *cue = &take->cues[take->cue_count++];
+    *cue = (TakeCue){ .what = TAKE_WITHOUT };
+    return parse_number(words->word[1], &cue->when) &&
+           (!strcmp(words->word[2], "none") || look_tricks_parse(words->word[2], &cue->tricks_off));
 }
 
 static bool parse_eye(Take *take, const Words *words) {

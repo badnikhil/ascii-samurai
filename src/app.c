@@ -252,10 +252,13 @@ void app_step_take(App *app) {
     const float at_s = (float)app->take_steps++ * SIM_DT_S - take->lead_s;
     Input in;
     take_step(take, &app->take, &app->scene, at_s, &in);
+    app->look.tricks_off = app->args.tricks_off | app->take.tricks_off |
+                           (take->shows_through ? 0 : LOOK_THROUGH);
     if (!take_leads_her(take)) { /* she does what the scene has her do */
         scene_script(&app->scene, &in);
     }
     scene_step(&app->scene, &in);
+    take_hold_air(take, &app->scene.sim.atmosphere);
     app_hear(app);
 }
 

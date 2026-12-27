@@ -63,6 +63,7 @@ void scene_wind_key(Sim *sim, int32_t key);
 #define SCENE_WIND_KEY_NAMES { "stronger wind", "weaker", "turn it", "let it change by itself" }
 
 extern const SceneDef scene_lane; /* scene_lanterns.c builds on it */
+extern const SceneDef scene_lanterns; /* scene_firelane.c builds on it */
 
 int32_t scene_count(void);
 const SceneDef *

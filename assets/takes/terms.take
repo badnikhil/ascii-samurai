@@ -1,0 +1,54 @@
+# One graphics term after another comes on, in one shot of the lane by night.
+scene firelane
+picture 1080 1920
+seed 7
+time 200 21
+wind 0.3 1.7
+rain 0
+mist 2.1
+lens 27
+lead 14
+length 31.850
+start 2.3 1.05
+stop 1.4 0.96 99
+eye 0.000 -5.241 0.173 1.537 2.391 1.043 1.000
+eye 28.900 -5.241 0.173 1.537 2.391 1.043 1.000
+eye 30.250 -2.267 0.636 1.603 -0.756 0.794 1.550
+eye 31.850 -2.167 0.644 1.615 -0.756 0.792 1.565
+without 4.8 rim,lights,shadow,contact,soft,backlit,fill,outline,grass,bounce,skylight,corners,skyshade,fire,glow,air,grade,toe,sky,clouds,seeds,wet,rays,rings,lens,mist,motion
+without 9.400 fill,outline,grass,bounce,skylight,corners,skyshade,fire,glow,air,grade,toe,sky,clouds,seeds,wet,rays,rings,lens,mist,motion
+light 9.760 14.5 2.93
+light 9.640 10.6 1.37
+light 9.520 6.9 2.53
+light 9.400 2.55 0.15
+light 9.400 0.0 2.16
+light 9.400 -4.0 2.16
+light 9.400 -0.8 2.25
+light 9.400 0.8 2.25
+light 9.400 -4.0 2.25
+light 9.400 -1.72 3.92
+light 9.400 -5.9 0.15
+light 9.400 3.05 1.95
+without 11.300 grass,bounce,skylight,corners,skyshade,fire,glow,air,grade,toe,sky,clouds,seeds,wet,rays,rings,lens,mist,motion
+without 12.900 bounce,skylight,corners,skyshade,fire,glow,air,grade,toe,sky,clouds,seeds,wet,rays,rings,lens,mist,motion
+without 15.800 corners,skyshade,fire,glow,air,grade,toe,sky,clouds,seeds,wet,rays,rings,lens,mist,motion
+without 17.400 fire,glow,air,grade,toe,sky,clouds,seeds,wet,rays,rings,lens,mist,motion
+without 18.800 glow,air,grade,toe,sky,clouds,seeds,wet,rays,rings,lens,mist,motion
+without 20.700 grade,toe,sky,clouds,seeds,wet,rays,rings,lens,mist,motion
+without 22.200 lens,mist,motion
+without 23.600 mist,motion
+without 25.300 motion
+without 27.200 none
+out 4.8 14.5 2.93
+out 4.8 10.6 1.37
+out 4.8 6.9 2.53
+out 4.8 2.55 0.15
+out 4.8 0.0 2.16
+out 4.8 -4.0 2.16
+out 4.8 -0.8 2.25
+out 4.8 0.8 2.25
+out 4.8 -4.0 2.25
+out 4.8 -1.72 3.92
+out 4.8 -5.9 0.15
+out 4.8 3.05 1.95
+key 27.800 flash 0.1 0 0
