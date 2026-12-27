@@ -42,7 +42,7 @@ static const Rgbf BOLT_LIT = { 1.30f, 1.60f, 2.20f }, BOLT_SHADE = { 0.022f, 0.0
 #define GLOW_WIDE 2.6f      /* so far out, in heights of a letter */
 #define LETTER_PX 17.0f     /* of a picture 1080 high */
 #define LETTER_LEAST_M 0.22f
-#define UNSEEN_LETTER_M 3.0f /* PERF: beside the picture it goes on in strides; most of a bolt is there */
+#define UNSEEN_LETTER_M 3.0f /* PERF: beside the picture, where most of a bolt is: in strides */
 #define GLOWS_AFTER_S 0.16f
 #define AFTERGLOW 0.30f
 
