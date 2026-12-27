@@ -71,6 +71,11 @@ typedef struct { /* one that moves */
     Vec2 felt_mps;                                /* the wind at its middle, in the last step */
 } HungCloth;
 
+typedef struct { /* the end of a thread that burns */
+    Vec3 at;       /* in the world */
+    uint32_t seed; /* Hanging.seed of its cloth */
+} BurningEnd;
+
 typedef struct { /* what it hangs in */
     const WindField *wind;
     const Terrain *land;  /* what was cut off a pole lies on it; NULL: level, at floor_m */
@@ -80,6 +85,8 @@ typedef struct { /* what it hangs in */
     const Vec3 *stick;    /* what she wears at her side: both ends a step ago, both now; or NULL */
     const CutSweep *cut;  /* her blade in this step, or NULL: it cuts nothing */
     const Flames *flames; /* or NULL. They need the land */
+    const BurningEnd *burning; /* of all cloth near by */
+    int32_t burning_count;
 } HangingAir;
 
 /* It hangs straight down, and then for so many steps in this wind: what is in the picture at once

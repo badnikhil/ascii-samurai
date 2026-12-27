@@ -18,6 +18,7 @@
 #define HISTORY_STEPS 120
 #define FINE_TO_M 24.0f /* so far from the eye the mesh is finer than the nodes, at full quality */
 #define FINE_LEAST_M 6.0f
+#define BURNING_ENDS_MAX 48
 #define SCRAPS_PER_STEP 0.045f /* from each thread that burns */
 #define STEPS_MOST 8 /* in one picture; more is a jump in time */
 
@@ -30,6 +31,7 @@ static bool is_under_roof(const LookScene *look, const HungCloth *hung);
 static bool sweep_of(const HeroSword *sword, int32_t back, CutSweep *out);
 static void move_all(LookHangings *hangings, const Sim *sim, int32_t steps);
 static void throw_scraps(LookHangings *hangings, const HungCloth *hung, uint32_t step);
+static int32_t find_burning(const LookHangings *hangings, BurningEnd out[BURNING_ENDS_MAX]);
 static bool is_in_picture(const LookScene *look, const Hanging *what);
 
 bool look_hangings_init(LookHangings *hangings) {
@@ -64,6 +66,7 @@ void look_hangings_collect(LookScene *look, const LookFrom *from) {
     hangings->had_her = hangings->had_her && !is_jump;
     choose_awake(hangings, look, sim, is_jump);
     move_all(hangings, sim, is_jump ? 0 : steps);
+    const Vec3 eye = vec3_sub(look->camera.eye, look->origin);
     for (int32_t i = 0; i < HANGINGS_AWAKE_MAX; i++) {
         if (hangings->which[i] >= 0 && is_in_picture(look, &hangings->awake[i].what)) {
             const HungCloth *hung = &hangings->awake[i];
@@ -71,9 +74,9 @@ void look_hangings_collect(LookScene *look, const LookFrom *from) {
                               .hung = hung,
                               .from = vec3_sub(hung->origin, look->origin),
                               .alpha = from->alpha,
-                              .eye = look->camera.eye,
+                              .eye = eye,
                               .now_s = (sim_step_count(sim) + (double)from->alpha) / SIM_HZ };
-            mesher.far_m = vec3_len(vec3_sub(mesher.from, look->camera.eye));
+            mesher.far_m = vec3_len(vec3_sub(mesher.from, eye));
             mesher.finer = finer_at(look, mesher.far_m);
             if (is_under_roof(look, hung)) {
                 mesher.from.z += look->cut.moves.y;
@@ -81,7 +84,7 @@ void look_hangings_collect(LookScene *look, const LookFrom *from) {
             hung_mesh_add(&mesher);
         }
     }
-    hung_mesh_add_scraps(hangings, look->origin, look->camera.eye);
+    hung_mesh_add_scraps(hangings, look->origin, eye);
 }
 
 static int32_t finer_at(const LookScene *look, float far_m) {
@@ -209,6 +212,9 @@ static void move_all(LookHangings *hangings, const Sim *sim, int32_t steps) {
         }
         CutSweep cut;
         HangingAir air = air_of(sim, &flames);
+        BurningEnd burning[BURNING_ENDS_MAX];
+        air.burning = burning;
+        air.burning_count = find_burning(hangings, burning);
         air.body = has_her ? &body : NULL;
         air.has_hat = sim->hero_has_hat;
         air.stick = stick;
@@ -227,6 +233,27 @@ static void move_all(LookHangings *hangings, const Sim *sim, int32_t steps) {
     memcpy(hangings->her_joints, now, sizeof hangings->her_joints);
     memcpy(hangings->her_sheath, sheath, sizeof sheath);
     hangings->had_her = has_her;
+}
+
+static int32_t find_burning(const LookHangings *hangings, BurningEnd out[BURNING_ENDS_MAX]) {
+    int32_t count = 0;
+    for (int32_t n = 0; n < HANGINGS_AWAKE_MAX; n++) {
+        const HungCloth *hung = &hangings->awake[n];
+        if (hangings->which[n] < 0 || !hung->burns) {
+            continue;
+        }
+        for (int32_t i = 0; i < hung->cloth.piece_count; i++) {
+            const ClothPiece *piece = &hung->cloth.pieces[i];
+            for (int32_t k = 0; k < threads_of(hung, piece) && count < BURNING_ENDS_MAX; k++) {
+                const int32_t end = node_on(hung, piece, k, nodes_along(hung, piece) - 1);
+                if (hung->parts[i].burns[k]) {
+                    out[count++] = (BurningEnd){ vec3_add(hung->origin, hung->cloth.pos[end]),
+                                                 hung->what.seed };
+                }
+            }
+        }
+    }
+    return count;
 }
 
 static void throw_scraps(LookHangings *hangings, const HungCloth *hung, uint32_t step) {

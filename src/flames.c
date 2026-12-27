@@ -4,7 +4,8 @@
 
 #include "wood_burn.h"
 
-#define TOUCHES_M 0.4f       /* from the middle of a flame */
+#define TOUCHES_M 0.4f       /* from the middle of a flame, */
+#define TOUCHES_WOOD_M 0.7f  /* or of one on wood: it burns all along, not at WOOD_FLAMES places */
 #define WOOD_FLAME_WIDE_M 0.3f
 #define WOOD_FELT_M 4.0f
 #define BLOWN_M_PER_MPS 0.12f /* so far the middle of a flame on wood is laid over */
@@ -14,7 +15,7 @@
 #define RISES_MPS 2.3f       /* times the root of their length */
 #define RISES_LEAST_MPS 0.6f
 
-static bool reaches(Vec3 foot, float long_m, Vec2 wind_mps, Vec3 at);
+static float beside_m(Vec3 foot, float long_m, Vec2 wind_mps, Vec3 at);
 
 bool flames_any(const Flames *flames) {
     return flames->grass->burning > 0 || flames->wood->burning > 0;
@@ -80,7 +81,8 @@ bool flames_touch(const Flames *flames, const Terrain *terrain, Vec3 at) {
         if (burns && burns->flames > 0) {
             const Vec2 on = grass_fire_centre(cell);
             const Vec3 foot = { on.x, on.y, terrain_height(terrain, on.x, on.y) };
-            does = reaches(foot, grass_fire_flame_m(burns, flames->wind_mps), flames->wind_mps, at);
+            does = beside_m(foot, grass_fire_flame_m(burns, flames->wind_mps), flames->wind_mps,
+                            at) < TOUCHES_M;
         }
     }
     const Wood *wood = flames->wood;
@@ -88,18 +90,19 @@ bool flames_touch(const Flames *flames, const Terrain *terrain, Vec3 at) {
         Vec3 feet[WOOD_FLAMES];
         const int32_t count = wood_flames(wood, &wood->pieces[i], feet);
         for (int32_t k = 0; k < count && !does; k++) {
-            does = reaches(feet[k], wood_flame_m(&wood->pieces[i]), flames->wind_mps, at);
+            does = beside_m(feet[k], wood_flame_m(&wood->pieces[i]), flames->wind_mps, at) <
+                   TOUCHES_WOOD_M;
         }
     }
     return does;
 }
 
-/* the wind lays it over */
-static bool reaches(Vec3 foot, float long_m, Vec2 wind_mps, Vec3 at) {
+/* How far a place is beside a flame that the wind lays over; INFINITY: it is over its tip. */
+static float beside_m(Vec3 foot, float long_m, Vec2 wind_mps, Vec3 at) {
     const float up_m = at.z - foot.z;
     const float leans = fminf(vec2_len(wind_mps), LEANS_MOST_MPS) /
                         (RISES_MPS * sqrtf(long_m) + RISES_LEAST_MPS);
     const Vec2 axis = vec2_add((Vec2){ foot.x, foot.y },
                                vec2_scale(vec2_norm(wind_mps), leans * fmaxf(up_m, 0)));
-    return up_m < long_m && vec2_len(vec2_sub((Vec2){ at.x, at.y }, axis)) < TOUCHES_M;
+    return up_m < long_m ? vec2_len(vec2_sub((Vec2){ at.x, at.y }, axis)) : INFINITY;
 }

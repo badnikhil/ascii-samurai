@@ -201,6 +201,7 @@ void hanging_wake(HungCloth *hung, const Hanging *what, const HangingAir *air, i
     alone.body = NULL;
     alone.cut = NULL;
     alone.flames = NULL;
+    alone.burning_count = 0;
     for (int32_t i = 0; i < steps; i++) {
         hanging_step(hung, &alone, SIM_DT_S);
     }

@@ -42,6 +42,7 @@ uniform int uPass;
 out vec4 outColour;
 const uvec2 FALLS = uvec2(FOUR(15, 60, 92, 8), FOUR(9, 92, 1, 15));   // / \ | ( ) | ! /
 const uvec2 DENSE = uvec2(FOUR(24, 6, 32, 3), FOUR(24, 6, 3, 32));    // 8 & @ #
+const float HOLES_AHEAD_M = 0.75;
 const vec3 PALE = vec3(0.88, 0.84, 0.74);
 
 // how far a place is inside a stroke of the brush, metres; it gets thinner to its end
@@ -111,10 +112,11 @@ void main() {
     // fire eats the cloth away in whole signs; beside its edge it is black, and at the edge it glows
     float black = 0.0, glows = 0.0;
     if (is_cloth_ && vBurnt.y > 0.25) {
-        float to_edge = vBurnt.x - to_middle.y - 0.09 * unit(hash_u(seed ^ 3u));
+        float weak = rough_at(vPlace + to_middle + float(vOwn), 1.1); // where it burns through first: holes open ahead of the edge and join it
+        float to_edge = vBurnt.x - to_middle.y - 0.06 * unit(hash_u(seed ^ 3u)) - HOLES_AHEAD_M * smoothstep(0.45, 0.80, weak);
         if (to_edge < 0.0) discard;
         black = 1.0 - smoothstep(0.05, 0.22, to_edge);
-        glows = smoothstep(0.55, 0.95, vBurnt.y) * (1.0 - smoothstep(0.0, 0.07, to_edge)) * (0.7 + 0.3 * sin(screen.w * 9.0 + 6.3 * unit(seed)));
+        glows = smoothstep(0.55, 0.95, vBurnt.y) * (1.0 - smoothstep(0.0, 0.11, to_edge)) * (0.7 + 0.3 * sin(screen.w * 9.0 + 6.3 * unit(seed)));
     } else if (!is_cloth_) {
         vec2 soot = burnt_at(vPos.xy);
         black = max(1.2 * vBurnt.y, soot.x * (1.0 - smoothstep(0.5, 1.6, vPos.z - height_at(vPos.xy))));

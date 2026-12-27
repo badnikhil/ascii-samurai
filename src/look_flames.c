@@ -1,12 +1,15 @@
 #include "look_flames.h"
 
 #include "hanging_cut.h"
+#include "hash.h"
 #include "look_scene.h"
 #include "sim.h"
 #include "wood_burn.h"
 
 #define OF_WOOD 0x10000u /* over all numbers of cloth */
-#define CLOTH_FLAME_M 1.1f
+#define CLOTH_FLAME_M 0.42f
+#define CLOTH_FLAME_THICK 0.35f /* as LookFlame.burns: thin cloth feeds a thin flame */
+#define HOLE_STEPS 24 /* so long a flame stays at one hole */
 
 typedef struct {
     LookFlame *out;
@@ -48,20 +51,26 @@ static void add_of_wood(FlameList *to, const Wood *wood) {
     }
 }
 
-/* at the end of each thread that burns */
+/* Small ones along the whole edge: at the end of each thread that burns, and between the threads
+ * now here and now there, over the end, where holes open first. */
 static void add_of_cloth(FlameList *to, const HungCloth *hung, int32_t number) {
     for (int32_t i = 0; i < hung->cloth.piece_count; i++) {
         const ClothPiece *piece = &hung->cloth.pieces[i];
-        for (int32_t k = 0; k < threads_of(hung, piece); k++) {
-            const int32_t end = node_on(hung, piece, k, nodes_along(hung, piece) - 1);
-            if (hung->parts[i].burns[k]) {
-                add(to, (LookFlame){
-                            .who = 1 + (uint32_t)(k + HANGING_THREADS_MAX *
-                                                          (i + CLOTH_PIECES_MAX * number)),
-                            .foot_m = vec3_add(hung->origin, hung->cloth.pos[end]),
-                            .long_m = CLOTH_FLAME_M,
-                            .burns = 1 });
+        const int32_t threads = threads_of(hung, piece), last = nodes_along(hung, piece) - 1;
+        for (int32_t n = 0; n < 2 * threads; n++) {
+            const int32_t k = n / 2, beside = k + 1 < threads ? k + 1 : k > 0 ? k - 1 : k;
+            if (!hung->parts[i].burns[k]) {
+                continue;
             }
+            const Vec3 end = hung->cloth.pos[node_on(hung, piece, k, last)];
+            const Vec3 over = hung->cloth.pos[node_on(hung, piece, beside, last - 1)];
+            const float luck = hash_unit(n, hung->fire_steps / HOLE_STEPS, hung->what.seed);
+            const Vec3 foot = n % 2 == 0 ? end : vec3_lerp(end, over, luck);
+            add(to, (LookFlame){ .who = 1 + (uint32_t)(n + 2 * HANGING_THREADS_MAX *
+                                                              (i + CLOTH_PIECES_MAX * number)),
+                                 .foot_m = vec3_add(hung->origin, foot),
+                                 .long_m = CLOTH_FLAME_M * (0.6f + 0.8f * luck) / CLOTH_FLAME_THICK,
+                                 .burns = CLOTH_FLAME_THICK });
         }
     }
 }
