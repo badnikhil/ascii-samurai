@@ -22,6 +22,7 @@ static struct {
     Vec3 corner_was[BOUNCE_LAYERS]; /* when each layer was drawn */
     int32_t next_layer;
     bool is_filled; /* the grid, in the picture before: it is the turn of the rays */
+    bool is_ready;  /* the rays went through all of the grid at least once */
 } B;
 
 static void fill_grid(const LookScene *look);
@@ -78,8 +79,16 @@ void glr_bounce_shutdown(void) {
     glDeleteTextures(3, textures);
 }
 
+static bool is_off(const LookScene *look) {
+    return (look->tricks_off & LOOK_BOUNCE) && (look->tricks_off & LOOK_SKYLIGHT);
+}
+
+bool glr_bounce_waits(const LookScene *look) {
+    return !is_off(look) && !B.is_ready;
+}
+
 void glr_bounce_draw(const LookScene *look) {
-    if ((look->tricks_off & LOOK_BOUNCE) && (look->tricks_off & LOOK_SKYLIGHT)) {
+    if (is_off(look)) {
         return;
     }
     glr_unit_activate(UNIT_LIGHT_GRID);
@@ -87,6 +96,7 @@ void glr_bounce_draw(const LookScene *look) {
     /* PERF: in turns: the light is a mean of many pictures anyway */
     if (B.is_filled) {
         send_rays();
+        B.is_ready = !isinf(B.corner_was[BOUNCE_LAYERS - 1].x); /* the last to be filled */
     } else {
         fill_grid(look);
     }
