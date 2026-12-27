@@ -8,6 +8,7 @@
 #define LAMP_UP 1.1f         /* of the same: so high over the embers */
 #define LAMP_LEAST_UP_M 0.18f
 #define FED_BURSTS_S 0.6f
+#define SEEN_M 50.0f /* PERF: one farther off is only a lamp */
 
 int32_t look_fires_collect(LookScene *look, const LookFrom *from, int32_t lamps) {
     const Sim *sim = from->sim;
@@ -25,6 +26,9 @@ int32_t look_fires_collect(LookScene *look, const LookFrom *from, int32_t lamps)
         set->lamp[lamps] = (LookLamp){ .kind = LAMP_FIRE };
         set->lamps[lamps++] =
             (Vec4){ off.x, off.y, off.z + up_m, LAMP_PER_M * fire->wide_m * fire->burns };
+        if (vec3_len(vec3_sub(fire->at, look->about)) > SEEN_M) {
+            continue;
+        }
         look_fires_add(fires, (LookFire){
                                   .at = vec3_sub(fire->at, look->origin),
                                   .wide_m = fire->wide_m,

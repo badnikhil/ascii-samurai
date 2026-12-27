@@ -46,7 +46,6 @@ const SceneDef scene_fire = {
     .setup = setup,
     .script = script,
     .places = { { "by the fire", { 61.35f, 59.4f } }, { "at the stone", { 62.0f, 59.05f } } },
-    .seen_from = { 60, 20, 17 },
     .on_key = on_key,
     .key_names = { "a gust, and calm again", "one more log", "rain, and dry again" },
     .dress = dress,
@@ -123,11 +122,13 @@ static void dress(LookSet *set) {
 static void add_camp(LookSet *set) {
     static const SetWeave CHAR = { "%#=%", SET_BEAM, { 0.045f, 0.055f }, 1.1f, 0.35f };
     static const SetWeave GREY = { "%#&8", SET_STONE, { 0.036f, 0.032f }, 1.0f, 0.40f };
-    static const Vec2 PEBBLE[] = { { 0.01f, 0.15f }, { 0.07f, 0.135f }, { 0.10f, 0.08f }, { 0.10f, 0 } };
+    static const Vec2 PEBBLE[] = { { 0.01f, 0.15f }, { 0.07f, 0.135f }, { 0.10f, 0.08f },
+                                   { 0.10f, 0 } };
     for (int32_t i = 0; i < 6; i++) {
         const float turn = TAU_F * ((float)i + 0.2f) / 6;
         const Vec3 foot = { 0.40f * cosf(turn), 0.40f * sinf(turn), 0.03f };
-        const Vec3 tip = { -0.06f * cosf(turn), -0.06f * sinf(turn), 0.34f + 0.03f * (float)(i % 3) };
+        const Vec3 tip = { -0.06f * cosf(turn), -0.06f * sinf(turn),
+                           0.34f + 0.03f * (float)(i % 3) };
         fire_stand_rod(set, foot, tip, (Vec2){ 0.050f, 0.035f }, &CHAR);
     }
     const int32_t first = set->mesh.letter_count;
@@ -142,7 +143,8 @@ static void add_camp(LookSet *set) {
 static void add_rock(LookSet *set, Vec3 foot) {
     static const SetWeave GREY = { "%x&#", SET_STONE, { 0.050f, 0.042f }, 1.0f, 0.55f };
     static const Vec2 PROFILE[ROCK_ROWS] = { { 0.03f, 1.20f }, { 0.20f, 1.12f }, { 0.31f, 0.86f },
-                                             { 0.35f, 0.55f }, { 0.41f, 0.25f }, { 0.46f, -0.08f } };
+                                             { 0.35f, 0.55f }, { 0.41f, 0.25f },
+                                             { 0.46f, -0.08f } };
     Vec3 points[ROCK_ROWS * ROCK_COLS];
     for (int32_t i = 0; i < ROCK_ROWS * ROCK_COLS; i++) {
         const int32_t row = i / ROCK_COLS, col = i % ROCK_COLS;
@@ -175,14 +177,18 @@ static void add_torii(LookSet *set) {
     for (int32_t side = -1; side <= 1; side += 2) {
         const float x = at.x + (float)side * TORII_HALF_M;
         fire_stand_rod(set, placed((Vec3){ x, at.y, 0 }),
-                placed((Vec3){ x - 0.08f * (float)side, at.y, TORII_UP_M }), (Vec2){ 0.13f, 0.11f }, &RED);
-        fire_stand_rod(set, placed((Vec3){ x, at.y, 0 }), placed((Vec3){ x, at.y, 0.35f }), (Vec2){ 0.18f, 0.16f }, &DARK);
+                       placed((Vec3){ x - 0.08f * (float)side, at.y, TORII_UP_M }),
+                       (Vec2){ 0.13f, 0.11f }, &RED);
+        fire_stand_rod(set, placed((Vec3){ x, at.y, 0 }), placed((Vec3){ x, at.y, 0.35f }),
+                       (Vec2){ 0.18f, 0.16f }, &DARK);
         /* the two halves of the top beam rise to their ends */
         const Vec3 middle = { at.x, at.y, TORII_UP_M + 0.02f };
         const Vec3 end = { at.x + 1.45f * (float)side * TORII_HALF_M, at.y, TORII_UP_M + 0.20f };
         fire_stand_rod(set, placed(middle), placed(end), (Vec2){ 0.12f, 0.14f }, &RED);
-        fire_stand_rod(set, placed(vec3_add(middle, (Vec3){ 0, 0, 0.16f })), placed(vec3_add(end, (Vec3){ 0, 0, 0.18f })), (Vec2){ 0.09f, 0.11f }, &DARK);
+        fire_stand_rod(set, placed(vec3_add(middle, (Vec3){ 0, 0, 0.16f })),
+                       placed(vec3_add(end, (Vec3){ 0, 0, 0.18f })), (Vec2){ 0.09f, 0.11f }, &DARK);
     }
     fire_stand_rod(set, placed((Vec3){ at.x - 1.2f * TORII_HALF_M, at.y, TORII_UP_M - 0.55f }),
-            placed((Vec3){ at.x + 1.2f * TORII_HALF_M, at.y, TORII_UP_M - 0.55f }), (Vec2){ 0.09f, 0.09f }, &RED);
+                   placed((Vec3){ at.x + 1.2f * TORII_HALF_M, at.y, TORII_UP_M - 0.55f }),
+                   (Vec2){ 0.09f, 0.09f }, &RED);
 }

@@ -9,7 +9,7 @@
 #define CATCHES_S 1.2f       /* flames follow the heat that late */
 #define FLARES 1.35f
 #define EMBERS_LEFT 0.10f /* under wood the coals live through any rain */
-/* a steady rain of 7 mm/h brings it down to a third within half a minute, a downpour in ten seconds */
+/* a downpour brings it down to a third in a quarter of a minute */
 #define WETS_PER_MM 0.014f
 #define DRIES_PER_S 0.055f
 #define HISSES_AT_MM_H 8.0f
@@ -52,7 +52,9 @@ void fires_step(Fires *fires, float rain_mm_h, float dt_s) {
 }
 
 uint32_t fires_hash(uint32_t hash, const Fires *fires) {
-    return fires->count == 0
-               ? hash
-               : fnv1a_bytes(hash, fires->all, (size_t)fires->count * sizeof fires->all[0]);
+    for (int32_t i = 0; i < fires->count; i++) {
+        const float state[] = { fires->all[i].wood_kg, fires->all[i].wet, fires->all[i].burns };
+        hash = fnv1a_bytes(hash, state, sizeof state);
+    }
+    return hash;
 }

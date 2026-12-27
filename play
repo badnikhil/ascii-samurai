@@ -1,6 +1,6 @@
 #!/bin/bash
 # Starts the game in the 3D view at a place, in plain words:
-# ./play [village|sun|sunset|lake|beach|river|waterfall|house|door|meadow|bamboo|grove|forest|dusk|knocker|lantern|deer|koi|stone|swim|leaves|whetstone|people|duel|take|crossing|onestone|hearth|SCENE] [hour] [rain|storm|snow|mm/h] [more options of ./game]
+# ./play [village|sun|sunset|lake|beach|river|waterfall|house|door|meadow|bamboo|grove|forest|dusk|knocker|lantern|deer|koi|stone|swim|leaves|whetstone|people|duel|take|crossing|onestone|hearth|fire|SCENE] [hour] [rain|storm|snow|mm/h] [more options of ./game]
 # without anything: on the island, near the village. Best picture: HIGH=1 ./play ...
 cd "$(dirname "$0")" || exit 1
 s=island at= o= h=18 day=172 place=village
@@ -43,9 +43,10 @@ case "$place" in
   swim)    s=lake day=186 h=11 ;; # walk in: she swims, Shift swims harder
   leaves)  s=leaves day=328 h=15.1 ;; # an autumn garden
   whetstone) s=whetstone h=21 ;; # E at the water: she sharpens her sword
+  fire)    s=fire day=262 h=21 ;; # a campfire in the meadow by night
   koi)     s=koi h=7.6 ;; # X at the edge: she kneels, the keys move her hand, E puts it in
   bandits|bones|core|exchange|fight|fireflies|flat|hero|island|lane|lanterns|meadow|pins|shadows|sky|slash|slope|trees|weather|windtunnel) s=$place ;;
-  *) echo "./play knows no \"$place\". Places: village sun sunset lake beach river waterfall house door meadow bamboo grove forest dusk knocker lantern deer koi stone swim leaves whetstone people duel take crossing onestone hearth"
+  *) echo "./play knows no \"$place\". Places: village sun sunset lake beach river waterfall house door meadow bamboo grove forest dusk knocker lantern deer koi stone swim leaves whetstone people duel take crossing onestone hearth fire"
      echo "then, if you like: the hour (0 to 24), and rain, storm or snow. Example: ./play beach 17 rain"; exit 1 ;;
 esac
 h=${hour:-$h}

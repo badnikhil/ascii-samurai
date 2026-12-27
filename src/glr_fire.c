@@ -15,10 +15,10 @@ static struct {
     /* the card reads the one and writes the other, by turns */
     GLuint buffer[2], step_vao[2], draw_vao[2];
     int32_t now;
-    int32_t fire_count;    /* in the last picture */
-    int32_t next_spark;    /* the next burst begins at this place */
-    int32_t spark_steps;   /* until the last spark is out */
-    Vec3 origin;           /* the places count from there */
+    int32_t fire_count;  /* in the last picture */
+    int32_t next_spark;  /* the next burst begins at this place */
+    int32_t spark_steps; /* until the last spark is out */
+    Vec3 origin;         /* the places count from there */
 } F;
 
 static void set_places(GLuint vao, GLuint buffer, GLuint divisor);
@@ -132,7 +132,8 @@ static int32_t set_bursts(const LookFires *fires) {
     }
     glUniform1i(glr_program_place(PROGRAM_FIRE_STEP, "uBursts"), fires->burst_count);
     if (sparks > 0) {
-        glUniform4fv(glr_program_place(PROGRAM_FIRE_STEP, "uBurstAt"), fires->burst_count, &at[0].x);
+        glUniform4fv(glr_program_place(PROGRAM_FIRE_STEP, "uBurstAt"), fires->burst_count,
+                     &at[0].x);
         glUniform4fv(glr_program_place(PROGRAM_FIRE_STEP, "uBurstMps"), fires->burst_count,
                      &mps[0].x);
     }
