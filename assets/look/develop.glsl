@@ -50,7 +50,6 @@ vec3 eye_light_at(vec2 px) {
     vec3 glow = vec3(0.0);
     for (int i = 0; i < 2; i++) {
         float z = vEyes[i].z, off = distance(px, vEyes[i].xy) / z, off2 = off * off;
-        if (off2 > 90.0 || vEyes[i].w <= 0.0) continue; // PERF: nothing of it reaches so far
         vec3 far = EYE_LIGHT * 0.34 * exp(-7.0 * off2); // a point: with a halo her whole face shone from afar
         vec3 between = EYE_LIGHT * vec3(0.55, 0.90, 1.0) * (0.24 * exp(-5.5 * off2) + 0.006 * exp(-0.9 * off2)); // the eyes are 1.8 z apart: two lights, not one
         vec3 near = EYE_LIGHT * (0.110 * exp(-3.4 * off2) + 0.008 * exp(-0.8 * off2));
@@ -61,9 +60,10 @@ vec3 eye_light_at(vec2 px) {
 const float HALO_WIDE = 6.0, EYE_WIDE = 5.0; // of the letters
 // The eye itself is no halo: what shines on it stays, and so does a glow no wider than a letter.
 vec3 eye_glow(vec2 px) {
+    float off = min(distance(px, vEyes[0].xy) / vEyes[0].z, distance(px, vEyes[1].xy) / vEyes[1].z);
+    if (off > 3.0) return vec3(0.0); // PERF: nothing of it can be seen so far away
     vec2 cell = letter_cell(EYE_WIDE);
     vec3 here = eye_light_at(px);
-    float off = min(distance(px, vEyes[0].xy) / vEyes[0].z, distance(px, vEyes[1].xy) / vEyes[1].z);
     float halo = smoothstep(0.20, 0.27, off) * smoothstep(1.0, 2.0, vEyes[0].z / cell.x);
     return mix(here, in_letters(eye_light_at(cell_middle(px, cell)), LETTERS_GLOW, px, cell), halo);
 }
