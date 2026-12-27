@@ -42,7 +42,7 @@ static const Rgbf BOLT_LIT = { 1.30f, 1.60f, 2.20f }, BOLT_SHADE = { 0.022f, 0.0
 #define GLOW_WIDE 2.6f      /* so far out, in heights of a letter */
 #define LETTER_PX 17.0f     /* of a picture 1080 high */
 #define LETTER_LEAST_M 0.22f
-#define UNSEEN_LETTER_M 3.0f /* PERF: beside the picture, where most of a bolt is: in strides */
+#define UNSEEN_STRIDE_M 1.0f /* PERF: beside the picture, where most of a bolt is, no letters */
 #define GLOWS_AFTER_S 0.16f
 #define AFTERGLOW 0.30f
 
@@ -258,7 +258,12 @@ static void add_channel(LookScene *look, const Channel *channel, ChannelLook how
     float share = 0;
     KnownKnots known = NO_KNOTS;
     for (int32_t nth = 0; share < 1 && how.light > 0.02f; nth++) {
-        const float high_m = how.large * (is_seen(look, at) ? letter_m_at(look, at) : UNSEEN_LETTER_M);
+        if (!is_seen(look, at)) {
+            share = fminf(share + UNSEEN_STRIDE_M / long_m, 1);
+            at = channel_at(channel, share, &known);
+            continue;
+        }
+        const float high_m = how.large * letter_m_at(look, at);
         Vec3 next = at;
         while (share < 1 && vec3_len(vec3_sub(next, at)) < LETTERS_APART * high_m) {
             share = fminf(share + 0.2f * high_m / long_m, 1);
