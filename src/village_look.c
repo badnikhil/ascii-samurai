@@ -13,6 +13,7 @@
 #define SEEN_YAW_RAD (PI_F / 3)
 #define SEEN_DOWN_RAD 0.838f
 #define LEAST_FORESHORTENED 0.42f
+#define LIES_FLAT 0.7f /* of a board: how much of the way out of it goes up or down */
 
 static Vec2 letter_m(FaceStuff stuff);
 static uint16_t count_of(float long_m, Vec3 along, float letter);
@@ -120,6 +121,11 @@ VillageFace *add_face_lit(Site3 *site, const Vec3 corners[4], FaceStuff stuff, f
         const Vec2 at = plot_to_world(&site->plot, (Vec2){ corners[i].x, corners[i].y });
         face->corner[i] = (Vec3){ at.x - look->at.x, at.y - look->at.y,
                                   corners[i].z + site->base_m - look->at.z };
+    }
+    const Vec3 *c = face->corner;
+    const Vec3 out = vec3_norm(vec3_cross(vec3_sub(c[2], c[0]), vec3_sub(c[1], c[0])));
+    if (stuff == FACE_BOARDS && fabsf(out.z) > LIES_FLAT) {
+        face->glow = UINT8_MAX;
     }
     face_count_letters(face);
     return face;

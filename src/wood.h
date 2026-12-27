@@ -116,6 +116,8 @@ typedef struct {
  * is added there. */
 void wood_step(Wood *wood, const WoodAround *around, float dt_s);
 uint32_t wood_hash(const Wood *wood, uint32_t hash);
+/* whether a piece is still falling, any of it within far_m of a place in the world */
+bool wood_falls_near(const Wood *wood, Vec3 at, float far_m);
 
 static inline int32_t wood_count(const Wood *wood) {
     return wood->made < WOOD_PIECES_MAX ? (int32_t)wood->made : WOOD_PIECES_MAX;

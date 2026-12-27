@@ -183,6 +183,9 @@ uint32_t hero_sword_hash(const HeroSword *s) {
     if (s->next_learnt != MOVE_SHEATHED) {
         hash = fnv1a_bytes(hash, &s->next_learnt, sizeof s->next_learnt);
     }
+    if (s->holds_end) {
+        hash = fnv1a_bytes(hash, &s->holds_end, sizeof s->holds_end);
+    }
     if (s->wish == WISH_PARRY) { /* it has no room in the flags */
         hash = fnv1a_bytes(hash, &s->wish, sizeof s->wish);
     }
@@ -282,7 +285,8 @@ static bool may_break_off(const HeroSword *sword) {
 /* what comes by itself */
 static SwordMoveId after(const HeroSword *sword, bool running) {
     const SwordMove *move = hero_sword_move(sword, sword->move);
-    const bool ends = sword->blow_is_over || sword->time_s >= move->over_s;
+    const bool holds = sword->holds_end && sword->steps_in && move->cut_key > 0;
+    const bool ends = sword->blow_is_over || (sword->time_s >= move->over_s && !holds);
     const SwordMoveId then = ends ? move->then : sword->move;
     if (then == MOVE_GUARD || then == MOVE_CARRY) {
         return running ? MOVE_CARRY : MOVE_GUARD;

@@ -10,6 +10,7 @@
 #define WAKES_M 2.5f      /* what lies so near to a cut may have leant on it */
 #define BLOCK_LEAST_M 0.1f
 #define INTO_GROUND_M 0.3f
+#define LIES_STEPS 10 /* it has not moved for so long: soon it sleeps */
 /* TASTE: some ten times what the push of the blade does to so heavy a thing, or nobody sees it */
 #define SHAKES_PER_J 0.02f /* rad/s */
 
@@ -327,6 +328,18 @@ static float top_over(const WoodPiece *piece, Vec2 at) {
         }
     }
     return top_m;
+}
+
+bool wood_falls_near(const Wood *wood, Vec3 at, float far_m) {
+    bool any = false;
+    for (int32_t i = 0; i < wood_count(wood) && !any; i++) {
+        const WoodPiece *piece = &wood->pieces[i];
+        const Vec3 off = vec3_sub(vec3_add(wood->origin, piece->at), at);
+        const bool falls =
+            !piece->is_fast && !piece->is_asleep && piece->still_steps < LIES_STEPS;
+        any = falls && vec3_len(off) < far_m + piece->reach_m;
+    }
+    return any;
 }
 
 void wood_tell(Wood *wood, const WoodKnock *knock) {

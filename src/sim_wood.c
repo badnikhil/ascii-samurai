@@ -1,5 +1,7 @@
 #include "sim_wood.h"
 
+#define HER_BLADE_REACHES_M 1.6f /* arms and sword */
+
 void sim_wood_step(Sim *sim) {
     const HeroSword *sword = &sim->sword;
     const bool has_her = sim->hero_entity != SIM_NO_HERO;
@@ -12,4 +14,7 @@ void sim_wood_step(Sim *sim) {
                                 .blade_mps = vec3_scale(tip_by, 1 / SIM_DT_S),
                                 .her = has_her ? &sim->world.ents[sim->hero_entity].pos : NULL };
     wood_step(&sim->wood, &around, SIM_DT_S);
+    /* on its way back to guard her blade would go through what falls */
+    sim->sword.holds_end =
+        has_her && wood_falls_near(&sim->wood, *around.her, HER_BLADE_REACHES_M);
 }
