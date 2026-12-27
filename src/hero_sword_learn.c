@@ -18,7 +18,8 @@
 #define LEANS 0.6f      /* TASTE: he who was recorded bows 40 degrees at the end of a cut */
 /* TASTE: nearly level, from her left hip up to the height of her right shoulder */
 #define DRAW_CUT_FROM_DEG 198.0f
-#define DRAW_CUT_MEETS_S 0.15f
+#define DRAW_CUT_MEETS_S 0.10f
+#define HAND_CLOSES_S 0.12f /* on the hilt: until then no steel comes out */
 #define PARRY_HIGHER_M 0.08f /* she is smaller than he was: over her brow */
 #define CREEPS_RAD 0.45f
 #define CREEPS_M 0.05f
@@ -43,13 +44,13 @@ typedef struct {
 
 /* The recorded cuts are slow practice swings, 7 to 8 m/s at the point. The blade creeps back over
  * her shoulder, goes into the blow three times as fast as recorded, and settles as recorded. */
-#define MEETS_S 0.40f /* the point of a learnt cut is fastest */
+#define MEETS_S 0.36f /* the point of a learnt cut is fastest */
 #define LANDS_S (MEETS_S - 0.02f)
 #define SLANT_PACE { 0.66f, MEETS_S, 3.0f, 0.45f, 0.22f }
 static const Lesson LESSONS[] = {
     { MOVE_GUARD, GUARD, -90, { 0, 0, 1, 1, 1 }, 1.95f, true, false },
     { MOVE_FALLING_CUT, ASLANT, -72, SLANT_PACE, 0.95f, false, true }, /* from her right */
-    { MOVE_LEFT_CUT, ASLANT, -72, SLANT_PACE, 0.95f, false, false },
+    { MOVE_LEFT_CUT, ASLANT, -72, SLANT_PACE, 0.50f, false, false },
     { MOVE_OVERHEAD_CUT, DOWN, -82, { 0.71f, MEETS_S, 3.4f, 0.45f, 0.22f }, 0.95f, false, false },
     { MOVE_HIGH_PARRY, PARRY, -90, { 0.74f, 0.16f, 1.6f, 0.8f, 0.2f }, 1.0f, false, false },
 };
@@ -73,11 +74,11 @@ static const SwordMove CUT = { .name = "cut",
                                .count = 5,
                                .cut_key = 2,
                                .gather_s = 0.28f,
-                               .over_s = 0.62f,
+                               .over_s = 0.54f,
                                .then = MOVE_GUARD,
                                .lands_s = LANDS_S,
                                .step_m = STEP_IN_M,
-                               .reach = { 0.52f, 0.34f, 0.40f } };
+                               .reach = { 0.52f, 0.30f, 0.36f } };
 
 /* Drawing and putting away are not recorded: no free recording of either was found. By eye, after
  * the order of iai: the right hand comes to the hilt while the left one goes down to the mouth of
@@ -86,33 +87,32 @@ static const SwordMove CUT = { .name = "cut",
 /* clang-format off */
 /*    s      arm  reach blade  pelvis chest  lean  sink  split  right left mouth  turn  out */
 static const SwordKey DRAW_KEYS[] = {
-    { 0,    {  0, 0.30f,   0,    12,   20, 0.06f, 0.05f, 0.15f,   1, 0, 1,     0.35f, 0 } },
-    { 0.20f, { 0, 0.30f,   0,    14,   26, 0.08f, 0.07f, 0.20f,   1, 0, 1,     0.45f, 0 } },
-    { 0.30f, { 0, 0.30f,   0,    14,   28, 0.09f, 0.08f, 0.25f,   1, 0, 1,     0.55f, 0.03f } },
-    { 0.58f, { 0, 0.30f,   0,    -4,   10, 0.10f, 0.11f, 0.45f,   1, 0, 1,     1.1f, 0.80f } },
+    { 0,    {  0, 0.30f,   0,    14,   24, 0.07f, 0.06f, 0.15f,   1, 0, 1,     0.35f, 0 } },
+    { HAND_CLOSES_S, { 0, 0.30f, 0, 14,  26, 0.08f, 0.07f, 0.20f,   1, 0, 1,     0.45f, 0 } },
+    { 0.15f, { 0, 0.30f,   0,    12,   24, 0.09f, 0.08f, 0.25f,   1, 0, 1,     0.6f, 0.06f } },
+    { 0.27f, { 0, 0.30f,   0,    -4,   10, 0.10f, 0.11f, 0.45f,   1, 0, 1,     1.1f, 0.80f } },
 };
-#define DRAWN_S 0.49f
+#define DRAWN_S 0.23f
 static const SwordKey DRAW_CUT_KEYS[] = {
     { 0,    {  0, 0.56f, 140,    -2,   14, 0.10f, 0.10f, 0.45f,   1, 0, 1,     1.1f, 0 } },
-    { 0.30f, { -44, 0.60f, -40, -26,  -14, 0.08f, 0.13f, 0.55f,   1, 0, 1,     1.0f, 0 } },
-    { 0.50f, { -50, 0.58f, -52, -30,  -20, 0.06f, 0.16f, 0.55f,   1, 0, 1,     0.9f, 0 } },
-    { 0.90f, { -42, 0.55f, -36, -22,  -14, 0.05f, 0.09f, 0.45f,   1, 0, 1,     0.5f, 0 } },
+    { 0.21f, { -44, 0.60f, -26, -26,  -14, 0.09f, 0.13f, 0.55f,   1, 0, 1,     1.0f, 0 } },
+    { 0.42f, { -50, 0.57f, -36, -30,  -20, 0.06f, 0.16f, 0.55f,   1, 0, 1,     0.8f, 0 } },
+    { 0.75f, { -40, 0.52f, -14, -20,  -12, 0.05f, 0.09f, 0.45f,   1, 0, 1,     0.4f, 0 } },
 };
-/* Level all the way: a flick out to her right, a moment of rest, then the blade comes round before
- * her until its back lies on the hand at the mouth of the sheath. */
+/* Level all the way: a flick out to her right, and out of it the blade comes round before her until
+ * its back lies on the hand at the mouth of the sheath. */
 static const SwordKey SHAKE_OFF_KEYS[] = {
     { 0,    { 16, 0.50f,  34,     2,    4, 0.03f, 0.06f, 0.40f,   1, 0, 1,     0.2f, 0 } },
-    { 0.10f, { 16, 0.50f, 34,     2,    4, 0.03f, 0.06f, 0.40f,   1, 0, 1,     0.2f, 0 } },
-    { 0.34f, { -62, 0.56f, -34, -10,  -14, 0.05f, 0.08f, 0.40f,   1, 0, 1,     0.2f, 0 } },
-    { 0.62f, { -62, 0.56f, -30, -10,  -14, 0.05f, 0.08f, 0.40f,   1, 0, 1,     0.4f, 0 } },
-    { 1.20f, { -14, 0.58f, 146,   8,   14, 0.05f, 0.06f, 0.30f,   1, 0, 1,        1, 0 } },
+    { 0.24f, { -56, 0.52f, -34, -10,  -14, 0.05f, 0.08f, 0.40f,   1, 0, 1,     0.3f, 0 } },
+    { 0.46f, { -42, 0.50f, 40,   -2,   -2, 0.05f, 0.08f, 0.36f,   1, 0, 1,     0.6f, 0 } },
+    { 0.74f, { -14, 0.56f, 146,   8,   14, 0.05f, 0.06f, 0.30f,   1, 0, 1,        1, 0 } },
 };
 /* the point finds the mouth, the blade slides home, the last hand's breadth slowly */
 static const SwordKey SHEATHE_KEYS[] = {
     { 0,    {  0, 0.30f,   0,    10,   18, 0.06f, 0.06f, 0.30f,   1, 0, 1,        1, 0.73f } },
-    { 0.28f, { 0, 0.30f,   0,    10,   18, 0.06f, 0.06f, 0.30f,   1, 0, 1,        1, 0.73f } },
-    { 0.95f, { 0, 0.30f,   0,     4,    8, 0.05f, 0.04f, 0.16f,   1, 0, 1,     0.3f, 0.07f } },
-    { 1.35f, { 0, 0.30f,   0,     2,    4, 0.03f, 0.02f, 0.08f,   1, 0, 1,     0.1f, 0 } },
+    { 0.20f, { 0, 0.30f,   0,    11,   20, 0.07f, 0.07f, 0.30f,   1, 0, 1,        1, 0.73f } },
+    { 0.62f, { 0, 0.30f,   0,     4,    8, 0.05f, 0.04f, 0.16f,   1, 0, 1,     0.3f, 0.07f } },
+    { 0.92f, { 0, 0.30f,   0,     2,    4, 0.03f, 0.02f, 0.08f,   1, 0, 1,     0.1f, 0 } },
 };
 /* clang-format on */
 #define LESSON_COUNT ((int32_t)(sizeof LESSONS / sizeof LESSONS[0]))
@@ -161,25 +161,26 @@ SwordLessons *hero_sword_learn(void) {
     SwordMove *draw = &lessons->move[MOVE_DRAW], *draw_cut = &lessons->move[MOVE_DRAW_CUT];
     draw->keys = DRAW_KEYS;
     draw->count = 4;
-    draw->gather_s = 0.26f;
+    draw->gather_s = HAND_CLOSES_S;
     draw->over_s = DRAWN_S;
     draw->step_m = STEP_IN_M;
     draw->lands_s = draw->over_s + DRAW_CUT_MEETS_S;
     draw_cut->keys = DRAW_CUT_KEYS;
     draw_cut->count = 4;
     draw_cut->from_deg = DRAW_CUT_FROM_DEG;
-    draw_cut->over_s = 0.60f;
+    draw_cut->over_s = 0.36f;
     draw_cut->lands_s = DRAW_CUT_MEETS_S;
     SwordMove *shake = &lessons->move[MOVE_SHAKE_OFF], *sheathe = &lessons->move[MOVE_SHEATHE];
     shake->keys = SHAKE_OFF_KEYS;
     shake->from_deg = 180;
     shake->hands_low_m = 0.20f;
     shake->point_low = 0.08f;
-    shake->gather_s = 0.30f;
-    shake->over_s = 1.10f;
+    shake->count = 4;
+    shake->gather_s = 0.26f;
+    shake->over_s = 0.70f;
     sheathe->keys = SHEATHE_KEYS;
     sheathe->count = 4;
-    sheathe->over_s = 1.40f;
+    sheathe->over_s = 0.94f;
     lessons->move[MOVE_SHEATHED].gather_s = 0.55f;
     for (int32_t i = 0; i < LESSON_COUNT; i++, moment += MOMENTS) {
         if (!learn(&LESSONS[i], moment)) {

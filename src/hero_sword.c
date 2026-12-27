@@ -13,6 +13,11 @@
  * speed already, in its whole ways per gather_s. */
 #define PRESS_KICK 1.2f
 
+/* in ways of gather_s, and as a share of the way there */
+#define SETTLES_FROM 0.75f
+#define SETTLES_LONG 1.3f
+#define SETTLES_PAST 0.07f
+
 #define LEAST_JERK_PEAK \
     1.875f /* a way of least jerk is so much faster at its middle than on average */
 
@@ -153,7 +158,13 @@ HeroStance hero_sword_stance(const HeroSword *sword) {
 float hero_sword_left_over(const HeroSword *sword, float at_first, float rate) {
     const float part = (sword->time_s - sword->began_s) / sword->gather_s;
     const Glide from = { at_first, rate * sword->gather_s, 0 };
-    return part < 1 ? glide_axis(from, 0, 0, part).at : 0;
+    const float left = part < 1 ? glide_axis(from, 0, 0, part).at : 0;
+    if (sword->move != MOVE_GUARD) {
+        return left;
+    }
+    /* she comes to rest: a little past it, and back */
+    const float past = sinf(PI_F * clampf((part - SETTLES_FROM) / SETTLES_LONG, 0, 1));
+    return left - SETTLES_PAST * at_first * past * past;
 }
 
 /* What is on its way to the new move already is kicked by so much less: keys pressed one right
@@ -305,6 +316,18 @@ static void pay_for_cuts(HeroSword *sword, float dt_s) {
     sword->pace = sqrtf(fminf(sword->pace * sword->pace + dt_s / PACE_REGAIN_S, 1));
 }
 
+/* How fast a channel goes on through a key, per second: a posture between two others is no stop,
+ * unless the channel turns back there. Up to the end of a cut every key is one. */
+static float speed_through(const SwordMove *move, int32_t key, int32_t channel) {
+    if (key == 0 || key == move->count - 1 || (move->cut_key > 0 && key <= move->cut_key)) {
+        return 0;
+    }
+    const SwordKey *at = &move->keys[key], *was = at - 1, *next = at + 1;
+    const float to = (at->channel[channel] - was->channel[channel]) / (at->at_s - was->at_s);
+    const float on = (next->channel[channel] - at->channel[channel]) / (next->at_s - at->at_s);
+    return to * on <= 0 ? 0 : 2 * to * on / (to + on);
+}
+
 /* the move's own channels at a time: from key to key along the way of least jerk */
 static void posture(const SwordMove *move, float time_s, float *out_channel) {
     int32_t to = 1;
@@ -317,7 +340,10 @@ static void posture(const SwordMove *move, float time_s, float *out_channel) {
     for (int32_t i = 0; i < SWORD_CHANNELS; i++) {
         const float from = cuts ? CUT_FROM[i] : 0, end = cuts ? CUT_TO[i] : 1;
         const float s = clampf((part - from) / (end - from), 0, 1);
-        const float at = glide_axis((Glide){ a->channel[i], 0, 0 }, b->channel[i], 0, s).at;
+        const float long_s = b->at_s - a->at_s;
+        const Glide from_a = { a->channel[i], long_s * speed_through(move, to - 1, i), 0 };
+        const float at_b = b == a ? 0 : long_s * speed_through(move, to, i);
+        const float at = glide_axis(from_a, b->channel[i], at_b, s).at;
         out_channel[i] = is_angle(i) ? at * RAD_PER_DEG : at;
     }
     if (move->moment) {
