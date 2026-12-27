@@ -1,7 +1,7 @@
 // The ground is made of upright characters, one to a cell, on paper of one colour. A cell belongs to a place of the land
 // and has about the same size in the picture wherever it lies: from afar it covers more metres, and seen flat it is
 // longer. Signs that lay in the land, turned any way, were squeezed to blots by a low camera.
-const float LAND_WIDE = 8.0, LAND_TALL = 1.6; // of a cell: pixels in a picture 1080 high; its height against that
+const float LAND_WIDE = 8.5, LAND_TALL = 1.6; // of a cell: pixels in a picture 1080 high; its height against that
 struct LandCell {
     vec2 aside; // from here to its middle, metres: whoever asks for the ground asks there, so that it has one colour
     vec2 at;    // in the glyph, right and down; outside of 0..1 there is none
@@ -21,12 +21,14 @@ const float FADES = 0.05; // of a step: so long a sign takes to go out or to com
 float row_bends(vec2 world, float height_m, float share) {
     return share * (0.62 * sin(world.x * 0.55 + 1.1 * sin(world.y * 0.31)) + 0.42 * sin(world.y * 0.72 + world.x * 0.40 + 0.9 * sin(world.x * 0.23)) + 0.09 * sin(world.x * 3.3 + world.y * 0.8 + 0.6 * sin(world.y * 1.3)) + 0.8 * height_m);
 }
-// slope: how fast the ground rises there, east and north; heading: of the rows, in steps
-LandCell cell_in_rows(vec3 pos, vec2 slope, float heading) {
+// slope: how fast the ground rises there, east and north; heading: of the rows, in steps; net: 0, or 1 for a
+// second lot of signs between the first: its rows bend elsewhere, so the two together have none
+LandCell cell_in_rows(vec3 pos, vec2 slope, float heading, float net) {
     vec3 way = pos - eye.xyz;
-    float far = length(way), wide_m = LAND_WIDE * min(screen.x, screen.y) / 1080.0 * far / screen.z, yaw = USUAL_YAW + YAW_STEP * heading;
+    float far = length(way), closer = clamp(sqrt(screen.z / far * 1080.0 / min(screen.x, screen.y) / 140.0), 1.0, 1.3); // near the eye they are larger, but by less than the land
+    float wide_m = closer * LAND_WIDE * min(screen.x, screen.y) / 1080.0 * far / screen.z, yaw = USUAL_YAW + YAW_STEP * heading;
     float steep = max((-way.z + dot(slope, way.xy)) / far, 0.08); // a metre of the land is so much higher in the picture
-    vec2 ahead = vec2(cos(yaw), sin(yaw)), across = vec2(ahead.y, -ahead.x), world = pos.xy + mod(origin.xy, 1024.0);
+    vec2 ahead = vec2(cos(yaw), sin(yaw)), across = vec2(ahead.y, -ahead.x), world = pos.xy + mod(origin.xy, 1024.0) + net * vec2(13.7, 7.9);
     vec2 cell_m = vec2(stepped(wide_m), stepped(wide_m * LAND_TALL / steep));
     const float STEP_M = 0.05;
     float share = smoothstep(0.9, 0.35, cell_m.y); // far off and seen flat a cell is longer than the bends, and they broke it up
@@ -54,28 +56,38 @@ float turns_over(vec2 xy) {
     vec2 at = (xy + mod(origin.xy, 1024.0)) * 1.3;
     return fract(at.x * 0.50 + at.y * 0.35 + 0.3 * sin(at.x * 0.6 + 0.8 * sin(at.y * 0.5)) + 0.2 * sin(at.y * 0.8 + 0.7 * sin(at.x * 0.7)));
 }
-LandCell land_cell(vec3 pos, vec2 slope) {
+LandCell land_cell(vec3 pos, vec2 slope, float net) {
     // 0.002: the camera that never turns has one net. Counted round the circle, or one heading would have two
     float turned_ = mod((atan(fwd.y, fwd.x) - USUAL_YAW) / YAW_STEP + 0.002, HEADINGS), before = floor(turned_), part = max(turned_ - before - 0.002, 0.0);
-    LandCell cell = cell_in_rows(pos, slope, before);
+    LandCell cell = cell_in_rows(pos, slope, before, net);
     float left = turns_over(pos.xy + cell.aside) - part;
     if (left < 0.0) { // asked in the middle of a sign, so none is cut in two
-        cell = cell_in_rows(pos, slope, mod(before + 1.0, HEADINGS));
+        cell = cell_in_rows(pos, slope, mod(before + 1.0, HEADINGS), net);
         left = part - turns_over(pos.xy + cell.aside);
     }
     cell.shown = part == 0.0 ? 1.0 : smoothstep(0.0, FADES, left);
     return cell;
 }
+// Every sign stands anywhere in its cell, as far as its ink leaves room: always in the middle they were a grid laid on the land.
+// x: so far to either side; yz: so far down and up
+vec3 room_of(float glyph) {
+    if (glyph == 14.0 || glyph == 12.0) return vec3(0.28, 0.06, 0.46); // . ,
+    if (glyph == 7.0 || glyph == 2.0) return vec3(0.22, 0.46, 0.06);   // ' "
+    if (glyph == 26.0 || glyph == 27.0) return vec3(0.28, 0.06, 0.24); // : ;
+    return glyph >= 65.0 && glyph <= 90.0 && glyph != 89.0 || glyph == 94.0 || glyph == 13.0 ? vec3(0.08, 0.06, 0.22) : vec3(0.06, 0.0, 0.0); // small letters ~ -
+}
 float land_ink(LandCell cell, float glyph) {
-    return cell.shown * step(abs(cell.at.x - 0.5), 0.5) * step(abs(cell.at.y - 0.5), 0.40) * smoothstep(0.10, 0.50, textureLod(uGlyphs, vec3(cell.at, glyph), cell.lod).r);
+    vec3 room = room_of(glyph);
+    uint more = hash_u(cell.own ^ 0x51u);
+    vec2 at = cell.at + vec2((2.0 * chance(more, 0u) - 1.0) * room.x, mix(-room.y, room.z, chance(more, 8u)));
+    float is_in = step(abs(cell.at.x - 0.5), 0.5) * step(abs(cell.at.y - 0.5), 0.40) * step(abs(at.x - 0.5), 0.5) * step(abs(at.y - 0.5), 0.5);
+    return cell.shown * is_in * smoothstep(0.10, 0.50, textureLod(uGlyphs, vec3(at, glyph), cell.lod).r);
 }
-// 0..1: how much there is of a sign of bare ground. Round her they are few and dim: she is what one looks at
-float quiet_near_her(vec2 xy, LandCell cell) {
-    float near = her.w * smoothstep(7.0, 2.0, distance(xy, her.xy));
-    return step(chance(cell.own, 16u), mix(0.85, 0.60, near)) * mix(1.0, 0.65, near);
-}
-// ground: its colour in the light there. The sign carries it, and the paper has what is left.
+// Round her the signs of bare ground are dim: she is what one looks at
+float quiet_near_her(vec2 xy) { return mix(1.0, 0.70, her.w * smoothstep(7.0, 2.0, distance(xy, her.xy))); }
+// ground: its colour in the light there. The sign carries it; the paper between is a darker colour that changes softly over the
+// land and knows nothing of cells or shadows, or a shadow is a heap of dark squares.
 const float LAND_PAPER = 0.24, LAND_INK = 1.6;
 // In strong light it gets hardly brighter: beside a lamp or a fire the ground was one orange wash.
 vec3 land_paper(vec3 ground) { return LAND_PAPER * ground / (1.0 + 3.0 * luminance(ground)); }
-vec3 land_shown(vec3 ground, LandCell cell, float ink) { return mix(land_paper(ground), ground * LAND_INK * mix(0.85, 1.15, chance(cell.own, 8u)), ink); }
+vec3 land_shown(vec3 ground, vec3 paper, LandCell cell, float ink) { return mix(paper, ground * LAND_INK * mix(0.93, 1.07, chance(cell.own, 8u)), ink); }

@@ -61,7 +61,7 @@ void main() {
         return;
     }
     float band = water.x * 0.75 * smoothstep(-0.30, 0.0, in_m) * (1.0 - 0.4 * caught); // soaked: darkest where the water begins
-    LandCell cell = land_cell(vPos, vec2(0.0));
+    LandCell cell = land_cell(vPos, vec2(0.0), 0.0);
     uint seed = cell.own;
     float snow_mark = land_ink(cell, one_of((seed & 4u) == 0u ? FOUR(11, 94, 26, 13) : FOUR(88, 94, 10, 11), seed)); // + ~ : - and x ~ * +
     if (vSnow > 0.0 && snow_white(vSnow, along) > 0.99) { // PERF: closed: all that is dear is under it

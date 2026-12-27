@@ -33,7 +33,7 @@ float snow_trodden(vec2 xy, vec2 place, float deep) {
 // the grass of a meadow, by the hour as there
 vec3 ground_green() { return mix(vec3(0.042, 0.125, 0.105), vec3(0.075, 0.165, 0.034), lit_rgb.w); }
 // ground: its colour in the light there, without signs; sign_: that of bare earth in this cell; green: grass in the light there
-vec3 yard_ground(Yard yard, vec3 ground, LandCell cell, float sign_, vec2 place, vec3 green) {
+vec3 yard_ground(Yard yard, vec3 ground, vec3 paper, LandCell cell, float sign_, vec2 place, vec3 green) {
     // feet and brooms make it light and smooth; where nobody walks it is darker. The edge is short: a way is seen at a glance
     ground *= mix(0.62, 2.10, smoothstep(0.22, 0.50, yard.walked)) * mix(1.0, 1.12, yard.swept);
     if (chance(cell.own, 16u) < smoothstep(0.10, 0.60, yard.swept)) { // the strokes lie in fans, each round the feet of who swept there
@@ -61,5 +61,5 @@ vec3 yard_ground(Yard yard, vec3 ground, LandCell cell, float sign_, vec2 place,
             ground = luminance(ground) * vec3(2.0, 1.45, 0.60);
         }
     }
-    return land_shown(ground, cell, land_ink(cell, sign_) * quiet_near_her(place - mod(origin.xy, 1024.0), cell) * mix(1.0, 0.75, smoothstep(0.22, 0.50, yard.walked)));
+    return land_shown(ground, paper, cell, land_ink(cell, sign_) * quiet_near_her(place - mod(origin.xy, 1024.0)));
 }

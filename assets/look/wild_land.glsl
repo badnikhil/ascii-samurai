@@ -176,6 +176,16 @@ vec2 shape_of(int kind, vec2 place, float trodden) {
     }
     return vec2(high, tone);
 }
+bool is_soil(int kind) { return kind == EARTH || kind == TRODDEN || kind == MUD || kind == LITTER; }
+// The paper of dry ground at a place, asked in every pixel and not by the cell. Ways are lighter, under grass it is green.
+vec3 dry_paper(vec2 xy, int kind) {
+    vec3 tint = is_soil(kind) ? TINT[EARTH] : TINT[kind];
+    if (is_soil(kind)) tint = mix(tint, vec3(0.045, 0.100, 0.036), 0.55 * smoothstep(0.0, 0.9, textureLod(uTuftMap, (xy - map.xy) / map.zw, 0.0).r));
+    if (is_soil(kind)) tint *= mix(1.0, 1.8, lit_rgb.w); // by day it is open to the sky
+    if (kind == EARTH || kind == TRODDEN) tint *= 1.0 + 1.1 * smoothstep(0.15, 0.60, yard_at(xy).walked);
+    vec3 stage = less_orange(stage_mixed(0.40 * max(to_light.w, lit_rgb.w), 1.0)) * mix(MOON_GAIN, DAY_GAIN, lit_rgb.w);
+    return land_paper(tint * (stage + lamp_seen(lamp_on_land(vec3(xy, height_at(xy))).x)));
+}
 // The colour of the land where it is seen, without its signs
 vec3 lit_ground(vec2 xy, vec2 place, int kind, float trodden, float wet, bool is_bed, Lit lit, vec2 frays) {
     vec2 way = to_light.xy / max(length(to_light.xy), 0.05);
@@ -193,6 +203,10 @@ vec3 lit_ground(vec2 xy, vec2 place, int kind, float trodden, float wet, bool is
     float shade_ = mix(0.45, 1.0, IS_LIGHT ? vShade : stand_shade(xy, 0.0));
     vec3 stage = less_orange(stage_facing(Lit(lit.not_shaded, lit.open, lit.from_sky, vec3(0.0)), normal)) * shade_;
     float slant = clamp(1.0 - 0.95 * rise, 0.18, 1.9);
+    if (is_soil(kind)) { // even: each sign has nearly the light of the next
+        here.y = mix(0.90, here.y, 0.40);
+        slant = mix(1.0, slant, 0.35);
+    }
     vec3 soil = tint * max(here.y, 0.05) * slant * hollow * mix(1.0, 0.42, wet), seen = soil * (stage + 0.05 * horizon.w);
     seen *= mix(MOON_GAIN, DAY_GAIN, lit_rgb.w);
     return mix(mix(luminance(seen) * vec3(0.62, 0.98, 1.70), seen, 0.38), seen, lit_rgb.w) + soil * lit.lamps * shade_; // little colour by the moon, its own by a lamp
@@ -228,7 +242,7 @@ const uint THIN[9] = uint[](
     FOUR(13, 94, 14, 13), // mud - ~ . -
     FOUR(14, 12, 26, 14)); // trodden . , : .
 const uint THICK[9] = uint[](
-    FOUR(27, 26, 79, 5),  // earth ; : o %
+    FOUR(26, 12, 79, 14), // earth : , o .
     FOUR(26, 14, 26, 94), // sand : . : ~
     FOUR(94, 29, 13, 94), // wet sand ~ = - ~
     FOUR(3, 5, 29, 6),    // rock # % = &
@@ -236,7 +250,7 @@ const uint THICK[9] = uint[](
     FOUR(88, 86, 12, 94), // litter x v , ~
     FOUR(60, 29, 15, 13), // sheaths backslash = / -
     FOUR(29, 94, 13, 14), // mud = ~ - .
-    FOUR(27, 26, 12, 79)); // trodden ; : , o
+    FOUR(26, 12, 14, 79)); // trodden : , . o
 float soil_sign(int kind, vec2 place, LandCell cell) {
     bool is_thick = chance(cell.own, 24u) < smoothstep(0.40, 0.62, rough_at(place, 5.0));
     return one_of(is_thick ? THICK[kind] : THIN[kind], cell.own);
@@ -409,7 +423,7 @@ void main() {
     bool is_wet = HAS_WATER && water.x > 0.0 && z + water.x > ends;
     if (is_wet && is_pond) water.x = max(fresh.z - vPos.z, 0.01);
     vec2 top = xy + way_in.xy / way_in.z * max(water.x, 0.0); // the eye meets the surface before the bed
-    LandCell cell = is_wet ? land_cell(vec3(top, vPos.z + water.x), vec2(0.0)) : land_cell(vPos, vRise);
+    LandCell cell = is_wet ? land_cell(vec3(top, vPos.z + water.x), vec2(0.0), 0.0) : land_cell(vPos, vRise, 0.0);
     vec4 stone = !IS_PLAIN && water.x > -2.0 ? river_stone(to_world(top)) : vec4(-1.0);
     if (!IS_PLAIN && stone.x > 0.0) { // nothing is seen of what is under it
         vec3 stage = stage_of(vec3(top, vPos.z + max(water.x, 0.0) + 0.1), vec3(0.0, 0.0, 1.0));
@@ -458,7 +472,16 @@ void main() {
     float wet = max(smoothstep(-0.14, -0.02, water.x), kind == WET_SAND ? mix(0.35, 0.85, smoothstep(0.34, 0.06, z - origin.w)) : 0.0);
     wet = max(wet, rained.x);
     vec4 low = vec4(-1.0); // the low layer of the meadow, up to its edge
-    if (!HAS_WATER || !is_wet && kind != ROCK && kind != SAND && kind != WET_SAND) low = low_grass(xy, cell, Slow(vGround, vSlow.x, vSlow.y, vSlow.z, vShade), stage_facing(Lit(lit.not_shaded, lit.open, lit.from_sky, lit.lamps / low_grass_gain(lawn_of(tuft_at(xy, vec2(0.0))))), form));
+    if (!HAS_WATER || !is_wet && kind != ROCK && kind != SAND && kind != WET_SAND) {
+        Slow slow = Slow(vGround, vSlow.x, vSlow.y, vSlow.z, vShade);
+        vec3 stage = stage_facing(Lit(lit.not_shaded, lit.open, lit.from_sky, lit.lamps / low_grass_gain(lawn_of(tuft_at(xy, vec2(0.0))))), form);
+        low = low_grass(xy, cell, slow, stage);
+        if (low.a >= 0.0 && low.a < 0.5) {
+            LandCell between = land_cell(vPos, vRise, 1.0);
+            vec4 more = low_grass(vPos.xy + between.aside, between, slow, stage);
+            if (more.a > low.a) low = more;
+        }
+    }
     vec4 large = vec4(-1.0), small = vec4(-1.0); // stones of the bank
     if (!IS_PLAIN && !is_wet && (kind == PEBBLES || (water.x > -0.8 && kind != ROCK && water.w > -0.3))) { // they lie over the rim of the bank
         large = bank_stone(here, vec2(0.0), 0.95, 0.42, 63u);
@@ -481,8 +504,11 @@ void main() {
             seen = mix(seen, luminance(seen) * vec3(1.65, 1.28, 0.66), fallen);
             float sign_ = fallen > 0.5 ? one_of(FOUR(15, 60, 13, 29), cell.own) : soil_sign(kind, place, cell); // straw: / backslash - =
             vec3 green = ground_green() * less_orange(stage_facing(lit, up)) * mix(MOON_GAIN, DAY_GAIN + 0.2, lit_rgb.w);
-            if (low.a >= 0.0) seen = mix(land_paper(seen), low.rgb, low.a);
-            else seen = yard.is_there ? yard_ground(yard, seen, cell, sign_, place, green) : land_shown(seen * (kind == EARTH ? 1.0 + 0.7 * lit_rgb.w : 1.0), cell, land_ink(cell, sign_) * quiet_near_her(xy, cell)); // or by day its small signs are too dim to read
+            vec3 paper = dry_paper(vPos.xy, kind);
+            float green_there = tuft_at(xy, vec2(0.0)).r, soil_ink = land_ink(cell, sign_) * quiet_near_her(xy);
+            soil_ink *= step(chance(cell.own, 16u), 1.0 - 0.8 * smoothstep(0.0, 0.25, green_there)); // among grass only a few
+            if (low.a >= 0.0) seen = mix(paper, low.rgb, low.a);
+            else seen = yard.is_there ? yard_ground(yard, seen, paper, cell, sign_, place, green) : land_shown(seen * (kind == EARTH ? 1.0 + 0.7 * lit_rgb.w : 1.0), paper, cell, soil_ink); // or by day its small signs are too dim to read
         }
         vec3 light = less_orange(stage_facing(lit, up)) * mix(MOON_GAIN, DAY_GAIN + 0.2, lit_rgb.w);
         if (!IS_PLAIN && max(large.x, small.x) > -0.45) {
