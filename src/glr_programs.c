@@ -112,6 +112,9 @@ static const char *const PROGRAMS[PROGRAM_COUNT] = {
     [PROGRAM_BAMBOO_CUT] = "bamboo",
     [PROGRAM_RINGS] = "rings",
     [PROGRAM_SKY_SHADE] = "sky_shade",
+    [PROGRAM_CORNERS_COPY] = "corners",
+    [PROGRAM_CORNERS_FIND] = "corners",
+    [PROGRAM_CORNERS] = "corners",
     [PROGRAM_RAYS_TRACE] = "rays",
     [PROGRAM_RAYS] = "rays",
     [PROGRAM_GLOW] = "glow",
@@ -152,6 +155,8 @@ static const char *const DEFINED[PROGRAM_COUNT] = {
     [PROGRAM_HER_WHOLE] = "#define WHOLE\n",
     [PROGRAM_HER_THROUGH] = "#define THROUGH\n",
     [PROGRAM_BAMBOO_CUT] = "#define CUT\n",
+    [PROGRAM_CORNERS_COPY] = "#define COPY\n",
+    [PROGRAM_CORNERS_FIND] = "#define FIND\n",
     [PROGRAM_RAYS_TRACE] = "#define TRACE\n",
     [PROGRAM_PLAIN_LAND] = "#define LAND LAND_PLAIN\n",
     [PROGRAM_BANK_LAND] = "#define LAND LAND_BANK\n",
@@ -163,10 +168,9 @@ static const char *const DEFINED[PROGRAM_COUNT] = {
 };
 
 /* what every program begins with, in this order */
-static const char *const SHARED_PARTS[] = { "common",      "snow",  "meadow",      "falling_water",
-                                            "still_water", "yards", "seen", "lamps",
-                                            "letter_ramp", "stuff",
-                                            "cutaway" };
+static const char *const SHARED_PARTS[] = { "common",        "sun_shadow",  "snow",  "meadow",
+                                            "falling_water", "still_water", "yards", "seen",
+                                            "lamps",         "letter_ramp", "stuff", "cutaway" };
 #define SHARED_CHARS (sizeof SHARED_PARTS / sizeof SHARED_PARTS[0] * SHADER_CHARS)
 
 static GLuint program[PROGRAM_COUNT];

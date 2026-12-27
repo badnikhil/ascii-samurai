@@ -81,7 +81,6 @@ in vec3 vSlow;
 in vec4 vForm;
 in float vUnder, vHollow, vShade, vSnow;
 out vec4 outColour;
-uniform sampler2D uFallen; // where leaves of bamboo lie, a point for each metre of the land
 const float DAY_GAIN = 0.62; // she leads
 const float MOON_GAIN = 1.55; // the moon must still draw the shape of the land
 // as in ground_material.h

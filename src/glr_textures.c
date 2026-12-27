@@ -205,7 +205,8 @@ static void target_textures_init(const GlrTextureSizes *sizes) {
         flat_texture(UNIT_SHADOW_NEAR + i, GL_LINEAR);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_COMPARE_MODE, GL_COMPARE_REF_TO_TEXTURE);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_COMPARE_FUNC, GL_LEQUAL);
-        glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH_COMPONENT32F, SHADOW_TEXELS, SHADOW_TEXELS, 0,
+        const int32_t texels = i == 0 ? SHADOW_NEAR_TEXELS : SHADOW_FAR_TEXELS;
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH_COMPONENT32F, texels, texels, 0,
                      GL_DEPTH_COMPONENT, GL_FLOAT, NULL);
     }
     flat_texture(UNIT_PICTURE, GL_LINEAR);

@@ -8,6 +8,7 @@
 #include "glr_programs.h"
 #include "glr_rings.h"
 #include "glr_sky_shade.h"
+#include "glr_textures.h"
 #include "hero_hat.h"
 
 #define SHADOW_FAR_M 80.0f /* half the breadth of the far map at most, and at least */
@@ -54,12 +55,27 @@ static void add_wind(FrameBlock *block, const LookScene *look);
 static float contact_reach_m(const LookScene *look);
 static void add_set(FrameBlock *block, const LookScene *look);
 static void add_snow(FrameBlock *block, const LookScene *look);
-static Mat4 shadow_matrix(const LookScene *look, float half_m);
+static Mat4 shadow_matrix(const LookScene *look, float half_m, float texels);
 static float far_half_m(const OrbitView *camera);
 static Mat4 far_shadow_of(const LookScene *look);
 
 void glr_frame_init(void) {
     glGenBuffers(1, &buffer);
+}
+
+bool glr_frame_shadow_targets(GLuint out_fbo[2]) {
+    glGenFramebuffers(2, out_fbo);
+    for (int32_t i = 0; i < 2; i++) {
+        glBindFramebuffer(GL_FRAMEBUFFER, out_fbo[i]);
+        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D,
+                               glr_texture_of(UNIT_SHADOW_NEAR + i), 0);
+        glDrawBuffer(GL_NONE);
+        glReadBuffer(GL_NONE);
+        if (!glr_fbo_is_whole("shadow")) {
+            return false;
+        }
+    }
+    return true;
 }
 
 void glr_frame_shutdown(void) {
@@ -79,7 +95,7 @@ void glr_frame_upload(const LookScene *look, int32_t width, int32_t height) {
     const Vec3 o = look->origin;
     FrameBlock block = {
         .to_screen = look->to_screen,
-        .to_shadow = { shadow_matrix(look, LOOK_SHADOW_NEAR_M), far_shadow_of(look) },
+        .to_shadow = { shadow_matrix(look, LOOK_SHADOW_NEAR_M, SHADOW_NEAR_TEXELS), far_shadow_of(look) },
         .eye = vec4_of(vec3_sub(camera->eye, o), vec3_len(vec3_sub(camera->eye, look->about))),
         .right = vec4_of(camera->right, 0),
         .up = vec4_of(camera->up, 0),
@@ -216,7 +232,7 @@ static Mat4 far_shadow_of(const LookScene *look) {
                  vec3_len(vec3_sub(look->her, far.her)) > FAR_JUMP_M ||
                  vec3_len(vec3_sub(look->light.to_light, far.to_light)) > FAR_TURN;
     if (far.is_due) {
-        far.to = shadow_matrix(look, half_m);
+        far.to = shadow_matrix(look, half_m, SHADOW_FAR_TEXELS);
         far.half_m = half_m;
         far.origin = look->origin;
         far.her = look->her;
@@ -248,13 +264,13 @@ static float far_half_m(const OrbitView *camera) {
 
 /* A box round her as the sun sees it. It moves in whole texels, or the edges of the shadows would
  * crawl as she walks. */
-static Mat4 shadow_matrix(const LookScene *look, float half_m) {
+static Mat4 shadow_matrix(const LookScene *look, float half_m, float texels) {
     const Vec3 to_light = look->light.to_light;
     const Vec3 hint = fabsf(to_light.z) > 0.95f ? (Vec3){ 0, 1, 0 } : (Vec3){ 0, 0, 1 };
     const Vec3 fwd = vec3_scale(to_light, -1), right = vec3_norm(vec3_cross(fwd, hint));
     const Vec3 up = vec3_cross(right, fwd);
     Vec3 middle = vec3_add(look->her, (Vec3){ 0, 0, 0.8f });
-    const float texel_m = 2 * half_m / SHADOW_TEXELS;
+    const float texel_m = 2 * half_m / texels;
     const float x = remainderf(vec3_dot(middle, right), texel_m);
     const float y = remainderf(vec3_dot(middle, up), texel_m);
     middle = vec3_sub(middle, vec3_add(vec3_scale(right, x), vec3_scale(up, y)));
