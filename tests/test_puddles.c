@@ -226,17 +226,17 @@ TEST_F(Yard, her_foot_splashes_once_and_only_where_water_stands) {
     Foot *foot = &gait.foot[SIDE_LEFT];
     foot->sole = (Vec3){ 32, 32, 0 };
     foot->planted = true;
-    puddles_tread(&fixture->puddles, &gait, &fixture->rain);
+    puddles_tread(&fixture->puddles, &gait, &(KoiPond){ 0 }, &fixture->rain);
     CHECK_INT(fixture->rain.landed, 0);
     foot->planted = false;
-    puddles_tread(&fixture->puddles, &gait, &fixture->rain);
+    puddles_tread(&fixture->puddles, &gait, &(KoiPond){ 0 }, &fixture->rain);
     *water_at(fixture, (Vec2)MIDDLE) = PUDDLES_SKIN + 500;
     foot->planted = true;
-    puddles_tread(&fixture->puddles, &gait, &fixture->rain);
+    puddles_tread(&fixture->puddles, &gait, &(KoiPond){ 0 }, &fixture->rain);
     const uint32_t splashed = fixture->rain.landed;
     CHECK(splashed > 0);
     CHECK_INT(fixture->rain.landings[0].surface, RAIN_BY_FOOT);
-    puddles_tread(&fixture->puddles, &gait, &fixture->rain);
+    puddles_tread(&fixture->puddles, &gait, &(KoiPond){ 0 }, &fixture->rain);
     CHECK_INT(fixture->rain.landed, splashed);
 }
 

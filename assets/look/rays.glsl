@@ -336,7 +336,7 @@ void main() {
     float line = front * sign_ink(one_of(FOUR(94, 29, 13, 94), own >> 9), at, cell_m.x / px_m); // ~ = - ~, as all water
     if (max(front, line) > 0.0) {
         vec3 from = normalize(spot - eye.xyz) * vec3(1.0, 1.0, -1.0);
-        seen += sky_in_water(sky_shown(from, ring), vec3(0.62, 1.12, 0.98), vec3(0.35, mix(0.030, 0.060, direct.w), 1.0)) * ((in_canal ? 0.0 : 0.12 * front) + 3.6 * line) * world_left();
+        seen += sky_in_water(sky_shown(from, ring), vec3(0.62, 1.12, 0.98), vec3(0.35, mix(0.030, 0.060, direct.w), 1.0)) * ((in_canal ? 0.35 : 0.12) * front + (in_canal ? 6.0 : 3.6) * line) * world_left();
     }
     hides = max(hides, 0.60 * strong * smoothstep(least, least + 0.13, -dot(wave_slope(m.at.xy), lit_from)));
     if (moon > 0.0) {

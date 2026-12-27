@@ -55,9 +55,6 @@ void look_rings_collect(LookRings *rings, const RingsFrom *from) {
     if (rings->is_new) {
         rings->landed = sim->rain.landed;
         rings->rung = sim->koi.rung;
-        for (int32_t side = 0; side < SIDE_COUNT; side++) {
-            rings->stood[side] = sim->gait.foot[side].planted;
-        }
     }
     const uint32_t step = (uint32_t)(from->time_s * SIM_HZ);
     if (step != rings->step) { /* there are more pictures than steps */
@@ -95,10 +92,6 @@ static void drop_her_legs(LookRings *rings, const Sim *sim) {
             look_rings_wake(rings, (Vec2){ foot->ankle.x, foot->ankle.y },
                             vec2_scale(goes, 1 / mps), LEG_M, LEG_PUSH * fminf(mps, 4));
         }
-        if (foot->planted && !rings->stood[side]) {
-            look_rings_drop(rings, (Vec2){ foot->sole.x, foot->sole.y }, 0.16f, STEP_PUSH);
-        }
-        rings->stood[side] = foot->planted;
     }
 }
 
@@ -148,8 +141,10 @@ static void drop_rain(LookRings *rings, const Rain *rain) {
         if (one->diameter_mm > RAIN_LEAST_MM_SEEN &&
             (one->surface == RAIN_ON_WATER || one->surface == RAIN_BY_FOOT ||
              one->surface == RAIN_ON_GROUND)) {
-            look_rings_drop(rings, (Vec2){ one->at.x, one->at.y }, 0.07f,
-                            RAIN_PUSH * fminf(one->diameter_mm * one->diameter_mm, 5));
+            const bool is_foot = one->surface == RAIN_BY_FOOT;
+            look_rings_drop(rings, (Vec2){ one->at.x, one->at.y }, is_foot ? 0.16f : 0.07f,
+                            is_foot ? STEP_PUSH
+                                    : RAIN_PUSH * fminf(one->diameter_mm * one->diameter_mm, 5));
         }
     }
 }

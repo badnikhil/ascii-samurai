@@ -23,8 +23,8 @@
 typedef enum { VEIL, STREAKS, LANDING, FAR, DRIP, ON_HER, PASSING, FOOT, PARTS } Part;
 /* by eye: in a downpour, in a square or in all; and the letters of each */
 static const float MOST[PARTS] = { 7700, 3300, 3300, 9000, 0, 18, 90, 0 };
-static const int32_t LETTERS[PARTS] = { 1, 4, 5, 4, 4, 3, 5, 10 };
-#define LETTERS_MOST 10
+#define LETTERS_MOST 28
+static const int32_t LETTERS[PARTS] = { 1, 4, 5, 4, 4, 3, 5, LETTERS_MOST };
 #define FEET 4                /* as in rain.glsl */
 #define FOOT_LIVES_S 0.7f     /* as in rain.glsl */
 #define LEAVES_HOLD_MM3 20000 /* a crown with so much in it, as RainCover.held_mm3, drips most */
@@ -75,15 +75,17 @@ void glr_rain_draw(uint32_t program, const LookScene *look, float share) {
     const float much = fminf(powf(rate / DOWNPOUR_MM_H, MORE_SIGNS_POWER), 1.4f);
     glUseProgram(program);
     glBindVertexArray(R.vao);
-    if (!look->rain->has_map || is_over(look->rain)) {
+    if (is_over(look->rain)) {
         return;
     }
-    if (!R.has_set || R.set_by != look->dressed_by) {
-        R.has_set = true;
-        R.set_by = look->dressed_by;
-        map_set(&look->set);
+    if (look->rain->has_map) { /* before the first rain there is none, but her foot splashes */
+        if (!R.has_set || R.set_by != look->dressed_by) {
+            R.has_set = true;
+            R.set_by = look->dressed_by;
+            map_set(&look->set);
+        }
+        upload_tops(look->rain);
     }
-    upload_tops(look->rain);
     set_rain(program, look);
     draw_drips(program, look);
     draw_feet(program, look);
