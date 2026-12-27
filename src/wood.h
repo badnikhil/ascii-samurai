@@ -19,7 +19,7 @@
 #define WOOD_PIECES_MAX 64 /* one more takes the place of the oldest */
 #define WOOD_FACES_MAX 400 /* a cart has 264 */
 #define WOOD_CORNERS_MAX 400
-#define WOOD_BLOCKS_MAX 64
+#define WOOD_BLOCKS_MAX 100
 #define WOOD_KNOCKS 8
 #define WOOD_BLOW_PLACES 16
 #define WOOD_SWEPT_PLACES 48

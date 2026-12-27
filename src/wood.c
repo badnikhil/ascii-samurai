@@ -8,7 +8,8 @@
 #define PARTS_MAX 6       /* of one cut */
 #define PUSHED 0.5f       /* the drag of the blade on each of the two sides of its way */
 #define WAKES_M 2.5f      /* what lies so near to a cut may have leant on it */
-#define BLOCK_LEAST_M 0.1f
+#define BLOCK_M 0.37f        /* she steps onto nothing narrower: is_wide_enough in world.c */
+#define LOOKS_IN_BLOCK 4     /* places each way, for the height of a block */
 #define INTO_GROUND_M 0.3f
 #define LIES_STEPS 10 /* it has not moved for so long: soon it sleeps */
 /* TASTE: some ten times what the push of the blade does to so heavy a thing, or nobody sees it */
@@ -36,6 +37,7 @@ static void stand_blocks(const Wood *wood, WoodPiece *piece, const ColliderId *o
                          Colliders *colliders);
 static void add_block(WoodPiece *piece, const Shape *block, Colliders *colliders);
 static float top_over(const WoodPiece *piece, Vec2 at);
+static float top_round(const WoodPiece *piece, Vec2 middle);
 
 void wood_step(Wood *wood, const WoodAround *around, float dt_s) {
     wood->is_struck = false;
@@ -320,6 +322,12 @@ static void stand_blocks(const Wood *wood, WoodPiece *piece, const ColliderId *o
     }
 }
 
+/* So many blocks beside each other from low to high; none reaches out, unless one alone is too wide. */
+static float block_middle(float low, float high, int32_t i, int32_t count) {
+    const float first = low + 0.5f * BLOCK_M, last = high - 0.5f * BLOCK_M;
+    return count > 1 ? lerpf(first, last, (float)i / (float)(count - 1)) : 0.5f * (low + high);
+}
+
 void wood_lay_blocks(const Wood *wood, WoodPiece *piece, const WoodAround *around) {
     Vec2 low = { INFINITY, INFINITY }, high = { -INFINITY, -INFINITY };
     for (int32_t i = 0; i < piece->corner_count; i++) {
@@ -327,17 +335,28 @@ void wood_lay_blocks(const Wood *wood, WoodPiece *piece, const WoodAround *aroun
         low = (Vec2){ fminf(low.x, p.x), fminf(low.y, p.y) };
         high = (Vec2){ fmaxf(high.x, p.x), fmaxf(high.y, p.y) };
     }
-    const Vec2 wide = vec2_sub(high, low);
-    const float step_m = fmaxf(sqrtf(wide.x * wide.y / WOOD_BLOCKS_MAX), BLOCK_LEAST_M);
-    for (float y = low.y + 0.5f * step_m; y < high.y; y += step_m) {
-        for (float x = low.x + 0.5f * step_m; x < high.x; x += step_m) {
-            const Vec2 at = { wood->origin.x + x, wood->origin.y + y };
-            const float foot_m = terrain_height(around->terrain, at.x, at.y) - INTO_GROUND_M;
-            Shape block = shape_post((Vec3){ at.x, at.y, foot_m }, 0.5f * step_m, 0);
-            block.z1 = wood->origin.z + top_over(piece, (Vec2){ x, y });
-            add_block(piece, &block, around->colliders);
-        }
+    const int32_t cols = (int32_t)ceilf((high.x - low.x) / BLOCK_M);
+    const int32_t rows = (int32_t)ceilf((high.y - low.y) / BLOCK_M);
+    for (int32_t i = 0; i < cols * rows; i++) {
+        const Vec2 at = { block_middle(low.x, high.x, i % cols, cols),
+                          block_middle(low.y, high.y, i / cols, rows) };
+        const float x = wood->origin.x + at.x, y = wood->origin.y + at.y;
+        const float foot_m = terrain_height(around->terrain, x, y) - INTO_GROUND_M;
+        Shape block = shape_post((Vec3){ x, y, foot_m }, 0.5f * BLOCK_M, 0);
+        block.z1 = wood->origin.z + top_round(piece, at);
+        add_block(piece, &block, around->colliders);
     }
+}
+
+/* the highest place of the piece over a block; -INFINITY when none of it is there */
+static float top_round(const WoodPiece *piece, Vec2 middle) {
+    float top_m = -INFINITY;
+    for (int32_t i = 0; i < LOOKS_IN_BLOCK * LOOKS_IN_BLOCK; i++) {
+        const Vec2 share = { ((float)(i % LOOKS_IN_BLOCK) + 0.5f) / LOOKS_IN_BLOCK - 0.5f,
+                             ((float)(i / LOOKS_IN_BLOCK) + 0.5f) / LOOKS_IN_BLOCK - 0.5f };
+        top_m = fmaxf(top_m, top_over(piece, vec2_add(middle, vec2_scale(share, BLOCK_M))));
+    }
+    return top_m;
 }
 
 /* one without any height is not there */
