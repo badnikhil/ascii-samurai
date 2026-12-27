@@ -15,11 +15,15 @@ const Vec4 LANE_STONES[LANE_FLAGS] = {
 const Vec3 LANE_PINE_M = { 4.7f, 0.3f, 0 }, LANE_LANTERN_M = { 2.55f, 0.15f, 0 };
 
 void lane_dress(LookSet *set) {
+    lane_dress_house_and_garden(set);
+    look_knocker_build(set, (Vec3)LANE_KNOCKER_M, (Vec2)LANE_KNOCKER_WAY);
+    pine_grow(&set->mesh, LANE_PINE_M);
+}
+
+void lane_dress_house_and_garden(LookSet *set) {
     const Vec2 at = LANE_AT_M;
     set->at = (Vec3){ at.x, at.y, 0 };
     set->pond = (Vec4)LANE_POND_M;
     lane_house_build(set);
     lane_garden_build(set);
-    look_knocker_build(set, (Vec3)LANE_KNOCKER_M, (Vec2)LANE_KNOCKER_WAY);
-    pine_grow(&set->mesh, LANE_PINE_M);
 }

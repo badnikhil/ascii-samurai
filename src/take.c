@@ -74,6 +74,13 @@ void take_step(const Take *take, TakeRun *run, Scene *scene, float at_s, Input *
     press_keys(take, run, scene, at_s, out_in);
 }
 
+void take_hold_air(const Take *take, Atmosphere *air) {
+    if (take->has_mist) {
+        air->dew_point_c = air->temp_c - take->over_dew_c;
+        air->wind_mean_mps = take->wind_mps;
+    }
+}
+
 static Vec2 her_place(const TakeRun *run, const Sim *sim) {
     const Vec3 at = sim->world.ents[sim->hero_entity].pos;
     return vec2_sub((Vec2){ at.x, at.y }, run->from_m);
@@ -187,6 +194,8 @@ static void give_cues(const Take *take, TakeRun *run, Scene *scene, float at_s) 
             break;
         case TAKE_AHEAD: run->looks = false; break;
         case TAKE_GONE: run->goes_s = fmaxf(cue->at_m.x, SIM_DT_S); break;
+        case TAKE_HOUR: scene_start_at(scene, take->day, (double)cue->at_m.x * CLOCK_HOUR_S); break;
+        case TAKE_WITHOUT: run->tricks_off = cue->tricks_off; break;
         case TAKE_FILL: begin_to_fill(run, &scene->sim.snow, cue->at_m.x); break;
         case TAKE_KEY: break; /* press_keys */
         }

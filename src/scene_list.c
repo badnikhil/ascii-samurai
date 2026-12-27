@@ -60,6 +60,7 @@
     /* 15 light sources */ \
     SCENE(lane) \
     SCENE(lanterns) \
+    SCENE(firelane) \
     SCENE(snowlane) \
     SCENE(whetstone) \
     SCENE(house) \
