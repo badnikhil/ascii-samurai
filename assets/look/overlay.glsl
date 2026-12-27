@@ -1,4 +1,5 @@
 // the text of the HUD over the picture; colours are times their own share
+// not dimmed: the words over the picture
 #ifdef VERTEX
 void main() { gl_Position = vec4((gl_VertexID & 1) * 4 - 1, (gl_VertexID & 2) * 2 - 1, 0, 1); }
 #else

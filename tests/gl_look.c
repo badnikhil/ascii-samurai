@@ -143,28 +143,15 @@ TEST(nothing_of_the_world_shines_when_it_is_all_dark) {
     }
 }
 
-/* and those that no picture of a test shows: a new file in assets/look counts by itself */
+/* And those that no picture of a test shows. A new file in assets/look counts by itself: what draws and does not dim
+ * says why in a line of its own, "// not dimmed: ...". Parts without a main() draw nothing themselves. */
 TEST(every_shader_of_the_world_knows_the_dimming) {
-    static const char *const NOT_THE_WORLD[] = {
-        "blow.glsl",         "develop.glsl",   "glow.glsl",         "her.glsl",
-        "overlay.glsl",      "her_under.glsl", "stuff.glsl",        "letter_ramp.glsl",
-        "sky_shade.glsl",    "cutaway.glsl",
-        "rings.glsl", "waves.glsl", "strewn.glsl",    "lamps.glsl",        "lamp_ground.glsl",
-        "lamp_shadow.glsl",  "letter_lamps.glsl", "meadow.glsl",    "falling_water.glsl",
-        "seen.glsl",         "her_cover.glsl",  "yards.glsl",
-        "fire_step.glsl", /* draws nothing */
-        "still_water.glsl",  "snow.glsl"
-    };
     static char text[1 << 16];
     DIR *folder = opendir("assets/look");
     REQUIRE(folder);
     int32_t count = 0;
     for (const struct dirent *entry; (entry = readdir(folder));) {
-        bool is_world = strstr(entry->d_name, ".glsl") != NULL;
-        for (size_t i = 0; i < sizeof NOT_THE_WORLD / sizeof NOT_THE_WORLD[0]; i++) {
-            is_world = is_world && strcmp(entry->d_name, NOT_THE_WORLD[i]) != 0;
-        }
-        if (!is_world) {
+        if (!strstr(entry->d_name, ".glsl")) {
             continue;
         }
         char path[300];
@@ -173,6 +160,10 @@ TEST(every_shader_of_the_world_knows_the_dimming) {
         REQUIRE(file);
         text[fread(text, 1, sizeof text - 1, file)] = '\0';
         fclose(file);
+        if (!strstr(text, "void main(") || !strstr(text, "out vec4 out") ||
+            strstr(text, "// not dimmed: ")) {
+            continue;
+        }
         if (!strstr(text, "world_left(")) {
             printf("    %s does not multiply by world_left()\n", path);
         }
@@ -180,7 +171,7 @@ TEST(every_shader_of_the_world_knows_the_dimming) {
         count++;
     }
     closedir(folder);
-    CHECK(count >= 9);
+    CHECK(count >= 30);
 }
 
 /* an L is no letter of hers, but it tells left from right and above from below */

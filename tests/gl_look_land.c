@@ -69,8 +69,7 @@ TEST_F(Island, water_of_the_lake_and_of_the_sea) {
 /* black is for shadows and gaps: grass in the light is closed, hardly a block of it is hollow */
 TEST_F(Studio, meadow_does_not_fall_apart_into_dots) {
     scene_start_at(&fixture->scene, SOLSTICE_DAY, 12.5 * 3600);
-    /* without the shade in corners: in so small a picture it finds one behind every blade */
-    REQUIRE(take(fixture, (Change){ .tricks_off = LOOK_CORNERS }, whole));
+    REQUIRE(take(fixture, (Change){ 0 }, whole));
     int32_t hollow = 0;
     for (int32_t y = 0; y < FB_H / BLOCK_PX; y++) {
         for (int32_t x = 0; x < FB_W / BLOCK_PX; x++) {

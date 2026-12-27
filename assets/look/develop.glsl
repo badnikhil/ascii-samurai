@@ -1,4 +1,5 @@
 // light to colours of the screen
+// not dimmed: it works on the finished picture
 #ifdef VERTEX
 uniform sampler2D uPicture;
 out vec2 vUv;

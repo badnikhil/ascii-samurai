@@ -1,5 +1,6 @@
 // The light of the lamps on the ground, once for soil, water and grass, seen from above: every pixel of the
 // land and every corner of a blade would ask all lamps else. r: on the soil, g: on what stands there.
+// not dimmed: it works out a map of light, no picture
 #ifdef VERTEX
 out vec2 vXy;
 void main() {

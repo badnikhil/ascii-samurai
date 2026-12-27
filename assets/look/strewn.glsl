@@ -1,5 +1,6 @@
 // The signs of the ground, strewn once at the start into pictures that repeat without a seam: two for each
 // kind of ground, and one of noise for running water. The ground then looks them up. r: ink as the font has it, g: a number of the sign.
+// not dimmed: it bakes patterns, no picture
 #ifdef VERTEX
 out vec2 vCell;
 void main() {

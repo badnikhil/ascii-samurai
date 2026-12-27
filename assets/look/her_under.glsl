@@ -1,4 +1,5 @@
 // her light and her forms, a pixel each: what her.glsl chooses her letters by
+// not dimmed: it is about her, who stays bright
 #ifdef VERTEX
 layout(location = 0) in vec3 aPos;
 layout(location = 1) in vec3 aNormal;

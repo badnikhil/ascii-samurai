@@ -1,6 +1,7 @@
 // Depth of field, over the finished picture. A thin lens spreads a point that is out of focus over a disc, whose radius goes
 // by the difference between 1 / its distance and 1 / the distance in focus. Three steps: MEASURE finds the radius of every
 // pixel, NEAREST how far discs reach over what is behind them, SPREAD makes the discs; the last lays them over the picture.
+// not dimmed: it works on the finished picture
 #ifdef VERTEX
 out vec2 vUv;
 void main() {

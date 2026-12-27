@@ -5,6 +5,7 @@
 // GRID: each cell looks where it is in the picture and takes the colour seen there; a: how much of the cell is filled.
 // GATHER: from each place that is seen, rays into the half of space before it; the mean with the picture before.
 // SMOOTHED: neighbours at the same depth. bounced() in seen.glsl reads that in the next picture.
+// not dimmed: it works on the finished picture
 #ifdef VERTEX
 out vec2 vUv;
 flat out float vSkyGain; // from sky_colour() to the light that an open place gets from the sky at this hour (look_light.c)

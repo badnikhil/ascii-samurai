@@ -1,5 +1,6 @@
 // Motion blur, over the finished picture: while the shutter is open what moves draws a streak. Three steps: SPEED finds how
 // long the streak of every pixel is, FASTEST the longest one near each tile, and the last draws them.
+// not dimmed: it works on the finished picture
 #ifdef VERTEX
 out vec2 vUv;
 void main() {
