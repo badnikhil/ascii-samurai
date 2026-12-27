@@ -13,6 +13,12 @@
 /* the elbows hang down and a little out when the arms are held out in front */
 static const Vec3 ELBOWS_TO = { 0, 0.45f, -1 };
 static const Vec3 ELBOW_RESTS = { -0.70f, 0.45f, -0.55f };
+/* With both hands on it the hilt does not lie along her right forearm, or the left one were inside
+ * that sleeve: it stands off by the sine of 30 degrees, to the side where it is, or when it is on
+ * none, to the one from which her left hand comes. */
+#define HILT_OFF_FOREARM 0.5f
+#define DRAWN_TO_LEFT 0.5f
+static const Vec3 LEFT_HAND_COMES = { 0.45f, 0.89f, 0 };
 
 typedef struct {
     Vec3 palm;    /* where it should be */
@@ -20,6 +26,8 @@ typedef struct {
     float hangs;  /* 0 .. 1: at rest by her hip, the elbow out from her side */
 } HandPlace;
 
+static Vec3 wrist_behind(Vec3 shoulder, Vec3 palm);
+static Vec3 elbow_for(const Skeleton *body, int32_t side, Vec3 palm);
 static Vec3 round_her(const BodyAxes *chest, Vec3 from, Vec3 to, float share);
 static void move_arm(Skeleton *body, int32_t side, HandPlace grasp);
 static Vec3 elbow_side(const BodyAxes *chest, int32_t side, Vec3 arm);
@@ -46,16 +54,35 @@ void hero_sword_put_hands(const HeroSword *sword, Skeleton *body) {
 SwordArm hero_sword_arm(const Skeleton *body, Vec3 base, const BodyAxes *sword) {
     const Vec3 shoulder = body->joint[JOINT_SHOULDER + SIDE_RIGHT];
     const Vec3 palm = vec3_sub(base, vec3_scale(sword->fwd, RIGHT_GRIP_M));
-    const Vec3 way = vec3_norm(vec3_sub(palm, shoulder));
-    const Vec3 wrist = vec3_sub(palm, vec3_scale(way, PALM_M));
-    const Vec3 elbow = limb_middle_joint(shoulder, wrist, (LimbLengths){ UPPER_ARM_M, FOREARM_M },
-                                         elbow_side(&body->chest, SIDE_RIGHT, way));
+    const Vec3 elbow = elbow_for(body, SIDE_RIGHT, palm);
     const Vec3 upper = vec3_norm(vec3_sub(elbow, shoulder));
-    const Vec3 fore = vec3_norm(vec3_sub(wrist, elbow));
+    const Vec3 fore = vec3_norm(vec3_sub(wrist_behind(shoulder, palm), elbow));
     const BodyAxes forearm = axes_along(fore, upper);
     return (SwordArm){ against(&body->chest, upper),
                        acosf(clampf(vec3_dot(upper, fore), -1, 1)),
                        axes_against(&forearm, sword) };
+}
+
+SwordHold hero_sword_off_forearm(const Skeleton *body, SwordHold hold, float left_holds) {
+    const float least = HILT_OFF_FOREARM * clampf(left_holds, 0, 1);
+    const Vec3 palm = vec3_sub(hold.base, vec3_scale(hold.axes.fwd, RIGHT_GRIP_M));
+    const Vec3 to_elbow = vec3_norm(vec3_sub(elbow_for(body, SIDE_RIGHT, palm), palm));
+    const Vec3 hilt = vec3_scale(hold.axes.fwd, -1);
+    const float along = vec3_dot(hilt, to_elbow);
+    const Vec3 off = vec3_sub(hilt, vec3_scale(to_elbow, along));
+    const float missing = least * least - vec3_dot(off, off);
+    if (along <= 0 || missing <= 0) {
+        return hold;
+    }
+    const Vec3 left = body_axes_vector(&body->chest, LEFT_HAND_COMES);
+    const Vec3 square = vec3_sub(left, vec3_scale(to_elbow, vec3_dot(left, to_elbow)));
+    const Vec3 aside = vec3_norm(vec3_add(off, vec3_scale(square, DRAWN_TO_LEFT)));
+    const float on = vec3_dot(off, aside);
+    const Vec3 stands_off = vec3_add(off, vec3_scale(aside, sqrtf(on * on + missing) - on));
+    const Vec3 now = vec3_add(stands_off, vec3_scale(to_elbow, sqrtf(1 - least * least)));
+    hold.axes = axes_along(vec3_scale(now, -1), hold.axes.up);
+    hold.base = vec3_add(palm, vec3_scale(hold.axes.fwd, RIGHT_GRIP_M));
+    return hold;
 }
 
 Vec3 hero_sword_pull_into_reach(const HeroSword *sword, const Skeleton *body, Vec3 base) {
@@ -71,6 +98,16 @@ Vec3 hero_sword_pull_into_reach(const HeroSword *sword, const Skeleton *body, Ve
         base = vec3_sub(base, vec3_scale(arm, off * clampf(holds[side], 0, 1)));
     }
     return base;
+}
+
+static Vec3 wrist_behind(Vec3 shoulder, Vec3 palm) {
+    return vec3_sub(palm, vec3_scale(vec3_norm(vec3_sub(palm, shoulder)), PALM_M));
+}
+
+static Vec3 elbow_for(const Skeleton *body, int32_t side, Vec3 palm) {
+    const Vec3 shoulder = body->joint[JOINT_SHOULDER + side], wrist = wrist_behind(shoulder, palm);
+    return limb_middle_joint(shoulder, wrist, (LimbLengths){ UPPER_ARM_M, FOREARM_M },
+                             elbow_side(&body->chest, side, vec3_norm(vec3_sub(palm, shoulder))));
 }
 
 /* A hand goes from one place to another round in front of her: the straight way can lead past her

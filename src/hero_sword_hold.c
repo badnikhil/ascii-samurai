@@ -289,7 +289,8 @@ static void set_in_world(HeroSword *sword, const Skeleton *body) {
         axes_from_within(&body->chest, &sword->held.axes)
     };
     if (sword->moves) {
-        hold = hero_sword_over_hat(body, hold);
+        hold = hero_sword_off_forearm(body, hero_sword_over_hat(body, hold),
+                                      sword->channel[SWORD_LEFT]);
     }
     sword->axes = hold.axes;
     place(sword, body, hold.base);

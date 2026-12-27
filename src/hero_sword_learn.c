@@ -105,9 +105,9 @@ static const SwordKey DRAW_CUT_KEYS[] = {
 };
 /* a small flick, down and out to her right, and there it stops */
 static const SwordKey SHAKE_OFF_KEYS[] = {
-    { 0,    { -14, 0.48f, -4,     0,    0, 0.03f, 0.06f, 0.40f,   1, 1, 0,        0, 0 } },
-    { 0.36f, { -45, 0.52f, -9,  -9,  -13, 0.05f, 0.08f, 0.40f,   1, 0.1f, 0.9f, 0.2f, 0 } },
-    { 0.50f, { -45, 0.52f, -10,  -9,  -13, 0.05f, 0.08f, 0.40f,   1, 0, 1,     0.2f, 0 } },
+    { 0,    { -14, 0.48f, -14,    0,    0, 0.03f, 0.06f, 0.40f,   1, 1, 0,        0, 0 } },
+    { 0.46f, { -42, 0.52f, -24, -9,  -13, 0.05f, 0.08f, 0.40f,   1, 0.1f, 0.9f, 0.2f, 0 } },
+    { 0.54f, { -42, 0.52f, -25, -9,  -13, 0.05f, 0.08f, 0.40f,   1, 0, 1,     0.2f, 0 } },
 };
 /* Her arm brings the hilt to the hand at the mouth, the blade out to her left with its back on that
  * hand. Then hips and arm draw it along there, her left hand pulls the sheath back, and the point
@@ -187,7 +187,7 @@ SwordLessons *hero_sword_learn(void) {
     shake->hands_low_m = 0.20f;
     shake->point_low = 0.08f;
     shake->count = 3;
-    shake->gather_s = 0.40f;
+    shake->gather_s = 0.50f;
     shake->over_s = 0.52f;
     sheathe->keys = SHEATHE_KEYS;
     sheathe->count = 6;
