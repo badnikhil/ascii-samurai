@@ -99,8 +99,8 @@ vec3 normal_there(vec2 px, vec3 at) {
     vec3 normal = normalize(cross(across, upward) + 1e-7);
     return dot(normal, to_eye) < 0.0 ? -normal : normal;
 }
-// sky: how much of its light comes to the place at all
-vec3 light_along(vec3 at, vec3 ray, float sky) {
+// sky: how much of its light comes to the place at all; full: how full its colour is there
+vec3 light_along(vec3 at, vec3 ray, float sky, float full) {
     vec3 middle = (uCorner + 0.5 * CELLS) * BOUNCE_CELL_M - origin.xyz, room = (0.5 * CELLS - 1.0) * BOUNCE_CELL_M;
     vec3 light = vec3(0.0);
     float free = 1.0, jitter = roll(), last_m = 0.0;
@@ -116,18 +116,20 @@ vec3 light_along(vec3 at, vec3 ray, float sky) {
         free *= 1.0 - stopped;
     }
     light *= float(has(BOUNCE));
-    return has(SKYLIGHT) && ray.z > 0.0 ? light + free * sky * vivid(sky_colour(ray), mix(1.0, 2.2, land_is_dark())) : light;
+    return has(SKYLIGHT) && ray.z > 0.0 ? light + free * sky * vivid(sky_colour(ray), full) : light;
 }
 void main() {
     vec2 px = floor(vUv * screen.xy) + 0.5;
     float far = seen_m(uDepth, px);
     vec3 at = place_at(px), normal = normal_there(px, at), sum = vec3(0.0);
-    float sky = (is_somebody(uHerForm, uDepth, px) ? mix(3.2, 1.0, to_light.w) : 1.6) * vSkyGain * sky_open(at + before_wall(normal)); // the rays reach 5 m: a house higher up is in that
+    bool is_on_her = is_somebody(uHerForm, uDepth, px);
+    float full = is_on_her ? 0.30 : mix(1.0, 2.2, land_is_dark()); // dark soil shows no colour unless it is helped; her white silk was pink under a red sky
+    float sky = (is_on_her ? mix(3.2, 1.0, to_light.w) : 1.6) * vSkyGain * sky_open(at + before_wall(normal)); // the rays reach 5 m: a house higher up is in that
     int rays = 1 + int(3.0 * max(2.0 * quality[QUALITY_BLUR] - 1.0, 0.0) + 0.5); // fewer when time is short, as the corners
     for (int i = 0; i < rays; i++) {
         float z = 2.0 * roll() - 1.0, turn = 6.2831853 * roll();
         vec3 ball = vec3(sqrt(1.0 - z * z) * vec2(cos(turn), sin(turn)), z);
-        sum += light_along(at + normal * OFF_M, normalize(normal + 0.999 * ball), sky); // more rays straight ahead: how squarely light falls is in that
+        sum += light_along(at + normal * OFF_M, normalize(normal + 0.999 * ball), sky, full); // more rays straight ahead: how squarely light falls is in that
     }
     vec4 there = to_last * vec4(at, 1.0), before = textureLod(uBounce, there.xy / there.w * 0.5 + 0.5, 0.0);
     bool is_known = all(lessThan(abs(there.xy), vec2(there.w))) && abs(before.a - far) < 0.25;
