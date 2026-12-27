@@ -43,7 +43,8 @@ static void add_ring(WoodPiece *to, const VillageFace *face, const Ring *ring);
 static void add_fresh_face(WoodPiece *to, const Ring *section, Vec3 out, VillageFace face);
 static uint8_t stuff_inside(const WoodPiece *from, uint8_t solid);
 static Vec3 out_of(const VillageFace *face);
-static void add_side(WoodPiece *piece, const VillageFace *face);
+static void add_side(WoodPiece *piece, const VillageFace *face, const Ring *ring);
+static WoodBoard *board_of(WoodPiece *piece, uint8_t solid);
 static void add_corner(WoodPiece *piece, Vec3 at);
 static void add_edge(WoodPiece *piece, Vec3 from, Vec3 to);
 static bool is_among(const Vec3 *places, int32_t count, Vec3 at);
@@ -109,6 +110,11 @@ static bool is_reached(const Ring *section, const WoodPlane *cut) {
     return all;
 }
 
+static void grow_box(Vec3 *low, Vec3 *high, Vec3 p) {
+    *low = (Vec3){ fminf(low->x, p.x), fminf(low->y, p.y), fminf(low->z, p.z) };
+    *high = (Vec3){ fmaxf(high->x, p.x), fmaxf(high->y, p.y), fmaxf(high->z, p.z) };
+}
+
 static void box_of(const WoodPiece *from, const Plane *plane, Part *part) {
     part->low = (Vec3){ INFINITY, INFINITY, INFINITY };
     part->high = (Vec3){ -INFINITY, -INFINITY, -INFINITY };
@@ -120,10 +126,7 @@ static void box_of(const WoodPiece *from, const Plane *plane, Part *part) {
         const Ring ring = part->side == 0 ? whole : clip(&whole, plane, part->side);
         for (int32_t k = 0; k < ring.count; k++) {
             const Vec3 p = ring.at[k];
-            part->low = (Vec3){ fminf(part->low.x, p.x), fminf(part->low.y, p.y),
-                                fminf(part->low.z, p.z) };
-            part->high = (Vec3){ fmaxf(part->high.x, p.x), fmaxf(part->high.y, p.y),
-                                 fmaxf(part->high.z, p.z) };
+            grow_box(&part->low, &part->high, p);
         }
     }
 }
@@ -372,8 +375,8 @@ void wood_weigh(WoodPiece *piece) {
             face->corner[k] = vec3_sub(face->corner[k], middle);
         }
         if (face->solid != 0) {
-            add_side(piece, face);
             const Ring ring = ring_of(&piece->faces[i]);
+            add_side(piece, face, &ring);
             for (int32_t k = 0; k < 4; k++) {
                 add_corner(piece, ring.at[k]);
                 add_edge(piece, ring.at[k], ring.at[(k + 1) % 4]);
@@ -382,11 +385,35 @@ void wood_weigh(WoodPiece *piece) {
     }
 }
 
-static void add_side(WoodPiece *piece, const VillageFace *face) {
+static void add_side(WoodPiece *piece, const VillageFace *face, const Ring *ring) {
     const Vec3 out = out_of(face);
     const Plane plane = { out, vec3_dot(out, face->corner[0]) };
-    piece->sides[piece->side_count++] =
-        (WoodSide){ plane, face->solid, face->stuff == FACE_FRESH };
+    WoodBoard *board = board_of(piece, face->solid);
+    if (!board) {
+        return;
+    }
+    piece->sides[piece->side_count++] = (WoodSide){ plane, face->stuff == FACE_FRESH };
+    board->end = piece->side_count;
+    for (int32_t i = 0; i < ring->count; i++) {
+        grow_box(&board->low, &board->high, ring->at[i]);
+    }
+}
+
+/* the faces of one board come one after the other; NULL: there is no room for one more */
+static WoodBoard *board_of(WoodPiece *piece, uint8_t solid) {
+    WoodBoard *last = &piece->boards[piece->board_count - 1];
+    if (piece->board_count > 0 && last->solid == solid) {
+        return last;
+    }
+    if (piece->board_count == WOOD_BOARDS_MAX) {
+        return NULL;
+    }
+    WoodBoard *board = &piece->boards[piece->board_count++];
+    *board = (WoodBoard){ .solid = solid,
+                          .first = piece->side_count,
+                          .low = { INFINITY, INFINITY, INFINITY },
+                          .high = { -INFINITY, -INFINITY, -INFINITY } };
+    return board;
 }
 
 static void add_corner(WoodPiece *piece, Vec3 at) {
