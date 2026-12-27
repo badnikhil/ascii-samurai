@@ -14,8 +14,8 @@
 #define NEAR_FIRE_M 2.5f
 
 /* how it burns */
-#define BURNS_LEAST_S 8.0f
-#define BURNS_S_PER_KG 1.0f
+#define BURNS_LEAST_S 6.5f
+#define BURNS_S_PER_KG 0.4f
 #define FLARES_UP_S 1.5f
 #define SINKS_FROM 0.75f /* of its wood */
 #define OUT_BELOW 0.05f

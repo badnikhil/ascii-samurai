@@ -11,6 +11,11 @@
 #define CUT_OUT_M 0.075f /* towards the eye: before the face of a post, and the paper on a board */
 #define EATEN_MOST 0.55f /* of the thickness of a beam, by the time it has burnt out */
 #define BEAM_LONGER 3.0f /* than it is broad: anything else is only eaten as it crumbles */
+#define SLAT_BROAD_M 0.15f /* both ways together: the canes and rails of a fence */
+#define SLATS_GO_FROM 0.10f /* of its wood: the first slat has burnt through, */
+#define SLATS_GO_UNTIL 0.75f /* and the last */
+#define SLAT_GOES_IN 0.08f
+#define LEANS_RAD 0.22f /* by the time its foot breaks */
 #define THROWS_FROM_NS 9.0f /* kg m/s, as WoodKnock.hard */
 #define THROWS_MOST_NS 30.0f
 #define CHIPS_MOST_J 40.0f
@@ -54,6 +59,10 @@ static void add_piece(VillageLook *look, const WoodPiece *piece, Vec3 from, floa
                        vec3_lerp(piece->was_axes.up, piece->axes.up, alpha));
     const uint8_t lamp = lamp_of(look, piece->prop);
     const float black_to_m = from.z + piece->fire.foot_m + piece->fire.up_m;
+    const float burnt_by = piece->is_fast ? piece->fire.burnt : 0;
+    const float leans_rad =
+        2 * LEANS_RAD * burnt_by * (hash_unit(piece->prop, 1, 0) < 0.5f ? -1 : 1);
+    const Vec3 tilts = vec3_add(piece->tilts, vec3_scale(axes.fwd, leans_rad));
     const int32_t first_part = look->part_count;
     for (int32_t i = 0; i < piece->face_count && look->part_count < VILLAGE_PARTS_MAX; i++) {
         FacePart *part = &look->parts[look->part_count++];
@@ -67,7 +76,7 @@ static void add_piece(VillageLook *look, const WoodPiece *piece, Vec3 from, floa
         for (int32_t k = 0; k < 4; k++) {
             const Vec3 corner = eaten(piece, part->face.solid, part->face.corner[k]);
             const Vec3 stands = vec3_add(at, body_axes_vector(&axes, corner));
-            const Vec3 off = rotation_apply(piece->tilts, vec3_sub(stands, foot));
+            const Vec3 off = rotation_apply(tilts, vec3_sub(stands, foot));
             part->face.corner[k] = vec3_add(foot, off);
         }
     }
@@ -95,7 +104,11 @@ static Vec3 eaten(const WoodPiece *piece, uint8_t solid, Vec3 corner) {
     const float longest = fmaxf(size.x, fmaxf(size.y, size.z));
     const float broad = size.x + size.y + size.z - longest;
     const float later = 0.6f * hash_unit(solid, 0, (uint32_t)piece->prop);
-    const float left = 1 - smoothf(later, later + 0.4f, fire->crumbled);
+    const bool is_slat = piece->board_count > 1 && broad < SLAT_BROAD_M;
+    const float goes_at = lerpf(SLATS_GO_FROM, SLATS_GO_UNTIL, later / 0.6f);
+    const float burnt_through =
+        is_slat ? smoothf(goes_at, goes_at + SLAT_GOES_IN, fire->burnt) : 0;
+    const float left = (1 - smoothf(later, later + 0.4f, fire->crumbled)) * (1 - burnt_through);
     const float thin = longest > BEAM_LONGER * broad ? 1 - EATEN_MOST * fire->burnt : 1;
     const Vec3 off = vec3_sub(corner, middle);
     return (Vec3){ middle.x + off.x * left * (size.x < longest ? thin : 1),
