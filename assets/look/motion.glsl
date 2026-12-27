@@ -57,7 +57,7 @@ void main() {
 out vec4 outColour;
 const float TAPS = 32.0;
 const float WIDE = 6.0;                    // of the letters
-const vec2 LETTERS_FROM = vec2(2.0, 4.0);  // pixels of streak in a picture 1080 high: with less the letters of the things can still be read
+const vec2 LETTERS_FROM = vec2(4.0, 8.0);  // pixels of streak in a picture 1080 high: with less the letters of the things can still be read
 struct Streak {
     vec3 light;
     vec2 way;       // pixels, from end to end; that of what passes over the place, where it stands still itself
@@ -92,7 +92,7 @@ Streak streak_at(vec2 px) {
 void main() {
     vec2 px = vUv * screen.xy, cell = vec2(letter_cell(WIDE).x), middle = cell_middle(px, cell);
     Streak here = streak_at(px);
-    vec3 light = here.light;
+    vec3 light = texelFetch(uSharp, ivec2(px), 0).rgb; // what moves little keeps its own signs
     float long_1080 = length(here.way) * 1080.0 / screen.y;
     if (long_1080 > LETTERS_FROM.x) {
         Streak there = streak_at(middle);

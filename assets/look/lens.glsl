@@ -100,7 +100,7 @@ void main() {
 #else
 out vec4 outColour;
 const float WIDE[3] = float[](6.0, 8.0, 11.0); // of the letters: the larger the discs, the larger they are
-const vec2 LETTERS_FROM = vec2(0.6, 1.2); // pixels of radius in a picture 1080 high: with less the letters of the things can still be read
+const vec2 LETTERS_FROM = vec2(3.0, 4.5); // pixels of radius in a picture 1080 high: with less the letters of the things can still be read
 // Between the taps of a disc of that radius there are gaps: four looks half a gap away close them.
 vec4 closed(sampler2D discs, vec2 px, float radius) {
     vec2 uv = px / screen.xy, off = max(0.5 * radius * sqrt(3.14 / taps_for(radius)), 1.0) / screen.xy;
@@ -113,13 +113,14 @@ vec3 discs_in_letters(sampler2D discs, vec3 smooth_, vec2 px, float radius, int 
     vec4 disc = closed(discs, cell_middle(px, cell), radius);
     return in_letters(disc.a > 0.01 ? light_of(disc) : smooth_, LETTERS_DISC, px, cell); // else the middle of the cell lies on something sharp
 }
-vec3 out_of_focus(sampler2D discs, vec4 disc, vec2 px, float radius, float size) { // size: of the letters, 0 .. 2
+// sharp: what is little out of focus keeps its own signs. size: of the letters, 0 .. 2
+vec3 out_of_focus(sampler2D discs, vec4 disc, vec3 sharp, vec2 px, float radius, float size) {
     float radius_1080 = radius * 1080.0 / screen.y;
     int first = int(size);
     vec3 smooth_ = light_of(disc);
     vec3 letters = mix(discs_in_letters(discs, smooth_, px, radius, first), discs_in_letters(discs, smooth_, px, radius, first + 1),
                        smoothstep(0.35, 0.65, fract(size)));
-    return mix(smooth_, letters, smoothstep(LETTERS_FROM.x, LETTERS_FROM.y, radius_1080));
+    return mix(sharp, letters, smoothstep(LETTERS_FROM.x, LETTERS_FROM.y, radius_1080));
 }
 void main() {
     vec2 px = vUv * screen.xy;
@@ -132,8 +133,8 @@ void main() {
     vec4 far = closed(uFar, px, abs(measured.a)), near = closed(uNear, px, reach);
     vec3 light = developed(measured.rgb);
     float size = clamp(log2(abs(measured.a) * 270.0 / screen.y), 0.0, 1.99); // the larger the discs, the larger the letters
-    if (far.a > 0.01 && blurred > 0.0) light = mix(light, out_of_focus(uFar, far, px, abs(measured.a), size), blurred);
-    if (near.a > 0.01) light = mix(light, out_of_focus(uNear, near, px, reach, 1.0), near.a);
+    if (far.a > 0.01 && blurred > 0.0) light = mix(light, out_of_focus(uFar, far, light, px, abs(measured.a), size), blurred);
+    if (near.a > 0.01) light = mix(light, out_of_focus(uNear, near, light, px, measured.a < 0.0 ? -measured.a : reach, 1.0), near.a);
     outColour = on_screen(light, gl_FragCoord.xy);
 }
 #endif
