@@ -374,8 +374,9 @@ void main() {
         if (way.z < -0.03) { outColour = vec4(0.0); return; }
         way.z = max(way.z, 0.0);
         vec3 air_ = clear_air(way);
-        if (is_covered(ivec2(gl_FragCoord.xy) * COARSE)) { outColour = vec4(air_, 0.0); return; }
         if (uDeck.x >= 1.0) { outColour = vec4(closed_layer(way), 1.0); return; }
+        // behind the land; but a sign on the edge of the land has its middle there and takes this colour
+        if (is_covered(ivec2(gl_FragCoord.xy) * COARSE)) { outColour = vec4(mix(air_, closed_layer(way), uDeck.x), uDeck.x); return; }
         vec4 cloud_ = clouds.z > 0.01 ? through_clouds(way) : vec4(0.0, 0.0, 0.0, 1.0);
         outColour = vec4((air_ + milky_way(way)) * cloud_.w + cloud_.rgb, 1.0 - cloud_.w);
         if (uDeck.x > 0.0) outColour = mix(outColour, vec4(closed_layer(way), 1.0), uDeck.x);
