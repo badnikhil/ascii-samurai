@@ -45,8 +45,6 @@ static const Row ROWS[] = {
     { { -37.0f, -10.5f }, 7.4f, 0, 2.2f, 1, 11, false },
     { { -37.0f, 15.0f }, 7.8f, 0, 2.2f, 1, 10, false },
     /* round it all; and low bushes, which hide where the lawn ends */
-    { { -40.0f, 22.5f }, 8.0f, 0, 1.6f, 1, 11, false },
-    { { -40.0f, -18.0f }, 8.0f, 0, 1.6f, 1, 11, false },
     { { -43.0f, -15.0f }, 5.2f, 0, 1.6f, 1, 8, true },
     { { 43.0f, -15.0f }, 5.2f, 0, 1.6f, 1, 8, true },
     { { -31.0f, 19.0f }, 2.5f, 0, 0, 0.36f, 25, false },
@@ -59,12 +57,12 @@ static const Row ROWS[] = {
 #define WEEPING_EVERY 3
 
 #define LAMP_STRENGTH 4.0f /* it reaches up into the crowns */
-#define LANTERNS 13
+#define LANTERNS 11
 static const Vec2 LANTERNS_M[LANTERNS] = { { -26.6f, 7.5f },  { -20.6f, 4.35f }, { -14.8f, 7.5f },
                                            { -10.7f, 4.45f }, { -5.9f, 7.55f },
                                            { 1.6f, 4.35f },   { 8.4f, 7.5f },    { 15.0f, 4.35f },
                                            { 21.5f, 7.5f },   { -7.2f, -4.4f },
-                                           { 4.5f, -4.4f },   { 17.5f, -4.4f },  { -19.0f, -4.4f } };
+                                           { 4.5f, -4.4f } };
 
 static void setup(Sim *sim);
 static void plant(Sim *sim, Vec2 middle);
@@ -84,7 +82,7 @@ const SceneDef scene_sakura = {
     .places = { { "on the path", { 64.0f, 64.0f + PATH_Y_M } },
                 { "on the bridge", { 64.0f + BRIDGE_X_M, 64.0f } },
                 { "south bank", { 60.0f, 57.0f } } },
-    .seen_from = { 20, 12, 11 },
+    .seen_from = { 14, 7, 9 },
     .on_key = on_key,
     .key_names = { "a gust", "morning", "golden hour", "night" },
     .dress = dress,
@@ -162,12 +160,13 @@ static void sow(Sim *sim, Vec2 middle) {
         const float winds_m = 0.18f * sinf(0.7f * at.x) + 0.1f * sinf(1.9f * at.x + 1);
         const bool on_path = fabsf(at.y - PATH_Y_M - winds_m) < PATH_HALF_M;
         const bool to_bridge = fabsf(at.x - BRIDGE_X_M) < 0.9f && at.y > CANAL_HALF_M && at.y < PATH_Y_M;
-        if (on_path || to_bridge || fabsf(at.y) < CANAL_HALF_M + 0.3f) {
+        const bool behind_bushes = fabsf(at.x) > 32 || at.y > 20 || at.y < -15.5f;
+        if (on_path || to_bridge || behind_bushes || fabsf(at.y) < CANAL_HALF_M + 0.3f) {
             grass_make_bare(grass, cell);
             continue;
         }
         grass->species[cell] = GRASS_ZOYSIA;
-        grass->cover[cell] = 215;
+        grass->cover[cell] = 140;
         grass->length_cm[cell] = grass->max_length_cm[cell] = LAWN_CM;
     }
     grass->is_sown = true;
@@ -205,6 +204,9 @@ static void dress(LookSet *set) {
     for (int32_t i = 0; i < LANTERNS; i++) {
         garden_stone_lantern(set, (Vec3){ LANTERNS_M[i].x, LANTERNS_M[i].y, 0 });
         set->lamps[set->lamp_count - 1].w = LAMP_STRENGTH;
+        if (i % 3 != 0) { /* PERF: shadows of every third are enough */
+            set->lamp[set->lamp_count - 1].kind = LAMP_PLAIN;
+        }
     }
 }
 
@@ -225,8 +227,8 @@ static void dress_beam(LookSet *set, float x_m, float up_m, Vec2 half_m, const S
 
 static void dress_bridge(LookSet *set) {
     static const SetWeave PLANKS = { "==-=", SET_WOOD, { 0.080f, 0.105f }, 1.5f, 0.25f };
-    static const SetWeave RED = { "=-==", SET_RED, { 0.070f, 0.080f }, 2.6f, 0.15f };
-    static const SetWeave POST = { "|lH|", SET_RED, { 0.055f, 0.090f }, 2.6f, 0.15f };
+    static const SetWeave RED = { "#=H%", SET_RED, { 0.046f, 0.062f }, 1.35f, 0.30f };
+    static const SetWeave POST = { "H#|%", SET_RED, { 0.042f, 0.066f }, 1.35f, 0.30f };
     dress_beam(set, 0, -0.05f, (Vec2){ BRIDGE_HALF_M, 0.05f }, &PLANKS);
     for (int32_t side = -1; side <= 1; side += 2) {
         const float x = (float)side * (BRIDGE_HALF_M + 0.05f);

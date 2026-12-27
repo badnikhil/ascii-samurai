@@ -4,9 +4,9 @@
 #include "look_trees.h"
 #include "noise.h"
 
-#define CROWNS_MAX 48
+#define CROWNS_MAX 96
 #define UPWIND_M 5.0f       /* in a wind leaves come from trees outside the picture */
-#define CROWNS_NEAR_M 20.0f
+#define CROWNS_NEAR_M 25.0f
 /* past the reach of the two above, or a tree would be sown again and again */
 #define FORGETS_M (CROWNS_NEAR_M + UPWIND_M + 3)
 #define CARPETS_AT_LEAST 2 /* have room, however few trees are there: she comes to others */
@@ -25,6 +25,7 @@
 #define LITTER_PER_S 90 /* that one whirl takes out of thick litter */
 #define LITTER_FROM_MPS 1.2f
 #define DRIFTED_STEPS 60
+#define BUSH_M 2.0f /* what is not so broad sheds too little to count */
 #define PATCH_M 1.1f        /* the others lie in patches */
 
 typedef struct { /* what leaves come out of */
@@ -69,7 +70,7 @@ LeafSeason leaf_season(LeafKind kind, int32_t day_of_year) {
                              2400 * smoothf(306, 326, day) + 300 * (1 - smoothf(20, 70, day)) };
     case LEAF_PETAL:
         return (LeafSeason){ 130.0f * bump(day, 99, 5),
-                             5000 * smoothf(94, 101, day) * (1 - smoothf(106, 116, day)) };
+                             9000 * smoothf(94, 101, day) * (1 - smoothf(106, 116, day)) };
     case LEAF_BAMBOO: return (LeafSeason){ 0.02f + 0.20f * bump(day, 135, 30), 0 };
     case LEAF_KINDS: break;
     }
@@ -136,7 +137,7 @@ static void from_crowns(Leaves *leaves, const Sim *sim, Vec2 about) {
     }
     int32_t carpets = 0;
     for (int32_t i = 0; i < count; i++) {
-        carpets += leaf_season(crowns[i].kind, day).lying > 0;
+        carpets += leaf_season(crowns[i].kind, day).lying > 0 && crowns[i].wide_m > BUSH_M;
     }
     for (int32_t i = 0; i < count; i++) {
         loosen(leaves, sim, &crowns[i], crowns[i].share * leaf_season(crowns[i].kind, day).per_s);

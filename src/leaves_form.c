@@ -17,7 +17,7 @@ Leaf leaf_new(LeafKind kind, Vec3 at, int32_t day_of_year, uint32_t own) {
         [LEAF_MAPLE] = { 0.045f, 0.075f, 0.35f, 9, 0.95f, "*YXwyvkW" },
         [LEAF_CHERRY] = { 0.055f, 0.080f, 0.45f, 10, 0.95f, "%Q&9e*6x" },
         [LEAF_BAMBOO] = { 0.080f, 0.120f, 0.75f, 13, 1.0f, "l|/l)(!l" },
-        [LEAF_PETAL] = { 0.022f, 0.030f, 0.45f, 11, 0.55f, "0cDvuC0c" },
+        [LEAF_PETAL] = { 0.022f, 0.030f, 0.45f, 11, 0.55f, "*c&v%0*8" },
     };
 #define ANY(n) hash_unit((n), 0, own)
     const float swing_m = lerpf(0.05f, 0.14f, ANY(0)), tilt = lerpf(0.55f, 0.95f, ANY(1));

@@ -75,7 +75,7 @@ typedef struct {
     bool is_hers;
 } LeafWhirl;
 
-#define LEAF_CARPETS_MAX 48
+#define LEAF_CARPETS_MAX 128
 typedef struct { /* a tree whose leaves lie already */
     uint32_t seed; /* 0: none */
     Vec2 at;

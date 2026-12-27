@@ -18,9 +18,12 @@ void main() {
     bool is_puddle = shore > 1.05;
     if (is_puddle && flood.y == 0.0) discard;
     vec2 across = right.xy, ahead = normalize(fwd.xy), abs_xy = vPos.xy + mod(origin.xy, 1024.0);
-    vec2 grid = vec2(dot(abs_xy, across), dot(abs_xy, ahead)) / CELL_M, cell = floor(grid), at = grid - cell;
+    vec2 cell_m = CELL_M * exp2(max(ceil(log2(length(vPos - eye.xyz) / screen.z / 0.0065)), 0.0)); // far off larger ones, or they would be dust
+    cell_m.y *= cell_stretch(vPos);
+    float is_level = smoothstep(-0.45, -0.25, fwd.z);
+    vec2 grid = vec2(dot(abs_xy, across), dot(abs_xy, ahead)) / cell_m, cell = floor(grid), at = grid - cell;
     uint seed = hash_at(ivec2(cell), 91u), more = hash_u(seed);
-    vec2 off = (0.5 - at) * CELL_M, centre = vPos.xy + across * off.x + ahead * off.y;
+    vec2 off = (0.5 - at) * cell_m, centre = vPos.xy + across * off.x + ahead * off.y;
     vec3 way = normalize(vec3(centre, vPos.z) - eye.xyz), from = vec3(way.xy, -way.z); // what it mirrors comes from there
     float wave = swell(centre + mod(origin.xy, 1024.0), screen.w);
 
@@ -56,8 +59,8 @@ void main() {
     }
     // the sky by Fresnel's law, as on still water of the land: much where the eye skims over it
     vec3 skims = is_puddle ? vec3(0.0) : sky_colour(from) * (0.02 + 0.98 * pow(1.0 - from.z, 5.0)) * (1.0 - 0.8 * bank);
-    body += 0.8 * skims;
-    sign_ += (0.6 + 1.6 * crest) * skims;
+    body = body * mix(1.0, 0.35, is_level) + 0.04 * skims; // its light is in its signs
+    sign_ += (1.2 + 1.4 * crest) * skims;
     // a lamp on the far bank lies as a broken streak on the swell
     if (!is_puddle) sign_ += lamp_gleam(vec3(centre, vPos.z), normalize(vec3(0.0, 0.12 * (wave - 0.5), 1.0)), 60.0) * 1.1;
 
@@ -81,7 +84,7 @@ void main() {
     float shine = ink_at((star >> 9 & 3u) == 0u ? 11.0 : 10.0, clamp(in_star, 0.0, 1.0)) * float(in_box); // + *
     // close by a second, fainter row lies between the rows
     float between = ink_at(94.0, vec2(fract(grid.x + 0.37), 1.0 - fract(grid.y + 0.5))) * (1.0 - ink) * (1.0 - bottom);
-    vec3 seen = mix(body, sign_, max(ink, 0.30 * between)) * mix(1.0, cloud_light(centre), to_light.w) + vec3(0.50, 0.58, 0.72) * shine * is_star * (0.25 + 0.9 * unit(hash_u(star))) * smoothstep(0.15, 0.55, swell(centre * 1.7, screen.w * 1.3));
+    vec3 seen = mix(body, sign_, max(ink, mix(0.30, 0.75, is_level) * between)) * mix(1.0, cloud_light(centre), to_light.w) + vec3(0.50, 0.58, 0.72) * shine * is_star * (0.25 + 0.9 * unit(hash_u(star))) * smoothstep(0.15, 0.55, swell(centre * 1.7, screen.w * 1.3));
     outColour = vec4(seen * world_left(), 1.0);
 }
 #endif

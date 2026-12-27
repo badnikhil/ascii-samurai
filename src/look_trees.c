@@ -17,12 +17,17 @@
  * PERF: with 34 m at any distance 8 500 clouds of the thickest forest were cast, now some 1 500 */
 #define CAST_SHARP_M 9.0f
 #define CAST_SHARE 0.62f
+#define CAST_LOOKS_DOWN 0.74f /* the usual camera: the sine of 48 degrees */
+#define CAST_MOST_M 14.0f
+#define CAST_WOOD_M 0.03f /* a thinner twig is not on the wide map */
 #define SHADOW_LONGEST_M 60.0f /* and no farther from the tree that throws it */
 /* The larger signs of each range come as the smaller ones go. Metres from the eye through the usual
  * lens; through a wide one all looks farther off. PERF: seen level, 7 000 clouds of the forest are
  * in the picture, most of them small, and each corner of a sign takes its light by itself. */
 static const float RANGE_FROM_M[SIGN_RANGES] = { 0, 36, 110, 210 };
 static const float RANGE_ALL_M[SIGN_RANGES] = { 0, 46, 140, 260 };
+/* PERF: flowers are many and pale, and may wear the larger signs sooner */
+#define BLOSSOM_LOOKS_FARTHER 1.4f
 #define FAR_LEAST_WORK \
     0.75f /* at the lowest quality they begin so much nearer; at 0.45 balls on sticks */
 /* there the clouds on the rim of a larger one go into it, and it grows by that */
@@ -216,6 +221,12 @@ static void shapes_free(TreeShapes *shapes) {
     *shapes = (TreeShapes){ 0 };
 }
 
+/* seen level the picture shows more ground than from above */
+static float cast_reach_m(const OrbitView *camera) {
+    const float level = CAST_LOOKS_DOWN / fmaxf(-camera->fwd.z, 0.2f);
+    return fminf(CAST_SHARE * camera->far_m * fmaxf(level, 1), CAST_MOST_M);
+}
+
 static void collect_tree(LookTrees *look, const TreesSeen *seen, int32_t i) {
     const Tree *tree = &seen->trees->items[i];
     const TreeSway *sway = &seen->trees->sway[i];
@@ -227,7 +238,7 @@ static void collect_tree(LookTrees *look, const TreesSeen *seen, int32_t i) {
         .foot = vec3_sub(tree->foot, seen->origin),
         .in_sight = is_in_sight(&edges, middle, half_m + 1.3f * tree->crown_m),
         .casts = { throws_shadow(seen, tree, CAST_SHARP_M),
-                   throws_shadow(seen, tree, CAST_SHARE * seen->camera->far_m) },
+                   throws_shadow(seen, tree, cast_reach_m(seen->camera)) },
     };
     if (!shown.in_sight && !shown.casts[0] && !shown.casts[1]) {
         return;
@@ -280,6 +291,14 @@ static bool throws_shadow(const TreesSeen *seen, const Tree *tree, float reach_m
     return vec2_len(vec2_sub(from, nearest)) < reach_m + tree->crown_m;
 }
 
+/* The sharp map is a square round her as the light sees it: is the place, from the origin, within
+ * the circle round that square? */
+static bool is_on_sharp_map(const TreesSeen *seen, Vec3 at, float radius_m) {
+    const Vec3 off = vec3_sub(vec3_add(at, seen->origin), seen->about);
+    const Vec3 aside = vec3_sub(off, vec3_scale(seen->to_light, vec3_dot(off, seen->to_light)));
+    return vec3_len(aside) < CAST_SHARP_M + radius_m;
+}
+
 static void collect_clouds(LookTrees *look, const TreesSeen *seen, const Shown *shown, int32_t i) {
     const TreeShapes *shapes = &look->shapes;
     const Edges edges = edges_of(seen);
@@ -311,10 +330,12 @@ static void collect_clouds(LookTrees *look, const TreesSeen *seen, const Shown *
                                   faces_light(shown->tree, cloud, seen->to_light) },
                                 { rgb.x, rgb.y, rgb.z, cloud->light },
                                 { 1, own, (float)foliage, shown->blow } };
-        for (int32_t map = 0; map < TREE_SHADOW_MAPS; map++) {
-            if (shown->casts[map]) {
-                put(&look->cast_clouds[map], &part);
-            }
+        if (shown->casts[0] && is_on_sharp_map(seen, at, half_m)) {
+            put(&look->cast_clouds[0], &part);
+        }
+        /* PERF: a cherry in bloom has 250 clouds, and on the wide map the large ones will do */
+        if (shown->casts[1] && !(cloud->on_rim && shown->dress.in_bloom)) {
+            put(&look->cast_clouds[1], &part);
         }
         if (shown->in_sight && is_in_sight(&edges, vec3_add(at, seen->origin), half_m)) {
             put(shown->merged > 0 ? &look->far_clouds : &look->clouds, &part);
@@ -356,10 +377,11 @@ static void collect_wood(LookTrees *look, const TreesSeen *seen, const Shown *sh
                           { to.x, to.y, to.z, wood->to_m * thick },
                           { rgb.x, rgb.y, rgb.z, light },
                           { 1, unit_from_u32(wood->seed), 0, 0 } };
-        for (int32_t map = 0; map < TREE_SHADOW_MAPS; map++) {
-            if (shown->casts[map]) {
-                put(&look->cast_wood[map], &part);
-            }
+        if (shown->casts[0] && is_on_sharp_map(seen, middle, half_m)) {
+            put(&look->cast_wood[0], &part);
+        }
+        if (shown->casts[1] && wood->from_m > CAST_WOOD_M) {
+            put(&look->cast_wood[1], &part);
         }
         if (!shown->in_sight || !is_in_sight(&edges, vec3_add(middle, seen->origin), half_m)) {
             continue;
@@ -454,7 +476,8 @@ static void sort_by_pattern(LookTrees *look, const TreesSeen *seen) {
             const int32_t far = i - look->clouds.count;
             TreePart part = far < 0 ? look->clouds.items[i] : look->far_clouds.items[far];
             const Foliage foliage = (Foliage)part.own.z;
-            const float far_m = looks_far_m(seen, (Vec3){ part.at.x, part.at.y, part.at.z });
+            const float far_m = looks_far_m(seen, (Vec3){ part.at.x, part.at.y, part.at.z }) *
+                                (foliage >= FOLIAGE_BLOSSOM ? BLOSSOM_LOOKS_FARTHER : 1);
             const int32_t pattern = tree_signs_pattern(foliage, part.to.z, part.at.w);
             for (int32_t range = 0; range < SIGN_RANGES; range++) {
                 SignRun *run = &runs[pattern * SIGN_RANGES + range];

@@ -29,6 +29,7 @@ void main() {
     float size = smoothstep(0.0, 0.25, aOwn.x * 1.25 - unit(hash_u(aSeed ^ 11u)));
     if (size <= 0.0) return;
     vec3 pos, normal, colour;
+    bool is_blossom = uWood < 0.5 && int(aOwn.z) >= BLOSSOM;
     float shade = 1.0; // after the limit, or the limit takes the roundness out of a cloud
     if (uWood > 0.5) {
         vec3 way = aTo.xyz - aAt.xyz;
@@ -66,7 +67,6 @@ void main() {
         colour = mix(aColour.rgb * vec3(0.18, 0.38, 0.40), aColour.rgb, any * any) * aSign.z * mix(0.45, 1.25, aColour.w);
         // the sunny side of the crown, its shaded one, and the hollows under and between the limbs
         shade = sky_on(ball.z) * crown_light(aTo.w, aColour.w);
-        bool is_blossom = int(aOwn.z) >= BLOSSOM;
         if (is_blossom) { // white and pink petals, here and there the deep pink of a bud or a heart
             vec3 petal = mix(aColour.rgb * vec3(1.0, 0.72, 0.84), vec3(1.0, 0.83, 0.89), any);
             if (unit(hash_u(aSeed ^ 91u)) > 0.90) petal = vec3(0.92, 0.26, 0.44);
@@ -75,22 +75,23 @@ void main() {
         } else if (int(aOwn.z) >= 2 && aTo.w > 0.45 && unit(hash_u(aSeed ^ 77u)) > 0.91) { colour *= vec3(1.5, 1.25, 0.5); shade *= 1.6; } // single leaves with the light in them
         tall *= mix(0.66, 1.0, unit(hash_u(aSeed ^ 31u)));
         vOver = 1.0 - smoothstep(0.58, 0.76, length(aOn.xy) + length(aOn.zw) / aAt.w);
+        if (is_blossom) vOver = 1.01 + vOver; // a thin seam: flowers lie close
         int kind = int(aOwn.z);
         float beat = screen.w * mix(8.0, 14.0, any) + 60.0 * unit(hash_u(aSeed ^ 23u)), blows = sqrt(aOwn.w);
         blows *= 0.65 + 0.35 * sin(0.9 * screen.w + 3.0 * aOn.x + 40.0 * aOwn.y); // eddies go through the crown
         turn += TURNS[kind] * blows * (sin(beat) + 0.5 * sin(1.7 * beat));
         pos += (right.xyz * sin(0.8 * beat) + up.xyz * 0.6 * sin(beat + 1.0)) * CARRIED_M[kind] * blows;
     }
-    vec3 stage = stage_there(pos, normal, aColour.w);
-    if (uWood < 0.5 && int(aOwn.z) >= BLOSSOM) stage = among_petals(stage + (shade_rgb.w > 0.0 ? 0.8 * lamp_light(pos, vec3(0.0, 0.0, -1.0)) : vec3(0.0))); // the lamps shine up through them
+    bool gives = gl_VertexID % 4 > 1; // PERF: only the last corner of each of the two triangles gives its colour
+    vec3 stage = !gives ? vec3(0.0) : is_blossom ? bloom_there(pos, normal, aColour.w) : stage_there(pos, normal, aColour.w);
     vec3 seen = colour * stage * 2.6 * mix(1.0, 0.62, lit_rgb.w);
-    vColour = seen * min(1.0, mix(MOST_NIGHT, uWood < 0.5 && int(aOwn.z) >= BLOSSOM ? MOST_BLOSSOM : MOST_DAY, lit_rgb.w) / max(luminance(seen), 1e-4)) * shade;
+    vColour = seen * min(1.0, mix(MOST_NIGHT, is_blossom ? MOST_BLOSSOM : MOST_DAY, lit_rgb.w) / max(luminance(seen), 1e-4)) * shade;
     if (has_snow() && uWood < 0.5 && unit(hash_u(aSeed ^ 57u)) < smoothstep(0.15, 0.65, normal.z) * smoothstep(0.0, 0.03, snow_lies.y)) // it lies on the crowns
         vColour = snow_light(stage_there(pos, normal, aColour.w), 1.0, normal) * mix(0.55, 1.05, any) * mix(0.6, 1.0, shade);
     // What stands far on this side of her is dark: it frames the picture and does not cover it.
     float from_eye = length(eye.xyz - aAt.xyz) / eye.w;
-    vColour *= mix(uWood < 0.5 && int(aOwn.z) >= BLOSSOM ? 0.75 : 0.16, 1.0, smoothstep(0.50, 0.85, from_eye));
-    vUnder = uWood < 0.5 && int(aOwn.z) >= BLOSSOM ? vColour * vec3(0.42, 0.30, 0.36) : aColour.rgb * 0.012 + vec3(0.0009, 0.0010, 0.0018);
+    vColour *= mix(is_blossom ? 0.75 : 0.16, 1.0, smoothstep(0.50, 0.85, from_eye));
+    vUnder = is_blossom ? vColour * 0.10 : aColour.rgb * 0.012 + vec3(0.0009, 0.0010, 0.0018);
     vGlyph = glyph;
     vAt = corner * vec2(0.5, -0.5) + 0.5;
     vec2 flat_ = corner * vec2(0.25, 0.5) * tall * size;
@@ -108,8 +109,8 @@ flat in float vOver;
 out vec4 outColour;
 void main() {
     float ink = ink_at(vGlyph, vAt);
-    float dark = smoothstep(0.04, 0.22, texture(uGlyphs, vec3(vAt, vGlyph), 1.5).r); // the dark keeps each one apart
-    float cover = max(ink, dark * vOver);
+    float dark = smoothstep(vOver > 1.0 ? 0.14 : 0.04, vOver > 1.0 ? 0.36 : 0.22, texture(uGlyphs, vec3(vAt, vGlyph), 1.5).r); // the dark keeps each one apart
+    float cover = max(ink, dark * min(vOver, 1.0));
     if (cover < 0.1) discard;
     outColour = vec4(mix(vUnder, vColour, ink / cover) * world_left(), cover);
 }

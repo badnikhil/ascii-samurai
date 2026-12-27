@@ -230,7 +230,7 @@ vec3 light_on(vec3 pos, vec3 normal, float open) {
     return direct.rgb * facing * lit + sky.rgb * open * mix(0.35, 1.0, above);
 }
 
-vec3 lamp_light(vec3 pos, vec3 normal); // lamps.glsl
+vec3 lamp_light(vec3 pos, vec3 normal), lamp_through(vec3 pos); // lamps.glsl
 // 1 on the shore of the pond, less in the water
 float pond_at(vec2 xy) {
     if (pond.z <= 0.0) return 9.0;
@@ -331,17 +331,23 @@ float lit_there(vec3 pos) {
     if (any(lessThan(at, vec3(0.01))) || any(greaterThan(at, vec3(0.99)))) return 1.0;
     return mix(1.0, textureLod(uShadowFar, vec3(at.xy, at.z - 0.0012), 0.0), to_light.w);
 }
-vec3 stage_there(vec3 pos, vec3 normal, float open) {
+vec3 unlit_there(vec3 pos, vec3 normal, float open) { // without the lamps
     float faces = clamp(0.45 + 0.75 * dot(normal, to_light.xyz), 0.0, 1.0);
     float lit = lit_there(pos + normal * 0.30) * mix(lit_rgb.w, faces, to_light.w);
-    return mix(shade_rgb.rgb * mix(0.6, 1.0, open), lit_rgb.rgb, max(lit, 0.6 * sky.w)) + lamp_light(pos, normal);
+    return mix(shade_rgb.rgb * mix(0.6, 1.0, open), lit_rgb.rgb, max(lit, 0.6 * sky.w));
 }
+vec3 stage_there(vec3 pos, vec3 normal, float open) { return unlit_there(pos, normal, open) + lamp_light(pos, normal); }
 // 0..1: the sun stands behind that place, and nothing stops it
 float sun_behind(vec3 pos) {
     float along = max(dot(normalize(pos - eye.xyz), to_light.xyz), 0.0);
     return along * along * along * to_light.w * lit_rgb.w;
 }
 // Petals are thin and white: light goes from one through the next, so their shade is pale and hardly blue.
+vec3 among_petals(vec3 stage);
+// a crown in bloom; the lamps shine through it
+vec3 bloom_there(vec3 pos, vec3 normal, float open) {
+    return among_petals(unlit_there(pos, normal, open) + (shade_rgb.w > 0.0 ? 0.8 * lamp_through(pos) : vec3(0.0)));
+}
 vec3 among_petals(vec3 stage) {
     float bright = luminance(stage);
     float warm = smoothstep(0.0, 0.5, (stage.r - stage.b) / max(bright, 1e-4));

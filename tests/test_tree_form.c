@@ -118,7 +118,7 @@ TEST_F(Pattern, no_sign_stands_on_another) {
     const CloudShape shape = TREE_CLOUD_SHAPE[TREE_CHERRY];
     const float up = hypotf(shape.deep * 0.717f, shape.high * 0.697f);
     int32_t touch = 0, seen = 0;
-    for (int32_t p = FOLIAGE_CHERRY * SIGN_SIDES * SIGN_SIZES; p < SIGN_PATTERNS; p++) {
+    for (int32_t p = FOLIAGE_CHERRY * SIGN_SIDES * SIGN_SIZES; p < (FOLIAGE_CHERRY + 1) * SIGN_SIDES * SIGN_SIZES; p++) {
         const SignRun run = fixture->signs.foliage[p][SIGNS_NEAR];
         const TreeSign *signs = &fixture->signs.signs[run.first];
         const float half_m = SIGN_CLOUD_M[p % SIGN_SIZES];

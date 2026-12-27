@@ -20,7 +20,7 @@
 #define PLAN_COLS 700
 #define PLAN_ROWS 520
 
-const float SIGN_CLOUD_M[SIGN_SIZES] = { 0.50f, 0.85f, 1.40f };
+const float SIGN_CLOUD_M[SIGN_SIZES] = { 0.28f, 0.50f, 0.85f, 1.40f };
 
 typedef struct { /* one sign of a spray: which way its stroke goes and how far out it stands */
     float turn_deg, out; /* clockwise from upright; in heights of a letter */
@@ -228,7 +228,7 @@ Foliage tree_signs_foliage(TreeKind kind, bool in_bloom) {
 
 int32_t tree_signs_pattern(Foliage foliage, float side, float half_m) {
     const int32_t third = side < -0.25f ? 0 : side > 0.25f ? 2 : 1;
-    int32_t size = 0; /* the nearest by ratio */
+    int32_t size = foliage >= FOLIAGE_BLOSSOM ? 0 : 1; /* the nearest by ratio */
     while (size + 1 < SIGN_SIZES && half_m * half_m > SIGN_CLOUD_M[size] * SIGN_CLOUD_M[size + 1]) {
         size++;
     }

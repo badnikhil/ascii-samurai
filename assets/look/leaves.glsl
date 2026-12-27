@@ -10,7 +10,7 @@ out vec2 vAt;
 flat out vec3 vColour;
 flat out float vGlyph;
 flat out float vHalf;
-flat out float vFilled; // so bright is the leaf round its letter: a petal is pale all over
+flat out float vBold; // how much thicker its letter is drawn: a petal is one bold sign
 uniform int uFlock; // so many petals are drawn for each one that flies
 const vec3 FLOCK_M = vec3(2.6, 2.6, 1.8);
 const float LEAST_PX = 11.0; // smaller letters are dust
@@ -35,7 +35,7 @@ void main() {
         normal = normal * cos(roll) + cross(along, normal) * sin(roll);
     }
     gl_Position = to_screen * vec4(pos, 1.0);
-    vAt = vec2(0.0); vColour = vec3(0.0); vGlyph = 0.0; vHalf = 0.0; vFilled = is_petal ? 0.78 : 0.12;
+    vAt = vec2(0.0); vColour = vec3(0.0); vGlyph = 0.0; vHalf = 0.0; vBold = is_petal ? 0.20 : 0.0;
     // when time is short fewer lie there; those that go shrink first
     float left = 1.0 - 8.0 * max(unit(hash_u(floatBitsToUint(aAt.x) ^ floatBitsToUint(aAt.y))) - mix(0.55, 1.13, quality[QUALITY_SMALL]), 0.0);
     if (aAlong.w > 0.0) left = 1.0;
@@ -76,7 +76,7 @@ void main() {
         // by moonlight it is as dark as the grass it lies on, and has hardly a colour; a lamp gives it back
         hour = mix(vec3(luminance(hour)) * vec3(0.20, 0.23, 0.30), hour, day) * mix(0.65, 1.0, to_light.w); // nor does it shine in the dusk
         colour = mix(mix(vec3(luminance(colour)), colour, 0.35), colour, day);
-        light = is_petal ? among_petals(hour) : hour;
+        light = is_petal ? among_petals(hour) * mix(1.0 + 1.6 * free, 1.0, day) : hour; // in the air one sees them by night too
         vec3 lamps = (lamp_light(at, out_) + fly_lit(at)) * mix(0.35, 1.0, open);
         colour = mix(colour, aLook.rgb * aLook.rgb, clamp(4.0 * luminance(lamps), 0.0, 1.0));
         light += lamps;
@@ -88,8 +88,9 @@ void main() {
     vColour = light * (colour * 1.15 + 0.22 * gleam) + 0.10 * colour * shade_rgb.rgb;
     float in_sun = smoothstep(0.3, 0.9, luminance(light) / max(luminance(lit_rgb.rgb), 1e-3)) * to_light.w * lit_rgb.w;
     vColour *= mix(0.72, mix(0.90, 1.40, in_sun), free); // brighter in the air only where the sun strikes it
+    if (is_petal) vColour *= 1.0 + 0.9 * free * sun_behind(pos); // it comes through them
     // she stays the brightest, and a leaf is no ember: from here on the glow takes red and gold for a flame
-    vColour *= min(1.0, mix(is_petal ? mix(0.70, 1.0, free) : 0.50, 0.27, smoothstep(0.0, 0.10, shade_rgb.w)) / max(luminance(vColour), 1e-3));
+    vColour *= min(1.0, mix(is_petal ? mix(0.70, 0.85, free) : 0.50, 0.27, smoothstep(0.0, 0.10, shade_rgb.w)) / max(luminance(vColour), 1e-3));
 
     pos += (across * corner.x * 0.25 + along * corner.y * 0.5) * tall;
     gl_Position = to_screen * vec4(pos, 1.0);
@@ -100,7 +101,7 @@ in vec2 vAt;
 flat in vec3 vColour;
 flat in float vGlyph;
 flat in float vHalf;
-flat in float vFilled;
+flat in float vBold;
 out vec4 outColour;
 void main() {
     if (uPass > 0) {
@@ -110,10 +111,9 @@ void main() {
     }
     // the body of the leaf: a dark seam round the letter parts it from what is under it
     float raw = texture(uGlyphs, vec3(vAt, vGlyph), 0.6).r, sharp = clamp(fwidth(raw) * 0.7, 0.08, 0.5);
-    float ink = smoothstep(0.36 - sharp, 0.36 + sharp, raw), dark = smoothstep(0.01, 0.12, raw) * 0.8;
-    if (vFilled > 0.5) dark = smoothstep(0.12, 0.22, textureLod(uGlyphs, vec3(vAt, vGlyph), 3.0).r); // whole, not a ring
+    float ink = smoothstep(0.36 - vBold - sharp, 0.36 - vBold + sharp, raw), dark = smoothstep(0.01, 0.12, raw) * 0.8;
     float cover = max(ink, dark);
     if (cover < 0.05 || vHalf * (vAt.x - 0.5) < 0.0) discard;
-    outColour = vec4(vColour * (vFilled + (1.0 - vFilled) * ink / cover) * world_left(), cover);
+    outColour = vec4(vColour * (0.12 + 0.88 * ink / cover) * world_left(), cover);
 }
 #endif

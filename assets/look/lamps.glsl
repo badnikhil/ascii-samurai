@@ -133,6 +133,16 @@ vec2 lamp_sums(vec3 pos, vec3 normal, vec2 wrap) { // for two things that share 
 float lamp_sum(vec3 pos, vec3 normal, float wrap) { return lamp_sums(pos, normal, vec2(wrap)).x; }
 const float ON_SOIL = 0.30, ON_BLADES = 0.60; // crumbs and blades: some of them face any lamp
 vec3 lamp_light(vec3 pos, vec3 normal) { return lamp_seen(lamp_sum(pos, normal, 0.10)); }
+// Of what light goes through, as petals: it has no side that looks away. PERF: and no shadows, a crown has 100 000 corners
+vec3 lamp_through(vec3 pos) {
+    float sum = 0.0;
+    for (int i = 0; i < lamp_count.x; i++) {
+        vec3 way = lamp_now[i].xyz - pos;
+        float far2 = dot(way, way);
+        if (far2 < LAMP_REACH_M * LAMP_REACH_M) sum += lamp_pool(vec2(lamp_now[i].w * lamp_falls(far2) * (i < LAMPS_WITH_SHADOW && lamp_door[i].z > 0.0 ? DOOR_GLOW : 1.0))).x;
+    }
+    return lamp_seen(sum);
+}
 // the same from lamp_ground.glsl, as far as it reaches; x: on the soil, y: on what stands there.
 vec2 lamp_on_land(vec3 pos) {
     if (lamp_count.x == 0) return vec2(0.0);

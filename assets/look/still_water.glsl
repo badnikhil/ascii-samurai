@@ -13,6 +13,8 @@ float frayed(vec2 place, float deep) { // no bank is straight
 // picture turns round to the sun, and holds the whole sky: at its far end what lies on the horizon, before whoever looks
 // what stands overhead. There the mirror is weakest, as true water is, and one sees into it.
 struct Heaven { vec3 light; float low, near, road; }; // low: 1 in the evening; near: 0 far end .. 1 before the eye; road: of the sun
+// Seen level the cells of water are longer away from the eye, by doubling, so that a sign on it can still be read.
+float cell_stretch(vec3 pos) { return exp2(clamp(floor(log2(0.75 * length(pos - eye.xyz) / max(eye.z - pos.z, 0.01))), 0.0, 5.0)); }
 Heaven sky_shown(vec3 from, vec2 slope) {
     float steep = smoothstep(0.15, 0.60, from.z), low = steep * smoothstep(0.34, 0.10, to_sun.z) * smoothstep(-0.24, -0.08, to_sun.z);
     float near = clamp(0.5 + (from.z + fwd.z) / 0.24, 0.0, 1.0), wide = length(from.xy);
