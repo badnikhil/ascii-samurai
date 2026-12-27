@@ -3,6 +3,7 @@
 // end on the same things: uTops says for each spot round her how high the topmost one is, and what it is.
 #ifdef VERTEX
 uniform int uKind;       // which of the parts in main()
+uniform float uAll;      // so many drops a square has where all of them are shown
 uniform vec4 uTile;      // the south-west corner of a square of rain, from the origin; its side; which one it is
 uniform vec4 uRain;      // mm/h; east and north for each metre down; the ground at her feet, from the origin
 uniform vec4 uEdge;      // the lower edge of a roof, or a crown of leaves: from x, to x, y, z
@@ -62,6 +63,7 @@ void put_letter(float glyph, vec3 pos, float tall_px, float wide, float turn, fl
 }
 // Seen level, what falls far off lies one before the other: all of it would be a white wall.
 float shown_far_off(vec3 pos) { return pow(min(1.15 * max(eye.w, 1.0) / max(dot(pos - eye.xyz, fwd.xyz), 0.1), 1.0), 4.0); }
+bool is_left_out(vec3 pos) { return float(gl_InstanceID) >= uAll * shown_far_off(pos); }
 // a column of signs on the way it came, the lowest the brightest
 void put_streak(vec3 pos, vec3 speed, int letters, float tall_px, float wide, float strong) {
     int nth = gl_VertexID / 4;
@@ -94,7 +96,7 @@ void falling(bool is_streak, bool is_far) {
     vec2 under = top_at(pos.xy);
     if (pos.z < under.x || is_before_room(pos)) return;
     if (is_far && draw() > smoothstep(1.0, 1.4, dot(pos - eye.xyz, fwd.xyz) / dot(her.xyz - eye.xyz, fwd.xyz))) return;
-    if (draw() > shown_far_off(pos)) return;
+    if (is_left_out(pos)) return;
     float begins = clamp(down / FADES_M, 0.0, 1.0);
     bright = mix(0.30, 1.0, bright * bright) * begins;
     // Blades by day are as light as a streak, as large, and in a wind they lean as it does: it is lost before them
@@ -126,7 +128,7 @@ void landing() {
     lottery ^= hash_u(uint(int(floor(turns))));
     vec2 xy = uTile.xy + vec2(draw(), draw()) * uTile.z, top = top_at(xy);
     float strong = draw(), other = draw();
-    if (draw() > shown_far_off(vec3(xy, top.x))) return;
+    if (is_left_out(vec3(xy, top.x))) return;
     uint each = hash_u(lottery + uint(nth) * 101u);
     vec3 pos = vec3(xy, top.x);
     if (is_before_room(pos)) return;

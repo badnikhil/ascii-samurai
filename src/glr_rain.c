@@ -18,6 +18,7 @@
 #define LEVEL_LEAST 0.3f
 #define DRIPS_APART_M 0.09f /* as in rain.glsl */
 #define SEEN_FROM_MM_H 0.02f
+#define SHOWN_WITHIN 1.15f /* times the way to her every drop is shown; as in rain.glsl */
 #define LEAST_KEPT 0.35f /* of the drops in the air and on the ground, when time is short */
 
 /* as in rain.glsl */
@@ -52,12 +53,13 @@ static void upload_tops(const Rain *rain);
 static void set_rain(uint32_t program, const LookScene *look);
 static void draw_part(uint32_t program, Part part, int32_t count);
 static void draw_tiles(uint32_t program, const LookScene *look, float share);
+static void draw_square(uint32_t program, Part part, float all, float shown);
 static void draw_drips(uint32_t program, const LookScene *look);
 static void draw_feet(uint32_t program, const LookScene *look);
 static float how_many(float rate_mm_h);
 static bool is_over(const Rain *rain);
 static float leaves_drips(const RainCover *crown);
-static bool is_in_picture(const LookScene *look, Vec2 corner_m);
+static float shown_in(const LookScene *look, Vec2 corner_m);
 
 void glr_rain_init(void) {
     uint16_t corners[LETTERS_MOST * 6];
@@ -223,16 +225,24 @@ static void draw_tiles(uint32_t program, const LookScene *look, float share) {
         const int32_t ix = first_x + i % (2 * TILES_ASIDE + 1);
         const int32_t iy = first_y + i / (2 * TILES_ASIDE + 1);
         const Vec2 corner = { (float)ix * TILE_M, (float)iy * TILE_M };
-        if (!is_in_picture(look, corner)) {
+        const float shown = shown_in(look, corner);
+        if (shown <= 0) {
             continue;
         }
         glUniform4f(glGetUniformLocation(program, "uTile"), corner.x - look->origin.x,
                     corner.y - look->origin.y, TILE_M, (float)((ix & 255) + (iy & 255) * 256));
-        draw_part(program, VEIL, (int32_t)(MOST[VEIL] * in_air));
-        draw_part(program, STREAKS, (int32_t)(MOST[STREAKS] * kept * much * in_air / signs));
-        draw_part(program, LANDING, (int32_t)(MOST[LANDING] * much));
-        draw_part(program, FAR, (int32_t)(MOST[FAR] * hard * signs));
+        draw_square(program, VEIL, MOST[VEIL] * in_air, shown);
+        draw_square(program, STREAKS, MOST[STREAKS] * kept * much * in_air / signs, shown);
+        draw_square(program, LANDING, MOST[LANDING] * much, shown);
+        draw_square(program, FAR, MOST[FAR] * hard * signs, shown);
     }
+}
+
+/* PERF: far from the eye the shader leaves out all but the first of the drops (is_left_out in
+ * rain.glsl): those that no place of the square shows are not drawn at all. */
+static void draw_square(uint32_t program, Part part, float all, float shown) {
+    glUniform1f(glGetUniformLocation(program, "uAll"), all);
+    draw_part(program, part, (int32_t)(all * shown));
 }
 
 /* ponytail: the edges run east-west, as in rain.c */
@@ -278,10 +288,12 @@ static void draw_feet(uint32_t program, const LookScene *look) {
     }
 }
 
-/* unless all of the square, as high as the rain, lies beyond one side of the picture */
-static bool is_in_picture(const LookScene *look, Vec2 corner_m) {
+/* The share of its drops that the nearest place of the square shows, as shown_far_off in rain.glsl;
+ * 0: all of it, as high as the rain, lies beyond one side of the picture. */
+static float shown_in(const LookScene *look, Vec2 corner_m) {
     const OrbitView *view = &look->camera;
     const float over = look->camera.half_view, across = over * look->aspect;
+    float nearest_m = INFINITY;
     int32_t beyond[4] = { 0 };
     for (int32_t i = 0; i < 8; i++) {
         const Vec3 at = { corner_m.x + ((i & 1) ? TILE_M + SLANTS_M : -SLANTS_M),
@@ -290,12 +302,17 @@ static bool is_in_picture(const LookScene *look, Vec2 corner_m) {
         const Vec3 way = vec3_sub(at, view->eye);
         const float far = vec3_dot(way, view->fwd);
         const float x = vec3_dot(way, view->right), y = vec3_dot(way, view->up);
+        nearest_m = fminf(nearest_m, far);
         beyond[0] += x > far * across;
         beyond[1] += x < -far * across;
         beyond[2] += y > far * over;
         beyond[3] += y < -far * over;
     }
-    return beyond[0] < 8 && beyond[1] < 8 && beyond[2] < 8 && beyond[3] < 8;
+    if (beyond[0] == 8 || beyond[1] == 8 || beyond[2] == 8 || beyond[3] == 8) {
+        return 0;
+    }
+    const float about_m = fmaxf(vec3_len(vec3_sub(view->eye, look->about)), 1);
+    return powf(fminf(SHOWN_WITHIN * about_m / fmaxf(nearest_m, 0.1f), 1), 4);
 }
 
 void glr_rain_shutdown(void) {
