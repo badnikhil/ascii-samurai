@@ -48,6 +48,7 @@ typedef struct {
     float door_near_m; /* the paper is -ahead .. ahead both ways and so far ahead; 0: no door */
     Vec2 squares;
     bool is_in_room; /* walls stop its light in the air too */
+    bool is_fire;    /* an open one, in a room or not */
     bool is_hearth;  /* and what stands before it is a shadow on the paper of the doors */
 } LampLight;
 

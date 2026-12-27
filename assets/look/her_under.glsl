@@ -206,8 +206,13 @@ void main() {
         gleam *= 1.0 - lies;
     }
     if (vStuff == HAIR || vStuff == TAIL) tint = mix(tint, vec3(0.80, 1.02, 1.55), 0.7);
+    // By a fire it is the fire that lights her: her own lamp, the sky and the lanterns give way.
+    vec2 fire = fire_on(vPos, normal);
+    float others = 1.0 - fire.y * mix(0.74, 0.30, lit_rgb.w);
+    tone *= others;
+    gleam *= others;
     // Beside a lamp the lamp leads: warm on its side, and her own steps back.
-    vec3 lamps = 1.4 * lamp_light(vPos, normal);
+    vec3 lamps = 1.4 * lamp_light(vPos, normal) * others;
     float lamp_lit = clamp(luminance(lamps), 0.0, 1.0);
     if (is_robe(vStuff)) lamps = mix(vec3(luminance(lamps)), lamps, 0.95) * mix(0.35, 1.0, fold) * 1.7 / (1.0 + 2.0 * luminance(lamps)); // or white silk beside a fire is one flat patch, the colour of her skin
     tone *= 1.0 - 0.45 * smoothstep(0.02, 0.35, lamp_lit);
@@ -215,11 +220,14 @@ void main() {
     float hatless = vStuff == HAT ? 1.0 : hat_leaves(vPos, vec3(0.0));
     if (vStuff == FACE || vStuff == EYE) hatless *= hatless * hatless * mix(0.01, 1.0, hat_leaves(vPos, key)); // nobody sees a face under it
     seen *= hatless;
+    // it comes from below, under the brim of her hat too
+    seen += (colour + 0.02) * FIRELIGHT * 4.2 * fire.x * mix(0.40, 1.0, fold) * (vStuff == FACE || vStuff == EYE ? 0.35 : 1.0);
     // it is she who stands out, not the men
     vec3 rim = has(RIM) ? rim_light(normal, to_eye, up_, in_open) * mix(1.5, 1.0, near) * (is_bandit(vStuff) ? 0.3 : is_skin(vStuff) ? 0.5 : 1.0) : vec3(0.0);
+    rim *= others;
     seen += (colour + 0.10) * rim;
     seen *= mix(mix(0.85, 1.20, bright), 1.0, near); // far off she leads the eye
-    outLight = vec4(seen, clamp((tone * mix(0.55, 1.0, hour) + gleam) * hatless + luminance(of_eyes) + 0.8 * lamp_lit + 0.7 * luminance(rim) + luminance(lamps_in_it), 0.0, 1.0));
+    outLight = vec4(seen, clamp((tone * mix(0.55, 1.0, hour) + gleam) * hatless + luminance(of_eyes) + 0.8 * lamp_lit + 1.3 * fire.x + 0.7 * luminance(rim) + luminance(lamps_in_it), 0.0, 1.0));
     outForm = vec4(dot(normal, right.xyz), dot(normal, up_), length(eye.xyz - vPos), float(cloth_of(vStuff, vPart)));
 }
 #endif

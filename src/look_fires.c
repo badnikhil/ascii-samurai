@@ -4,7 +4,7 @@
 #include "look_scene.h"
 #include "sim.h"
 
-#define LAMP_PER_M 6.5f     /* how strong a lamp it is for each metre of half its breadth */
+#define LAMP_PER_M 8.0f     /* how strong a lamp it is for each metre of half its breadth */
 #define LAMP_UP 1.1f         /* of the same: so high over the embers */
 #define LAMP_LEAST_UP_M 0.18f
 #define FED_BURSTS_S 0.6f
@@ -19,6 +19,7 @@ int32_t look_fires_collect(LookScene *look, const LookFrom *from, int32_t lamps)
     fires->step = step;
     fires->fire_count = fires->burst_count = 0;
     LookSet stands = { .mesh = look->things };
+    fires->stand_first = look->things.index_count;
     for (int32_t i = 0; i < sim->fires.count && lamps < LOOK_LAMPS; i++) {
         const Fire *fire = &sim->fires.all[i];
         const float up_m = LAMP_LEAST_UP_M + LAMP_UP * fire->wide_m;
@@ -41,6 +42,7 @@ int32_t look_fires_collect(LookScene *look, const LookFrom *from, int32_t lamps)
         }
     }
     look->things = stands.mesh;
+    fires->stand_count = look->things.index_count - fires->stand_first;
     return lamps;
 }
 

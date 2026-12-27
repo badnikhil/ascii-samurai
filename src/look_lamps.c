@@ -39,11 +39,11 @@
  * equally far, to a tenth of a millimetre. */
 #define SLIDES_FROM_M 1e4f
 /* The fire leaps about: what it lights has shadows that move. By eye. */
-#define FIRE_LEAPS_M 0.055f
+#define FIRE_LEAPS_M 0.075f
 #define FIRE_LEAPS_HZ 2.3f
 #define FIRE_BY_DAY 0.45f
 #define FIRE_SHOWS_M 0.25f /* the door is so far open when all of its light comes out */
-#define FIRE_FLICKERS 1.6f /* times what an oil lamp does */
+#define FIRE_FLICKERS 2.2f /* times what an oil lamp does */
 
 #define DOOR_LAMP_IN_M 2.2f /* so far behind the paper stands the lamp in the room */
 #define DOOR_LAMP_UP 0.70f  /* of the paper's height */
@@ -370,7 +370,8 @@ static void shine(LampLight *light, const LookLamps *lamps, const LookSet *set,
     float flicker = look_lamp_flicker(moment->time_s, own);
     light->steady = at.w * moment->dusk;
     light->is_hearth = set->lamp[i].kind == LAMP_HEARTH;
-    if (light->is_hearth || set->lamp[i].kind == LAMP_FIRE) {
+    light->is_fire = light->is_hearth || set->lamp[i].kind == LAMP_FIRE;
+    if (light->is_fire) {
         light->at = vec3_add(light->at, fire_leaps(moment->time_s, own));
         light->steady = at.w * fmaxf(moment->dusk, FIRE_BY_DAY);
         flicker = 1 + FIRE_FLICKERS * (flicker - 1);

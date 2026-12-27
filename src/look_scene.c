@@ -46,6 +46,7 @@ static const Vec2 MOON_HANGS = { 0.068f, -0.075f };
 #define BLINK_SALT 0xb11cu
 #define FALL_MORE_SHOWN 0.6f /* what is there already hides a part of what comes in addition */
 #define FULL_LOAD_N 500.0f
+#define BURNS_LOW 0.40f
 
 /* the longest first: she, the trees, the ground, the men; then the wind and the tiles */
 enum { PART_HER, PART_TREES, PART_GROUND, PART_MEN, PARTS_BESIDES = PART_MEN + 2 };
@@ -412,6 +413,14 @@ static void collect_village(LookScene *look, const Village *village) {
     }
 }
 
+/* How much of the house's inside counts: all of it with her in there. A camera that stands in the
+ * empty room sees the fire burn low. */
+static float seen_within(const LookScene *look, const LookFrom *from) {
+    const Dwelling *house = &from->sim->house;
+    const bool eye_is_in = house->is_there && house_is_inside(house, look->camera.eye);
+    return fmaxf(lerpf(house->prev_within, house->within, from->alpha), eye_is_in ? BURNS_LOW : 0);
+}
+
 static void collect_lamps(LookScene *look, const LookFrom *from) {
     const Sim *sim = from->sim;
     const float alpha = from->alpha;
@@ -430,8 +439,7 @@ static void collect_lamps(LookScene *look, const LookFrom *from) {
                                 .her = look->her,
                                 .door_open_m = lerpf(sim->house.prev_open_m, sim->house.open_m,
                                                      from->alpha),
-                                .within = lerpf(sim->house.prev_within, sim->house.within,
-                                                from->alpha) };
+                                .within = seen_within(look, from) };
     look_lamps_collect(&look->lamps, &look->set, &moment);
     look_river_lanterns_glow(look, &sim->lanterns, fixed, alpha);
     look->lamps.haze = look_lamp_haze(atmosphere_relative_humidity(sim_atmosphere(sim)));

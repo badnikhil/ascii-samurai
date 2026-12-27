@@ -38,6 +38,7 @@ typedef struct { /* what a blade throws up where it meets something hard */
 typedef struct {
     LookFire fire[FIRES_SHOWN];
     int32_t fire_count;
+    int32_t stand_first, stand_count; /* what they stand on: indices of LookScene.things */
     LookBurst burst[FIRE_BURSTS]; /* those of the steps since the last picture */
     int32_t burst_count;
     int32_t step, new_steps; /* of the simulation; and so many since the last picture */

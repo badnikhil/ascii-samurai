@@ -311,7 +311,8 @@ static void draw_shadows(const LookScene *look) {
 }
 
 static void draw_lamp_shadows(const LookScene *look) {
-    const LampMesh set = { L.set.mesh_vao,
+    LampCasters casters;
+    casters.set = (LampMesh){ L.set.mesh_vao,
                            L.set.indices,
                            &look->set.mesh,
                            vec3_sub(look->set.at, look->origin),
@@ -320,14 +321,17 @@ static void draw_lamp_shadows(const LookScene *look) {
     int32_t near_count, far_count; /* the coarse ones are fine enough for a shadow */
     forms_indices(false, &near_count);
     forms_indices(true, &far_count);
-    const LampMesh her = { L.hero.mesh_vao, L.hero.indices, &look->hero,
+    casters.her = (LampMesh){ L.hero.mesh_vao, L.hero.indices, &look->hero,
                            { 0, 0, 0 },     near_count,     far_count };
-    glr_lamps_draw(look, glr_program(PROGRAM_LAMP_SHADOW), &set, &her);
+    casters.stands = (LampMesh){ L.things.mesh_vao,        L.things.indices,
+                                 &look->things,            { 0, 0, 0 },
+                                 look->fires.stand_first, look->fires.stand_count };
+    glr_lamps_draw(look, &casters);
     glBindVertexArray(L.empty_vao);
     glr_lamps_draw_ground(look, glr_program(PROGRAM_LAMP_GROUND));
     const GLuint letters = glr_program(PROGRAM_LETTER_LAMPS);
     glr_lamps_light_letters(look, letters, L.set.letter_vao, L.set.letter_lamps,
-                            look->set.mesh.letter_count, set.from);
+                            look->set.mesh.letter_count, casters.set.from);
     glr_lamps_light_letters(look, letters, L.things.letter_vao, L.things.letter_lamps,
                             look->things.letter_count, (Vec3){ 0, 0, 0 });
     glr_lamps_light_letters(look, letters, L.shore.letter_vao, L.shore.letter_lamps,

@@ -78,7 +78,7 @@ vec3 glowing(int stuff, float any, float facing, vec3 stage, inout float glyph) 
 }
 
 // what set_build.h has laid: its letters bring their brightness
-vec3 seen_in_set(int stuff, float facing, vec3 stage) {
+vec3 seen_in_set(int stuff, float facing, vec3 stage, float by_fire) {
     const vec3 MADE_OF[19] = vec3[](vec3(0.92, 0.88, 0.76), vec3(0.92, 0.86, 0.72), vec3(1.0), vec3(0.50, 0.33, 0.20), vec3(0.24, 0.17, 0.14),
         vec3(0.86, 0.82, 0.74), vec3(0.24, 0.30, 0.46), vec3(0.46, 0.46, 0.20), vec3(0.78, 0.54, 0.19), vec3(0.42, 0.43, 0.48), vec3(0.62, 0.07, 0.05), vec3(0.10, 0.14, 0.42),
         vec3(0.10, 0.26, 0.09), vec3(0.19, 0.36, 0.05), vec3(0.42, 0.53, 0.14), vec3(0.75, 0.16, 0.30), vec3(0.36, 0.22, 0.80), vec3(0.50, 0.42, 0.33), vec3(0.62, 0.78, 0.92));
@@ -90,7 +90,7 @@ vec3 seen_in_set(int stuff, float facing, vec3 stage) {
     if (stuff == SET_WOOD || stuff == SET_TATAMI) seen *= mix(stuff == SET_WOOD ? 2.3 : 3.0, stuff == SET_WOOD ? 0.80 : 1.0, lamps_left());
     if (stuff == SET_BAMBOO || stuff == SET_WATER) seen *= min(1.0, mix(9.0, 0.30, lamps_left()) / max(luminance(seen), 1e-3)); // beside a lamp it would glow as lit paper does
     if (stuff == SET_BAMBOO || stuff == SET_WOOD || stuff == SET_STRAW) seen *= min(1.0, mix(0.50, 9.0, lamps_left()) / max(luminance(seen), 1e-3)); // nor by day: the glow begins at 0.55
-    if (stuff == SET_STONE || stuff == WARM_STONE) seen *= mix(0.55, 1.0, lamps_left()) * min(1.0, 0.24 / max(luminance(seen), 1e-3)); // the sill beside a flame outshone her
+    if (stuff == SET_STONE || stuff == WARM_STONE) seen *= mix(0.55, 1.0, lamps_left()) * min(1.0, mix(0.24, 0.80, by_fire) / max(luminance(seen), 1e-3)); // the sill beside a flame outshone her
     if (stuff == SET_TILE) seen *= mix(0.40, 0.65, lamps_left());
     if (stuff == FLAME) seen = vec3(2.0, 1.1 * min(tone, 1.0), 0.35 * tone * tone) * tone; // the cooler the redder
     return seen;
@@ -115,6 +115,8 @@ void main() {
     vec3 unlit = stage_unlit(pos + aNormal * 0.02, aNormal, open), lamps = lamp_seen(stuff == SHOJI ? 0.0 : aLamps.x);
     unlit += vec3(0.80, 0.90, 1.15) * 0.22 * max(horizon.w, 0.4) * max(facing, 0.0); // the side to the eye is never quite black
     if (under_sky(pos) < 1.0) unlit = unlit * under_sky(pos) + BOUNCED * WARM; // what walls and floor throw back: in her shadow the boards still have their signs
+    float by_fire = fire_on(pos, vec3(0.0)).y;
+    unlit *= 1.0 - by_fire * mix(0.70, 0.0, lit_rgb.w);
     vec3 stage = unlit + (lamps + fly_lit(pos)) * mix(0.35, 1.0, open);
     vec3 still = unlit + lamp_seen_still(aLamps.y) * mix(0.35, 1.0, open); // chooses the sign
     float level = clamp(pow(luminance(still), 0.6) * (0.55 + 0.45 * facing) + 0.24 * (any - 0.5), 0.0, 0.999);
@@ -128,7 +130,7 @@ void main() {
     if (stuff == PAPER || stuff == LAMP || stuff == FIRE) seen = glowing(stuff, any, facing, stage, glyph);
     if (stuff >= SHOJI) { // the letter brings its sign and its brightness: set_build.h
         glyph = aPlace.x;
-        seen = seen_in_set(stuff, facing, stage);
+        seen = seen_in_set(stuff, facing, stage, by_fire);
     }
     if (aNormal.z > 0.3 && (stuff == FLAG || stuff == ROCK || stuff == PLANK || (stuff >= SHOJI && stuff != LANTERN && stuff != FLAME && stuff != SET_TILE))) {
         seen = when_wet(seen, pos, other);

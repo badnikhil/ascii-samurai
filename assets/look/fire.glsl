@@ -7,6 +7,7 @@ uniform float uBack; // the picture is so long before the last step
 out vec2 vOff;       // -1 .. 1 to the right and up
 flat out vec4 vColour;
 flat out float vGlyph; // below 0: a soft puff
+flat out float vNear; // 1: so close that each sign of a flame must be read
 flat out vec3 vToFire; // of smoke: which way its fire lies, right, up and towards the eye; 0: it is light itself
 const vec2 CORNER[6] = vec2[](vec2(-1, -1), vec2(1, -1), vec2(1, 1), vec2(-1, -1), vec2(1, 1), vec2(-1, 1));
 vec3 flame_colour(float heat) { // yellow-white, orange, dark red
@@ -21,6 +22,7 @@ void main() {
     vec2 half_m; // of the sign
     vec3 along = right.xyz, over = up.xyz;
     vToFire = vec3(0.0);
+    vNear = 0.0;
     vGlyph = -1.0;
     vColour = vec4(0.0);
     if (left <= 0.0 || mine > mix(0.35, 1.0, quality[QUALITY_SMALL])) { gl_Position = vec4(0.0, 0.0, 2.0, 1.0); return; }
@@ -43,6 +45,8 @@ void main() {
             half_m = vec2(0.10, 0.16) * tall * mix(1.0, 0.6, h);
             vColour = vec4(colour * 0.075, 0.0);
         } else {
+            vNear = smoothstep(200.0, 420.0, 1.0 / px_m);
+            if (unit(hash_u(own ^ 5u)) < 0.72 * vNear) { gl_Position = vec4(0.0, 0.0, 2.0, 1.0); return; }
             float size = max(0.030 + 0.022 * tall, 6.5 * px_m) * mix(1.1, 0.8, h);
             half_m = vec2(0.6, 1.0) * size;
             vColour = vec4(colour * mix(0.45, 1.25, unit(hash_u(own))), 0.85); // one sign covers the next, or they would add up to paint
@@ -56,7 +60,7 @@ void main() {
         vec3 lit = vec3(0.92, 0.98, 1.10) * luminance(lit_rgb.rgb) * mix(0.35, 0.8, lit_rgb.w) + WARM * 2.2 * is.x * (0.85 + 0.15 * sin(screen.w * 13.0 + float(f))) / (far2 + 0.35);
         float thick = smoothstep(0.0, 0.12, old) * left * sqrt(left);
         half_m = is_puff ? vec2(0.22 + 0.55 * old) * min(0.35 + 1.6 * fire.w, 1.0) : vec2(0.6, 1.0) * max(wide, 6.0 * px_m) * (is.z > 0.0 ? 0.4 : 0.7);
-        vColour = vec4(mix(vec3(0.42, 0.42, 0.45), vec3(0.75), is.y) * lit * world_left(), 1.0) * thick * (is_puff ? 0.13 : 0.34);
+        vColour = vec4(mix(vec3(0.42, 0.42, 0.45), vec3(0.75), is.y) * lit * world_left(), 1.0) * thick * (is_puff ? 0.13 : is.z > 0.0 ? 0.20 : 0.34);
         if (!is_puff) vGlyph = one_of(FOUR(94, 8, 9, 83), own >> 3); // ~ ( ) s
         vToFire = vec3(dot(way, right.xyz), dot(way, up.xyz), -dot(way, fwd.xyz)) / sqrt(far2);
     }
@@ -67,6 +71,7 @@ void main() {
 in vec2 vOff;
 flat in vec4 vColour;
 flat in float vGlyph;
+flat in float vNear;
 flat in vec3 vToFire;
 out vec4 outColour;
 void main() {
@@ -75,6 +80,11 @@ void main() {
     if (vGlyph < 0.0) { // a ball of smoke is bright on the side of the fire
         ink = round_ * round_;
         colour *= 1.0 + 0.9 * dot(vec3(vOff, sqrt(round_)), vToFire);
+    }
+    if (vNear > 0.0) { // a dark red edge round the sign parts it from those behind it
+        float round_it = smoothstep(0.02, 0.30, textureLod(uGlyphs, vec3(vec2(vOff.x, -vOff.y) * 0.5 + 0.5, vGlyph), 3.0).r) * 0.75 * vNear;
+        colour = mix(vec3(0.16, 0.020, 0.0), colour, ink);
+        ink = max(ink, round_it);
     }
     if (ink < 0.01) discard;
     outColour = vec4(colour, vColour.a) * ink;

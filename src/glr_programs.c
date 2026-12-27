@@ -125,6 +125,7 @@ static const char *const PROGRAMS[PROGRAM_COUNT] = {
     [PROGRAM_VILLAGE] = "village",
     [PROGRAM_SMOKE] = "smoke",
     [PROGRAM_LAMP_SHADOW] = "lamp_shadow",
+    [PROGRAM_LAMP_SHADOW_VILLAGE] = "lamp_shadow",
     [PROGRAM_LAMP_GROUND] = "lamp_ground",
     [PROGRAM_LETTER_LAMPS] = "letter_lamps",
     [PROGRAM_FALL_ROCK] = "fall_rock",
@@ -148,6 +149,7 @@ static const char *const PROGRAMS[PROGRAM_COUNT] = {
  * costs all of them, for the card keeps room for what is in it. */
 static const char *const DEFINED[PROGRAM_COUNT] = {
     [PROGRAM_MESH_SHADOW] = "#define DEPTH_ONLY\n",
+    [PROGRAM_LAMP_SHADOW_VILLAGE] = "#define VILLAGE\n",
     [PROGRAM_LAND_SHADOW] = "#define DEPTH_ONLY\n",
     [PROGRAM_TREE_BODY] = "#define RAGGED\n",
     [PROGRAM_TREE_SHADOW] = "#define DEPTH_ONLY\n",
