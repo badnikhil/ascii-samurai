@@ -12,6 +12,7 @@
 #include "cloth.h"
 #include "cut.h"
 #include "skeleton.h"
+#include "terrain.h"
 #include "vec.h"
 #include "wind.h"
 
@@ -65,6 +66,7 @@ typedef struct { /* one that moves */
 
 typedef struct { /* what it hangs in */
     const WindField *wind;
+    const Terrain *land;  /* on it lies what was cut off a pole or a line; NULL: level, at floor_m */
     float wet;            /* 0..1: what stands in the open */
     const Skeleton *body; /* NULL: she is not near */
     bool has_hat;

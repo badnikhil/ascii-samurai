@@ -157,7 +157,7 @@ static void choose_awake(LookHangings *hangings, const LookScene *look, const Si
 }
 
 static HangingAir air_of(const Sim *sim) {
-    return (HangingAir){ .wind = &sim->wind, .wet = sim->wetness.open.soft };
+    return (HangingAir){ .wind = &sim->wind, .land = &sim->terrain, .wet = sim->wetness.open.soft };
 }
 
 /* the way of her blade in one of the last steps; back: 0 the newest */

@@ -112,10 +112,12 @@ void main() {
     // light from this side, and through thin cloth from the other
     vec3 stage = stage_of(vPos + normal * 0.03, normal);
     float thin = vStuff == INDIGO ? 0.06 : is_cloth_ ? 0.30 : 0.0;
+    if (is_cloth_) thin = mix(thin, 0.80, by_bolt()); // before a bolt even heavy cotton is a lit window
     if (thin > 0.1) stage = max(stage, mix(stage, stage_of(vPos - normal * 0.03, -normal), thin));
     float faces = abs(dot(normal, fwd.xyz)), folds = 0.55 + 0.45 * dot(normal, normalize(vec3(-0.55, -0.25, 0.80)));
     stage = (stage + mix(vec3(0.10, 0.12, 0.16), vec3(0.62, 0.60, 0.57), lit_rgb.w) * (0.35 + 0.65 * faces)) * mix(0.45, 1.15, folds);
 
+    stage *= 1.0 + 1.4 * by_bolt(); // the eye has no time to get used to it
     float ink = glyph_ink(glyph, q - cell, dx_m / step_m, dy_m / step_m, 0.35);
     vec3 wetted = wet_colour(colour, vWet, 0.30);
     vec3 sign = wetted * uneven * stage * mix(1.30, 0.75, lit_rgb.w) * mix(1.0, 0.62, white);

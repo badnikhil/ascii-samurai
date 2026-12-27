@@ -53,6 +53,11 @@
 
 #define HOLDS_WATER 1.4f /* soaked cotton, as a share of its own mass */
 #define ON_FLOOR_M 0.02f
+/* The grass under fallen cloth is pressed together, here more and there less: that also gives the
+ * heap its creases, for cloth does not meet cloth. */
+#define PRESSED_GRASS_M 0.09f
+#define CREASE_M 0.17f
+#define GRASS_SEED 0x68656170u
 
 #define HER_REACH_M 2.4f     /* from the middle of a rod: farther off she touches nothing of it */
 #define HER_CLOTHES_M 0.045f /* her sleeves and robe lie between */
@@ -120,7 +125,8 @@ static void swing_rope(HungCloth *hung, float dt_s);
 static void turn_bar(HungCloth *hung);
 static void solids_of_her(BodySolids *out, const HangingAir *air, Vec3 origin, float way);
 static bool is_near(const HungCloth *hung, const Skeleton *body);
-static void lie_on_floor(HungCloth *hung);
+static float lies_at(const HungCloth *hung, const Terrain *land, Vec3 node);
+static void lie_on_floor(HungCloth *hung, const Terrain *land);
 
 static Vec3 along_rod(const Hanging *what) {
     return (Vec3){ cosf(what->turn_rad), sinf(what->turn_rad), 0 };
@@ -310,7 +316,7 @@ void hanging_step(HungCloth *hung, const HangingAir *air, float dt_s) {
                                &solids[i % 2], now);
             }
         }
-        lie_on_floor(hung);
+        lie_on_floor(hung, air->land);
         cloth_end_substep(cloth, dt_s);
     }
 }
@@ -340,12 +346,30 @@ static bool is_near(const HungCloth *hung, const Skeleton *body) {
     return hypotf(off.x, off.y) < HER_REACH_M;
 }
 
-static void lie_on_floor(HungCloth *hung) {
-    const float floor_m = hung->what.floor_m - hung->origin.z + ON_FLOOR_M;
-    for (int32_t i = 0; i < hung->cloth.node_count; i++) {
-        const Vec3 at = hung->cloth.pos[i];
-        if (at.z < floor_m) {
-            cloth_push_out(&hung->cloth, i, (Vec3){ at.x, at.y, floor_m }, (Vec3){ 0, 0, 0 });
+/* the height, from the origin, at which cloth comes to rest under or over a node */
+static float lies_at(const HungCloth *hung, const Terrain *land, Vec3 node) {
+    const Hanging *what = &hung->what;
+    if (what->tall_m <= 0) { /* before a house: on its floor */
+        return what->floor_m - hung->origin.z + ON_FLOOR_M;
+    }
+    const float x = hung->origin.x + node.x, y = hung->origin.y + node.y;
+    const float ground_m = land ? terrain_height(land, x, y) : what->floor_m;
+    const float grass_m = PRESSED_GRASS_M * noise2(x / CREASE_M, y / CREASE_M, GRASS_SEED);
+    return ground_m - hung->origin.z + ON_FLOOR_M + grass_m;
+}
+
+static void lie_on_floor(HungCloth *hung, const Terrain *land) {
+    for (int32_t p = 0; p < hung->cloth.piece_count; p++) {
+        const ClothPiece *piece = &hung->cloth.pieces[p];
+        if (piece->held_rows > 0) { /* it hangs clear of the ground */
+            continue;
+        }
+        for (int32_t i = piece->first; i < piece->first + piece->cols * piece->rows; i++) {
+            const Vec3 at = hung->cloth.pos[i];
+            const float rests_m = lies_at(hung, land, at);
+            if (at.z < rests_m) {
+                cloth_push_out(&hung->cloth, i, (Vec3){ at.x, at.y, rests_m }, (Vec3){ 0, 0, 0 });
+            }
         }
     }
 }
