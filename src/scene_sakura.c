@@ -2,16 +2,18 @@
  * stone lanterns. A path runs under the branches on the north bank. */
 #include <math.h>
 #include <stdio.h>
+#include <stdlib.h>
 
 #include "hash.h"
 #include "lane_garden.h"
 #include "scene_list.h"
 #include "set_build.h"
+#include "tree_form.h"
 
 /* metres from the middle of the scene; the canal runs from west to east */
 #define MIDDLE_M { 64.0f, 64.0f }
 #define CANAL_HALF_M 2.6f
-#define CANAL_LONG_M 62.0f /* a very long pond: its ends lie outside the picture */
+#define CANAL_LONG_M 46.0f /* a very long pond; trees stand before its ends */
 #define CANAL_DEEP_M 0.7f
 #define WATER_UNDER_M 0.05f /* the edge, as WATER_M in common.glsl */
 #define PATH_Y_M 5.9f
@@ -28,7 +30,6 @@
 #define BREEZE_MPS { 3.2f, 1.2f }
 #define GUST_FROM_M 12.0f
 #define LAWN_CM 9
-#define EDGE_M 0.13f /* the stones of the banks: higher than she steps */
 
 typedef struct { /* a row of trees: its line, where it begins, and how it leans to the water */
     Vec2 from_m;
@@ -36,25 +37,37 @@ typedef struct { /* a row of trees: its line, where it begins, and how it leans 
     float size; /* 1: an old tree */
     int32_t count;
     bool goes_north; /* across the canal, behind its end; the others go east */
-    bool weeps;      /* one in WEEPING_EVERY; over the path they would hang into it */
+    int32_t weeps_from; /* this one and every WEEPING_EVERY after it; over the path they would
+                         * hang into it. NONE_WEEPS: none */
 } Row;
+#define WEEPING_EVERY 3
+#define NONE_WEEPS 99
 static const Row ROWS[] = {
     /* over the path and the water */
-    { { -36.5f, 3.95f }, 6.6f, -1.3f, 2.5f, 1, 12, false, false },
-    { { -37.0f, 8.4f }, 6.9f, -0.5f, 2.5f, 1, 11, false, false },
-    { { -36.0f, -4.3f }, 6.8f, 1.2f, 2.5f, 1, 11, false, false },
+    { { -36.5f, 3.95f }, 6.6f, -1.3f, 2.5f, 1, 12, false, NONE_WEEPS },
+    { { -37.0f, 8.4f }, 6.9f, -0.5f, 2.5f, 1, 11, false, NONE_WEEPS },
+    { { -36.0f, -4.3f }, 6.8f, 1.2f, 2.5f, 1, 11, false, 0 },
     /* behind them */
-    { { -37.0f, -10.5f }, 7.4f, 0, 2.2f, 1, 11, false, true },
-    { { -37.0f, 15.0f }, 7.8f, 0, 2.2f, 1, 10, false, true },
+    { { -37.0f, -10.5f }, 7.4f, 0, 2.2f, 1, 11, false, 1 },
+    { { -37.0f, 15.0f }, 7.8f, 0, 2.2f, 1, 10, false, 1 },
     /* round it all; and low bushes, which hide where the lawn ends */
-    { { -43.0f, -15.0f }, 5.2f, 0, 1.6f, 1, 8, true, false },
-    { { 43.0f, -15.0f }, 5.2f, 0, 1.6f, 1, 8, true, false },
-    { { -31.0f, 19.0f }, 2.5f, 0, 0, 0.36f, 25, false, false },
-    { { -31.0f, -14.5f }, 2.5f, 0, 0, 0.36f, 25, false, false },
-    { { -31.0f, -14.0f }, 2.5f, 0, 0, 0.36f, 14, true, false },
-    { { 31.0f, -14.0f }, 2.5f, 0, 0, 0.36f, 14, true, false },
+    { { -49.0f, -15.0f }, 4.6f, 0, 1.6f, 1, 9, true, NONE_WEEPS },
+    { { 49.0f, -15.0f }, 4.6f, 0, 1.6f, 1, 9, true, NONE_WEEPS },
+    { { -46.0f, 19.0f }, 2.5f, 0, 0, 0.36f, 38, false, NONE_WEEPS },
+    { { -46.0f, -14.5f }, 2.5f, 0, 0, 0.36f, 38, false, NONE_WEEPS },
+    { { -46.8f, -14.0f }, 1.9f, 0, 0, 0.40f, 18, true, NONE_WEEPS },
+    { { 46.8f, -14.0f }, 1.9f, 0, 0, 0.40f, 18, true, NONE_WEEPS },
 };
-#define WEEPING_EVERY 3
+#define ROW_COUNT ((int32_t)(sizeof ROWS / sizeof ROWS[0]))
+#define ROWS_WITH_PROPS 2 /* those along the path */
+
+/* old limbs that reach over the path are held up by posts beside it */
+#define PROPS_MAX 24
+#define PROP_HALF_M 0.045f
+#define PROP_FROM_PATH_M 1.15f /* from its middle */
+#define PROP_TO_PATH_M 2.0f
+#define PROP_LIMB_M 0.05f /* a limb at least so thick, its radius */
+#define PROP_FROM_TRUNK_M 1.5f
 
 #define LAMP_STRENGTH 4.0f /* it reaches up into the crowns */
 #define LANTERNS 11
@@ -64,13 +77,15 @@ static const Vec2 LANTERNS_M[LANTERNS] = { { -26.6f, 7.5f },  { -20.6f, 4.35f },
                                            { -7.2f, -4.4f },  { 4.5f, -4.4f } };
 
 static void setup(Sim *sim);
+static bool tree_at(int32_t row, int32_t nth, Tree *out);
+static int32_t props_of_limbs(Vec3 tops[PROPS_MAX]);
 static void plant(Sim *sim, Vec2 middle);
 static void sow(Sim *sim, Vec2 middle);
 static void add_bridge(Sim *sim, Vec3 at);
-static void add_banks(Sim *sim, Vec3 at);
 static void dress(LookSet *set);
 static void dress_bridge(LookSet *set);
 static void dress_shore(LookSet *set);
+static void dress_props(LookSet *set);
 static float bridge_up_m(float y_m);
 static bool paved_at(Vec2 at_m, FootingKind *out_kind);
 static void on_key(Sim *sim, int32_t key);
@@ -98,8 +113,14 @@ static void setup(Sim *sim) {
         colliders_add(&sim->colliders, &post, &SURFACE_STONE);
     }
     add_bridge(sim, (Vec3){ middle.x, middle.y, ground_m });
-    add_banks(sim, (Vec3){ middle.x, middle.y, ground_m });
     plant(sim, middle);
+    Vec3 props[PROPS_MAX];
+    for (int32_t i = props_of_limbs(props) - 1; i >= 0; i--) {
+        const Shape post =
+            shape_post((Vec3){ middle.x + props[i].x, middle.y + props[i].y, ground_m },
+                       PROP_HALF_M, props[i].z);
+        colliders_add(&sim->colliders, &post, &SURFACE_WOOD);
+    }
     sow(sim, middle);
     koi_live_in(&sim->koi, (KoiPond){ .middle_m = middle,
                                       .half_m = { CANAL_LONG_M, CANAL_HALF_M },
@@ -120,30 +141,12 @@ static void on_key(Sim *sim, int32_t key) {
 }
 
 static void plant(Sim *sim, Vec2 middle) {
-    for (size_t r = 0; r < sizeof ROWS / sizeof ROWS[0]; r++) {
-        for (int32_t i = 0; i < ROWS[r].count; i++) {
-            const uint32_t seed = hash2_u32(i, (int32_t)r, 77);
-            const float along_m =
-                ROWS[r].apart_m * ((float)i + 0.4f * (hash_unit(0, 0, seed) - 0.5f));
-            const float aside_m = 0.6f * (hash_unit(1, 0, seed) - 0.5f);
-            const Vec2 off =
-                vec2_add(ROWS[r].from_m, ROWS[r].goes_north ? (Vec2){ aside_m, along_m }
-                                                            : (Vec2){ along_m, aside_m });
-            const Vec2 at = vec2_add(middle, off);
-            const bool weeps = ROWS[r].weeps && i % WEEPING_EVERY == 1;
-            const float old = hash_unit(2, 0, seed);
-            const Tree tree = { .foot = { at.x, at.y, terrain_height(&sim->terrain, at.x, at.y) },
-                                .height_m = ROWS[r].size * lerpf(6.2f, 7.6f, old),
-                                .trunk_m = ROWS[r].size * lerpf(0.21f, 0.30f, old),
-                                .crown_m = ROWS[r].size * lerpf(3.7f, 4.5f, old),
-                                .crown_base_m = ROWS[r].crown_from_m + 0.4f * hash_unit(3, 0, seed),
-                                .seed = seed,
-                                .kind = weeps ? TREE_WEEPING : TREE_CHERRY,
-                                .leans_m = { 0, ROWS[r].leans_m *
-                                                    lerpf(0.6f, 1.4f, hash_unit(4, 0, seed)) } };
-            const bool in_the_way =
-                fabsf(off.x - BRIDGE_X_M) < BRIDGE_HALF_M + 0.8f && fabsf(off.y) < PATH_Y_M;
-            if (!in_the_way && fabsf(off.y) > CANAL_HALF_M + 0.6f) {
+    for (int32_t row = 0; row < ROW_COUNT; row++) {
+        for (int32_t i = 0; i < ROWS[row].count; i++) {
+            Tree tree;
+            if (tree_at(row, i, &tree)) {
+                const Vec2 at = vec2_add(middle, (Vec2){ tree.foot.x, tree.foot.y });
+                tree.foot = (Vec3){ at.x, at.y, terrain_height(&sim->terrain, at.x, at.y) };
                 trees_add(&sim->trees, &tree);
             }
         }
@@ -151,6 +154,59 @@ static void plant(Sim *sim, Vec2 middle) {
     if (!trees_settle(&sim->trees, &sim->colliders)) {
         fprintf(stderr, "scene sakura: not every tree is solid\n");
     }
+}
+
+/* Its foot from the middle of the scene. False where the bridge or the water is. */
+static bool tree_at(int32_t row, int32_t nth, Tree *out) {
+    const Row *r = &ROWS[row];
+    const uint32_t seed = hash2_u32(nth, row, 77);
+    const float along_m = r->apart_m * ((float)nth + 0.4f * (hash_unit(0, 0, seed) - 0.5f));
+    const float aside_m = 0.6f * (hash_unit(1, 0, seed) - 0.5f);
+    const Vec2 at = vec2_add(r->from_m, r->goes_north ? (Vec2){ aside_m, along_m }
+                                                      : (Vec2){ along_m, aside_m });
+    const bool weeps = nth >= r->weeps_from && (nth - r->weeps_from) % WEEPING_EVERY == 0;
+    const float old = hash_unit(2, 0, seed);
+    *out = (Tree){ .foot = { at.x, at.y, 0 },
+                   .height_m = r->size * lerpf(6.2f, 7.6f, old),
+                   .trunk_m = r->size * lerpf(0.30f, 0.42f, old),
+                   .crown_m = r->size * lerpf(3.9f, 4.8f, old),
+                   .crown_base_m = r->crown_from_m + 0.4f * hash_unit(3, 0, seed),
+                   .seed = seed,
+                   .kind = weeps ? TREE_WEEPING : TREE_CHERRY,
+                   .leans_m = { 0, r->leans_m * lerpf(0.6f, 1.4f, hash_unit(4, 0, seed)) } };
+    const bool at_bridge =
+        fabsf(at.x - BRIDGE_X_M) < BRIDGE_HALF_M + 0.8f && fabsf(at.y) < PATH_Y_M;
+    const bool in_water = fabsf(at.y) < CANAL_HALF_M + 0.6f && fabsf(at.x) < CANAL_LONG_M;
+    return !at_bridge && !in_water;
+}
+
+/* where a post stands, and how high: under the first thick piece of a limb that comes by there */
+static int32_t props_of_limbs(Vec3 tops[PROPS_MAX]) {
+    TreeForm *form = malloc(sizeof *form);
+    int32_t count = 0;
+    for (int32_t row = 0; form && row < ROWS_WITH_PROPS; row++) {
+        for (int32_t i = 0; i < ROWS[row].count; i++) {
+            Tree tree;
+            if (!tree_at(row, i, &tree)) {
+                continue;
+            }
+            tree_form(&tree, form);
+            bool has_one = false;
+            for (int32_t w = 0; w < form->wood_count && count < PROPS_MAX && !has_one; w++) {
+                const TreeWood *limb = &form->wood[w];
+                const Vec3 at = vec3_add(tree.foot, limb->to);
+                const float from_path = fabsf(at.y - PATH_Y_M);
+                has_one = limb->to_m > PROP_LIMB_M && limb->to_swing > 0 &&
+                          from_path > PROP_FROM_PATH_M && from_path < PROP_TO_PATH_M &&
+                          hypotf(limb->to.x, limb->to.y) > PROP_FROM_TRUNK_M;
+                if (has_one) {
+                    tops[count++] = (Vec3){ at.x, at.y, at.z - limb->to_m };
+                }
+            }
+        }
+    }
+    free(form);
+    return count;
 }
 
 /* a mown lawn, and the bare path with a way to the bridge */
@@ -165,7 +221,7 @@ static void sow(Sim *sim, Vec2 middle) {
         const bool on_path = fabsf(at.y - PATH_Y_M - winds_m) < PATH_HALF_M;
         const bool to_bridge =
             fabsf(at.x - BRIDGE_X_M) < 0.9f && at.y > CANAL_HALF_M && at.y < PATH_Y_M;
-        const bool behind_bushes = fabsf(at.x) > 32 || at.y > 20 || at.y < -15.5f;
+        const bool behind_bushes = fabsf(at.x) > 47 || at.y > 20 || at.y < -15.5f;
         if (on_path || to_bridge || behind_bushes || fabsf(at.y) < CANAL_HALF_M + 0.3f) {
             grass_make_bare(grass, cell);
             continue;
@@ -200,25 +256,13 @@ static void add_bridge(Sim *sim, Vec3 at) {
     }
 }
 
-/* along the water, open at the bridge */
-static void add_banks(Sim *sim, Vec3 at) {
-    const float west = -CANAL_LONG_M, east = CANAL_LONG_M;
-    const float ends[] = { west, BRIDGE_X_M - BRIDGE_HALF_M, BRIDGE_X_M + BRIDGE_HALF_M, east };
-    for (int32_t i = 0; i < 4; i++) {
-        const float from = ends[i / 2 * 2], to = ends[i / 2 * 2 + 1];
-        const float y = (i % 2 ? 1.0f : -1.0f) * (CANAL_HALF_M + 0.1f);
-        const Shape edge = shape_wall((Vec3){ at.x + 0.5f * (from + to), at.y + y, at.z },
-                                      (Vec2){ 0.5f * (to - from), 0.1f }, EDGE_M);
-        colliders_add(&sim->colliders, &edge, &SURFACE_STONE);
-    }
-}
-
 static void dress(LookSet *set) {
     const Vec2 middle = MIDDLE_M;
     set->at = (Vec3){ middle.x, middle.y, 0 };
     set->pond = (Vec4){ 0, 0, CANAL_LONG_M, CANAL_HALF_M };
     dress_bridge(set);
     dress_shore(set);
+    dress_props(set);
     for (int32_t i = 0; i < LANTERNS; i++) {
         garden_stone_lantern(set, (Vec3){ LANTERNS_M[i].x, LANTERNS_M[i].y, 0 });
         set->lamps[set->lamp_count - 1].w = LAMP_STRENGTH;
@@ -286,6 +330,21 @@ static void dress_shore(LookSet *set) {
                               1000 + nth);
         }
         x += 1.05f * half;
+    }
+}
+
+/* a post and the short bar on it that the limb lies on */
+static void dress_props(LookSet *set) {
+    static const SetWeave POST = { "|!|)", SET_WOOD, { 0.034f, 0.075f }, 1.6f, 0.30f };
+    static const SetWeave BAR = { "=-=~", SET_WOOD, { 0.050f, 0.070f }, 1.6f, 0.30f };
+    Vec3 tops[PROPS_MAX];
+    for (int32_t i = props_of_limbs(tops) - 1; i >= 0; i--) {
+        const Vec3 at = tops[i];
+        const float half = PROP_HALF_M;
+        set_box(set, (Vec3){ at.x - half, at.y - half, 0 },
+                (Vec3){ at.x + half, at.y + half, at.z - 0.09f }, &POST, &POST);
+        set_box(set, (Vec3){ at.x - 0.28f, at.y - half, at.z - 0.09f },
+                (Vec3){ at.x + 0.28f, at.y + half, at.z }, &BAR, &BAR);
     }
 }
 

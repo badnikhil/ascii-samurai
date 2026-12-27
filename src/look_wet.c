@@ -6,6 +6,7 @@
 
 #define GRASS_HIDES 20 /* units of water for each step of cover: thin grass hides a puddle too */
 #define CUT_SHOWS (UINT8_MAX / 8) /* share cut off: mown to the eye, as in low_grass */
+#define CANAL_HALF_M 20.0f        /* is_canal in common.glsl */
 #define POND_UNDER_LAND_M 0.05f   /* WATER_M in common.glsl */
 
 static LookWet wet_cell(uint32_t water, uint32_t cover);
@@ -16,10 +17,9 @@ static void round_off(LookWet *wet, int32_t stride);
 void look_wet_collect(LookScene *look, const Puddles *puddles, const Grass *grass) {
     const Vec4 pond = look->set.pond;
     const Vec2 her = { look->her.x, look->her.y };
-    const Vec2 at = pond.z > 0 ? (Vec2){ look->set.at.x + pond.x, look->set.at.y + pond.y } : her;
-    look->mirror_m = look->has_fresh && pond.z <= 0 ? look->fresh_m
-                                                    : terrain_height(look->terrain, at.x, at.y) -
-                                                          (pond.z > 0 ? POND_UNDER_LAND_M : 0);
+    look->mirror_m = pond.z > 0       ? look_pond_level_m(look)
+                     : look->has_fresh ? look->fresh_m
+                                       : terrain_height(look->terrain, her.x, her.y);
     look->is_wet = look->has_puddles = false;
     memset(look->wet, 0, LOOK_NEAR_CELLS * sizeof *look->wet);
     const GroundRect awake = look->grass.awake, rect = ground_clip(puddles->grid, awake);
@@ -41,6 +41,16 @@ void look_wet_collect(LookScene *look, const Puddles *puddles, const Grass *gras
         round_off(look->wet, GROUND_ACTIVE_COLS);
     }
     look->has_mirror = pond.z > 0 || look->has_puddles || look->has_fresh;
+}
+
+bool look_has_canal(const LookScene *look) {
+    return look->set.pond.z > CANAL_HALF_M;
+}
+
+float look_pond_level_m(const LookScene *look) {
+    const LookSet *set = &look->set;
+    return terrain_height(look->terrain, set->at.x + set->pond.x, set->at.y + set->pond.y) -
+           POND_UNDER_LAND_M;
 }
 
 static LookWet wet_cell(uint32_t water, uint32_t cover) {

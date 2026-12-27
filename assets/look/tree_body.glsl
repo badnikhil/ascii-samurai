@@ -52,9 +52,10 @@ void main() {
     vPlane = vec2(dot(pos - aAt.xyz, right.xyz), dot(pos - aAt.xyz, up.xyz));
     vLight = vec3(0.0);
     vFacing = uWood > 0.5 ? 1.0 : dot(vOn, normalize(vec3(0.0, -length(fwd.xy) / aTo.x, -fwd.z / aTo.y)));
-    gl_Position = (uPass == 0 ? to_screen : to_shadow[max(uPass, 1) - 1]) * vec4(pos, 1.0);
+    gl_Position = uPass == 0 ? to_screen * vec4(mirrored(pos), 1.0) : to_shadow[uPass - 1] * vec4(pos, 1.0);
     vPxPerM = screen.z / max(length(eye.xyz - aAt.xyz), 0.5);
     vec3 stage = uPass > 0 ? vec3(0.0) : vFilled > 0.0 ? bloom_there(pos, normal, aColour.w) : stage_there(pos, normal, aColour.w);
+    if (uPass == 0 && vFilled > 0.0) stage += 0.6 * glows_through(pos, 0.5);
     if (uPass == 0) vLight = stage * mix(0.55, 1.1, aColour.w) * (uWood > 0.5 ? 1.0 : mix(sky_on(vOn.z) * crown_light(aTo.w, aColour.w), 1.0, 0.5 * vFilled)) * mix(vFilled > 0.0 ? 0.75 : 0.16, 1.0, smoothstep(0.50, 0.85, length(eye.xyz - aAt.xyz) / eye.w)); // as in tree_signs.glsl
 }
 #else
@@ -72,19 +73,25 @@ uniform float uWood;
 void main() {
     if (uWood < 0.5) { // light falls through: holes
         ivec3 cell = ivec3(floor(vOn * 6.5 + vOwn * 40.0));
-        if (unit(hash_at(cell.xy, uint(cell.z + 64))) < 0.36) discard;
+        float open = vFilled > 0.0 ? mix(1.0, 0.36, smoothstep(TREE_BLOOM_CASTS_FROM, 2.0 * TREE_BLOOM_CASTS_FROM, to_light.z)) : 0.36; // a low sun comes through thin petals
+        if (unit(hash_at(cell.xy, uint(cell.z + 64))) < open) discard;
     }
 }
 #else
 out vec4 outColour;
+const float LEAST_CELL_PX = 9.0; // a smaller sign is a blot
 const float CELL_M[3] = float[](0.088, 0.070, 0.062), TURN[3] = float[](0.42, -0.55, 0.12);
 
 void main() {
+    if (uMirror > 0.0) { // plain: the water lays signs over it (rays.glsl)
+        outColour = vec4(vColour * vLight * (uWood > 0.5 ? 0.20 : 0.85) * world_left(), 1.0);
+        return;
+    }
     vec3 dark = vec3(0.0009, 0.0010, 0.0018); // as deep water: nothing is blacker
     vec3 seen = dark + vColour * vLight * (uWood > 0.5 ? 0.018 : 0.010);
-    float whole = 1.0;
+    float whole = 1.0, coarser = exp2(max(ceil(log2(LEAST_CELL_PX / (CELL_M[2] * vPxPerM))), 0.0));
     for (int net = 0; net < (vFilled > 0.0 ? 3 : 2) && uWood < 0.5; net++) {
-        float c = cos(TURN[net]), s = sin(TURN[net]), cell_m = CELL_M[net];
+        float c = cos(TURN[net]), s = sin(TURN[net]), cell_m = CELL_M[net] * coarser;
         vec2 at = mat2(c, s, -s, c) * vPlane / cell_m + vOwn * 50.0, cell = floor(at);
         uint own = hash_at(ivec2(cell), uint(net) + uint(vOwn * 8191.0));
         vec2 off = at - cell - 0.5 - 0.22 * (vec2(chance(own, 0u), chance(own, 8u)) - 0.5);

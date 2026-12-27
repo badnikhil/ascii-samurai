@@ -68,6 +68,7 @@ void main() {
     float sun = dot(normal, to_light.xyz);
     vec3 facing = sun < 0.0 ? -normal : normal;
     vec3 colour = aLook.rgb * aLook.rgb;
+    float flares = 0.0;
     vec3 light = vec3(0.0), at = pos + vec3(0.0, 0.0, 0.04), out_ = normalize(facing + vec3(0.0, 0.0, 0.6));
     if (gl_VertexID > 1) { // PERF: only the last corner of each of the two triangles gives its colour
         float open, day = lit_rgb.w * lit_rgb.w; // in the dusk it goes before the sky does
@@ -75,8 +76,13 @@ void main() {
         // by moonlight it is as dark as the grass it lies on, and has hardly a colour; a lamp gives it back
         hour = mix(vec3(luminance(hour)) * vec3(0.20, 0.23, 0.30), hour, day) * mix(0.65, 1.0, to_light.w); // nor does it shine in the dusk
         colour = mix(mix(vec3(luminance(colour)), colour, 0.35), colour, day);
-        light = is_petal ? among_petals(hour) * mix(1.0 + 3.0 * free, 1.0, day) : hour; // in the air one sees them by night too
-        vec3 lamps = (lamp_light(at, out_) + fly_lit(at)) * mix(0.35, 1.0, open);
+        light = hour;
+        // in the air one sees them by night too; those that lie show the shadows on the ground
+        if (is_petal) light = mix(hour, among_petals(hour), max(free, 0.35)) * mix(1.0 + 3.0 * free, 1.0, day);
+        // a petal in the air flares as it crosses the light of a lamp
+        vec3 lamps = (is_petal && free > 0.0 ? mix(lamp_light(at, out_), 2.5 * lamp_through(at), free) : lamp_light(at, out_)) + fly_lit(at);
+        lamps *= mix(0.35, 1.0, open);
+        flares = free * smoothstep(0.1, 0.8, luminance(lamps));
         colour = mix(colour, aLook.rgb * aLook.rgb, clamp(4.0 * luminance(lamps), 0.0, 1.0));
         light += lamps;
     }
@@ -86,10 +92,10 @@ void main() {
     float gleam = sun > 0.0 ? pow(max(dot(reflect(-to_light.xyz, normal), to_eye), 0.0), 12.0) * to_light.w * lit_rgb.w : 0.0;
     vColour = light * (colour * 1.15 + 0.22 * gleam) + 0.10 * colour * shade_rgb.rgb;
     float in_sun = smoothstep(0.3, 0.9, luminance(light) / max(luminance(lit_rgb.rgb), 1e-3)) * to_light.w * lit_rgb.w;
-    vColour *= mix(0.72, mix(0.90, 1.40, in_sun), free); // brighter in the air only where the sun strikes it
+    vColour *= mix(is_petal ? mix(0.55, 1.10, in_sun) : 0.72, mix(0.90, 1.40, in_sun), free); // brighter in the air only where the sun strikes it
     if (is_petal) vColour *= 1.0 + 0.9 * free * sun_behind(pos); // it comes through them
     // she stays the brightest, and a leaf is no ember: from here on the glow takes red and gold for a flame
-    vec2 most = is_petal ? mix(vec2(0.70, 0.27), vec2(0.85, 0.50), free) : vec2(0.50, 0.27); // by day, and when the lamps are lit
+    vec2 most = is_petal ? mix(vec2(0.70, 0.27), vec2(0.85, mix(0.50, 0.95, flares)), free) : vec2(0.50, 0.27); // by day, and when the lamps are lit
     vColour *= min(1.0, mix(most.x, most.y, smoothstep(0.0, 0.10, shade_rgb.w)) / max(luminance(vColour), 1e-3));
 
     pos += (across * corner.x * 0.25 + along * corner.y * 0.5) * tall;

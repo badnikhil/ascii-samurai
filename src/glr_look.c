@@ -37,6 +37,7 @@
 #include "glr_trees.h"
 #include "glr_village.h"
 #include "hero_mesh.h"
+#include "look_wet.h"
 
 typedef struct {
     int32_t samples;      /* per pixel */
@@ -373,7 +374,10 @@ static void draw_picture(const LookScene *look) {
 /* what still water shows */
 static void draw_mirrored(const LookScene *look) {
     glr_programs_mirror(true);
-    if (is_off(look, LOOK_RAYS)) {
+    if (look_has_canal(look) && !is_off(look, LOOK_TREES)) {
+        glr_trees_draw_mirrored(&look->trees);
+    }
+    if (is_off(look, LOOK_RAYS) || look_has_canal(look)) {
         draw_bodies(look, PASS_PICTURE);
         glEnable(GL_BLEND);
         draw_all_letters(look);

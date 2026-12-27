@@ -88,6 +88,7 @@ void main() {
     vec3 seen = colour * stage * 2.6 * mix(1.0, 0.62, lit_rgb.w);
     vColour = seen * min(1.0, mix(MOST_NIGHT, is_blossom ? MOST_BLOSSOM : MOST_DAY, lit_rgb.w) / max(luminance(seen), 1e-4)) * shade;
     if (gives && uWood < 0.5 && !is_blossom) vColour += through_leaf(aColour.rgb, pos, shade * (int(aOwn.z) >= 2 ? 0.30 : 0.20) * aColour.w * mix(0.15, 1.0, smoothstep(0.3, 0.95, length(aOn.xy))) * (0.5 + any), lamp_light(pos, normalize(pos - eye.xyz)));
+    if (is_blossom && gives) vColour += colour * glows_through(pos, smoothstep(0.4, 1.0, length(aOn.xy)));
     if (has_snow() && uWood < 0.5 && unit(hash_u(aSeed ^ 57u)) < smoothstep(0.15, 0.65, normal.z) * smoothstep(0.0, 0.03, snow_lies.y)) // it lies on the crowns
         vColour = snow_light(stage_there(pos, normal, aColour.w), 1.0, normal) * mix(0.55, 1.05, any) * mix(0.6, 1.0, shade);
     // What stands far on this side of her is dark: it frames the picture and does not cover it.

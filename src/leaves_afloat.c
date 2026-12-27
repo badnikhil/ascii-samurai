@@ -7,17 +7,19 @@
 
 #define CURRENT_MPS 0.07f     /* in the middle of a canal */
 #define CANAL_FROM 4.0f       /* a pond so many times as long as broad is one */
-#define EDDY_M 1.9f           /* from raft to raft, about */
+#define EDDY_M 2.4f           /* from raft to raft, about */
 #define TURNS_MPS 0.06f       /* round a raft */
-#define GATHERS_MPS 0.07f     /* and into it, */
-#define RAFT_FROM 0.50f       /* until the noise is so high, some farther in than others: */
-#define RAFT_DEEP 0.22f       /* so a raft is full and its edge is loose */
+#define GATHERS_MPS 0.10f     /* and into it, */
+#define RAFT_FROM 0.60f       /* until the noise is so high, some farther in than others: */
+#define RAFT_DEEP 0.18f       /* so a raft is full and its edge is loose */
 #define CHANGES_PER_S 0.015f  /* the pattern itself */
 #define RING_RUNS_MPS 0.9f    /* as the waves of rings.glsl */
 #define RING_PUSHES_MPS 0.35f /* a ring that runs out from a mouth */
 #define RING_BROAD_M 0.16f
 #define FISH_NEAR_M 0.10f /* under the surface: closer than this it shoves them aside */
 #define FISH_PUSHES_MPS 0.30f
+#define WADES_WIDE_M 0.85f /* her legs and skirt push the water aside so far out */
+#define WADES_PUSH 1.1f    /* against her own speed, close by her */
 
 Vec2 leaf_pond_drift_mps(const Sim *sim, Vec2 at, uint32_t own) {
     const Koi *koi = &sim->koi;
@@ -50,6 +52,14 @@ Vec2 leaf_pond_drift_mps(const Sim *sim, Vec2 at, uint32_t own) {
             const float left = ring->strength * (1 - ring->age_s / KOI_RING_LASTS_S);
             goes = vec2_add(goes, vec2_scale(off, RING_PUSHES_MPS * left / out_m));
         }
+    }
+    const Entity *her = &sim->world.ents[sim->hero_entity];
+    const Vec2 off_her = vec2_sub(at, (Vec2){ her->pos.x, her->pos.y });
+    const float her_m = fmaxf(vec2_len(off_her), 1e-3f);
+    if (her_m < WADES_WIDE_M) {
+        const float push =
+            WADES_PUSH * vec2_len((Vec2){ her->vel.x, her->vel.y }) * (1 - her_m / WADES_WIDE_M);
+        goes = vec2_add(goes, vec2_scale(off_her, push / her_m));
     }
     for (int32_t i = 0; i < koi->count; i++) {
         const KoiFish *fish = &koi->fish[i];

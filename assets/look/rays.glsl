@@ -123,14 +123,14 @@ vec2 on_picture(vec4 at) { return at.xy / at.w * 0.5 + 0.5; }
 // where in the picture the ray meets something; z: how sure that is, 0..1
 vec3 met_by(vec3 from, vec3 ray, float jitter, int steps) {
     vec4 start = to_screen * vec4(from, 1.0), going = to_screen * vec4(ray, 0.0);
-    float reach = mix(min(REACH_M, 2.6 * ORBIT_HALF_VIEW * start.w), 60.0, is_canal() ? smoothstep(-0.45, -0.25, fwd.z) : 0.0), was_m = 0.0; // along a canal one sees far
+    float reach = min(REACH_M, 2.6 * ORBIT_HALF_VIEW * start.w), was_m = 0.0;
     for (int i = 0; i < steps; i++) {
         float along = reach * pow((float(i) + jitter) / float(steps), 1.4);
         vec4 at = start + going * along;
         vec2 uv = on_picture(at);
         if (any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0)))) break;
         float behind = at.w - far_at(uv);
-        if (behind > 0.0 && behind < THICK_M + along - was_m + (is_canal() ? 0.3 * along : 0.0)) {
+        if (behind > 0.0 && behind < THICK_M + along - was_m) {
             float before = was_m, after = along;
             for (int k = 0; k < 4; k++) { // where it went in
                 float middle = 0.5 * (before + after);
@@ -178,6 +178,10 @@ void main() {
     float far = length(way), px_m = far / screen.z;
     way /= far;
     seen_from_m = far;
+    if (m.kind == POND && is_canal()) { // PERF: no ray is followed: what stands by it is drawn mirrored already
+        outColour = vec4(0.0, 0.0, m.strong, streaks_at(m.at, 0.0) * m.strong);
+        return;
+    }
     vec2 ring = m.kind == WET ? vec2(0.0) : wave_slope(m.at.xy);
     vec3 ray = reflect(way, normal_of(m, px_m));
     ray.z = max(ray.z, 0.05);
@@ -186,8 +190,8 @@ void main() {
     // PERF: wet earth shows no more than where a light is; and seen from high up a ray soon meets what stands there, while
     // over the water it runs far (with 12 steps there her eyes are missed, with 8 from high up the stone lantern)
     float most = mix(14.0, 10.0, smoothstep(0.57, 0.67, -way.z));
-    int steps = int((m.kind == WET ? 0.6 : 1.0) * mix(6.0, most, quality[QUALITY_TRACED]) + 0.5) + (is_canal() ? 8 : 0);
-    vec3 met = met_by(m.at + vec3(0.0, 0.0, 0.02), normalize(ray), 0.7 + (is_canal() ? 0.0 : 0.3) * fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))), steps);
+    int steps = int((m.kind == WET ? 0.6 : 1.0) * mix(6.0, most, quality[QUALITY_TRACED]) + 0.5);
+    vec3 met = met_by(m.at + vec3(0.0, 0.0, 0.02), normalize(ray), 0.7 + 0.3 * fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))), steps);
     float shown = met.z * gives;
     if (shown <= 0.0 && (m.kind == WET || dot(ring, ring) < 0.000025)) shown = -0.5; // it mirrors, but only the sky and the moon
     outColour = vec4(met.z > 0.0 ? met.xy - vUv : vec2(0.0), shown, streaks_at(m.at, m.kind == WET ? 1.0 : 0.0) * m.strong * mix(0.4, 1.0, m.bare));
@@ -244,6 +248,24 @@ float moon_in(vec2 off, vec2 slope, float moves, float beat) {
     float glint = road * smoothstep(1.0 - 0.75 * road, 1.15 - 0.75 * road, beat) * 1.5;
     return max(disc(off + slope * (4.0 + 60.0 * moves)) * (1.0 - smoothstep(0.25, 0.8, moves)), glint * smoothstep(0.02, 0.6, moves + 0.22));
 }
+// A canal holds the picture of what stands by it, drawn upside down (draw_mirrored). A wave shows at its place what lies
+// a little beside in that. spot: the middle of a sign
+bool is_canal_at(vec2 uv) {
+    vec2 off = (uv - 0.5) * screen.xy / screen.z;
+    vec3 way = fwd.xyz + right.xyz * off.x + up.xyz * off.y;
+    float to = (water_z() - eye.z) / way.z;
+    return way.z < 0.0 && all(greaterThan(uv, vec2(0.0))) && all(lessThan(uv, vec2(1.0))) && far_at(uv) > to - 0.01 && pond_at(eye.xy + way.xy * to) < 1.0;
+}
+const float BENDS_PX = 0.55; // of what a true mirror would turn aside; by eye, or no tree could be known
+vec3 canal_image(vec3 spot, vec2 across, vec2 ahead, float px_m) {
+    vec4 at = to_screen * vec4(spot, 1.0);
+    vec2 uv = at.xy / at.w * 0.5 + 0.5, bends = normal_of(Mirror(POND, spot, vec2(0.0), 1.0, 1.0), px_m).xy;
+    vec2 by = BENDS_PX * 2.0 * screen.z * vec2(0.3 * dot(bends, across), dot(bends, ahead)) / screen.xy;
+    if (is_canal_at(uv + by)) uv += by;
+    vec3 image = vec3(0.0);
+    for (int i = 0; i < 4; i++) image += 0.25 * picture_at(uv + vec2(float(i & 1) * 4.0 - 2.0, float(i) * 3.0 - 4.5) / screen.xy);
+    return image;
+}
 void main() {
     ivec2 texel = ivec2(vUv * uFoundPx);
     vec4 found = texelFetch(uGlow, texel, 0), round_ = found_at(vUv);
@@ -271,14 +293,13 @@ void main() {
     if (m.kind == RIVER && river_stone(place).x > 0.0) discard;
     // from the middle of the texel on the image runs the other way up: so it is as sharp as the picture
     vec2 middle = (vec2(texel) + 0.5) / uFoundPx, hit = middle + found.xy + (vUv - middle) * vec2(1.0, -1.0), px = 1.0 / screen.xy;
-    bool is_wet = m.kind == WET;
+    bool is_wet = m.kind == WET, in_canal = m.kind == POND && is_canal();
     vec3 image = vec3(0.0);
-    if (found.z > 0.0 && is_canal()) for (int i = 0; i < 4; i++) image += 0.25 * picture_at(hit + px * vec2(float(i & 1) * 6.0 - 3.0, float(i) * 7.0 - 10.5)); // a canal draws it out
-    else if (found.z > 0.0 && is_wet) for (int i = 0; i < 4; i++) image += 0.25 * picture_at(hit + px * vec2(float(i & 1) * 4.0 - 2.0, float(i) * 12.0 - 18.0));
-    else if (found.z > 0.0) image = picture_at(hit);
+    if (found.z > 0.0 && is_wet) for (int i = 0; i < 4; i++) image += 0.25 * picture_at(hit + px * vec2(float(i & 1) * 4.0 - 2.0, float(i) * 12.0 - 18.0));
+    else if (found.z > 0.0 && !in_canal) image = picture_at(hit);
     // The sign belongs to its place on the water and never changes; light runs through the signs.
-    vec2 cell_m = (is_wet ? vec2(0.050, 0.125) : vec2(0.046, 0.086)) * exp2(max(ceil(log2(px_m / (is_canal() ? 0.0055 : 0.0100))), 0.0)); // along a canal large enough to be read
-    if (!is_wet) cell_m.y *= cell_stretch(m.at);
+    vec2 cell_m = (is_wet ? vec2(0.050, 0.125) : vec2(0.046, 0.086)) * exp2(max(ceil(log2(px_m / (in_canal ? 0.0042 : 0.0100))), 0.0));
+    if (in_canal) cell_m.y *= cell_stretch(m.at);
     vec2 grid = vec2(dot(place, across), dot(place, ahead)) / cell_m;
     if (is_wet) grid.y += 7.0 * chance(hash_u(uint(int(floor(grid.x)) + 65536)), 0u); // no rows: they made a mat of it
     vec2 cell = floor(grid), at = grid - cell;
@@ -293,7 +314,8 @@ void main() {
         return;
     }
     float ink = sign_ink(one_of((own & 4u) == 0u ? FOUR(3, 24, 40, 56) : FOUR(56, 5, 46, 11), own >> 5), at, cell_m.x / px_m); // # 8 H X X % N +
-    vec3 seen = image * found.z * (is_canal() ? mix(0.12, 1.55, ink) : mix(0.75, 1.15, ink));
+    vec3 seen = image * found.z * mix(0.75, 1.15, ink);
+    if (in_canal) seen = canal_image(m.at + vec3(across * aside.x + ahead * aside.y, 0.0), across, ahead, px_m) * mix(0.10, 1.5, ink);
     seen += WARM * round_.w * (0.12 + 1.5 * ink) * smoothstep(0.35, 0.75, swell(place * 1.7, screen.w) + 0.5 * (chance(own, 16u) - 0.5)) * world_left(true); // the swell breaks it
     // Her eyes are a pixel or two from afar: the way found for nine pixels at once misses them, so it is worked out where they mirror.
     for (int i = 0; i < 2; i++) {
@@ -304,7 +326,7 @@ void main() {
     }
     vec3 spot = m.at + vec3(across * aside.x + ahead * aside.y, 0.0);
     vec2 ring = wave_slope(spot.xy);
-    float steep = length(ring), hides = 0.65 * found.z;
+    float steep = length(ring), hides = in_canal ? 1.0 : 0.65 * found.z;
     // Light comes over the water from the far left: one side of a wave shows it, the other is dark. As light it is seen
     // at the pixel, on the signs at their middle.
     vec2 lit_from = 0.86 * ahead - 0.50 * across;
@@ -312,7 +334,7 @@ void main() {
     float line = strong * smoothstep(least, least + 0.13, dot(ring, lit_from)) * sign_ink(one_of(FOUR(94, 29, 13, 94), own >> 9), at, cell_m.x / px_m); // ~ = - ~, as all water
     if (max(front, line) > 0.0) {
         vec3 from = normalize(spot - eye.xyz) * vec3(1.0, 1.0, -1.0);
-        seen += sky_in_water(sky_shown(from, ring), vec3(0.62, 1.12, 0.98), vec3(0.35, mix(0.030, 0.060, direct.w), 1.0)) * (0.55 * front + 2.4 * line) * world_left();
+        seen += sky_in_water(sky_shown(from, ring), vec3(0.62, 1.12, 0.98), vec3(0.35, mix(0.030, 0.060, direct.w), 1.0)) * ((in_canal ? 0.0 : 0.55 * front) + 2.4 * line) * world_left();
     }
     hides = max(hides, 0.60 * strong * smoothstep(least, least + 0.13, -turned));
     if (moon > 0.0) {

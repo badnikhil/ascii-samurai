@@ -1,7 +1,6 @@
 #include "look_trees.h"
 
 #include <math.h>
-#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -43,6 +42,10 @@ static const float RANGE_ALL_M[SIGN_RANGES] = { 0, 46, 140, 260 };
 #define BOUGH_FULL_MPS 10.0f /* past that it gives way no more */
 #define BOUGH_SWINGS 0.50f   /* of what it is bent */
 #define BOUGH_RAD_S 4.2f     /* of a cloud half a metre broad to each side */
+#define STRING_RAD_S 2.3f    /* a pendulum of 2 m */
+#define STRING_LAGS 0.9f     /* rad for each metre down */
+#define STRING_BENT 0.9f     /* metres aside for each metre down, at BOUGH_FULL_MPS */
+#define STRING_SWINGS 0.7f
 #define BARK_IN_CROWN 0.45f  /* the light that wood among the leaves gets */
 #define UPRIGHT_RAD 0.24f    /* wood that leans more than this wears slanted signs, */
 #define LEVEL_RAD 1.15f      /* and more than this flat ones */
@@ -64,14 +67,13 @@ typedef struct { /* one tree in one frame */
     float blow;   /* its pressure against that at BOUGH_FULL_MPS, 0..1 */
     float merged; /* 0..1: rims have gone into their clouds */
     float grown;  /* 1, less at the edge of what is shown */
-    bool in_sight, casts[TREE_SHADOW_MAPS];
+    bool in_sight, in_water, casts[TREE_SHADOW_MAPS];
 } Shown;
 
-static bool shapes_make(TreeShapes *shapes, const Trees *trees);
-static void shapes_free(TreeShapes *shapes);
 static bool parts_init(TreeParts *parts, int32_t capacity);
 static Edges edges_of(const TreesSeen *seen);
 static bool is_in_sight(const Edges *edges, Vec3 middle, float radius_m);
+static bool is_in_water(const TreesSeen *seen, const Edges *edges, Vec3 middle, float radius_m);
 static bool throws_shadow(const TreesSeen *seen, const Tree *tree, float reach_m);
 static void collect_tree(LookTrees *look, const TreesSeen *seen, int32_t i);
 static void collect_clouds(LookTrees *look, const TreesSeen *seen, const Shown *shown, int32_t i);
@@ -93,6 +95,8 @@ bool look_trees_init(LookTrees *look) {
     if (parts_init(&look->clouds, CLOUDS_MAX) && parts_init(&look->far_clouds, CLOUDS_MAX) &&
         parts_init(&look->cast_clouds[0], CLOUDS_MAX) &&
         parts_init(&look->cast_clouds[1], CLOUDS_MAX) &&
+        parts_init(&look->mirrored_clouds, CLOUDS_MAX) &&
+        parts_init(&look->mirrored_wood, WOOD_MAX) &&
         parts_init(&look->signed_clouds, 4 * CLOUDS_MAX) && parts_init(&look->wood, WOOD_MAX) &&
         parts_init(&look->cast_wood[0], WOOD_MAX) && parts_init(&look->cast_wood[1], WOOD_MAX) &&
         parts_init(&look->signed_wood[SIGNS_NEAR], WOOD_MAX) &&
@@ -113,6 +117,8 @@ void look_trees_shutdown(LookTrees *look) {
                                &look->cast_clouds[1],
                                &look->cast_wood[0],
                                &look->cast_wood[1],
+                               &look->mirrored_clouds,
+                               &look->mirrored_wood,
                                &look->signed_clouds,
                                &look->signed_wood[SIGNS_NEAR],
                                &look->signed_wood[SIGNS_FAR],
@@ -121,7 +127,7 @@ void look_trees_shutdown(LookTrees *look) {
     for (size_t i = 0; i < sizeof all / sizeof all[0]; i++) {
         free(all[i]->items);
     }
-    shapes_free(&look->shapes);
+    tree_shapes_free(&look->shapes);
     memset(look, 0, sizeof *look);
 }
 
@@ -140,10 +146,10 @@ void look_trees_collect(LookTrees *look, const TreesSeen *seen) {
     for (int32_t range = 0; range < SIGN_RANGES; range++) {
         look->signed_wood[range].count = 0;
     }
-    look->signed_clouds.count = 0;
+    look->signed_clouds.count = look->mirrored_clouds.count = look->mirrored_wood.count = 0;
     memset(look->by_pattern, 0, sizeof look->by_pattern);
     if (shapes->made_from != trees->items || shapes->made_count != trees->count) {
-        if (!shapes_make(shapes, trees)) { /* then there are none in the picture */
+        if (!tree_shapes_make(shapes, trees)) { /* then there are none in the picture */
             return;
         }
     }
@@ -165,62 +171,6 @@ void look_trees_collect(LookTrees *look, const TreesSeen *seen) {
     sort_by_pattern(look, seen);
 }
 
-/* ponytail: the shapes of all trees at once, some 20 MB for an island; keep only those of the
- * squares round her when an island has ten times as many. */
-static bool shapes_make(TreeShapes *shapes, const Trees *trees) {
-    shapes_free(shapes);
-    TreeForm *form = malloc(sizeof *form);
-    const size_t firsts = (size_t)trees->count + 1;
-    shapes->first_cloud = malloc(firsts * sizeof *shapes->first_cloud);
-    shapes->first_wood = malloc(firsts * sizeof *shapes->first_wood);
-    bool ok = form && shapes->first_cloud && shapes->first_wood;
-    int32_t clouds = 0, wood = 0, room_clouds = 0, room_wood = 0;
-    for (int32_t i = 0; ok && i < trees->count; i++) {
-        tree_form(&trees->items[i], form);
-        if (clouds + form->cloud_count > room_clouds) {
-            room_clouds = 2 * room_clouds + TREE_CLOUDS_MAX;
-            TreeCloud *more = realloc(shapes->clouds, (size_t)room_clouds * sizeof *more);
-            shapes->clouds = more ? more : shapes->clouds;
-            ok = more != NULL;
-        }
-        if (ok && wood + form->wood_count > room_wood) {
-            room_wood = 2 * room_wood + TREE_WOOD_MAX;
-            TreeWood *more = realloc(shapes->wood, (size_t)room_wood * sizeof *more);
-            shapes->wood = more ? more : shapes->wood;
-            ok = more != NULL;
-        }
-        if (ok) {
-            memcpy(&shapes->clouds[clouds], form->clouds,
-                   (size_t)form->cloud_count * sizeof form->clouds[0]);
-            memcpy(&shapes->wood[wood], form->wood,
-                   (size_t)form->wood_count * sizeof form->wood[0]);
-            shapes->first_cloud[i] = clouds;
-            shapes->first_wood[i] = wood;
-            clouds += form->cloud_count;
-            wood += form->wood_count;
-        }
-    }
-    free(form);
-    if (!ok) {
-        fprintf(stderr, "look: no memory for the shapes of %d trees\n", trees->count);
-        shapes_free(shapes);
-        return false;
-    }
-    shapes->first_cloud[trees->count] = clouds;
-    shapes->first_wood[trees->count] = wood;
-    shapes->made_from = trees->items;
-    shapes->made_count = trees->count;
-    return true;
-}
-
-static void shapes_free(TreeShapes *shapes) {
-    free(shapes->first_cloud);
-    free(shapes->first_wood);
-    free(shapes->clouds);
-    free(shapes->wood);
-    *shapes = (TreeShapes){ 0 };
-}
-
 /* seen level the picture shows more ground than from above */
 static float cast_reach_m(const OrbitView *camera) {
     const float level = CAST_LOOKS_DOWN / fmaxf(-camera->fwd.z, 0.2f);
@@ -237,10 +187,11 @@ static void collect_tree(LookTrees *look, const TreesSeen *seen, int32_t i) {
         .tree = tree,
         .foot = vec3_sub(tree->foot, seen->origin),
         .in_sight = is_in_sight(&edges, middle, half_m + 1.3f * tree->crown_m),
+        .in_water = is_in_water(seen, &edges, middle, half_m + 1.3f * tree->crown_m),
         .casts = { throws_shadow(seen, tree, CAST_SHARP_M),
                    throws_shadow(seen, tree, cast_reach_m(seen->camera)) },
     };
-    if (!shown.in_sight && !shown.casts[0] && !shown.casts[1]) {
+    if (!shown.in_sight && !shown.in_water && !shown.casts[0] && !shown.casts[1]) {
         return;
     }
     shown.tip_m = vec2_lerp(sway->prev_tip_m, sway->tip_m, seen->alpha);
@@ -277,6 +228,12 @@ static bool is_in_sight(const Edges *edges, Vec3 middle, float radius_m) {
            fabsf(vec3_dot(way, edges->right)) <
                edges->across * ahead_m + radius_m * edges->slack_across &&
            fabsf(vec3_dot(way, edges->up)) < edges->over * ahead_m + radius_m * edges->slack_over;
+}
+
+/* the same for what a canal shows of it, which hangs under the water as high as it stands over it */
+static bool is_in_water(const TreesSeen *seen, const Edges *edges, Vec3 middle, float radius_m) {
+    middle.z = 2 * seen->water_m - middle.z;
+    return seen->has_canal && is_in_sight(edges, middle, radius_m);
 }
 
 /* whether its shadow, a line on level ground, comes near what the camera looks at */
@@ -330,14 +287,19 @@ static void collect_clouds(LookTrees *look, const TreesSeen *seen, const Shown *
                                   faces_light(shown->tree, cloud, seen->to_light) },
                                 { rgb.x, rgb.y, rgb.z, cloud->light },
                                 { 1, own, (float)foliage, shown->blow } };
-        if (shown->casts[0] && is_on_sharp_map(seen, at, half_m)) {
+        const bool casts = !shown->dress.in_bloom || seen->to_light.z > TREE_BLOOM_CASTS_FROM;
+        if (casts && shown->casts[0] && is_on_sharp_map(seen, at, half_m)) {
             put(&look->cast_clouds[0], &part);
         }
         /* PERF: a cherry in bloom has 250 clouds, and on the wide map the large ones will do */
-        if (shown->casts[1] && !(cloud->on_rim && shown->dress.in_bloom)) {
+        if (casts && shown->casts[1] && !(cloud->on_rim && shown->dress.in_bloom)) {
             put(&look->cast_clouds[1], &part);
         }
-        if (shown->in_sight && is_in_sight(&edges, vec3_add(at, seen->origin), half_m)) {
+        const Vec3 stands = vec3_add(at, seen->origin);
+        if (shown->in_water && is_in_water(seen, &edges, stands, half_m)) {
+            put(&look->mirrored_clouds, &part);
+        }
+        if (shown->in_sight && is_in_sight(&edges, stands, half_m)) {
             put(shown->merged > 0 ? &look->far_clouds : &look->clouds, &part);
         }
     }
@@ -383,7 +345,11 @@ static void collect_wood(LookTrees *look, const TreesSeen *seen, const Shown *sh
         if (shown->casts[1] && (wood->from_m > CAST_WOOD_M || !shown->dress.in_bloom)) {
             put(&look->cast_wood[1], &part);
         }
-        if (!shown->in_sight || !is_in_sight(&edges, vec3_add(middle, seen->origin), half_m)) {
+        const Vec3 stands = vec3_add(middle, seen->origin);
+        if (shown->in_water && is_in_water(seen, &edges, stands, half_m)) {
+            put(&look->mirrored_wood, &part);
+        }
+        if (!shown->in_sight || !is_in_sight(&edges, stands, half_m)) {
             continue;
         }
         set_grain(&part, seen->camera);
@@ -419,7 +385,12 @@ static Vec3 bough_aside(const Shown *shown, const TreeCloud *cloud, float time_s
     /* two swings that do not fit each other: it never does the same twice */
     const float swing = 0.6f * sinf(turn) + 0.4f * sinf(1.62f * turn + 90 * own);
     const float bent_m = BOUGH_BENT_M * shown->blow * tree_swing_at(cloud->out);
-    const float along_m = bent_m * (1 + BOUGH_SWINGS * swing);
+    /* a string of flowers trails off with the wind, and a wave runs down it */
+    const float trails_m = cloud->hangs_m * shown->blow;
+    const float wave = sinf(STRING_RAD_S * time_s - STRING_LAGS * cloud->hangs_m + 40 * own +
+                            shown->foot.x);
+    const float along_m = bent_m * (1 + BOUGH_SWINGS * swing) +
+                          trails_m * (STRING_BENT + STRING_SWINGS * wave);
     return (Vec3){ shown->wind.x * along_m, shown->wind.y * along_m,
                    0.5f * bent_m * BOUGH_SWINGS * sinf(turn + 1.3f) };
 }
