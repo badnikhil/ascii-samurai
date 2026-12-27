@@ -64,20 +64,19 @@ void put_letter(float glyph, vec3 pos, float tall_px, float wide, float turn, fl
 // Seen level, what falls far off lies one before the other: all of it would be a white wall.
 float shown_far_off(vec3 pos) { return pow(min(1.15 * max(eye.w, 1.0) / max(dot(pos - eye.xyz, fwd.xyz), 0.1), 1.0), 4.0); }
 bool is_left_out(vec3 pos) { return float(gl_InstanceID) >= uAll * shown_far_off(pos); }
-// a column of signs on the way it came, the lowest the brightest
+// a column of signs on the way it came, each upright: turned they were one drawn line. The lowest is the brightest
 void put_streak(vec3 pos, vec3 speed, int letters, float tall_px, float wide, float strong) {
     int nth = gl_VertexID / 4;
     if (nth >= letters) return;
     vec2 way = vec2(dot(speed, right.xyz), dot(speed, up.xyz));
-    float turn = atan(way.x, way.y), step_m = tall_px * larger(pos) * 0.62 * screen.y / 1080.0 / (px_per_m(pos) * max(length(way), 0.1));
-    turn -= 3.14159265 * round(turn / 3.14159265);
-    const float SIGN[5] = float[](BAR, COLON, QUOTE, BAR, DOT);
+    float step_m = tall_px * larger(pos) * 0.80 * screen.y / 1080.0 / (px_per_m(pos) * max(length(way), 0.1));
+    const float SIGN[5] = float[](BAR, QUOTE, BAR, COMMA, QUOTE);
     uint own = hash_u(lottery);
     float glyph = letters == 1 ? ((own & 1u) == 0u ? QUOTE : (own & 2u) == 0u ? DOT : TICK) : SIGN[(uint(nth) + (own & 1u)) % 5u];
     vec4 light = water_light(pos);
     vec3 lit = flash_lit(pos);
     vColour = vec4(light.rgb + lit, min((light.a + lit.b) * strong * (1.0 - 0.8 * float(nth) / float(letters)), 1.0) * behind_torn(pos));
-    put_letter(glyph, pos - speed * (float(nth) * step_m), tall_px, wide, turn, 0.0);
+    put_letter(glyph, pos - speed * (float(nth) * step_m), tall_px, wide, 0.0, 0.0);
 }
 
 // most are one sign, so small and faint that they are only a veil; some are streaks. In a
@@ -102,8 +101,8 @@ void falling(bool is_streak, bool is_far) {
     // Blades by day are as light as a streak, as large, and in a wind they lean as it does: it is lost before them
     float on_green = lit_rgb.w * step(0.1, tuft_at(pos.xy, vec2(0.0)).r);
     bright *= 1.0 + 0.9 * on_green;
-    if (is_streak) put_streak(pos, speed, draw() < 0.35 ? 4 : 3, mix(10.0, 15.0, draw()) * (is_far ? 0.75 : 1.0) * (1.0 + 0.3 * on_green), 0.8, bright);
-    else put_streak(pos, speed, 1, mix(7.0, 11.0, draw()), 0.9, 0.7 * bright);
+    if (is_streak) put_streak(pos, speed, draw() < 0.35 ? 4 : 3, mix(14.0, 19.0, draw()) * (is_far ? 0.75 : 1.0) * (1.0 + 0.3 * on_green), 1.0, bright);
+    else put_streak(pos, speed, 1, mix(11.0, 14.0, draw()), 1.0, 0.7 * bright);
 }
 // a few between the eye and the place: long, soft, soon gone
 void passing() {
@@ -118,7 +117,7 @@ void passing() {
     pos.xy += uRain.yz * 0.8 * -pos.z;
     pos += middle;
     if (length(pos - her.xyz) < 5.0 || is_before_room(pos)) return;
-    put_streak(pos, speed, 5, mix(13.0, 19.0, draw()), 0.5, 0.34 * clamp(edge, 0.0, 1.0) * mix(0.5, 1.0, draw()));
+    put_streak(pos, speed, 5, mix(15.0, 20.0, draw()), 1.0, 0.34 * clamp(edge, 0.0, 1.0) * mix(0.5, 1.0, draw()));
 }
 // where they land: on something hard a crown of a few signs that jump, among grass a spark, on water a glitter
 void landing() {
@@ -148,7 +147,7 @@ void landing() {
     bool is_soft = top.y == LEAVES || (top.y == GROUND && (grass > 0.05 || grass_at(xy + 0.12) > 0.05 || grass_at(xy - 0.12) > 0.05));
     if (part >= 1.0 || nth > (is_soft ? 0 : strong > 0.5 ? 4 : 2)) return;
     pos.z += grass * mix(0.5, 0.95, other);
-    float side = nth == 0 ? 0.0 : (nth & 1) == 1 ? 1.0 : -1.0, far = nth > 2 ? 1.9 : nth > 0 ? 1.0 : 0.0, tall_px = 9.0, turn = 0.0;
+    float side = nth == 0 ? 0.0 : (nth & 1) == 1 ? 1.0 : -1.0, far = nth > 2 ? 1.9 : nth > 0 ? 1.0 : 0.0, tall_px = 12.0, turn = 0.0;
     float glyph = QUOTE;
     if (!is_soft) {
         float fly = mix(0.6, 1.0, strong) * part * (nth > 2 ? 0.8 : 1.0);
