@@ -20,7 +20,8 @@ typedef enum {
     /* where the sword is, for the postures of the free sword */
     SWORD_ARM,   /* degrees in the plane, of the right hand from between the shoulders */
     SWORD_REACH, /* metres from there to that hand */
-    SWORD_BLADE, /* degrees in the plane, of the blade */
+    SWORD_BLADE, /* degrees in the plane, of the blade; of one at the sheath: off its line, across
+                    the hand at the mouth */
     /* her trunk, against the way she faces; to the left is above 0 */
     SWORD_PELVIS, /* degrees */
     SWORD_CHEST,  /* degrees */

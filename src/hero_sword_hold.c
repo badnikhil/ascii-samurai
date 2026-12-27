@@ -13,6 +13,10 @@
  * looks fast against that. Rolling the edge over is a turn of the wrists alone. */
 #define SWING_MAX_RADPS 13.0f
 #define TURN_MAX_RADPS 18.0f
+/* The arm drives the sword: no joint of hers turns faster than this, nor gets there sooner, and a
+ * move takes the time it needs for that. TASTE, below what throwers reach with an empty hand. */
+static const ArmSpeed ARM_MAX_RADPS = { 14, 20, 11 };
+#define ARM_MAX_RADPS2 400.0f
 #define TIP_ABOVE_GROUND_M 0.01f
 /* In a thing it could not cut through the blade sticks for STUCK_S. It comes free at once when she
  * walks or turns away from it: when her hands would have to be so far from where they were. Her
@@ -36,6 +40,10 @@ typedef struct { /* in her hands: how the sword went on in a step */
     Vec3 way, turn;
 } Went;
 
+static void keep_to_the_arm(HeroSword *sword, const Skeleton *body, const Terrain *terrain,
+                            float dt_s);
+static ArmSpeed arm_speed(const SwordArm *from, const SwordArm *to, float dt_s);
+static float share_for_joint(float turns, float turned, float most, float dt_s);
 static void find_room(HeroSword *sword, const Skeleton *body, const Colliders *colliders);
 static void raise_point(HeroSword *sword, const Skeleton *body, const Colliders *colliders,
                         float dt_s);
@@ -69,6 +77,7 @@ void hero_sword_lay_in(HeroSword *sword, const Skeleton *body) {
     sword->prev_sheath = sword->sheath;
     sword->sweep.prev_base = sword->sweep.base;
     sword->sweep.prev_tip = sword->sweep.tip;
+    sword->arm = hero_sword_arm(body, sword->sweep.base, &sword->axes);
 }
 
 void hero_sword_hold(HeroSword *sword, Skeleton *body, const SwordSurroundings *around,
@@ -96,6 +105,7 @@ void hero_sword_hold(HeroSword *sword, Skeleton *body, const SwordSurroundings *
             axes_turned(&wanted.axes, vec3_left_over(sword, sword->turn, sword->turn_rate));
         set_in_world(sword, body);
         lift_off_the_ground(sword, body, around->terrain);
+        keep_to_the_arm(sword, body, around->terrain, dt_s);
     }
     BladeWay way = way_of_step(sword, dt_s);
     way.blunt = around->blunt;
@@ -172,6 +182,45 @@ Sheath hero_sheath_at(const HeroSword *sword, float alpha) {
 /* the step before is not kept: the rate is by what the channel changed since */
 float hero_sword_channel_at(const HeroSword *sword, int32_t channel, float alpha) {
     return sword->channel[channel] - (1 - alpha) * SIM_DT_S * sword->rate[channel];
+}
+
+/* What a joint of her arm cannot do in this step is left for the next one, and the move waits. In
+ * the line of the sheath that and her left hand lead the blade: there the move has its own time. */
+static void keep_to_the_arm(HeroSword *sword, const Skeleton *body, const Terrain *terrain,
+                            float dt_s) {
+    const SwordArm was = sword->arm;
+    const ArmSpeed had = sword->arm_radps, *most = &ARM_MAX_RADPS;
+    sword->arm = hero_sword_arm(body, sword->sweep.base, &sword->axes);
+    const ArmSpeed goes = arm_speed(&was, &sword->arm, dt_s);
+    sword->arm_radps = goes;
+    const bool drives = sword->moves && !hero_sword_move(sword, sword->move)->in_line;
+    const float share =
+        fminf(share_for_joint(goes.shoulder, had.shoulder, most->shoulder, dt_s),
+              fminf(share_for_joint(goes.elbow, had.elbow, most->elbow, dt_s),
+                    share_for_joint(goes.wrist, had.wrist, most->wrist, dt_s)));
+    if (!drives || share >= 1) {
+        return;
+    }
+    const SwordHold *from = &sword->held_before;
+    const Vec3 turn = rotation_between(&from->axes, &sword->held.axes);
+    sword->held = (SwordHold){ vec3_lerp(from->base, sword->held.base, share),
+                               axes_turned(&from->axes, vec3_scale(turn, share)) };
+    sword->time_s -= (1 - share) * dt_s * sword->pace;
+    set_in_world(sword, body);
+    lift_off_the_ground(sword, body, terrain);
+    sword->arm = hero_sword_arm(body, sword->sweep.base, &sword->axes);
+    sword->arm_radps = arm_speed(&was, &sword->arm, dt_s);
+}
+
+static ArmSpeed arm_speed(const SwordArm *from, const SwordArm *to, float dt_s) {
+    const float swing = acosf(clampf(vec3_dot(from->upper, to->upper), -1, 1));
+    return (ArmSpeed){ swing / dt_s, fabsf(to->bent_rad - from->bent_rad) / dt_s,
+                       vec3_len(rotation_between(&from->sword, &to->sword)) / dt_s };
+}
+
+/* of a step in which it should turn at `turns`, after one at `turned` */
+static float share_for_joint(float turns, float turned, float most, float dt_s) {
+    return fminf(fminf(most, turned + ARM_MAX_RADPS2 * dt_s) / fmaxf(turns, 1e-3f), 1);
 }
 
 /* A cut that has no room to begin gives way to one that has. The draw waits until she has walked

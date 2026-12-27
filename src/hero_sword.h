@@ -67,6 +67,15 @@ typedef struct { /* what the sword is moved among; without colliders or bodies: 
     float blunt; /* 0: a keen edge; see BladeWay */
 } SwordSurroundings;
 
+typedef struct { /* her right arm from the shoulder to the sword, each part against the one before */
+    Vec3 upper;     /* unit: the way of the upper arm, against her chest */
+    float bent_rad; /* the elbow, 0 straight */
+    BodyAxes sword; /* against the forearm: what its twist and the wrist do */
+} SwordArm;
+typedef struct { /* how fast its joints turn, rad/s */
+    float shoulder, elbow, wrist;
+} ArmSpeed;
+
 typedef struct {
     const SwordMove *moves; /* all that she can; NULL: SWORD_MOVES */
     SwordMoveId move;
@@ -83,6 +92,8 @@ typedef struct {
     float left_over[SWORD_CHANNELS], left_over_rate[SWORD_CHANNELS];
     /* the same for the sword itself, against her chest */
     SwordHold held, held_before;
+    SwordArm arm;
+    ArmSpeed arm_radps;
     Vec3 way, way_rate, turn, turn_rate;
     SwordGround ground;
     float grip_rad;   /* how her fingers go over the hilt: so far round it from the edge */

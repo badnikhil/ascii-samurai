@@ -13,6 +13,8 @@ static const Sheath SHEATH_STEEP = { { 0.150f, 0.140f, 0.170f }, { -0.690f, 0.17
 static const Sheath SHEATH_FLAT = { { -0.08f, 0.170f, 0.185f }, { -0.870f, 0.480f, -0.113f } };
 static const Vec3 EDGE_WORN = { 0, 0, 1 }; /* a katana is worn edge up */
 static const Vec3 EDGE_FLAT = { 0.48f, 0.87f, 0 };
+/* on its way home the back of the blade lies on the hand at the mouth: out to her left, level */
+static const Vec3 LIES_ACROSS = { 0.30f, 0.95f, 0.10f };
 
 /* The slope she stands on, over so far each way: the length of her lunge. A low cut goes along it
  * up to 20 degrees; on a steeper one her arms and knees would not take the hilt there. */
@@ -191,8 +193,12 @@ static SwordHold hold_in_line(const HeroSword *sword, const Skeleton *body) {
     const Vec3 worn = body_axes_vector(&body->pelvis, EDGE_WORN);
     const Vec3 flat = body_axes_vector(&body->pelvis, EDGE_FLAT);
     const Vec3 edge = vec3_lerp(worn, flat, sword->channel[SWORD_SHEATH_TURN]);
-    const Vec3 base = vec3_sub(sheath.mouth, vec3_scale(sheath.to_tip, sword->channel[SWORD_OUT]));
-    const BodyAxes axes = axes_along(sheath.to_tip, edge);
+    const Vec3 across = body_axes_vector(&body->pelvis, LIES_ACROSS);
+    const Vec3 off = vec3_scale(vec3_norm(vec3_cross(sheath.to_tip, across)),
+                                sword->channel[SWORD_BLADE]);
+    const BodyAxes axes =
+        axes_along(rotation_apply(off, sheath.to_tip), rotation_apply(off, edge));
+    const Vec3 base = vec3_sub(sheath.mouth, vec3_scale(axes.fwd, sword->channel[SWORD_OUT]));
     return (SwordHold){ against(&body->chest, vec3_sub(base, hero_shoulders_middle(body))),
                         axes_against(&body->chest, &axes) };
 }

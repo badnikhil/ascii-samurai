@@ -43,6 +43,21 @@ void hero_sword_put_hands(const HeroSword *sword, Skeleton *body) {
     }
 }
 
+SwordArm hero_sword_arm(const Skeleton *body, Vec3 base, const BodyAxes *sword) {
+    const Vec3 shoulder = body->joint[JOINT_SHOULDER + SIDE_RIGHT];
+    const Vec3 palm = vec3_sub(base, vec3_scale(sword->fwd, RIGHT_GRIP_M));
+    const Vec3 way = vec3_norm(vec3_sub(palm, shoulder));
+    const Vec3 wrist = vec3_sub(palm, vec3_scale(way, PALM_M));
+    const Vec3 elbow = limb_middle_joint(shoulder, wrist, (LimbLengths){ UPPER_ARM_M, FOREARM_M },
+                                         elbow_side(&body->chest, SIDE_RIGHT, way));
+    const Vec3 upper = vec3_norm(vec3_sub(elbow, shoulder));
+    const Vec3 fore = vec3_norm(vec3_sub(wrist, elbow));
+    const BodyAxes forearm = axes_along(fore, upper);
+    return (SwordArm){ against(&body->chest, upper),
+                       acosf(clampf(vec3_dot(upper, fore), -1, 1)),
+                       axes_against(&forearm, sword) };
+}
+
 Vec3 hero_sword_pull_into_reach(const HeroSword *sword, const Skeleton *body, Vec3 base) {
     const float holds[SIDE_COUNT] = { sword->channel[SWORD_LEFT], sword->channel[SWORD_RIGHT] };
     static const float GRIP_M[SIDE_COUNT] = { LEFT_GRIP_M, RIGHT_GRIP_M };
