@@ -48,7 +48,7 @@ void main() {
     gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
     vPos = vec3(0.0); vGround = vForm = vec4(0.0); vSlow = vec3(0.0); vUnder = vHollow = vShade = vSnow = 0.0;
     int land = land_of_square();
-    if (land != LAND_OPEN && (HAS_SNOW || HAS_RAIN && land < LAND_CRACKED && !HAS_CRACKS)) land = LAND;
+    if (land != LAND_OPEN && HAS_SNOW) land = LAND;
     if (LAND != land || is_out_of_sight()) return; // another program's
     bool hole;
     vPos = land_point(hole, vUnder);

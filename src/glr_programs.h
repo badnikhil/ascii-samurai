@@ -71,7 +71,9 @@ typedef enum {
     PROGRAM_BANK_LAND,
     PROGRAM_CRACKED_LAND, /* in any weather */
     PROGRAM_OPEN_WATER,   /* so is this */
-    PROGRAM_LAND_IN_RAIN, /* all squares but the cracked ones, when the ground is wet */
+    PROGRAM_PLAIN_LAND_IN_RAIN,
+    PROGRAM_BANK_LAND_IN_RAIN,
+    PROGRAM_LAND_IN_RAIN, /* these three: when the ground is wet */
     PROGRAM_LAND_IN_SNOW, /* all of them, when snow lies */
     PROGRAM_SNOWFALL,
     PROGRAM_FOOTPRINTS,
