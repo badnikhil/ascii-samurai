@@ -9,6 +9,7 @@
 #include "biomes.h"
 #include "must_check.h"
 #include "scene_list.h"
+#include "showcase.h"
 #include "take.h"
 #include "ui.h"
 #include "vec.h"
@@ -41,6 +42,7 @@ typedef struct {
     float yaw_deg, pitch_deg, distance_m;
     float turn_deg_per_s; /* --turn: and it goes round her */
     uint64_t tricks_off;  /* --look-off */
+    Showcase showcase;    /* --showcase: from this step on */
     float quality;        /* --quality: held at it, 0..1; below 0: not asked */
     float budget_ms;      /* --budget: quality keeps to it; 0: to the screen, headless not at all */
     const char *film_path; /* --film: every frame, one PPM after the other */

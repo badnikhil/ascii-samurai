@@ -61,6 +61,7 @@ screen, and S is towards you. In the 3D view W is away from the camera, which al
 | Z | right stick click | zoom, cycling the zoom from the settings (20 m across by default) -> twice as wide -> twice as close -> back | `zoom` |
 | Q (hold) | left trigger (hold) | 3D view: the camera sinks behind her and looks up to the sky; let go and it comes back | `look_up` |
 | M | | map: the whole island from above, and back; what grows where, the paths and nine numbered places, with a legend; a height line every 10 m; a red mark with a blinking frame shows where she is; always in the light of noon | `map` |
+| N | | 3D view: showcase. The graphics go off, and each press brings one back with its name; after the last one all is as before. With Shift: one step back. Pictures a second stand in the corner | `showcase` |
 | F1 | | debug HUD, cycles off / compact (fps + frame ms, top right) / full panel (frame, CPU, GPU, view, world, key legend) | `debug_hud` |
 | F11 | | toggle fullscreen | `fullscreen` |
 | Esc | Start | pause menu | `pause` |
@@ -144,6 +145,7 @@ On still, mild June evenings fireflies come out over the grass, most of them nea
 | `--place NAME[:EAST:NORTH]` | on the island: she starts at the village, pond, ford, beach, bamboo, shrine hill, forest, pass or north shore, so many metres from its middle, or on the shore of the waterfall (`waterfall`; a few seeds have none). `./play beach 17 rain` does this in plain words |
 | `--orbit YAW:PITCH:DISTANCE` | hold the camera there: degrees and metres |
 | `--turn DEGREES` | with `--orbit`: go round her, degrees a second |
+| `--showcase N` | begin at step N of the showcase (key N): 1 is the plain picture; its name stays, for stills |
 | `--look-off NAME[,NAME...]` | leave out parts of the picture, to see what each does; a wrong name lists them |
 | `--film FILE` | with `--headless`: write every frame to FILE as PPM pictures, for example a pipe to ffmpeg; slow time after a hard blow is in it |
 | `--depth_of_field 0` | everything in the 3D view is sharp; else what is much nearer or farther than she is goes out of focus, as through a lens at f/1.4; also in the settings screen |

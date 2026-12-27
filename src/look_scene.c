@@ -150,7 +150,8 @@ void look_scene_collect(LookScene *look, const LookFrom *from) {
     look->origin = (Vec3){ floorf(about.x), floorf(about.y), floorf(about.z) };
     look->aspect = from->aspect;
     look->to_screen = orbit_matrix(&look->camera, look->origin, from->aspect);
-    look->light = look_light(sim_sky(sim), from->eye, from->night);
+    look->light = look->tricks_off & LOOK_HOUR ? look_light_at_noon()
+                                               : look_light(sim_sky(sim), from->eye, from->night);
     look->time_s = (float)fmod(picture_time_s(from), TIME_AGAIN_S);
     look->back_s = (1 - from->alpha) * SIM_DT_S;
     look->sphere_count = 0;

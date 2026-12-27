@@ -71,6 +71,7 @@ typedef struct {
     float least;  /* 0..1: the light that ground and grass always get, for a readable night */
 } LookLight;
 LookLight look_light(const SkyLight *sky, const Eye *eye, NightMode night);
+LookLight look_light_at_noon(void); /* clear, the lamps out: whatever the hour is */
 
 #define LOOK_SPHERES 16
 

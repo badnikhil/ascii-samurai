@@ -73,6 +73,7 @@ typedef enum {
     ACT_ZOOM,
     ACT_LOOK_UP,
     ACT_MAP,
+    ACT_SHOWCASE,
     ACT_FULLSCREEN,
     ACT_QUIT,
     ACT_DEBUG_HUD,
@@ -172,6 +173,7 @@ Key input_frame_key(const InputState *state, int32_t nth);
 /* true in the display frame the action went down. For what must work while no step runs:
  * quit, fullscreen, the HUD, pause. Everything the simulation reads comes from a step. */
 bool input_frame_pressed(const InputState *state, Action action);
+bool input_is_down(const InputState *state, Action action); /* one of its keys, now */
 /* the next step's Input. Reports at most one edge per action per step and keeps later ones
  * for the following steps, so no key-down or key-up is skipped or seen twice. The one
  * exception is on purpose: more than two whole taps of an action between two steps (a

@@ -28,6 +28,7 @@ static bool parse_dump(Args *a, const char *spec);
 static bool parse_orbit(Args *a, const char *spec);
 static bool parse_turn(Args *a, const char *text);
 static bool parse_tricks(Args *a, const char *names);
+static bool parse_showcase(Args *a, const char *text);
 static bool parse_quality(Args *a, const char *text);
 static bool parse_budget(Args *a, const char *text);
 static bool parse_between(const char *text, float least, float most, float *out);
@@ -42,7 +43,7 @@ static const struct {
     { "--start", parse_start },     { "--place", parse_place },     { "--rain", parse_rain },
     { "--dump", parse_dump },       { "--orbit", parse_orbit },     { "--turn", parse_turn },
     { "--look-off", parse_tricks }, { "--quality", parse_quality }, { "--budget", parse_budget },
-    { "--snow", parse_snow },
+    { "--snow", parse_snow },       { "--showcase", parse_showcase },
 };
 
 bool args_parse(Args *a, Ui *ui, int argc, char **argv) {
@@ -94,6 +95,7 @@ void args_usage(FILE *out) {
         "            [--turn DEG]   and it goes round her, degrees a second\n"
         "            [--detail auto|full|light]   work for the graphics card in the world view\n"
         "            [--look-off NAME,...]   leave out layers of the world view\n"
+        "            [--showcase N]   the graphics one by one (key N), from step N on: 1 is plain\n"
         "            [--quality 0..1]   hold the work for effects there: 1 all, 0 the least\n"
         "            [--budget MS]   or let them save until a picture takes no longer than that\n"
         "            [--costs]   with --headless and --dump: ms for each layer of the world view\n"
@@ -181,6 +183,10 @@ static bool parse_almanac(Args *a, const char *text) {
     long day = strtol(text, &end, 10);
     a->almanac_day = (int32_t)day;
     return *end == '\0' && day >= 1 && day <= ALMANAC_LAST_DAY;
+}
+
+static bool parse_showcase(Args *a, const char *text) {
+    return showcase_begin(&a->showcase, atoi(text));
 }
 
 static bool parse_quality(Args *a, const char *text) {

@@ -48,6 +48,7 @@ static const ActionRow ACTIONS[ACT_COUNT] = {
     [ACT_ZOOM] = { "zoom", { KEY_Z, KEY_PAD_RSTICK } },
     [ACT_LOOK_UP] = { "look_up", { KEY_Q, KEY_PAD_LTRIGGER } },
     [ACT_MAP] = { "map", { KEY_M } },
+    [ACT_SHOWCASE] = { "showcase", { KEY_N } },
     [ACT_FULLSCREEN] = { "fullscreen", { KEY_F11 } },
     [ACT_QUIT] = { "quit", { KEY_NONE } }, /* the pause menu and the window's X */
     [ACT_DEBUG_HUD] = { "debug_hud", { KEY_F1 } },
@@ -274,6 +275,10 @@ Key input_frame_key(const InputState *state, int32_t nth) {
 
 bool input_frame_pressed(const InputState *state, Action action) {
     return state->frame_pressed[action];
+}
+
+bool input_is_down(const InputState *state, Action action) {
+    return state->keys_down[action] > 0;
 }
 
 void input_take_step(InputState *state, float dt_s, Input *out) {
