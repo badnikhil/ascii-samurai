@@ -56,7 +56,7 @@ void main() {
 out vec4 outColour;
 const float TAPS = 32.0;
 const float WIDE = 6.0;                    // of the letters
-const vec2 LETTERS_FROM = vec2(4.0, 9.0);  // pixels of streak in a picture 1080 high: with less the letters of the things can still be read
+const vec2 LETTERS_FROM = vec2(2.0, 4.0);  // pixels of streak in a picture 1080 high: with less the letters of the things can still be read
 struct Streak {
     vec3 light;
     vec2 way;       // pixels, from end to end; that of what passes over the place, where it stands still itself
@@ -86,7 +86,7 @@ Streak streak_at(vec2 px) {
         sum += vec4(texelFetch(uSharp, from, 0).rgb, 1.0) * share;
         passing += over;
     }
-    return Streak(sum.rgb / sum.a, is_moving ? own : fastest * passing / sum.a, is_moving);
+    return Streak(sum.rgb / sum.a, is_moving ? own : fastest * smoothstep(0.1, 0.5, passing / sum.a), is_moving);
 }
 void main() {
     vec2 px = vUv * screen.xy, cell = vec2(letter_cell(WIDE).x), middle = cell_middle(px, cell);
@@ -101,7 +101,7 @@ void main() {
         if (along.x < 0.0) along = -along;
         off = vec2(dot(off, along), dot(off, vec2(-along.y, along.x)));
         float ink = letter_ink(letter_level(there.light), LETTERS_STREAK, off, cell);
-        light = mix(light, inked(there.light, light, ink), smoothstep(LETTERS_FROM.x, LETTERS_FROM.y, long_1080));
+        light = mix(light, inked(there.light, ink), smoothstep(LETTERS_FROM.x, LETTERS_FROM.y, long_1080));
     }
     outColour = on_screen(light, gl_FragCoord.xy);
 }

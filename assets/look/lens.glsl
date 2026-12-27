@@ -99,7 +99,7 @@ void main() {
 #else
 out vec4 outColour;
 const float WIDE[3] = float[](6.0, 8.0, 11.0); // of the letters: the larger the discs, the larger they are
-const vec2 LETTERS_FROM = vec2(2.0, 3.5);        // pixels of radius in a picture 1080 high: with less the letters of the things can still be read
+const vec2 LETTERS_FROM = vec2(0.6, 1.2); // pixels of radius in a picture 1080 high: with less the letters of the things can still be read
 // Between the taps of a disc of that radius there are gaps: four looks half a gap away close them.
 vec4 closed(sampler2D discs, vec2 px, float radius) {
     vec2 uv = px / screen.xy, off = max(0.5 * radius * sqrt(3.14 / taps_for(radius)), 1.0) / screen.xy;
@@ -110,7 +110,7 @@ vec3 light_of(vec4 disc) { return developed(disc.rgb / max(disc.a, 0.01)); }
 vec3 discs_in_letters(sampler2D discs, vec3 smooth_, vec2 px, float radius, int size) {
     vec2 cell = letter_cell(WIDE[size]);
     vec4 disc = closed(discs, cell_middle(px, cell), radius);
-    return in_letters(disc.a > 0.01 ? light_of(disc) : smooth_, smooth_, LETTERS_DISC, px, cell); // else the middle of the cell lies on something sharp
+    return in_letters(disc.a > 0.01 ? light_of(disc) : smooth_, LETTERS_DISC, px, cell); // else the middle of the cell lies on something sharp
 }
 vec3 out_of_focus(sampler2D discs, vec4 disc, vec2 px, float radius) {
     float radius_1080 = radius * 1080.0 / screen.y, size = clamp(log2(radius_1080 / 4.0), 0.0, 1.99);

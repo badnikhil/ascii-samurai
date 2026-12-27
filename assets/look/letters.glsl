@@ -1,7 +1,7 @@
 // Whatever is smooth (discs out of focus, streaks, glow, mist, sky) is shown in characters. The picture is laid out in cells
 // that stand still; each takes the light in its middle and shows one character of it, the brighter the denser:
 //     vec2 cell = letter_cell(9.0);
-//     vec3 shown = in_letters(smooth_light(cell_middle(px, cell)), smooth_light(px), LETTERS_DISC, px, cell);
+//     vec3 shown = in_letters(smooth_light(cell_middle(px, cell)), LETTERS_DISC, px, cell);
 const int LETTERS_IN_SET = 10;
 const int LETTERS_DISC = 0, LETTERS_MIST = 1, LETTERS_GLOW = 2, LETTERS_STREAK = 3;
 const int LETTER_SETS[40] = int[](14, 26, 26, 11, 88, 88, 79, 79, 16, 32,  // . : : + x x o o 0 @
@@ -23,9 +23,13 @@ float letter_ink(float level, int set, vec2 off, vec2 cell) {
     return mix(two.x, two.y, smoothstep(0.75, 1.0, fract(place))); // near the border both are half there: it never jumps
 }
 float letter_level(vec3 light) { return pow(luminance(light), 0.38); }
-// light: in the middle of the cell. behind: in the pixel itself, little of it is left between the characters, which have
-// the more of it, so that all stays about as bright.
-vec3 inked(vec3 light, vec3 behind, float ink) { return mix(0.18 * behind, 3.2 * light, ink); }
-vec3 in_letters(vec3 light, vec3 behind, int set, vec2 px, vec2 cell) {
-    return inked(light, behind, letter_ink(letter_level(light), set, px - cell_middle(px, cell), cell));
+// The paper of a cell has one colour, nearly black; the ink has the more of the light, so that all stays about as bright.
+vec3 inked(vec3 light, float ink) {
+    float most = max(max(light.r, light.g), max(light.b, 1e-4));
+    return light * mix(0.06, clamp(1.0 / most, 1.0, 3.2), ink); // no brighter than white, or its colour is lost
+}
+vec3 in_letters(vec3 light, int set, vec2 px, vec2 cell) {
+    vec2 middle = cell_middle(px, cell);
+    float uneven = 0.14 * (unit(hash_at(ivec2(middle / cell), 5u)) - 0.5); // or an even light is a wall of one letter
+    return inked(light, letter_ink(letter_level(light) + uneven, set, px - middle, cell));
 }
