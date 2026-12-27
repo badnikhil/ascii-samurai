@@ -19,6 +19,7 @@
  *   light WHEN X Y                            out WHEN X Y
  *   fill WHEN S      within S seconds the snow fills all her prints, for the loop
  *   gone WHEN S      within S seconds the glare of the sun takes her: a dark shape, then nothing
+ *   gust WHEN M      a gust sets out M metres upwind of her
  *   key WHEN NAME S X Y                       she aims there, the key is held S
  *   look WHEN X Y Z                           ahead WHEN
  *   eye SECOND X Y Z  X Y Z                   the camera, and the point it looks at; it goes softly
@@ -50,6 +51,7 @@ typedef enum {
     TAKE_AHEAD,
     TAKE_FILL,
     TAKE_GONE,
+    TAKE_GUST,
     TAKE_KEY
 } TakeDo;
 

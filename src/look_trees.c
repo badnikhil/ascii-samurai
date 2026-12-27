@@ -288,6 +288,7 @@ static void collect_clouds(LookTrees *look, const TreesSeen *seen, const Shown *
     if (shown->dress.leaves <= 0) {
         return;
     }
+    const Foliage foliage = tree_signs_foliage((TreeKind)shown->tree->kind, shown->dress.in_bloom);
     for (int32_t c = shapes->first_cloud[i]; c < shapes->first_cloud[i + 1]; c++) {
         const TreeCloud *cloud = &shapes->clouds[c];
         const float size =
@@ -309,7 +310,7 @@ static void collect_clouds(LookTrees *look, const TreesSeen *seen, const Shown *
                                 { shape.deep, shape.high, side,
                                   faces_light(shown->tree, cloud, seen->to_light) },
                                 { rgb.x, rgb.y, rgb.z, cloud->light },
-                                { 1, own, (float)shown->tree->kind, shown->blow } };
+                                { 1, own, (float)foliage, shown->blow } };
         for (int32_t map = 0; map < TREE_SHADOW_MAPS; map++) {
             if (shown->casts[map]) {
                 put(&look->cast_clouds[map], &part);
@@ -325,7 +326,8 @@ static void collect_wood(LookTrees *look, const TreesSeen *seen, const Shown *sh
     static const Vec3 BARK[TREE_KINDS] = { { 0.46f, 0.31f, 0.36f },
                                            { 0.52f, 0.27f, 0.19f },
                                            { 0.40f, 0.36f, 0.34f },
-                                           { 0.44f, 0.31f, 0.33f } };
+                                           { 0.34f, 0.25f, 0.27f },
+                                           { 0.34f, 0.25f, 0.27f } };
     const TreeShapes *shapes = &look->shapes;
     const Edges edges = edges_of(seen);
     const Vec3 rgb = BARK[shown->tree->kind];
@@ -389,12 +391,12 @@ static float faces_light(const Tree *tree, const TreeCloud *cloud, Vec3 to_light
 }
 
 static Vec3 bough_aside(const Shown *shown, const TreeCloud *cloud, float time_s) {
-    const float own = unit_from_u32(cloud->seed);
-    const float omega = BOUGH_RAD_S * lerpf(0.8f, 1.2f, own) / sqrtf(cloud->half_m / 0.5f);
+    const float own = unit_from_u32(cloud->bough);
+    const float omega = BOUGH_RAD_S * lerpf(0.8f, 1.2f, own) / sqrtf(cloud->heavy_m / 0.5f);
     const float turn = omega * time_s + 40 * own;
     /* two swings that do not fit each other: it never does the same twice */
     const float swing = 0.6f * sinf(turn) + 0.4f * sinf(1.62f * turn + 90 * own);
-    const float bent_m = BOUGH_BENT_M * shown->blow * fminf(vec3_len(cloud->out) * 1.5f, 1);
+    const float bent_m = BOUGH_BENT_M * shown->blow * tree_swing_at(cloud->out);
     const float along_m = bent_m * (1 + BOUGH_SWINGS * swing);
     return (Vec3){ shown->wind.x * along_m, shown->wind.y * along_m,
                    0.5f * bent_m * BOUGH_SWINGS * sinf(turn + 1.3f) };
@@ -445,15 +447,13 @@ static void set_grain(TreePart *part, const OrbitView *camera) {
 
 /* a counting sort: clouds of one pattern are drawn at one go */
 static void sort_by_pattern(LookTrees *look, const TreesSeen *seen) {
-    static const Foliage WEARS[TREE_KINDS] = { FOLIAGE_PINE, FOLIAGE_CEDAR, FOLIAGE_MAPLE,
-                                               FOLIAGE_CHERRY };
     TreeParts *out = &look->signed_clouds;
     SignRun *runs = look->by_pattern;
     for (int32_t pass = 0; pass < 2; pass++) { /* count, then place */
         for (int32_t i = 0; i < look->clouds.count + look->far_clouds.count; i++) {
             const int32_t far = i - look->clouds.count;
             TreePart part = far < 0 ? look->clouds.items[i] : look->far_clouds.items[far];
-            const Foliage foliage = WEARS[(int32_t)part.own.z];
+            const Foliage foliage = (Foliage)part.own.z;
             const float far_m = looks_far_m(seen, (Vec3){ part.at.x, part.at.y, part.at.z });
             const int32_t pattern = tree_signs_pattern(foliage, part.to.z, part.at.w);
             for (int32_t range = 0; range < SIGN_RANGES; range++) {

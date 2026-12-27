@@ -336,6 +336,16 @@ vec3 stage_there(vec3 pos, vec3 normal, float open) {
     float lit = lit_there(pos + normal * 0.30) * mix(lit_rgb.w, faces, to_light.w);
     return mix(shade_rgb.rgb * mix(0.6, 1.0, open), lit_rgb.rgb, max(lit, 0.6 * sky.w)) + lamp_light(pos, normal);
 }
+// 0..1: the sun stands behind that place, and nothing stops it
+float sun_behind(vec3 pos) {
+    float along = max(dot(normalize(pos - eye.xyz), to_light.xyz), 0.0);
+    return along * along * along * to_light.w * lit_rgb.w;
+}
+// Petals are thin and white: light goes from one through the next, so their shade is pale and hardly blue.
+vec3 among_petals(vec3 stage) {
+    float bright = luminance(stage);
+    return mix(vec3(1.0), stage / max(bright, 1e-4), 0.35) * mix(bright, luminance(lit_rgb.rgb), 0.28);
+}
 // The top of each cloud of a crown has the sky, its lower rim hardly any light: `up` goes from -1 to 1 over it.
 float crown_light(float faces, float open) { return mix(0.38, 1.35, smoothstep(0.18, 0.88, faces)) * mix(0.80, 1.15, open); }
 float sky_on(float up) { return mix(0.20, 1.20, smoothstep(-0.35, 0.90, up)); }

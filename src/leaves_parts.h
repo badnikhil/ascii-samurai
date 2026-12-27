@@ -6,8 +6,8 @@
 #include "rain_map.h"
 #include "sim.h"
 
-#define LEAVES_REACH_M 20.0f /* farther from her than this none lie ... */
-#define LEAVES_FLY_M 14.0f   /* ... and none fly: out of the picture, also from far off */
+#define LEAVES_REACH_M 27.0f /* farther from her than this none lie ... */
+#define LEAVES_FLY_M 23.0f   /* ... and none fly: out of the picture, also from far off */
 
 /* leaves_tops.c: what a leaf comes down on or is stopped by */
 struct LeafTops {
@@ -36,6 +36,10 @@ Vec3 leaf_whirl_mps(const LeafWhirl *whirl, Vec3 at);
 Vec3 leaf_wind_mps(const Sim *sim, Vec3 at, float ground_m);
 /* all that moves in the wind: what is added to it there */
 Vec3 leaf_stirred_mps(const Leaves *leaves, const Sim *sim, Vec3 at);
+
+/* leaves_afloat.c */
+/* how the surface of a pond carries what floats at `at`, m/s */
+Vec2 leaf_pond_drift_mps(const Sim *sim, Vec2 at);
 
 /* leaves_trees.c: where they come from, and how many by the day of the year */
 typedef struct {

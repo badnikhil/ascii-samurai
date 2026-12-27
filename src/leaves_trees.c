@@ -6,7 +6,7 @@
 
 #define CROWNS_MAX 48
 #define UPWIND_M 5.0f       /* in a wind leaves come from trees outside the picture */
-#define CROWNS_NEAR_M 14.0f
+#define CROWNS_NEAR_M 20.0f
 /* past the reach of the two above, or a tree would be sown again and again */
 #define FORGETS_M (CROWNS_NEAR_M + UPWIND_M + 3)
 #define CARPETS_AT_LEAST 2 /* have room, however few trees are there: she comes to others */
@@ -15,7 +15,8 @@
 #define TEARS_IN_CALM 0.004f /* and still air so much of that: one now and then */
 #define TEARS_MOST 5.0f
 #define PETALS_LOOSER 1.4f  /* for them a wind counts so many times as hard */
-#define MOST_IN_A_STEP 8
+#define PETALS_ALWAYS 0.05f /* the share of TEARS_MPS that falls from a tree in bloom without any */
+#define MOST_IN_A_STEP 12
 #define LYING_LEFT_FREE 1500 /* room for what still falls */
 #define DRIFTS 0.45f        /* the share that the wind has carried on until something held it */
 #define DRIFT_STEP_M 0.35f
@@ -23,6 +24,7 @@
 #define BLOOM_ENDS_DAY 150
 #define LITTER_PER_S 90 /* that one whirl takes out of thick litter */
 #define LITTER_FROM_MPS 1.2f
+#define DRIFTED_STEPS 60
 #define PATCH_M 1.1f        /* the others lie in patches */
 
 typedef struct { /* what leaves come out of */
@@ -191,9 +193,9 @@ static int32_t crowns_near(const Sim *sim, Vec2 about, LeafCrown out[CROWNS_MAX]
         const int32_t *first = &trees->first_in_square[y * trees->squares_x];
         for (int32_t i = first[near.x0]; near.x0 <= near.x1 && i < first[near.x1 + 1]; i++) {
             const Tree *tree = &trees->items[i];
-            const bool in_bloom = tree->kind == TREE_CHERRY && day < BLOOM_ENDS_DAY;
+            const bool is_cherry = tree->kind == TREE_CHERRY || tree->kind == TREE_WEEPING;
             const Vec2 off = { tree->foot.x - about.x, tree->foot.y - about.y };
-            if ((tree->kind != TREE_MAPLE && tree->kind != TREE_CHERRY) || count == CROWNS_MAX ||
+            if ((tree->kind != TREE_MAPLE && !is_cherry) || count == CROWNS_MAX ||
                 vec2_dot(off, off) > CROWNS_NEAR_M * CROWNS_NEAR_M) {
                 continue;
             }
@@ -204,7 +206,7 @@ static int32_t crowns_near(const Sim *sim, Vec2 about, LeafCrown out[CROWNS_MAX]
                 tree->crown_m,
                 0.5f * (tree->height_m - tree->crown_base_m),
                 tree_dress(tree, day).leaves,
-                in_bloom ? LEAF_PETAL : tree->kind == TREE_CHERRY ? LEAF_CHERRY : LEAF_MAPLE,
+                !is_cherry ? LEAF_MAPLE : day < BLOOM_ENDS_DAY ? LEAF_PETAL : LEAF_CHERRY,
                 tree->seed | 1u, /* 0 is none */
             };
         }
@@ -254,7 +256,8 @@ static void loosen(Leaves *leaves, const Sim *sim, const LeafCrown *crown, float
                           crown->middle.y + wide_m * sinf(turn),
                           crown->middle.z + up * crown->high_m };
         const Vec2 wind = wind_at_ref(&sim->wind, at.x, at.y);
-        if (leaf_chance(leaves) * TEARS_MOST > leaf_torn_by(loose * vec2_len(wind))) {
+        const float torn = leaf_torn_by(loose * vec2_len(wind));
+        if (leaf_chance(leaves) * TEARS_MOST > (crown->kind == LEAF_PETAL ? fmaxf(torn, PETALS_ALWAYS) : torn)) {
             continue; /* the front of the gust has not come so far, or has gone by */
         }
         Leaf leaf = leaf_new(crown->kind, at, day, hash_u32(++leaves->made ^ crown->seed));
@@ -306,7 +309,11 @@ static void sow_under(Leaves *leaves, const Sim *sim, const LeafCrown *crown,
         leaf.mark.look[2] = (uint8_t)(255 * sqrtf(fminf(colour.z, 1)));
         const LeafRest rest = leaf_rest_under(leaves->tops, sim, over, own, true);
         leaf_comes_to_rest(leaves, &leaf, &rest);
-        if (leaf.state == LEAF_FLOATS) {
+        if (leaf.state == LEAF_FLOATS) { /* and has gathered with the others */
+            for (int32_t step = 0; step < DRIFTED_STEPS; step++) {
+                const Vec2 by = leaf_pond_drift_mps(sim, (Vec2){ leaf.at.x, leaf.at.y });
+                leaf.at = vec3_add(leaf.at, (Vec3){ 0.5f * by.x, 0.5f * by.y, 0 });
+            }
             (void)leaf_fly(leaves, &leaf);
         }
     }

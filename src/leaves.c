@@ -224,6 +224,8 @@ static bool float_on(Leaves *leaves, Leaf *leaf, const Sim *sim) {
     for (int32_t i = 0; i < leaves->whirl_count; i++) {
         goes = vec3_add(goes, vec3_scale(leaf_whirl_mps(&leaves->whirls[i], leaf->at), 0.25f));
     }
+    const Vec2 drift = leaf_pond_drift_mps(sim, here);
+    goes = vec3_add(goes, (Vec3){ drift.x, drift.y, 0 });
     if (sim->biomes.biome) { /* downhill, as its surface lies */
         const float level_m = biomes_water_level_m(&sim->biomes, &sim->terrain, here);
         const Vec2 east = { here.x + 1, here.y }, north = { here.x, here.y + 1 };

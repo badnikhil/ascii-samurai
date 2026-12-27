@@ -1,0 +1,253 @@
+/* scene sakura: an avenue of old cherries in full bloom along a canal, with an arched bridge and
+ * stone lanterns. A path runs under the branches on the north bank. */
+#include <math.h>
+#include <stdio.h>
+
+#include "hash.h"
+#include "lane_garden.h"
+#include "scene_list.h"
+#include "set_build.h"
+
+/* metres from the middle of the scene; the canal runs from west to east */
+#define MIDDLE_M { 64.0f, 64.0f }
+#define CANAL_HALF_M 2.6f
+#define CANAL_LONG_M 62.0f /* a very long pond: its ends lie outside the picture */
+#define CANAL_DEEP_M 0.7f
+#define WATER_UNDER_M 0.05f /* the edge, as WATER_M in common.glsl */
+#define PATH_Y_M 5.9f
+#define PATH_HALF_M 1.05f
+#define BRIDGE_X_M -9.0f
+#define BRIDGE_HALF_M 0.95f /* half as wide */
+#define BRIDGE_REACH_M 3.9f /* from the middle of the water to its end */
+#define BRIDGE_UP_M 0.95f
+#define BRIDGE_STEPS 22 /* so low each that she walks over it as over a slope */
+#define BLOOM_DAY 97
+#define MORNING_S (8.6 * 3600)
+#define AFTERNOON_S (17.2 * 3600)
+#define NIGHT_S (20.5 * 3600)
+#define BREEZE_MPS { 3.2f, 1.2f }
+#define GUST_FROM_M 12.0f
+#define LAWN_CM 9
+
+typedef struct { /* a row of trees: its line, where it begins, and how it leans to the water */
+    float y_m, from_x_m, apart_m, leans_m;
+    int32_t count;
+} Row;
+static const Row ROWS[] = { { 3.95f, -31.0f, 6.6f, -1.3f, 10 },
+                            { 8.4f, -34.0f, 6.9f, -0.5f, 10 },
+                            { -4.3f, -33.0f, 6.8f, 1.2f, 10 },
+                            { -10.5f, -30.0f, 7.4f, 0, 9 },
+                            { 14.5f, -30.0f, 7.8f, 0, 8 } };
+#define WEEPING_EVERY 5 /* the third of so many in a row */
+
+#define LANTERNS 7
+static const Vec2 LANTERNS_M[LANTERNS] = { { -20.6f, 4.35f }, { -10.7f, 4.45f }, { -5.9f, 7.55f },
+                                           { 1.6f, 4.35f },   { 8.4f, 7.5f },    { 15.0f, 4.35f },
+                                           { -7.2f, -4.4f } };
+
+static void setup(Sim *sim);
+static void plant(Sim *sim, Vec2 middle);
+static void sow(Sim *sim, Vec2 middle);
+static void add_bridge(Sim *sim, Vec3 at);
+static void dress(LookSet *set);
+static void dress_bridge(LookSet *set);
+static void dress_shore(LookSet *set);
+static float bridge_up_m(float y_m);
+static bool paved_at(Vec2 at_m, FootingKind *out_kind);
+static void on_key(Sim *sim, int32_t key);
+
+const SceneDef scene_sakura = {
+    .name = "sakura",
+    .summary = "cherries in bloom along a canal, a bridge, lanterns; best with --view world",
+    .setup = setup,
+    .places = { { "on the path", { 64.0f, 64.0f + PATH_Y_M } },
+                { "on the bridge", { 64.0f + BRIDGE_X_M, 64.0f } },
+                { "south bank", { 60.0f, 57.0f } } },
+    .seen_from = { 20, 12, 11 },
+    .on_key = on_key,
+    .key_names = { "a gust", "morning", "golden hour", "night" },
+    .dress = dress,
+    .paved_at = paved_at,
+};
+
+static void setup(Sim *sim) {
+    const Vec2 middle = MIDDLE_M;
+    const float ground_m = terrain_height(&sim->terrain, middle.x, middle.y);
+    for (int32_t i = 0; i < LANTERNS; i++) {
+        const Vec2 foot = vec2_add(middle, LANTERNS_M[i]);
+        const Shape post = shape_post((Vec3){ foot.x, foot.y, ground_m }, 0.3f, 1.5f);
+        colliders_add(&sim->colliders, &post, &SURFACE_STONE);
+    }
+    add_bridge(sim, (Vec3){ middle.x, middle.y, ground_m });
+    plant(sim, middle);
+    sow(sim, middle);
+    koi_live_in(&sim->koi, (KoiPond){ .middle_m = middle,
+                                      .half_m = { CANAL_LONG_M, CANAL_HALF_M },
+                                      .surface_m = ground_m - WATER_UNDER_M,
+                                      .deep_m = CANAL_DEEP_M });
+    sim->hero_has_hat = true;
+    wind_set_mean(&sim->wind, (Vec2)BREEZE_MPS);
+    sim_set_calendar(sim, BLOOM_DAY, MORNING_S);
+}
+
+static void on_key(Sim *sim, int32_t key) {
+    static const double HOURS_S[] = { 0, MORNING_S, AFTERNOON_S, NIGHT_S };
+    if (key == 0) {
+        wind_send_front(&sim->wind, GUST_FROM_M);
+    } else {
+        sim_set_calendar(sim, BLOOM_DAY, HOURS_S[key]);
+    }
+}
+
+static void plant(Sim *sim, Vec2 middle) {
+    for (size_t r = 0; r < sizeof ROWS / sizeof ROWS[0]; r++) {
+        for (int32_t i = 0; i < ROWS[r].count; i++) {
+            const uint32_t seed = hash2_u32(i, (int32_t)r, 77);
+            const Vec2 at = { middle.x + ROWS[r].from_x_m +
+                                  ROWS[r].apart_m * ((float)i + 0.4f * (hash_unit(0, 0, seed) - 0.5f)),
+                              middle.y + ROWS[r].y_m + 0.6f * (hash_unit(1, 0, seed) - 0.5f) };
+            const TreeKind kind = i % WEEPING_EVERY == 2 ? TREE_WEEPING : TREE_CHERRY;
+            const float old = hash_unit(2, 0, seed);
+            const Tree tree = { .foot = { at.x, at.y, terrain_height(&sim->terrain, at.x, at.y) },
+                                .height_m = lerpf(6.2f, 7.6f, old),
+                                .trunk_m = lerpf(0.21f, 0.30f, old),
+                                .crown_m = lerpf(3.7f, 4.5f, old),
+                                .crown_base_m = lerpf(2.3f, 2.8f, hash_unit(3, 0, seed)),
+                                .seed = seed,
+                                .kind = kind,
+                                .leans_m = { 0, ROWS[r].leans_m * lerpf(0.6f, 1.4f, hash_unit(4, 0, seed)) } };
+            if (fabsf(at.x - middle.x - BRIDGE_X_M) > BRIDGE_HALF_M + 0.8f) {
+                trees_add(&sim->trees, &tree);
+            }
+        }
+    }
+    if (!trees_settle(&sim->trees, &sim->colliders)) {
+        fprintf(stderr, "scene sakura: not every tree is solid\n");
+    }
+}
+
+/* a mown lawn, and the bare path with a way to the bridge */
+static void sow(Sim *sim, Vec2 middle) {
+    Grass *grass = &sim->grass;
+    const GroundGrid *grid = grass->grid;
+    for (int32_t cell = 0; cell < grid->rows * grid->cols; cell++) {
+        const float x = ((float)(cell % grid->cols + grid->origin_ix) + 0.5f) * GROUND_CELL_M;
+        const float y = ((float)(cell / grid->cols + grid->origin_iy) + 0.5f) * GROUND_CELL_M;
+        const Vec2 at = { x - middle.x, y - middle.y };
+        const float winds_m = 0.18f * sinf(0.7f * at.x) + 0.1f * sinf(1.9f * at.x + 1);
+        const bool on_path = fabsf(at.y - PATH_Y_M - winds_m) < PATH_HALF_M;
+        const bool to_bridge = fabsf(at.x - BRIDGE_X_M) < 0.9f && at.y > CANAL_HALF_M && at.y < PATH_Y_M;
+        if (on_path || to_bridge) {
+            grass_make_bare(grass, cell);
+            continue;
+        }
+        grass->species[cell] = GRASS_ZOYSIA;
+        grass->cover[cell] = 215;
+        grass->length_cm[cell] = grass->max_length_cm[cell] = LAWN_CM;
+    }
+    grass->is_sown = true;
+    grass_fields_changed(grass);
+}
+
+static float bridge_up_m(float y_m) {
+    const float share = clampf(y_m / BRIDGE_REACH_M, -1, 1);
+    return BRIDGE_UP_M * (1 - share * share);
+}
+
+/* slabs over each other, each a little shorter */
+static void add_bridge(Sim *sim, Vec3 at) {
+    for (int32_t i = 1; i <= BRIDGE_STEPS; i++) {
+        const float up_m = BRIDGE_UP_M * (float)i / BRIDGE_STEPS;
+        const float reach_m = BRIDGE_REACH_M * sqrtf(1 - ((float)i - 0.5f) / BRIDGE_STEPS);
+        const Shape slab = shape_wall((Vec3){ at.x + BRIDGE_X_M, at.y, at.z },
+                                      (Vec2){ BRIDGE_HALF_M, reach_m }, up_m);
+        colliders_add(&sim->colliders, &slab, &SURFACE_WOOD);
+    }
+    for (int32_t side = -1; side <= 1; side += 2) {
+        const Shape rail = shape_wall(
+            (Vec3){ at.x + BRIDGE_X_M + (float)side * (BRIDGE_HALF_M + 0.05f), at.y, at.z },
+            (Vec2){ 0.05f, 0.8f * BRIDGE_REACH_M }, BRIDGE_UP_M + 0.7f);
+        colliders_add(&sim->colliders, &rail, &SURFACE_WOOD);
+    }
+}
+
+static void dress(LookSet *set) {
+    const Vec2 middle = MIDDLE_M;
+    set->at = (Vec3){ middle.x, middle.y, 0 };
+    set->pond = (Vec4){ 0, 0, CANAL_LONG_M, CANAL_HALF_M };
+    dress_bridge(set);
+    dress_shore(set);
+    for (int32_t i = 0; i < LANTERNS; i++) {
+        garden_stone_lantern(set, (Vec3){ LANTERNS_M[i].x, LANTERNS_M[i].y, 0 });
+    }
+}
+
+/* a beam that follows the arch: its middle so far from that of the bridge, and so high over the
+ * planks; half its breadth and half its height */
+static void dress_beam(LookSet *set, float x_m, float up_m, Vec2 half_m, const SetWeave *weave) {
+    enum { ROWS_ = 15, ROUND = 4 };
+    static const Vec2 CORNER[ROUND] = { { -1, -1 }, { 1, -1 }, { 1, 1 }, { -1, 1 } };
+    Vec3 points[ROWS_ * ROUND];
+    for (int32_t i = 0; i < ROWS_ * ROUND; i++) {
+        const float y = BRIDGE_REACH_M * (2.0f * (float)(i / ROUND) / (ROWS_ - 1) - 1);
+        const Vec2 corner = CORNER[i % ROUND];
+        points[i] = (Vec3){ BRIDGE_X_M + x_m + corner.x * half_m.x, y,
+                            bridge_up_m(y) + up_m + corner.y * half_m.y };
+    }
+    set_net(set, points, ROUND, ROWS_, true, weave);
+}
+
+static void dress_bridge(LookSet *set) {
+    static const SetWeave PLANKS = { "==-=", SET_WOOD, { 0.080f, 0.105f }, 1.5f, 0.25f };
+    static const SetWeave RED = { "=-==", SET_RED, { 0.070f, 0.080f }, 1.3f, 0.15f };
+    static const SetWeave POST = { "|lH|", SET_RED, { 0.055f, 0.090f }, 1.3f, 0.15f };
+    dress_beam(set, 0, -0.05f, (Vec2){ BRIDGE_HALF_M, 0.05f }, &PLANKS);
+    for (int32_t side = -1; side <= 1; side += 2) {
+        const float x = (float)side * (BRIDGE_HALF_M + 0.05f);
+        dress_beam(set, x, -0.12f, (Vec2){ 0.06f, 0.13f }, &RED);
+        dress_beam(set, x, 0.42f, (Vec2){ 0.03f, 0.035f }, &RED);
+        dress_beam(set, x, 0.78f, (Vec2){ 0.05f, 0.045f }, &RED);
+        for (int32_t i = 0; i < 7; i++) {
+            static const Vec2 SHAFT[] = { { 0.02f, 1.02f }, { 0.075f, 0.97f }, { 0.05f, 0.90f },
+                                          { 0.055f, 0.86f }, { 0.055f, -0.2f } };
+            const float y = BRIDGE_REACH_M * 0.94f * ((float)i / 3 - 1);
+            set_turned(set, (Vec3){ BRIDGE_X_M + x, y, bridge_up_m(y) }, SHAFT, 5, 6, &POST);
+        }
+    }
+}
+
+/* how far from the middle the water ends there, as pond_at in common.glsl has it */
+static float shore_y_m(float x_m, float side) {
+    const float turn = atan2f(side, x_m / CANAL_LONG_M);
+    const float out = 1 - 0.07f * sinf(3 * turn + 1) - 0.04f * sinf(5 * turn);
+    return side * CANAL_HALF_M * sqrtf(fmaxf(out * out - x_m * x_m / (CANAL_LONG_M * CANAL_LONG_M), 0));
+}
+
+/* field stones along both banks, in groups */
+static void dress_shore(LookSet *set) {
+    int32_t nth = 0;
+    for (float x = -34; x < 34; nth++) {
+        const float half = 0.16f + 0.26f * powf(hash_unit(nth, 0, 78), 1.5f);
+        const float side = nth % 2 ? 1 : -1;
+        if (hash_unit(nth / 9, 1, 78) < 0.75f) {
+            const float y = shore_y_m(x, side) + side * 0.10f;
+            garden_flat_stone(set, (Vec3){ x, y, -0.02f },
+                              (Vec3){ half, 0.7f * half, 0.07f + 0.06f * hash_unit(nth, 2, 78) },
+                              1000 + nth);
+        }
+        x += 1.05f * half;
+    }
+}
+
+static bool paved_at(Vec2 at_m, FootingKind *out_kind) {
+    const Vec2 at = vec2_sub(at_m, (Vec2)MIDDLE_M);
+    if (fabsf(at.x - BRIDGE_X_M) < BRIDGE_HALF_M && fabsf(at.y) < BRIDGE_REACH_M) {
+        *out_kind = FOOTING_WOOD;
+        return true;
+    }
+    if (fabsf(at.y) < CANAL_HALF_M) {
+        *out_kind = FOOTING_WATER;
+        return true;
+    }
+    return false;
+}

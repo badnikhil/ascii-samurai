@@ -183,6 +183,7 @@ static void give_cues(const Take *take, TakeRun *run, Scene *scene, float at_s) 
             break;
         case TAKE_AHEAD: run->looks = false; break;
         case TAKE_GONE: run->goes_s = fmaxf(cue->at_m.x, SIM_DT_S); break;
+        case TAKE_GUST: wind_send_front(&scene->sim.wind, cue->at_m.x); break;
         case TAKE_FILL: begin_to_fill(run, &scene->sim.snow, cue->at_m.x); break;
         case TAKE_KEY: break; /* press_keys */
         }

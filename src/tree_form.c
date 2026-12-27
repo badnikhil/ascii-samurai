@@ -19,6 +19,7 @@ const CloudShape TREE_CLOUD_SHAPE[TREE_KINDS] = {
     [TREE_CEDAR] = { 0.72f, 0.58f },
     [TREE_MAPLE] = { 0.80f, 0.40f },
     [TREE_CHERRY] = { 0.82f, 0.60f },
+    [TREE_WEEPING] = { 0.80f, 1.90f },
 };
 
 typedef struct {
@@ -28,9 +29,23 @@ typedef struct {
     float turns;      /* of the sweep on the way up, in half circles */
 } Growth;
 
+#define LIMB_JOINTS 5
+typedef struct { /* a bough of a cherry with all that grows on it: it swings as one */
+    Vec3 joints[LIMB_JOINTS];
+    float turn_rad, light;
+    float thick_m[LIMB_JOINTS]; /* radii */
+    uint32_t seed;
+    int32_t cloud; /* the one at its end */
+} Limb;
+
 static void grow_pine(Growth *g);
 static void grow_cedar(Growth *g);
-static void grow_broadleaf(Growth *g, float flat);
+static void grow_broadleaf(Growth *g);
+static void grow_cherry(Growth *g);
+static void grow_limb(Growth *g, int32_t nth, int32_t limbs);
+static void add_flowers(Growth *g, const Limb *limb, Vec3 at, float half_m);
+static void add_twig(Growth *g, const Limb *limb, Vec3 from, Vec3 to, float from_m, float to_m);
+static void add_hanging(Growth *g, const Limb *limb, Vec3 at, int32_t nth);
 static void grow_trunk(Growth *g, int32_t pieces, float up_to);
 static Vec3 trunk_at(const Growth *g, float share);
 static float trunk_thick_m(const Growth *g, float share);
@@ -48,9 +63,10 @@ void tree_form(const Tree *tree, TreeForm *out) {
     switch ((TreeKind)tree->kind) {
     case TREE_PINE: grow_pine(&g); break;
     case TREE_CEDAR: grow_cedar(&g); break;
-    case TREE_MAPLE: grow_broadleaf(&g, 0.0f); break;
+    case TREE_MAPLE: grow_broadleaf(&g); break;
     case TREE_CHERRY:
-    case TREE_KINDS: grow_broadleaf(&g, 1.0f); break;
+    case TREE_WEEPING:
+    case TREE_KINDS: grow_cherry(&g); break;
     }
 }
 
@@ -131,9 +147,9 @@ static void grow_cedar(Growth *g) {
     add_cloud(g, trunk_at(g, 0.985f), 0.26f, 1);
 }
 
-/* It forks low into limbs, and each limb carries leaves of its own: between them one looks into the
- * tree. `flat`: 1 a round crown, less: every limb is a level layer. */
-static void grow_broadleaf(Growth *g, float flat) {
+/* It forks low into limbs, and each limb carries leaves of its own, a level layer: between them one
+ * looks into the tree. */
+static void grow_broadleaf(Growth *g) {
     enum { ON_A_LIMB = 3 };
     const Tree *t = g->tree;
     const float h = t->height_m, side = 2 * PI_F * chance(g, 0, 1);
@@ -159,9 +175,8 @@ static void grow_broadleaf(Growth *g, float flat) {
             const int32_t own = i * ON_A_LIMB + k;
             const float along = 0.42f + 0.26f * (float)k;
             const float aside_m = (k % 2 ? 1.0f : -1.0f) * 0.20f * t->crown_m * chance(g, own, 9);
-            const float half_m = t->crown_m * lerpf(0.20f, 0.30f, chance(g, own, 10)) *
-                                 lerpf(0.9f, 1.25f, flat * flat);
-            const float level_m = lerpf(root.z, end.z, lerpf(0.9f, 0.62f + 0.4f * along, flat));
+            const float half_m = 0.9f * t->crown_m * lerpf(0.20f, 0.30f, chance(g, own, 10));
+            const float level_m = lerpf(root.z, end.z, 0.9f);
             add_tuft(g,
                      (Vec3){ root.x + cosf(turn) * reach_m * along - sinf(turn) * aside_m,
                              root.y + sinf(turn) * reach_m * along + cosf(turn) * aside_m,
@@ -169,6 +184,123 @@ static void grow_broadleaf(Growth *g, float flat) {
                      half_m, lerpf(0.35f, 1, up) * lerpf(0.7f, 1, along));
         }
     }
+}
+
+/* An old cherry: a short trunk that forks low into heavy crooked limbs. They rise, run out level and
+ * sink a little at their ends, with twigs to both sides, and the flowers sit all along them, so one
+ * sees dark wood between the clouds. A weeping one lets its twigs hang instead. */
+static void grow_cherry(Growth *g) {
+    enum { LIMBS = 6 };
+    const Tree *t = g->tree;
+    const float h = t->height_m, side = 2 * PI_F * chance(g, 0, 1);
+    g->lean = vec2_add(vec2_scale(way(side), h * lerpf(0.03f, 0.10f, chance(g, 1, 1))),
+                       t->leans_m);
+    g->sweep = vec2_scale(way(side + 2.2f), 0.06f * h);
+    g->turns = 2.4f;
+    grow_trunk(g, 6, 0.95f * t->crown_base_m / h);
+    for (int32_t i = 0; i < LIMBS; i++) {
+        grow_limb(g, i, LIMBS);
+    }
+}
+
+/* the lowest reach out farthest, the last goes up */
+static void grow_limb(Growth *g, int32_t nth, int32_t limbs) {
+    const Tree *t = g->tree;
+    const bool weeps = t->kind == TREE_WEEPING;
+    const float h = t->height_m, up = (float)nth / (float)(limbs - 1);
+    const float from = t->crown_base_m / h * lerpf(0.72f, 0.95f, up);
+    const Vec3 root = trunk_at(g, from);
+    const float reach_m = t->crown_m * (1 - 0.72f * up * up) * lerpf(0.75f, 0.95f, chance(g, nth, 5));
+    const float top_m = lerpf(t->crown_base_m + 0.30f * (h - t->crown_base_m), 0.90f * h, up);
+    Limb limb = { .turn_rad = GOLDEN_RAD * (float)nth + 0.5f * chance(g, nth, 6) + chance(g, 0, 7),
+                  .light = lerpf(0.45f, 1, up),
+                  .seed = hash2_u32(nth, 33, t->seed) };
+    /* it goes where the tree leans */
+    const Vec2 out = way(limb.turn_rad), across = { -out.y, out.x };
+    for (int32_t i = 0; i < LIMB_JOINTS; i++) {
+        const float along = (float)i / (LIMB_JOINTS - 1);
+        const float rises = weeps ? sinf(PI_F * 0.66f * along) : sinf(PI_F * 0.58f * along);
+        const float crooked_m = i == 0 ? 0 : 0.22f * reach_m * (chance(g, 8 * nth + i, 8) - 0.5f);
+        const Vec2 at = vec2_add(vec2_scale(out, along * reach_m), vec2_scale(across, crooked_m));
+        const Vec2 leans = vec2_scale(t->leans_m, along * (1 - from));
+        limb.joints[i] = (Vec3){ root.x + at.x + leans.x, root.y + at.y + leans.y,
+                                 lerpf(root.z, top_m, rises) };
+        limb.thick_m[i] = t->trunk_m * lerpf(0.62f, 0.10f, sqrtf(along)) + 0.5f * BOUGH_THICK_M;
+    }
+    limb.cloud = g->out->cloud_count;
+    add_flowers(g, &limb, limb.joints[LIMB_JOINTS - 1], 0.17f * t->crown_m);
+    for (int32_t i = 0; i + 1 < LIMB_JOINTS; i++) {
+        add_twig(g, &limb, limb.joints[i], limb.joints[i + 1], limb.thick_m[i], limb.thick_m[i + 1]);
+        if (i > 0) {
+            add_flowers(g, &limb, vec3_lerp(limb.joints[i], limb.joints[i + 1], 0.3f),
+                        lerpf(0.12f, 0.16f, chance(g, 8 * nth + i, 9)) * t->crown_m);
+        }
+    }
+    for (int32_t i = 2; i < 8; i++) { /* twigs, to the left and to the right */
+        const Vec3 at = limb.joints[i / 2];
+        const int32_t own = 8 * nth + i;
+        const float turn = limb.turn_rad + (i % 2 ? 1 : -1) * lerpf(0.6f, 1.2f, chance(g, own, 10));
+        const float long_m = 0.42f * t->crown_m * lerpf(0.7f, 1.1f, chance(g, own, 11)) *
+                             (1 - 0.35f * up);
+        const Vec2 goes = vec2_scale(way(turn), long_m);
+        const Vec3 knee = { at.x + 0.5f * goes.x, at.y + 0.5f * goes.y, at.z + 0.14f * long_m };
+        const Vec3 end = { at.x + goes.x, at.y + goes.y, at.z + 0.10f * long_m };
+        const float thick_m = 0.55f * limb.thick_m[i / 2];
+        add_twig(g, &limb, at, knee, thick_m, 0.6f * thick_m);
+        add_twig(g, &limb, knee, end, 0.6f * thick_m, 0.3f * thick_m + 0.004f);
+        add_flowers(g, &limb, knee, 0.11f * t->crown_m);
+        add_flowers(g, &limb, end, lerpf(0.13f, 0.18f, chance(g, own, 12)) * t->crown_m);
+        if (weeps) {
+            add_hanging(g, &limb, end, own);
+        }
+    }
+}
+
+/* a string of flowers from a twig down towards the ground */
+static void add_hanging(Growth *g, const Limb *limb, Vec3 at, int32_t nth) {
+    const float half_m = 0.21f, apart_m = 1.5f * TREE_CLOUD_SHAPE[TREE_WEEPING].high * half_m;
+    const float low_m = lerpf(1.1f, 2.2f, chance(g, nth, 13));
+    for (Vec3 to = at; at.z - apart_m > low_m; at = to) {
+        to.z = at.z - apart_m;
+        to.x += 0.12f * (chance(g, nth, 14) - 0.5f);
+        add_twig(g, limb, at, to, 0.010f, 0.006f);
+        add_cloud(g, to, half_m, limb->light);
+        g->out->clouds[g->out->cloud_count - 1].bough = limb->seed;
+        stands_on_rim(g, true);
+    }
+}
+
+/* a cloud on a limb, with smaller ones on its rim */
+static void add_flowers(Growth *g, const Limb *limb, Vec3 at, float half_m) {
+    const int32_t first = g->out->cloud_count;
+    if (g->tree->kind == TREE_WEEPING) {
+        half_m *= 0.55f; /* they are high for their breadth */
+    }
+    add_cloud(g, at, half_m, limb->light);
+    for (int32_t i = 0; i < 2; i++) {
+        const float turn = TAU_F * chance(g, first + i, 15);
+        const Vec2 aside = vec2_scale(way(turn), 0.85f * half_m);
+        const float up_m = half_m * lerpf(-0.35f, 0.45f, chance(g, first + i, 16));
+        add_cloud(g, vec3_add(at, (Vec3){ aside.x, aside.y, up_m }),
+                  fmaxf(half_m * lerpf(0.45f, 0.70f, chance(g, first + i, 17)), 0.12f), limb->light);
+        stands_on_rim(g, true);
+    }
+    for (int32_t i = first; i < g->out->cloud_count; i++) {
+        g->out->clouds[i].bough = limb->seed;
+        g->out->clouds[i].heavy_m = 0.9f;
+    }
+}
+
+/* wood of a limb: it swings with the limb, the more the farther out it is */
+static void add_twig(Growth *g, const Limb *limb, Vec3 from, Vec3 to, float from_m, float to_m) {
+    const Vec3 end = g->out->clouds[limb->cloud].out;
+    const Vec3 trunk = trunk_at(g, limb->joints[0].z / g->tree->height_m);
+    const float per_m = 1 / g->tree->crown_m, whole = tree_swing_at(end);
+    const Vec3 near = { (from.x - trunk.x) * per_m, (from.y - trunk.y) * per_m, 0 };
+    const Vec3 far = { (to.x - trunk.x) * per_m, (to.y - trunk.y) * per_m, 0 };
+    add_wood(g->out, &(TreeWood){ from, to, from_m, to_m,
+                                  hash2_u32(g->out->wood_count, 34, g->tree->seed), limb->cloud,
+                                  tree_swing_at(near) / whole, tree_swing_at(far) / whole });
 }
 
 static void grow_trunk(Growth *g, int32_t pieces, float up_to) {
@@ -208,6 +340,8 @@ static void add_cloud(Growth *g, Vec3 middle, float half_m, float light) {
         .half_m = half_m,
         .light = light,
         .seed = hash2_u32(out->cloud_count, 31, g->tree->seed),
+        .bough = hash2_u32(out->cloud_count, 31, g->tree->seed),
+        .heavy_m = half_m,
     };
     out->cloud_count++;
 }

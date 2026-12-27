@@ -16,8 +16,9 @@ flat out vec3 vUnder;
 flat out float vOver; // 1 over the dark body, 0 where it stands out over its rim
 const float LETTER = 0.055; // from column to column of the bark, metres
 // Needles are stiff and tremble a little; leaves turn on their stalks and are carried to and fro.
-const float TURNS[4] = float[](0.10, 0.16, 0.42, 0.36), CARRIED_M[4] = float[](0.006, 0.012, 0.022, 0.020);
-const float MOST_NIGHT = 0.70, MOST_DAY = 0.42; // the luminance that no needle passes, or it outshines her
+const float TURNS[7] = float[](0.10, 0.16, 0.42, 0.36, 0.36, 0.30, 0.30), CARRIED_M[7] = float[](0.006, 0.012, 0.022, 0.020, 0.030, 0.014, 0.030);
+const int BLOSSOM = 5; // FOLIAGE_BLOSSOM: from here on flowers
+const float MOST_BLOSSOM = 0.62, MOST_NIGHT = 0.70, MOST_DAY = 0.42; // the luminance that no needle passes, or it outshines her
 
 void main() {
     const vec2 CORNER[4] = vec2[](vec2(-1, -1), vec2(1, -1), vec2(1, 1), vec2(-1, 1));
@@ -65,7 +66,13 @@ void main() {
         colour = mix(aColour.rgb * vec3(0.18, 0.38, 0.40), aColour.rgb, any * any) * aSign.z * mix(0.45, 1.25, aColour.w);
         // the sunny side of the crown, its shaded one, and the hollows under and between the limbs
         shade = sky_on(ball.z) * crown_light(aTo.w, aColour.w);
-        if (int(aOwn.z) >= 2 && aTo.w > 0.45 && unit(hash_u(aSeed ^ 77u)) > 0.91) { colour *= vec3(1.5, 1.25, 0.5); shade *= 1.6; } // single leaves with the light in them
+        bool is_blossom = int(aOwn.z) >= BLOSSOM;
+        if (is_blossom) { // white and pink petals, here and there the deep pink of a bud or a heart
+            vec3 petal = mix(aColour.rgb * vec3(1.0, 0.74, 0.86), vec3(1.0, 0.90, 0.93), any);
+            if (unit(hash_u(aSeed ^ 91u)) > 0.90) petal = vec3(0.92, 0.26, 0.44);
+            colour = petal * aSign.z * mix(0.55, 1.1, aColour.w);
+            shade = max(mix(0.45, 1.0, shade), 1.5 * sun_behind(pos)); // thin petals: the sun behind them comes through
+        } else if (int(aOwn.z) >= 2 && aTo.w > 0.45 && unit(hash_u(aSeed ^ 77u)) > 0.91) { colour *= vec3(1.5, 1.25, 0.5); shade *= 1.6; } // single leaves with the light in them
         tall *= mix(0.66, 1.0, unit(hash_u(aSeed ^ 31u)));
         vOver = 1.0 - smoothstep(0.58, 0.76, length(aOn.xy) + length(aOn.zw) / aAt.w);
         int kind = int(aOwn.z);
@@ -74,8 +81,10 @@ void main() {
         turn += TURNS[kind] * blows * (sin(beat) + 0.5 * sin(1.7 * beat));
         pos += (right.xyz * sin(0.8 * beat) + up.xyz * 0.6 * sin(beat + 1.0)) * CARRIED_M[kind] * blows;
     }
-    vec3 seen = colour * stage_there(pos, normal, aColour.w) * 2.6 * mix(1.0, 0.62, lit_rgb.w);
-    vColour = seen * min(1.0, mix(MOST_NIGHT, MOST_DAY, lit_rgb.w) / max(luminance(seen), 1e-4)) * shade;
+    vec3 stage = stage_there(pos, normal, aColour.w);
+    if (uWood < 0.5 && int(aOwn.z) >= BLOSSOM) stage = among_petals(stage);
+    vec3 seen = colour * stage * 2.6 * mix(1.0, 0.62, lit_rgb.w);
+    vColour = seen * min(1.0, mix(MOST_NIGHT, uWood < 0.5 && int(aOwn.z) >= BLOSSOM ? MOST_BLOSSOM : MOST_DAY, lit_rgb.w) / max(luminance(seen), 1e-4)) * shade;
     if (has_snow() && uWood < 0.5 && unit(hash_u(aSeed ^ 57u)) < smoothstep(0.15, 0.65, normal.z) * smoothstep(0.0, 0.03, snow_lies.y)) // it lies on the crowns
         vColour = snow_light(stage_there(pos, normal, aColour.w), 1.0, normal) * mix(0.55, 1.05, any) * mix(0.6, 1.0, shade);
     // What stands far on this side of her is dark: it frames the picture and does not cover it.

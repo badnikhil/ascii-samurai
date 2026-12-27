@@ -8,7 +8,7 @@
 #include "hash.h"
 #include "tree_form.h"
 
-#define SIGNS_MAX 60000
+#define SIGNS_MAX 200000
 #define NEAR_TALL_M 0.078f /* 11 pixels from the usual distance */
 #define FAR_TALL_M 0.130f
 #define LETTER_WIDE 0.5f     /* a cell of the font is half as broad as high */
@@ -36,6 +36,22 @@ typedef struct {
     const char *leaves; /* four signs for the strokes; NULL: needles, lines by the way they go */
     float tall_m[SIGNS_FAR + 1]; /* beyond that twice as high in each range */
 } Spray;
+
+/* flowers in round bunches, one close to the other */
+#define BLOSSOM_SPRAY(foliage)                                                                   \
+    [foliage] = { "@8&%",                                                                        \
+                  { { 0, 0.62f, 1.15f, 1 },                                                      \
+                    { 60, 0.62f, 1.05f, 1 },                                                     \
+                    { -60, 0.62f, 1.05f, 1 },                                                    \
+                    { 120, 0.62f, 0.75f, 1 },                                                    \
+                    { -120, 0.62f, 0.75f, 1 },                                                   \
+                    { 180, 0.62f, 0.60f, 1 } },                                                  \
+                  { 1.45f, 1.30f },                                                              \
+                  0.0f,                                                                          \
+                  0.45f,                                                                         \
+                  1.30f,                                                                         \
+                  "*&*8",                                                                        \
+                  { 0.085f, 0.140f } }
 
 static const Spray SPRAYS[FOLIAGES] = {
     /* needles that point away from the end of a twig, most of them upwards */
@@ -105,6 +121,23 @@ static const Spray SPRAYS[FOLIAGES] = {
                          2.00f,
                          "%&x*",
                          { 0.105f, 0.165f } },
+    [FOLIAGE_WEEPING] = { "%&%8",
+                         { { 50, 0.62f, 1.10f, 0.9f },
+                           { -50, 0.62f, 1.00f, 0.9f },
+                           { 100, 0.66f, 0.70f, 0.9f },
+                           { -100, 0.66f, 0.65f, 0.9f },
+                           { 152, 0.72f, 0.45f, 0.9f },
+                           { -152, 0.72f, 0.40f, 0.9f },
+                           { 180, 1.25f, 0.30f, 0.7f },
+                           { 125, 1.20f, 0.38f, 0.6f },
+                           { -125, 1.20f, 0.38f, 0.6f } },
+                         { 1.80f, 1.65f },
+                         0.15f,
+                         0.10f,
+                         2.00f,
+                         "%&x*",
+                         { 0.105f, 0.165f } },
+BLOSSOM_SPRAY(FOLIAGE_BLOSSOM), BLOSSOM_SPRAY(FOLIAGE_WEEPING_BLOSSOM),
 };
 /* how far a cloud reaches, by the way from its middle: a few lobes, or it is an egg */
 #define LOBES 5
@@ -151,8 +184,9 @@ bool tree_signs_make(TreeSigns *out) {
     for (int32_t i = 0; i < SIGN_PATTERNS * SIGN_RANGES; i++) {
         const int32_t pattern = i / SIGN_RANGES, range = i % SIGN_RANGES;
         const Foliage foliage = (Foliage)(pattern / (SIGN_SIDES * SIGN_SIZES));
-        static const TreeKind WORN_BY[FOLIAGES] = { TREE_PINE, TREE_CEDAR, TREE_MAPLE,
-                                                    TREE_CHERRY };
+        static const TreeKind WORN_BY[FOLIAGES] = { TREE_PINE,    TREE_CEDAR,  TREE_MAPLE,
+                                                    TREE_CHERRY,  TREE_WEEPING, TREE_CHERRY,
+                                                    TREE_WEEPING };
         const CloudShape shape = TREE_CLOUD_SHAPE[WORN_BY[foliage]];
         const float half_m = SIGN_CLOUD_M[pattern % SIGN_SIZES];
         const float up =
@@ -183,6 +217,13 @@ bool tree_signs_make(TreeSigns *out) {
 void tree_signs_free(TreeSigns *signs) {
     free(signs->signs);
     *signs = (TreeSigns){ 0 };
+}
+
+Foliage tree_signs_foliage(TreeKind kind, bool in_bloom) {
+    if (in_bloom) {
+        return kind == TREE_WEEPING ? FOLIAGE_WEEPING_BLOSSOM : FOLIAGE_BLOSSOM;
+    }
+    return (Foliage)kind; /* in the same order */
 }
 
 int32_t tree_signs_pattern(Foliage foliage, float side, float half_m) {

@@ -72,6 +72,8 @@ void wind_init(WindField *wind, uint32_t seed, Vec2 centre_m, Vec2 weather_mps);
 void wind_step(WindField *wind, Vec2 centre_m, Vec2 weather_mps, float dt_s);
 /* holds the mean at this velocity at 10 m from now on, until wind_follow_weather */
 void wind_set_mean(WindField *wind, Vec2 mean_mps);
+/* a strong short front that comes so far upwind of the middle of the grid; not in a calm */
+void wind_send_front(WindField *wind, float upwind_m);
 void wind_follow_weather(WindField *wind); /* the mean goes back to the weather */
 uint32_t wind_hash(const WindField *wind);
 

@@ -19,7 +19,7 @@ typedef struct { /* one cloud or one piece of wood, as the shaders read it; plac
     Vec4 to;     /* cloud: x how deep and y how high for its breadth, z how far to the right of
                   * its trunk, w how much it faces the light, 0..1. The thin end; w: radius */
     Vec4 colour; /* of its brightest signs; w: how much light gets there, 0..1 */
-    Vec4 own;    /* x: share of its signs to draw. y: a number of its own, 0..1. Cloud: z its kind,
+    Vec4 own;    /* x: share of its signs to draw. y: a number of its own, 0..1. Cloud: z its Foliage,
                   * w how hard the wind blows there, 0..1. Wood: z which way it grows, TreeGrain,
                   * and w how far its letters are turned, rad */
 } TreePart;
