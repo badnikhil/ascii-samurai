@@ -11,6 +11,9 @@
 #define THROWS_FROM_NS 9.0f /* kg m/s, as WoodKnock.hard */
 #define THROWS_MOST_NS 30.0f
 #define CHIPS_MOST_J 40.0f
+/* chips leave a cut fast, and the air soon stops things so light */
+#define CHIPS_FASTER 7.0f
+#define CHIPS_SLOW_S 0.07f
 #define THROWN_MOST 110
 #define THROWN_S 1.4f
 #define LIES_UP_M 0.012f
@@ -65,7 +68,8 @@ static void move_lamp(VillageLook *look, int32_t lamp, int32_t first_part) {
     float corners = 0;
     for (int32_t i = first_part; i < look->part_count; i++) {
         const VillageFace *face = &look->parts[i].face;
-        for (int32_t k = 0; k < 4 && face->stuff == FACE_LANTERN; k++) {
+        const bool is_paper = face->stuff == FACE_LANTERN || face->stuff == FACE_TORN;
+        for (int32_t k = 0; k < 4 && is_paper; k++) {
             sum = vec3_add(sum, face->corner[k]);
             corners++;
         }
@@ -140,13 +144,15 @@ static void throw_up(LookScene *look, const WoodKnock *knock, uint32_t seed, flo
         const bool is_chip = is_cut || i % 3 == 0;
         const float turn = TAU_F * hash_unit(i, 1, own);
         const float out_mps = (0.2f + 0.9f * hash_unit(i, 2, own)) * hard;
+        const float bursts_s = CHIPS_FASTER * CHIPS_SLOW_S * (1 - expf(-t / CHIPS_SLOW_S));
         const float up_mps = (0.6f + 1.6f * hash_unit(i, 3, own)) * hard;
         const Vec3 from = vec3_lerp(knock->at_m, knock->to_m, hash_unit(i, 4, own));
         const float ground_m = terrain_height(look->terrain, from.x, from.y);
         const float high_m = is_cut ? fmaxf(from.z - ground_m, 0) : 0;
         const float lands_mps = sqrtf(up_mps * up_mps + 2 * GRAVITY_MPS2 * high_m);
         const float s = fminf(t, (up_mps + lands_mps) / GRAVITY_MPS2);
-        Vec3 pos = { from.x + out_mps * s * cosf(turn), from.y + out_mps * s * sinf(turn), 0 };
+        const float out_m = out_mps * (s + (is_cut ? bursts_s : 0));
+        Vec3 pos = { from.x + out_m * cosf(turn), from.y + out_m * sinf(turn), 0 };
         pos.z = terrain_height(look->terrain, pos.x, pos.y) + LIES_UP_M + high_m +
                 s * (up_mps - 0.5f * GRAVITY_MPS2 * s);
         const float whirls = TAU_F * (hash_unit(i, 5, own) + (is_chip ? 3 * s : 0));

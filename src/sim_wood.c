@@ -3,6 +3,8 @@
 #include "village_posts.h"
 
 #define HER_BLADE_REACHES_M 1.6f /* arms and sword */
+#define KEEPS_OFF_M 0.5f /* what falls */
+#define STEPS_OFF_MPS 1.2f
 
 void sim_wood_step(Sim *sim) {
     const HeroSword *sword = &sim->sword;
@@ -22,10 +24,16 @@ void sim_wood_step(Sim *sim) {
         const LanternPost *post = &sim->village.posts[i];
         if (sim->wood.props_gone[post->prop] && !wood_has_flame(&sim->wood, post->prop)) {
             const Vec2 lamp = village_post_lamp_m(post);
-            (void)lamp_orders_put_out(&sim->lamp_orders, lamp, sim_time_s(sim));
+            (void)lamp_orders_knock_out(&sim->lamp_orders, lamp, sim_time_s(sim));
         }
     }
     /* on its way back to guard her blade would go through what falls */
     sim->sword.holds_end =
         has_her && wood_falls_near(&sim->wood, *around.her, HER_BLADE_REACHES_M);
+    if (sim->sword.holds_end && !hero_sword_in_cut(sword)) {
+        const Vec2 off = wood_way_off(&sim->wood, *around.her, KEEPS_OFF_M);
+        if (vec2_len(off) > 0) {
+            hero_take_step(&sim->hero, off, STEPS_OFF_MPS);
+        }
+    }
 }

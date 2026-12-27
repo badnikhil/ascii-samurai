@@ -12,6 +12,7 @@
 #define LOOKS_IN_BLOCK 4  /* places each way, for the height of a block */
 #define INTO_GROUND_M 0.3f
 #define CORD_TUGS_MPS 0.45f /* TASTE: so that a lantern falls on an edge */
+#define HER_HEAD_M 1.6f
 #define LIES_STEPS 10 /* it has not moved for so long: soon it sleeps */
 /* TASTE: some twenty times what the push of the blade does to so heavy a thing, to be seen */
 #define SHAKES_PER_J 0.04f /* rad/s */
@@ -179,8 +180,8 @@ static void end_blow(Wood *wood, WoodBlow *blow, const WoodAround *around) {
     const Plane plane = plane_of(blow, wood->origin, &middle);
     const int32_t count = split_along(wood, blow, &plane, parts);
     wood_tell(wood, &(WoodKnock){ .kind = WOOD_CUT,
-                                  .at_m = vec3_add(wood->origin, middle),
-                                  .to_m = vec3_add(wood->origin, middle),
+                                  .at_m = vec3_add(wood->origin, blow->line[0]),
+                                  .to_m = vec3_add(wood->origin, blow->line[blow->line_count - 1]),
                                   .hard = blow->energy_j });
     if (count < 2) {
         return;
@@ -427,22 +428,43 @@ static float top_over(const WoodPiece *piece, Vec2 at) {
     return top_m;
 }
 
+static bool still_falls(const WoodPiece *piece) {
+    return !piece->is_fast && !piece->is_asleep && piece->still_steps < LIES_STEPS;
+}
+
 bool wood_falls_near(const Wood *wood, Vec3 at, float far_m) {
     bool any = false;
     for (int32_t i = 0; i < wood_count(wood) && !any; i++) {
         const WoodPiece *piece = &wood->pieces[i];
         const Vec3 off = vec3_sub(vec3_add(wood->origin, piece->at), at);
-        const bool falls =
-            !piece->is_fast && !piece->is_asleep && piece->still_steps < LIES_STEPS;
-        any = falls && vec3_len(off) < far_m + piece->reach_m;
+        any = still_falls(piece) && vec3_len(off) < far_m + piece->reach_m;
     }
     return any;
+}
+
+Vec2 wood_way_off(const Wood *wood, Vec3 her, float reach_m) {
+    Vec2 way = { 0, 0 };
+    float nearest_m = reach_m;
+    for (int32_t i = 0; i < wood_count(wood); i++) {
+        const WoodPiece *piece = &wood->pieces[i];
+        for (int32_t k = 0; k < piece->corner_count && still_falls(piece); k++) {
+            const Vec3 at = vec3_add(wood->origin, wood_from_piece(piece, piece->corners[k]));
+            const Vec2 off = { her.x - at.x, her.y - at.y };
+            const float far_m = vec2_len(off);
+            if (far_m < nearest_m && at.z < her.z + HER_HEAD_M) {
+                nearest_m = far_m;
+                way = vec2_scale(vec2_norm(off), reach_m - far_m);
+            }
+        }
+    }
+    return way;
 }
 
 bool wood_has_flame(const Wood *wood, int32_t prop) {
     bool any = false;
     for (int32_t i = 0; i < wood_count(wood); i++) {
-        any = any || (wood->pieces[i].prop == prop && wood->pieces[i].has_flame);
+        any = any || (wood->pieces[i].prop == prop && wood->pieces[i].has_flame &&
+                      !wood->pieces[i].is_snuffed);
     }
     return any;
 }

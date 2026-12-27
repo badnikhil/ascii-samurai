@@ -164,8 +164,9 @@ vec3 paper_on_ribs(vec2 dx_m, vec2 dy_m, vec3 stage) {
     float ink = glyph_ink(sign, q - cell, dx_m / vSize * cells, dy_m / vSize * cells, 0.5);
     vec3 seen = mix(is_crest ? paint * 0.35 : fill, is_crest ? paint : plain, ink);
     if (vStuff != TORN) return seen;
-    // the hole goes up in rags from the edge it fell on; a few ribs still cross it
-    float along = floor(q.x / 3.0), rag = 0.30 + 0.30 * sin(along * 0.55 + unit(vSeed) * 6.0) + 0.22 * unit(hash_at(ivec2(along, 7), vSeed));
+    // a tear runs up from the lower edge, in rags; a few ribs still cross it
+    float along = floor(q.x / 2.0), beside = abs((q.x / cells.x) - mix(0.25, 0.75, unit(vSeed)));
+    float rag = 0.95 - 3.2 * beside + 0.25 * (unit(hash_at(ivec2(along, 7), vSeed)) - 0.5);
     bool is_hole = 1.0 - (cell.y + 0.5) / cells.y < rag;
     return is_hole ? NIGHT_BODY + (is_rib ? BEAM_IS * stage * 0.6 * ink : vec3(0.0)) : seen;
 }

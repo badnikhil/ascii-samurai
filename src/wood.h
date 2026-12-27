@@ -53,7 +53,8 @@ typedef struct {
     int32_t prop;  /* what it is of: Village.props */
     Timber timber;
     bool is_parted; /* the last blow went through it */
-    bool has_flame; /* the lantern of a post, until it lands */
+    bool has_flame; /* the lantern of a post, */
+    bool is_snuffed; /* until it hits the ground */
     Vec3 edges[WOOD_EDGES_MAX]; /* places along its long edges, between the corners */
     int32_t edge_count;
 
@@ -136,6 +137,8 @@ uint32_t wood_hash(const Wood *wood, uint32_t hash);
 bool wood_falls_near(const Wood *wood, Vec3 at, float far_m);
 
 /* whether a lantern of this prop, which is in pieces, may still burn */
+/* the way out of reach of what falls beside her, 0: nothing comes nearer than that */
+Vec2 wood_way_off(const Wood *wood, Vec3 her, float reach_m);
 bool wood_has_flame(const Wood *wood, int32_t prop);
 
 static inline int32_t wood_count(const Wood *wood) {

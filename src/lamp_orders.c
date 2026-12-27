@@ -14,8 +14,16 @@
 #define LEAP 0.45f
 #define LEAP_S 0.07f
 #define DIE_S 0.10f
+/* TASTE: the oil of a lantern that falls. */
+#define SPILLS 2.4f
+#define SPILL_RISE_S 0.04f
+#define SPILL_S 0.10f
+#define GUTTERS 0.45f
+#define GUTTERS_HZ 7.0f
+#define GUTTERS_S 0.75f
 
 static float glow_of(float warmth);
+static float knocked(float since_s);
 static bool tell(LampOrders *orders, LampOrder wanted);
 static int32_t find(const LampOrders *orders, Vec2 at_m);
 
@@ -25,6 +33,10 @@ bool lamp_orders_light(LampOrders *orders, Vec2 at_m, double now_s) {
 
 bool lamp_orders_put_out(LampOrders *orders, Vec2 at_m, double now_s) {
     return tell(orders, (LampOrder){ .at_m = at_m, .since_s = now_s, .burns = false });
+}
+
+bool lamp_orders_knock_out(LampOrders *orders, Vec2 at_m, double now_s) {
+    return tell(orders, (LampOrder){ .at_m = at_m, .since_s = now_s, .is_knocked = true });
 }
 
 void lamp_orders_forget(LampOrders *orders) {
@@ -46,6 +58,7 @@ static bool tell(LampOrders *orders, LampOrder wanted) {
         order->burnt = order->burns;
         order->burnt_by_its_own_hour = false;
         order->burns = wanted.burns;
+        order->is_knocked = wanted.is_knocked;
         order->since_s = wanted.since_s;
     }
     return true;
@@ -91,14 +104,27 @@ float lamp_orders_lit(const LampOrders *orders, Vec2 at_m, double now_s, float o
         const float taken = fminf(since_s / KINDLE_S, 1);
         return lerpf(before, 1 + (1 - before) * FLARE * expf(-since_s / FLARE_S), taken);
     }
+    if (order->is_knocked) {
+        return fmaxf(was * knocked(since_s), glow);
+    }
     const float leap = LEAP * sinf(PI_F * fminf(since_s / LEAP_S, 1));
     return fmaxf(was * (leap + expf(-fmaxf(since_s - LEAP_S, 0) / DIE_S)), glow);
+}
+
+/* 1 at first */
+static float knocked(float since_s) {
+    const float past_s = fmaxf(since_s - SPILL_RISE_S, 0);
+    const float flares = SPILLS * fminf(since_s / SPILL_RISE_S, 1) * expf(-past_s / SPILL_S);
+    const float left = fmaxf(1 - since_s / GUTTERS_S, 0);
+    const float gutters = 1 - GUTTERS * (0.5f - 0.5f * cosf(TAU_F * GUTTERS_HZ * past_s));
+    return flares * left + left * left * gutters;
 }
 
 uint32_t lamp_orders_hash(uint32_t hash, const LampOrders *orders) {
     for (int32_t i = 0; i < orders->count; i++) {
         const LampOrder *order = &orders->all[i];
-        const uint8_t states[] = { order->burns, order->burnt, order->burnt_by_its_own_hour };
+        const uint8_t states[] = { order->burns, order->burnt, order->burnt_by_its_own_hour,
+                                   order->is_knocked };
         hash = fnv1a_bytes(hash, &order->at_m, sizeof order->at_m);
         hash = fnv1a_bytes(hash, &order->since_s, sizeof order->since_s);
         hash = fnv1a_bytes(hash, &order->warmth, sizeof order->warmth);

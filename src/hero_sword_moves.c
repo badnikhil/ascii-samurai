@@ -117,5 +117,6 @@ const SwordMove SWORD_MOVES[MOVE_COUNT] = {
                           .gather_s = 0.18f, .over_s = CUT_END_S + 0.15f, .then = MOVE_CARRY,
                           .next = MOVE_SADDLE_CUT },
     [MOVE_LOW_FINISH] = { "low finish", KEYS(LOW_FINISH), .from_deg = 125, .gather_s = 0.45f,
+                          .over_s = 2.2f, /* she looks at what she did */
                           .then = MOVE_GUARD, .next = MOVE_RISING_CUT },
 };

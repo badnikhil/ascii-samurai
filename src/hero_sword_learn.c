@@ -64,6 +64,21 @@ static const SwordKey CUT_KEYS[] = {
     { 0.64f, { [SWORD_SINK] = 0.16f, [SWORD_SPLIT] = 0.50f, BOTH_HANDS } },
     { 0.90f, { [SWORD_SINK] = 0.08f, [SWORD_SPLIT] = 0.45f, BOTH_HANDS } },
 };
+/* From her left the blow ends at her right hip, where her left arm would have to go through her:
+ * once the blade is through, that hand lets go and goes round before her to the sheath. */
+static const SwordKey LEFT_CUT_KEYS[] = {
+    { 0, { [SWORD_SINK] = 0.03f, [SWORD_SPLIT] = 0.30f, BOTH_HANDS } },
+    { 0.24f, { [SWORD_SINK] = 0.10f, [SWORD_SPLIT] = 0.35f, BOTH_HANDS } }, /* loads */
+    { 0.50f,
+      { [SWORD_SINK] = 0.12f, [SWORD_SPLIT] = 0.50f, [SWORD_RIGHT] = 1, [SWORD_LEFT] = 0.6f,
+        [SWORD_LEFT_MOUTH] = 0.4f, [SWORD_SHEATH_TURN] = 0.4f } },
+    { 0.64f,
+      { [SWORD_SINK] = 0.16f, [SWORD_SPLIT] = 0.50f, [SWORD_RIGHT] = 1, [SWORD_LEFT] = 0.4f,
+        [SWORD_LEFT_MOUTH] = 0.6f, [SWORD_SHEATH_TURN] = 0.6f } },
+    { 0.90f,
+      { [SWORD_SINK] = 0.08f, [SWORD_SPLIT] = 0.45f, [SWORD_RIGHT] = 1, [SWORD_LEFT_MOUTH] = 1,
+        [SWORD_SHEATH_TURN] = 1 } },
+};
 static const SwordKey PARRY_KEYS[] = {
     { 0, { [SWORD_SINK] = 0.05f, [SWORD_SPLIT] = 0.40f, BOTH_HANDS } },
     { 0.20f, { [SWORD_SINK] = 0.13f, [SWORD_SPLIT] = 0.45f, BOTH_HANDS } },
@@ -119,6 +134,7 @@ SwordLessons *hero_sword_learn(void) {
         lessons->move[MOVE_OVERHEAD_CUT] = CUT;
     lessons->move[MOVE_FALLING_CUT].name = "cut from the right";
     lessons->move[MOVE_LEFT_CUT].name = "cut from the left";
+    lessons->move[MOVE_LEFT_CUT].keys = LEFT_CUT_KEYS;
     lessons->move[MOVE_OVERHEAD_CUT].name = "cut straight down";
     lessons->move[MOVE_FALLING_CUT].next = MOVE_LEFT_CUT;
     lessons->move[MOVE_LEFT_CUT].next = MOVE_OVERHEAD_CUT;

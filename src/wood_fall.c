@@ -6,6 +6,7 @@
 #include "physics_constants.h"
 #include "rotation.h"
 #include "wood.h"
+#include "wood_lantern.h"
 
 /* As in bamboo_fall.c: a step is so many short ones, so nothing has time to sink in deep. */
 #define SHORT_STEPS 8
@@ -28,7 +29,8 @@
 #define HER_TALL_M 1.6f
 #define THUD_LEAST_NS 1.5f /* kg m/s at once */
 #define THUD_AGAIN_STEPS 8 /* a harder one is told at once */
-#define TEARS_M 0.15f
+#define FRAME_HOLDS_N 700.0f /* TASTE: the frame of a paper lantern yields under more */
+#define PRESSED_DENT_M 0.07f /* as DENT_M: a corner that is pressed flat is broad */
 #define LIES_M 0.08f       /* a corner so near to the ground lands with the one that hits it */
 #define SHAKES_HZ 7.0f
 #define SHAKES_FOR_S 0.22f
@@ -63,7 +65,7 @@ typedef struct { /* a corner on something */
     Vec3 other_arm;   /* and from its middle */
     float per_ns;     /* how much an impulse along the normal changes the speed there, 1/kg */
     float leaves_mps; /* so fast it shall part */
-    float pushed_ns;
+    float pushed_ns, most_ns; /* what it touches, or its own frame, gives way under more */
     Vec3 held_ns; /* by friction */
     Vec3 stilled; /* of the turning, by the dent, kg m^2 / s */
     const SurfaceProps *on; /* what the corner is on */
@@ -89,7 +91,6 @@ static void touch_shapes(Falling *of, const Near *near, float dt_s);
 static void touch_pieces(Falling *of, const Near *near, float dt_s);
 static void touch_sides(Falling *of, const Pair *pair, const Vec3 *places, int32_t count,
                         Meeting *met, float dt_s);
-static void tear_paper(WoodPiece *piece, Vec3 at);
 static float depth_in(const WoodPiece *piece, Vec3 at, Vec3 *out_normal);
 static void add_touch(Falling *of, const Meeting *met, float dt_s);
 static void shudder(WoodPiece *piece, float dt_s);
@@ -115,8 +116,14 @@ void wood_fall_step(Wood *wood, const WoodAround *around, float dt_s) {
         Near near;
         find_near(wood, piece, around, &near);
         Falling of = { .piece = piece };
+        const float fell_mps = piece->vel_mps.z;
         for (int32_t k = 0; k < SHORT_STEPS; k++) {
             short_step(&of, wood, around, &near, dt_s / SHORT_STEPS);
+        }
+        if (piece->has_flame) {
+            wood_lantern_press(piece, wood->origin, around->terrain);
+            /* it takes the blow in many small pushes: told as one */
+            of.met_ns = fmaxf(of.met_ns, piece->mass_kg * (piece->vel_mps.z - fell_mps));
         }
         end(&of, wood, around);
     }
@@ -314,6 +321,7 @@ static void add_touch(Falling *of, const Meeting *met, float dt_s) {
     *touch = (Touch){ .arm = vec3_sub(met->at, of->piece->at),
                       .normal = met->normal,
                       .other = met->other,
+                      .most_ns = of->piece->has_flame ? FRAME_HOLDS_N * dt_s : INFINITY,
                       .on = met->on };
     if (met->other) {
         touch->other_arm = vec3_sub(met->at, met->other->at);
@@ -332,7 +340,7 @@ static void hold(Falling *of, Touch *touch) {
     const float parts_mps = vec3_dot(speed, normal);
     const float wants_ns = (touch->leaves_mps - parts_mps) / touch->per_ns;
     const float before_ns = touch->pushed_ns;
-    touch->pushed_ns = fmaxf(before_ns + wants_ns, 0);
+    touch->pushed_ns = clampf(before_ns + wants_ns, 0, touch->most_ns);
     give(of, touch, vec3_scale(normal, touch->pushed_ns - before_ns));
 
     const Vec3 now = speed_at(of, touch);
@@ -364,7 +372,8 @@ static void hold_turning(Falling *of, Touch *touch) {
                            (other ? vec3_dot(about, spin_of(other, about)) : 0);
     const Vec3 was = touch->stilled;
     const Vec3 asks = vec3_sub(was, vec3_scale(spin, 1 / per_turn));
-    const float most = DENT_M * touch->pushed_ns, long_asks = vec3_len(asks);
+    const float lever_m = piece->is_snuffed ? PRESSED_DENT_M : DENT_M;
+    const float most = lever_m * touch->pushed_ns, long_asks = vec3_len(asks);
     touch->stilled = long_asks > most ? vec3_scale(asks, most / long_asks) : asks;
     const Vec3 by = vec3_sub(touch->stilled, was);
     push(piece, (Vec3){ 0, 0, 0 }, by);
@@ -415,18 +424,6 @@ static Vec3 far_end_of(const Wood *wood, const WoodPiece *piece, Vec3 at, const 
     return far;
 }
 
-/* the sheets of a lantern whose lower edge is near the place it fell on */
-static void tear_paper(WoodPiece *piece, Vec3 at) {
-    for (int32_t i = 0; i < piece->face_count; i++) {
-        VillageFace *face = &piece->faces[i].face;
-        const float near_m = fminf(vec3_len(vec3_sub(face->corner[2], at)),
-                                   vec3_len(vec3_sub(face->corner[3], at)));
-        if (face->stuff == FACE_LANTERN && near_m < TEARS_M) {
-            face->stuff = FACE_TORN;
-        }
-    }
-}
-
 /* asleep once it has not moved for a while; the hardest touch of the step is told */
 static void end(Falling *of, Wood *wood, const WoodAround *around) {
     WoodPiece *piece = of->piece;
@@ -439,9 +436,9 @@ static void end(Falling *of, Wood *wood, const WoodAround *around) {
                                       .at_m = at,
                                       .to_m = far_end_of(wood, piece, at, around->terrain),
                                       .hard = of->met_ns });
-        if (piece->has_flame && !of->met_wood) { /* the ground snuffs it */
-            piece->has_flame = false;
-            tear_paper(piece, wood_to_piece(piece, of->met_at));
+        if (piece->has_flame && !piece->is_snuffed && !of->met_wood) {
+            piece->is_snuffed = true;
+            wood_lantern_tear(piece);
         }
         piece->quiet_steps = 0;
         piece->told_ns = of->met_ns;
