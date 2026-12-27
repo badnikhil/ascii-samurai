@@ -9,8 +9,9 @@
 #define PARTICLE_BYTES 32 /* place and what is left of its life; speed and what it is */
 #define STEPS_MOST 6      /* in one picture: slower than 10 a second they fall behind */
 #define WARM_STEPS 240    /* a fire that comes into sight has burnt that long, */
-#define WARM_IN_ONE 4     /* PERF: and makes up for it so many steps a picture: all at once took 25 ms */
+#define WARM_IN_ONE 4     /* PERF: and makes up for it so fast: all in one picture took 25 ms */
 #define SPARKS_LAST_STEPS 180
+#define EVERY_FIRE (-1)
 
 static struct {
     /* the card reads the one and writes the other, by turns */
@@ -19,7 +20,8 @@ static struct {
     int32_t fire_count;  /* in the last picture */
     int32_t next_spark;  /* the next burst begins at this place */
     int32_t spark_steps; /* until the last spark is out */
-    int32_t behind;      /* steps that a new fire still has to make up for */
+    int32_t behind;      /* steps that new fires still have to make up for */
+    int32_t new_from;    /* those are the ones from this on, or EVERY_FIRE */
     bool has_begun;
     Vec3 origin;         /* the places count from there */
 } F;
@@ -27,7 +29,8 @@ static struct {
 static void set_places(GLuint vao, GLuint buffer, GLuint divisor);
 static void set_fires(ProgramId id, const LookFires *fires);
 static int32_t set_bursts(const LookFires *fires);
-static int32_t steps_to_make_up(const LookFires *fires);
+static void note_new_fires(const LookFires *fires);
+static void burn(int32_t last_step, int32_t steps, int32_t new_from);
 static void step(void);
 
 void glr_fire_init(void) {
@@ -73,7 +76,7 @@ void glr_fire_step(const LookScene *look) {
     const int32_t sparks = set_bursts(fires);
     F.spark_steps = sparks > 0 ? SPARKS_LAST_STEPS
                                : (int32_t)fmaxf((float)(F.spark_steps - fires->new_steps), 0);
-    const int32_t late = steps_to_make_up(fires);
+    note_new_fires(fires);
     if (is_asleep(look)) {
         return;
     }
@@ -81,32 +84,38 @@ void glr_fire_step(const LookScene *look) {
     F.origin = look->origin;
     set_fires(PROGRAM_FIRE_STEP, fires);
     glUniform3f(glr_program_place(PROGRAM_FIRE_STEP, "uMoved"), moved.x, moved.y, moved.z);
-    const GLint nth = glr_program_place(PROGRAM_FIRE_STEP, "uStep");
-    const int32_t steps = late + (int32_t)clampf((float)fires->new_steps, 0, STEPS_MOST);
     glEnable(GL_RASTERIZER_DISCARD);
+    burn(fires->step, (int32_t)clampf((float)fires->new_steps, 0, STEPS_MOST), EVERY_FIRE);
+    const bool at_once = F.new_from == EVERY_FIRE || F.behind < WARM_IN_ONE;
+    const int32_t made_up = at_once ? F.behind : WARM_IN_ONE;
+    burn(fires->step - F.behind + made_up, made_up, F.new_from);
+    F.behind -= made_up;
+    glDisable(GL_RASTERIZER_DISCARD);
+    glBindBufferBase(GL_TRANSFORM_FEEDBACK_BUFFER, 0, 0);
+}
+
+/* In the first picture and after a leap in time all of them are new. */
+static void note_new_fires(const LookFires *fires) {
+    const bool is_leap = !F.has_begun || fires->new_steps < 0;
+    if (is_leap || fires->fire_count > F.fire_count) {
+        F.behind = WARM_STEPS;
+        F.new_from = is_leap ? EVERY_FIRE : F.fire_count;
+    }
+    F.has_begun = true;
+    F.fire_count = fires->fire_count;
+}
+
+/* so many steps, the last of them with that number. The sparks of now begin in the first. */
+static void burn(int32_t last_step, int32_t steps, int32_t new_from) {
+    glUniform1i(glr_program_place(PROGRAM_FIRE_STEP, "uNewFrom"), new_from);
     for (int32_t i = 0; i < steps; i++) {
-        glUniform1i(nth, fires->step - F.behind - steps + 1 + i);
+        glUniform1i(glr_program_place(PROGRAM_FIRE_STEP, "uStep"), last_step - steps + 1 + i);
         step();
         if (i == 0) {
             glUniform3f(glr_program_place(PROGRAM_FIRE_STEP, "uMoved"), 0, 0, 0);
             glUniform1i(glr_program_place(PROGRAM_FIRE_STEP, "uBursts"), 0);
         }
     }
-    glDisable(GL_RASTERIZER_DISCARD);
-    glBindBufferBase(GL_TRANSFORM_FEEDBACK_BUFFER, 0, 0);
-}
-
-/* of them in this picture. In the first one, and after a leap in time, all of them. */
-static int32_t steps_to_make_up(const LookFires *fires) {
-    const bool is_leap = !F.has_begun || fires->new_steps < 0;
-    if (is_leap || fires->fire_count != F.fire_count) {
-        F.behind = WARM_STEPS;
-    }
-    F.has_begun = true;
-    F.fire_count = fires->fire_count;
-    const int32_t steps = is_leap || F.behind < WARM_IN_ONE ? F.behind : WARM_IN_ONE;
-    F.behind -= steps;
-    return steps;
 }
 
 static void step(void) {

@@ -8,6 +8,7 @@ uniform vec4 uFire[FIRES_SHOWN], uFireIs[FIRES_SHOWN]; // LookFire: place, half 
 uniform vec4 uBurstAt[FIRE_BURSTS], uBurstMps[FIRE_BURSTS]; // place, first place in the buffer; the fastest, how many (below 0: splinters)
 uniform vec3 uMoved; // so far the origin has moved since the last step
 uniform int uStep, uBursts;
+uniform int uNewFrom; // from 0 on: only the fires from that one on burn, the others and the sparks wait
 const float DT = 1.0 / 60.0, G = 9.81, TAU = 6.2831853;
 uint dice; // each call throws it again
 float any() { dice = hash_u(dice + 0x9e3779b9u); return unit(dice); }
@@ -29,6 +30,11 @@ void main() {
     float time = float(uStep) * DT, mine = unit(own), left = aAt.w;
     vec3 at = aAt.xyz + uMoved, goes = aGoes.xyz;
     vec4 fire = uFire[f], is = uFireIs[f];
+    if (uNewFrom >= 0 && (f < uNewFrom || id >= FIRE_SMOKE + FIRE_FLAME + FIRE_EMBER)) {
+        vAt = vec4(at, left);
+        vGoes = aGoes;
+        return;
+    }
     vGoes.w = aGoes.w;
     if (left <= 0.0) at = goes = vec3(0.0);
     float tall = (0.22 + 2.2 * fire.w) * sqrt(is.x); // of the flames
