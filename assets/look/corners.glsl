@@ -49,6 +49,10 @@ void main() {
     int own = own_at.x + 4 * own_at.y; // sixteen patterns, which the last pass takes together again
     float turn = float(own * 7 & 15) / 16.0, start = float(own * 11 & 15) / 16.0;
     float crease = 0.0, wide = 0.0, on_body = 0.0;
+    // Blades of grass are no walls, and a meadow has the shade of its own stand already (stand_shade): with this one on
+    // top open land at noon was dark by a fifth.
+    vec3 land = eye.xyz + right.xyz * here.x + up.xyz * here.y + fwd.xyz * here.z;
+    float stand = land.z - height_at(land.xy) < 1.0 ? smoothstep(0.05, 0.40, tuft_at(land.xy, vec2(0.0)).r) : 0.0;
     bool is_one = is_body(at);
     for (int w = 0; w < WAYS; w++) {
         float angle = 6.2832 * (float(w) + turn) / float(WAYS), highest = 0.0, close_ = 0.0, mean = 0.0, near = 1e-3;
@@ -72,6 +76,8 @@ void main() {
         if (beside_body) on_body += sqrt(close_) / float(WAYS);
         else crease += mix(mean / near, close_, 0.5) / float(WAYS);
     }
+    crease *= 1.0 - 0.9 * stand;
+    wide *= 1.0 - 0.9 * stand;
     outColour.x = pow(max(1.0 - crease, 0.0), CREASE_DARK) * pow(max(1.0 - on_body, 0.0), BODY_DARK) * pow(1.0 - wide, WIDE_DARK);
 }
 #else
