@@ -5,6 +5,7 @@
 #include "glr_gl.h"
 #include "glr_programs.h"
 #include "glr_textures.h"
+#include "glr_through.h"
 
 #define FILM_HIGH_M 0.024f /* a picture on 35 mm film, top to bottom */
 #define F_NUMBER 1.4f
@@ -12,6 +13,8 @@
 /* All is sharp from this share of the distance before the focus to as much behind it. A true lens
  * at f/1.4 has less: her own hands would blur. */
 #define SHARP_SHARE 0.15f
+/* PERF: with an opening so small that the farthest thing has no larger disc nothing is drawn */
+#define LEAST_SEEN_PX 0.7f
 #define LARGEST_RADIUS 0.022f /* of a disc, by the height of the picture */
 
 /* measured: light and the radius of its disc. nearest: how far the discs of near things reach, one
@@ -34,6 +37,7 @@ static struct {
 static void texture_init(LensTexture which, GLint kept, int32_t pixels_each_way);
 static float focus_m(const LookScene *look);
 static float aperture_m(const LookScene *look);
+static float px_at_1m(const LookScene *look);
 static void draw(ProgramId id, const LookScene *look);
 static void draw_into(LensTexture to, int32_t pixels_each_way, ProgramId id, const LookScene *look);
 static int32_t divided_up(int32_t size, int32_t by);
@@ -75,8 +79,9 @@ void glr_lens_shutdown(void) {
 }
 
 bool glr_lens_is_used(const LookScene *look) {
-    return look->has_lens && !(look->tricks_off & LOOK_LENS) && aperture_m(look) > 0 &&
-           focus_m(look) > 0;
+    const float focus = focus_m(look);
+    return look->has_lens && !(look->tricks_off & LOOK_LENS) && focus > 0 &&
+           aperture_m(look) / 2 * px_at_1m(look) / focus > LEAST_SEEN_PX;
 }
 
 GlrTarget glr_lens_input(void) {
@@ -107,10 +112,9 @@ static void draw(ProgramId id, const LookScene *look) {
     const float focus = focus_m(look);
     /* What lies at d makes a disc aperture * |d - focus| / d wide where the focus is, and a metre
      * there is px_at_1m / focus pixels. */
-    const float px_at_1m = (float)N.height / (2 * look->camera.half_view);
     glr_program_use(id, PASS_PICTURE);
     glUniform4f(glr_program_place(id, "uLens"), 1 / (focus * (1 - SHARP_SHARE)),
-                1 / (focus * (1 + SHARP_SHARE)), aperture_m(look) / 2 * px_at_1m,
+                1 / (focus * (1 + SHARP_SHARE)), aperture_m(look) / 2 * px_at_1m(look),
                 LARGEST_RADIUS * (float)N.height);
     for (int32_t i = 0; i < TEXTURE_COUNT; i++) {
         glUniform1i(glr_program_place(id, SAMPLER_OF[i]), FIRST_UNIT + (GLint)UNIT_OF[i]);
@@ -128,10 +132,16 @@ static float focus_m(const LookScene *look) {
     return fmaxf(vec3_dot(vec3_sub(sash, camera->eye), camera->fwd), ORBIT_NEAR_M);
 }
 
-/* The opening of the lens: focal length by f-number. It closes when pictures take too long. */
+/* The opening of the lens: focal length by f-number. It closes when pictures take too long, and
+ * while she is seen through a roof: she would be blurred as the roof is. */
 static float aperture_m(const LookScene *look) {
     const float focal_m = FILM_HIGH_M / (2 * look->camera.half_view);
-    return focal_m / F_NUMBER * look->quality.of[QUALITY_BLUR];
+    return focal_m / F_NUMBER * quality_second_half(look->quality.of[QUALITY_BLUR]) *
+           (1 - glr_through_figure());
+}
+
+static float px_at_1m(const LookScene *look) {
+    return (float)N.height / (2 * look->camera.half_view);
 }
 
 static int32_t divided_up(int32_t size, int32_t by) {

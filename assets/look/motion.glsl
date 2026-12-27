@@ -43,9 +43,10 @@ void main() {
     int reach = int(ceil(0.5 * uShutter.z));
     ivec2 first = ivec2(gl_FragCoord.xy) * TILE_PX, last = ivec2(screen.xy) - 1;
     vec3 fastest = vec3(0.0); // z: its length, squared
-    for (int y = -reach; y < TILE_PX + reach; y += 2) // PERF: every other pixel each way
-        for (int x = -reach; x < TILE_PX + reach; x += 2) {
-            vec2 streak = texelFetch(uStreaks, clamp(first + ivec2(x, y), ivec2(0), last), 0).xy;
+    // PERF: one pixel of 64, each row begins elsewhere: a thin streak crosses one of them. Every other one each way took 3 ms
+    for (int y = 0; y < TILE_PX + 2 * reach; y += 8)
+        for (int x = (y / 8 * 3) % 8; x < TILE_PX + 2 * reach; x += 8) {
+            vec2 streak = texelFetch(uStreaks, clamp(first + ivec2(x, y) - reach, ivec2(0), last), 0).xy;
             float long_ = dot(streak, streak);
             if (long_ > fastest.z) fastest = vec3(streak, long_);
         }

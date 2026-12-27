@@ -3,14 +3,19 @@
 #include <stddef.h>
 #include <stdlib.h>
 
-#include "clip.h"
 #include "hero_sword_axes.h"
 
 /* Recorded (credits in assets/moves/SOURCE.txt). Not in the repository. */
 #define WALK_CLIP "assets/moves/recorded/her_walk_normal_loop_osuF1_B03_94-131.bvh"
+#define RUN_CLIP "assets/moves/recorded/her_run_loop_osuF1_C05_123-147.bvh"
+#define SWEEP_CLIP "assets/moves/recorded/sweep_aside_cmu1320_836-914.bvh"
+#define THROW_CLIP "assets/moves/recorded/throw_from_the_side_cmu11133_636-948.bvh"
+#define THROWS_LEFT_RAD 0.279f /* there: she throws so far to the left of the hips' mean way */
+#define KNEEL_CLIP "assets/moves/recorded/kneel_and_rise_cmu2303_12-690.bvh"
+#define RUN_STRIKES 0.12f /* the left foot comes down so far into that clip */
 #define REST_CLIP "assets/moves/recorded/her_stand_shift_weight_osuF1_A02_3-361.bvh"
 /* TASTE: she who was recorded walks in sports clothes. In a hakama, with a sword: quieter. */
-#define ARMS_SWING 0.6f
+#define ARMS_SWING 0.8f
 #define LEFT_SWINGS 0.3f /* that arm hangs by the sheath */
 #define HIPS_SWING 0.85f
 #define HIPS_RISE 0.55f
@@ -20,72 +25,96 @@
 #define FLOATS ((int32_t)(sizeof(WalkMoment) / sizeof(float)))
 
 static WalkMoment moment_of(const ClipFrame *frame, Vec3 along_from, float way_rad);
-static bool learn_rest(HeroWalk *walk);
+static bool learn(WalkMoment *row, int32_t count, const char *path, float from);
+static WalkMoment stride_at(const WalkMoment *row, float phase);
+static WalkMoment along_row(const WalkMoment *row, int32_t count, float share);
 static WalkMoment between(const WalkMoment *a, const WalkMoment *b, float share);
 static void quieten(WalkMoment *row, int32_t count, bool rests);
 
 HeroWalk *hero_walk_learn(void) {
-    Clip clip;
-    if (!clip_load(&clip, WALK_CLIP)) {
+    HeroWalk *walk = calloc(1, sizeof *walk);
+    if (!walk || !learn(walk->at, WALK_MOMENTS, WALK_CLIP, 0) ||
+        !learn(walk->run, WALK_MOMENTS, RUN_CLIP, RUN_STRIKES) ||
+        !learn(walk->rest, REST_MOMENTS, REST_CLIP, 0) ||
+        !learn(walk->sweep, SWEEP_MOMENTS, SWEEP_CLIP, 0) ||
+        !learn(walk->thrown, THROW_MOMENTS, THROW_CLIP, 0) || !clip_load(&walk->kneel, KNEEL_CLIP)) {
+        free(walk);
         return NULL;
     }
-    HeroWalk *walk = malloc(sizeof *walk);
-    if (walk) {
-        ClipFrame first, last;
-        clip_sample(&clip, 0, &first);
-        clip_sample(&clip, clip_long_s(&clip), &last);
-        const Vec3 way = vec3_sub(last.at[CLIP_WAIST], first.at[CLIP_WAIST]);
-        for (int32_t i = 0; i < WALK_MOMENTS; i++) {
-            ClipFrame frame;
-            clip_sample(&clip, clip_long_s(&clip) * (float)i / WALK_MOMENTS, &frame);
-            walk->at[i] = moment_of(&frame, first.at[CLIP_WAIST], atan2f(way.y, way.x));
-        }
-        quieten(walk->at, WALK_MOMENTS, false);
-        if (!learn_rest(walk)) {
-            free(walk);
-            walk = NULL;
-        }
+    for (int32_t i = 0; i < THROW_MOMENTS; i++) {
+        walk->thrown[i].pelvis_yaw -= THROWS_LEFT_RAD;
+        walk->thrown[i].chest_yaw -= THROWS_LEFT_RAD;
     }
-    clip_free(&clip);
+    quieten(walk->at, WALK_MOMENTS, false);
+    quieten(walk->run, WALK_MOMENTS, false);
+    quieten(walk->rest, REST_MOMENTS, true);
     return walk;
 }
 
-/* she faces the way her hips do on average, and all of it is about its middle */
-static bool learn_rest(HeroWalk *walk) {
+void hero_walk_forget(HeroWalk *walk) {
+    if (walk) {
+        clip_free(&walk->kneel);
+        free(walk);
+    }
+}
+
+/* She faces the way her hips do on average, and all of it is about its middle. A stride begins
+ * `from` its clip, a share of it, and goes round. */
+static bool learn(WalkMoment *row, int32_t count, const char *path, float from) {
     Clip clip;
-    if (!clip_load(&clip, REST_CLIP)) {
+    if (!clip_load(&clip, path)) {
         return false;
     }
     Vec3 left = { 0, 0, 0 }, middle = { 0, 0, 0 };
     for (int32_t round = 0; round < 2; round++) {
-        for (int32_t i = 0; i < REST_MOMENTS; i++) {
+        for (int32_t i = 0; i < count; i++) {
+            const float at_share = from + (float)i / (float)count;
             ClipFrame frame;
-            clip_sample(&clip, clip_long_s(&clip) * (float)i / (REST_MOMENTS - 1), &frame);
+            clip_sample(&clip, clip_long_s(&clip) * (at_share - floorf(at_share)), &frame);
             const Vec3 *at = frame.at;
             if (round == 0) {
                 left = vec3_add(left, vec3_sub(at[CLIP_HIP], at[CLIP_HIP + 1]));
-                middle = vec3_add(middle, vec3_scale(at[CLIP_WAIST], 1.0f / REST_MOMENTS));
+                middle = vec3_add(middle, vec3_scale(at[CLIP_WAIST], 1.0f / (float)count));
             } else {
-                walk->rest[i] = moment_of(&frame, middle, atan2f(-left.x, left.y));
+                row[i] = moment_of(&frame, middle, atan2f(-left.x, left.y));
             }
         }
     }
-    quieten(walk->rest, REST_MOMENTS, true);
     clip_free(&clip);
     return true;
 }
 
 WalkMoment hero_walk_at(const HeroWalk *walk, float phase) {
+    return stride_at(walk->at, phase);
+}
+
+WalkMoment hero_run_at(const HeroWalk *walk, float phase) {
+    return stride_at(walk->run, phase);
+}
+
+static WalkMoment stride_at(const WalkMoment *row, float phase) {
     const float at = (phase - floorf(phase)) * WALK_MOMENTS;
     const int32_t i = (int32_t)at % WALK_MOMENTS;
-    return between(&walk->at[i], &walk->at[(i + 1) % WALK_MOMENTS], at - floorf(at));
+    return between(&row[i], &row[(i + 1) % WALK_MOMENTS], at - floorf(at));
 }
 
 WalkMoment hero_rest_at(const HeroWalk *walk, float stands_s) {
     const float there = 1 - fabsf(1 - fmodf((stands_s + REST_FROM_S) / REST_LONG_S, 2));
-    const float at = there * (REST_MOMENTS - 1);
-    const int32_t i = (int32_t)fminf(at, REST_MOMENTS - 2);
-    return between(&walk->rest[i], &walk->rest[i + 1], at - (float)i);
+    return along_row(walk->rest, REST_MOMENTS, there);
+}
+
+WalkMoment hero_sweep_at(const HeroWalk *walk, float share) {
+    return along_row(walk->sweep, SWEEP_MOMENTS, clampf(share, 0, 1));
+}
+
+WalkMoment hero_throw_at(const HeroWalk *walk, float time_s) {
+    return along_row(walk->thrown, THROW_MOMENTS, clampf(time_s / THROW_LONG_S, 0, 1));
+}
+
+static WalkMoment along_row(const WalkMoment *row, int32_t count, float share) {
+    const float at = share * (float)(count - 1);
+    const int32_t i = (int32_t)fminf(at, (float)(count - 2));
+    return between(&row[i], &row[i + 1], at - (float)i);
 }
 
 static WalkMoment between(const WalkMoment *a, const WalkMoment *b, float share) {

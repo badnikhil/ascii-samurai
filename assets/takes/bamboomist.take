@@ -1,0 +1,17 @@
+# Morning mist in the bamboo: she walks slowly towards the low sun, which stands behind her at first.
+# Its light falls between the culms in beams, and her shadow reaches through the mist to the camera.
+scene bamboo
+picture 1080 1920
+seed 7
+time 188 5.6
+weather
+wind 0.8 0.3
+lens 36
+lead 3
+length 5
+
+eye 0  -0.1 -6.62 0.5   8.13 -2.98 1.85
+
+pace 0.7
+start 1.75 -5.87
+go 28 4.7

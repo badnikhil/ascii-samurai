@@ -9,12 +9,6 @@
 #define DUST_FROM 0.25f /* a hand raises none */
 #define DUST_MOST 130
 #define DUST_SIGNS ".:',"
-#define SPARK_STEPS 24.0f /* what flies off is gone after so many */
-#define SPARK_LETTER 1.0f /* of the arc's */
-#define SPARK_MOST 10
-#define SPLINTER_MOST 6
-#define SPARK_SLOWEST_MPS 1.5f
-#define SPARK_FASTEST_MPS 4.5f /* taste, as is how many there are; their way is a throw */
 #define CATCH_SPARKS 90        /* of a blade that is caught (add_catch) */
 #define CATCH_LASTS_S 0.55f
 #define CATCH_SLOWS_S 0.14f
@@ -26,7 +20,7 @@
 #define CATCH_SALT 0xca7cu
 
 /* no vowel, no P and no S, so that no word can stand there (letter_ramp.glsl) */
-static const char SPARK_SIGNS[] = "*+'.", SPLINTER_SIGNS[] = "/-\\'", CATCH_SIGNS[] = "----",
+static const char SPLINTER_SIGNS[] = "/-\\'", CATCH_SIGNS[] = "----",
                   DROP_SIGNS[] = "o'*o";
 
 static void add_streak(LookScene *look, Vec3 pos, Vec3 half_way, float half_thick_m, BlowLetter as);
@@ -35,48 +29,21 @@ static void add_catch_spark(LookScene *look, int32_t i, Vec3 from, Vec3 along, f
 static void add_catch_straw(LookScene *look, int32_t i, Vec3 from, Vec3 along, float t);
 static void add_catch_drop(LookScene *look, int32_t i, Vec3 from, float held_s);
 
-void look_blow_add_sparks(LookScene *look, const BlowMark *mark, Vec3 from, float alpha) {
-    const float age = (float)mark->age - 1 + alpha, left = 1 - age / SPARK_STEPS;
-    if (age < 0 || left <= 0) {
-        return;
-    }
-    const float t = age * SIM_DT_S, high_m = SPARK_LETTER * letter_height(look);
-    const int32_t most = mark->is_wood ? SPLINTER_MOST : SPARK_MOST;
-    const int32_t count = 4 + (int32_t)((float)(most - 4) * mark->strength);
-    for (int32_t i = 0; i < count; i++) {
-        const uint32_t own = hash2_u32(i, 0, mark->seed);
-        const Vec3 any = { hash_unit(i, 1, mark->seed) - 0.5f, hash_unit(i, 2, mark->seed) - 0.5f,
-                           hash_unit(i, 3, mark->seed) - 0.2f };
-        const float mps = lerpf(SPARK_SLOWEST_MPS, SPARK_FASTEST_MPS, unit_from_u32(own));
-        const Vec3 way = vec3_norm(vec3_add(mark->away, vec3_scale(any, 1.4f)));
-        Vec3 vel = vec3_scale(way, mps), pos = vec3_add(from, vec3_scale(vel, t));
-        pos.z -= 0.5f * GRAVITY_MPS2 * t * t;
-        vel.z -= GRAVITY_MPS2 * t;
-        const Vec3 along = vec3_norm(vel), to_eye = vec3_sub(look->camera.eye, pos);
-        const Vec3 over = vec3_norm(vec3_cross(to_eye, along));
-        const char *signs = mark->is_wood ? SPLINTER_SIGNS : SPARK_SIGNS;
-        add_letter(look, (BlowLetter){ .pos = pos,
-                                       .along = vec3_scale(along, 0.5f * LETTER_BROAD * high_m),
-                                       .over = vec3_scale(over, 0.5f * high_m),
-                                       .light = left,
-                                       .white = mark->is_wood ? BLOW_SPLINTER : BLOW_SPARK,
-                                       .glyph = sign_of(signs, own >> 8) });
-    }
-}
-
 void look_blow_add_dust(LookScene *look, const BanditKnock *knock, uint32_t seed, float alpha) {
     const float t = ((float)knock->steps + alpha) * SIM_DT_S, hard = fminf(knock->hard, 1.2f);
     if (t > DUST_S || hard < DUST_FROM) {
         return;
     }
     const float gone = 1 - expf(-3.5f * t);
+    const float lies_m =
+        snow_depth_m(look->snow, look->terrain, (Vec2){ knock->at.x, knock->at.y });
     for (int32_t i = 0; i < (int32_t)(DUST_MOST * hard); i++) {
         const float turn = TAU_F * hash_unit(i, 1, seed), own = hash_unit(i, 2, seed);
         const float far_m = 0.10f + (0.25f + 0.75f * own) * 0.9f * hard * gone;
         const float up_m = 0.03f + (0.04f + 0.30f * hash_unit(i, 3, seed) * hard) * gone;
         const float half_m = lerpf(0.010f, 0.026f, hash_unit(i, 4, seed)) * (1 + t);
         const Vec3 pos = { knock->at.x + far_m * cosf(turn), knock->at.y + far_m * sinf(turn),
-                           knock->at.z + up_m };
+                           knock->at.z + lies_m + up_m };
         const Vec3 across = { look->camera.eye.y - pos.y, pos.x - look->camera.eye.x, 0 };
         const float left = 1 - t / DUST_S;
         add_streak(look, pos, vec3_scale(vec3_norm(across), 0.6f * half_m), half_m,

@@ -30,6 +30,10 @@
 #define WALK_LIFT_M 0.035f
 #define RUN_LIFT_S 0.035f /* metres per m/s: the faster she runs the more she folds her leg */
 #define RUN_LIFT_MAX_M 0.20f
+#define SNOW_LIFTS 1.15f      /* of its depth: more than 1, because the toes hang */
+#define SNOW_LIFT_MAX_M 0.20f /* through deeper snow the feet plough */
+#define OUT_OF_SNOW_BY 0.32f  /* parts of the swing: up steeply, and down again */
+#define INTO_SNOW_FROM 0.68f
 #define ARRIVAL_SHARE 0.35f   /* of the body's speed the foot still has as it comes down */
 #define FOOT_MAX_MPS 17.0f    /* a sprinter's swinging foot, over the ground */
 #define SINK_MAX_M 0.14f      /* a foot that needs the hips lower than that is not waited for */
@@ -77,6 +81,7 @@ static bool reaches(const BodyBuild *build, Vec3 hip, Vec3 ankle);
 static void pull_into_reach(HeroGait *gait, int32_t side);
 static void glide(Foot *foot, Arrival to, float dt_s);
 static float lift_shape(float t);
+static float over_snow(const HeroGait *gait, float t);
 static float smooth(float t);
 
 void hero_foot_stand(HeroGait *gait, const GaitStep *now, int32_t side) {
@@ -243,7 +248,7 @@ static void swing_to_landing(HeroGait *gait, const GaitStep *now, int32_t side) 
               fminf(RUN_LIFT_S * now->speed_mps, RUN_LIFT_MAX_M), gait->run);
     const float was_m = foot->ankle.z;
     foot->ankle = foot->path;
-    foot->ankle.z += lift_m * lift_shape(foot->swing);
+    foot->ankle.z += lift_m * lift_shape(foot->swing) + over_snow(gait, foot->swing);
     stay_above_ground(gait->build, now, foot, was_m);
     pull_into_reach(gait, side);
 }
@@ -422,6 +427,12 @@ static void glide(Foot *foot, Arrival to, float dt_s) {
 static float lift_shape(float t) {
     const float rest = 1 - t;
     return t * t * rest * rest * rest * (3125 / 108.0f);
+}
+
+/* what the ankle rises more than on bare ground; t: 0..1 of the swing */
+static float over_snow(const HeroGait *gait, float t) {
+    const float most_m = fminf(SNOW_LIFTS * gait->snow_m, SNOW_LIFT_MAX_M);
+    return most_m * smooth(t / OUT_OF_SNOW_BY) * smooth((1 - t) / (1 - INTO_SNOW_FROM));
 }
 
 /* 0 to 1 with level ends */

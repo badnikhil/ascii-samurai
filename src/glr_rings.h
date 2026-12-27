@@ -7,9 +7,9 @@
 #include "look_scene.h"
 
 /* #defines, for the shaders get them too */
-#define RINGS_TEXELS 256 /* a side; a power of two */
-#define RINGS_TEXEL_M 0.05
-#define RINGS_M 12.8 /* a side */
+#define RINGS_TEXELS 1024 /* a side; a power of two */
+#define RINGS_TEXEL_M 0.025
+#define RINGS_M 25.6 /* a side */
 
 bool glr_rings_init(void);
 void glr_rings_shutdown(void);

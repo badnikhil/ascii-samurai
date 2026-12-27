@@ -55,7 +55,7 @@ void main() {
     float hem = smoothstep(0.045, 0.015, run), film = smoothstep(0.16, 0.05, run) * smoothstep(0.52, 0.64, flakes);
     float foam = max(crest * broken, max(broken * lace, max(max(0.75 * hem, 0.6 * film), swell * smoothstep(0.62, 0.85, torn + 0.3 * (rough_at(place, 5.0) - 0.5)) * 0.55)));
     foam = max(foam, river > 0.0 ? foam_at_mouth(place, over_sea) : 0.0);
-    swell = max(swell, ring_round_her(vPos.xy, origin.w));
+    swell = max(swell, wave_front(vPos.xy));
     // small waves of the wind on it all
     vec3 wave = waves(place, screen.w);
     float ruffle = rough_at(place + vec2(0.35, -0.22) * screen.w, 19.0) + 0.5 * (rough_at(place - vec2(0.2, 0.3) * screen.w, 7.0) - 0.5);

@@ -34,9 +34,14 @@
     TRICK(LEAVES, "leaves")   /* that fall and lie */                          \
     TRICK(SOFT, "soft")       /* shadows softer the farther off the thing is that throws them */ \
     TRICK(SKIM, "skim")       /* the drops that a skipped stone throws up */                          \
-    TRICK(CUT, "cut")         /* the house she is in is laid open */               \
-    TRICK(LENS, "lens")       /* what is nearer or farther than she is goes out of focus */ \
-    TRICK(MOTION, "motion")   /* what is fast draws a streak */
+    TRICK(CUT, "cut")         /* the house she is in is laid open */                              \
+    TRICK(WET, "wet")         /* people and things in the rain and out of the water */            \
+    TRICK(BACKLIT, "backlit") /* light through leaves, blades, straw and silk */                  \
+    TRICK(CORNERS, "corners") /* dark where things meet, under eaves and brims */                 \
+    TRICK(LENS, "lens")       /* what is nearer or farther than she is goes out of focus */       \
+    TRICK(MOTION, "motion")   /* what is fast draws a streak */                                   \
+    TRICK(MIST, "mist")       /* in damp calm air: over water, in hollows, round lamps */         \
+    TRICK(FIRE, "fire")       /* flames, embers, smoke, and the sparks of a blade */
 
 /* how much of the 3D picture a card has to do; auto: light on a slow one */
 typedef enum { DETAIL_AUTO, DETAIL_FULL, DETAIL_LIGHT } LookDetail;
@@ -48,12 +53,12 @@ enum {
         LOOK_TRICK_COUNT
 };
 enum {
-#define TRICK(id, name) LOOK_##id = 1 << LOOK_TRICK_BIT_##id,
+#define TRICK(id, name) LOOK_##id = INT64_C(1) << LOOK_TRICK_BIT_##id,
     LOOK_TRICKS(TRICK)
 #undef TRICK
 };
 
 /* "shadow,rim" -> bits; false when a name is none of them */
-bool look_tricks_parse(const char *names, uint32_t *out_bits);
+bool look_tricks_parse(const char *names, uint64_t *out_bits);
 const char *look_trick_name(int32_t index);
 #endif

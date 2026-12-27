@@ -159,6 +159,10 @@ void hearing_step(Hearing *hearing, const HearingFrom *from, SoundStep *out) {
     koi_sounds_hear(&hearing->koi, &from->sim->koi_catch, &ears, out);
     deer_sounds_hear(&hearing->deer, from->sim, from->paved_at, &ears, out);
     skim_sounds_hear(&hearing->skim, &from->sim->skim, &ears, out);
+    const FlashStep *flash = &from->sim->flash;
+    if (flash_is_now(flash)) {
+        fight_sounds_flash(&hearing->fight, flash->from, flash->to, &ears, out);
+    }
     if (from->sim->duel.runs) {
         const ThrownKatana *thrown = &from->sim->thrown;
         if (duel_opening_catches(&from->sim->duel.opening, &from->sim->sit)) {

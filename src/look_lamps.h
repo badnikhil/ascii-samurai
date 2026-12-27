@@ -3,9 +3,11 @@
  * sim knows nothing of it. glr_lamps.c works out their shadows, lamps.glsl their light. */
 #ifndef LOOK_LAMPS_H
 #define LOOK_LAMPS_H
+#include "atmosphere.h"
 #include "lamp_orders.h"
 #include "lantern_swing.h"
 #include "look_set.h"
+#include "shock.h"
 #include "sky_light.h"
 #include "wind.h"
 
@@ -48,6 +50,7 @@ typedef struct {
     float door_near_m; /* the paper is -ahead .. ahead both ways and so far ahead; 0: no door */
     Vec2 squares;
     bool is_in_room; /* walls stop its light in the air too */
+    bool is_fire;    /* an open one, in a room or not */
     bool is_hearth;  /* and what stands before it is a shadow on the paper of the doors */
 } LampLight;
 
@@ -64,6 +67,7 @@ typedef struct {
 typedef struct {
     const SkyLight *sky;
     const WindField *wind;
+    const Shock *shock;       /* or NULL */
     const LampOrders *orders; /* or NULL: every lamp keeps its hours */
     double now_s;             /* of the moment, on the clock of the orders */
     double calendar_day; /* clock_calendar_day */
@@ -82,6 +86,8 @@ float look_lamp_lit(double calendar_day, float sun_z, uint8_t house, int32_t lam
 float look_lamps_on(const LookLamps *lamps, Vec3 at);
 /* 0..1: how much of their light hangs in the air: damp air shows it, dry air does not */
 float look_lamp_haze(float relative_humidity);
+/* 0..1: mist hangs in calm air near its dew point; the sun on the ground dries it from below */
+float look_mist_in(const Atmosphere *air, float sun_z);
 /* about 1: soft, with a rare dip */
 float look_lamp_flicker(float time_s, uint32_t seed);
 #endif

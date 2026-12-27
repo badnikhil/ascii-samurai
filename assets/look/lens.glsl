@@ -43,9 +43,10 @@ void main() {
     int reach = int(ceil(uLens.w));
     ivec2 first = ivec2(gl_FragCoord.xy) * TILE_PX, last = ivec2(screen.xy) - 1;
     float nearest = 0.0;
-    for (int y = -reach; y < TILE_PX + reach; y += 2) // PERF: every other pixel each way
-        for (int x = -reach; x < TILE_PX + reach; x += 2)
-            nearest = min(nearest, texelFetch(uMeasured, clamp(first + ivec2(x, y), ivec2(0), last), 0).a);
+    // PERF: one pixel of 16, each row begins elsewhere: a thin thing is met by one of them
+    for (int y = 0; y < TILE_PX + 2 * reach; y += 4)
+        for (int x = (y / 4 * 3) % 4; x < TILE_PX + 2 * reach; x += 4)
+            nearest = min(nearest, texelFetch(uMeasured, clamp(first + ivec2(x, y) - reach, ivec2(0), last), 0).a);
     outRadius = -nearest;
 }
 

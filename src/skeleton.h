@@ -70,8 +70,15 @@ typedef struct { /* unit vectors at right angles */
     Vec3 fwd, left, up;
 } BodyAxes;
 
+typedef struct { /* what a hand does on the thing it reached; the joints end in a line */
+    Vec3 palm;   /* unit: out of it, square to the fingers or nearly */
+    float cups;  /* 0 the fingers lie flat .. 1 bent round something */
+    float share; /* 0 it hangs loose .. 1 as said */
+} HandShape;
+
 typedef struct {
     Vec3 joint[JOINT_COUNT], prev[JOINT_COUNT];
+    HandShape hand[SIDE_COUNT], hand_prev[SIDE_COUNT];
     BodyAxes pelvis, chest, head; /* which way the parts of the trunk face */
     BodyAxes head_prev;           /* the joints do not tell which way it faces */
 } Skeleton;
@@ -114,6 +121,20 @@ BodyAxes body_axes(Vec3 up, float heading_rad, float roll_rad);
  * `pole` (any length, not along the limb). An end out of reach straightens the limb towards it,
  * so whoever places the end keeps it within reach if the bones are to keep their lengths. */
 Vec3 limb_middle_joint(Vec3 root, Vec3 end, LimbLengths bones, Vec3 pole);
+
+/* `share` 0: as `from` .. 1: as it is. Knees and elbows bend between: no bone gets shorter. */
+void skeleton_come_from(Skeleton *body, const Skeleton *from, float share);
+
+typedef struct {
+    Vec3 wrist, fingers; /* where the wrist belongs; the way the fingers point, unit */
+    Vec3 pole;           /* the side her elbow bends to */
+    float share;         /* 0 the arm stays as it is .. 1 it is there */
+    Vec3 palm;           /* as HandShape; 0: the hand stays loose */
+    float cups;
+} ArmGoal;
+/* Moves her arm from where it is towards the goal: round the shoulder, which goes first and gives a
+ * little to an arm that stretches; the hand turns last. What is out of reach it points at. */
+void skeleton_reach(Skeleton *body, int32_t side, const ArmGoal *goal);
 
 /* of the present joints, by the mass and the centre of each segment */
 Vec3 skeleton_com(const Skeleton *s);

@@ -74,6 +74,10 @@ void glr_through_draw(const LookScene *look, const GlrPeople *people) {
     glDisable(GL_BLEND);
 }
 
+float glr_through_figure(void) {
+    return H.figure;
+}
+
 /* It comes a picture or two after the question, without waiting for the card. */
 static void look_at_the_answer(void) {
     GLuint64 is_there = 0, hidden = 0, whole = 0;

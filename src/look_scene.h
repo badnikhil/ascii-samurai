@@ -20,6 +20,8 @@
 #include "look_clouds.h"
 #include "look_deer.h"
 #include "look_fall.h"
+#include "look_fires.h"
+#include "look_flash.h"
 #include "look_folk.h"
 #include "look_grass.h"
 #include "look_house.h"
@@ -34,6 +36,7 @@
 #include "look_trees.h"
 #include "look_tricks.h"
 #include "look_wet.h"
+#include "wetness.h"
 #include "look_wind.h"
 #include "look_yards.h"
 #include "mat4.h"
@@ -148,14 +151,17 @@ typedef struct LookScene {
     const BambooSnow *bamboo_snow;
     Vec3 her_mps;
     float air_c;
+    float mist; /* 0 clear .. 1 as thick as it gets */
     float back_s;  /* so long before the end of the step is the moment of the picture */
+    LookFires fires;
+    LookFlash flash;
     LookBlow blow; /* look_blow_collect fills it, after look_scene_collect */
     Vec4 hat;      /* its apex from the origin; w: its radius, 0 without one */
     Vec3 hat_up;
-    Vec4 shock;              /* x, y; how far its ring has come, metres; how strong it is, 0..1 */
+    Wetness wetness;         /* the sim's */
     Vec4 swimmer; /* how far she lies in water, 0..1; wet up to that height; how wet; gone, 0..1 */
     Vec4 cracks[CRACKS_MAX]; /* x, y; so far they reach, metres, 0: none; a number of its own */
-    uint32_t tricks_off;     /* LOOK_ bits */
+    uint64_t tricks_off;     /* LOOK_ bits */
     bool has_lens;           /* depth of field (glr_lens.h) */
     bool has_motion_blur;    /* glr_motion.h */
     Quality quality; /* how much work each group of effects may do: read it, never the clock */

@@ -21,9 +21,9 @@ static struct {
 static float median(float *of, int32_t count);
 static int smaller_first(const void *a, const void *b);
 
-uint32_t trick_costs_off(int32_t picture) {
+uint64_t trick_costs_off(int32_t picture) {
     const int32_t block = picture % ROUND / BLOCK;
-    return block % 2 == 0 ? 0 : 1u << (block / 2);
+    return block % 2 == 0 ? 0 : UINT64_C(1) << (block / 2);
 }
 
 void trick_costs_note(int32_t picture, float card_ms, float processor_ms) {

@@ -51,6 +51,7 @@
     SCENE(lake) \
     /* 11 ground */ \
     /* 12 fire */ \
+    SCENE(fire) \
     /* 13 objects */ \
     SCENE(skim) \
     /* 14 particles */ \

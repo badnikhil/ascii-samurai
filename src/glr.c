@@ -10,7 +10,9 @@
 #include "glr_shadow.h"
 
 #define RGB_BYTES 3
-#define QUERY_FRAMES 2 /* double-buffered timer queries */
+/* Timer queries. More than there are pictures under way (two or three): with only two the answer was
+ * never there yet when the card was the slower one, and the governor went on with an old time. */
+#define QUERY_FRAMES 5
 #define NAME_CHARS 128
 #define SHORT_NAME_CHARS 24
 #define NS_PER_MS 1e-6f

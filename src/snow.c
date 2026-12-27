@@ -25,7 +25,6 @@
 #define OLD_KG_M3 300.0f
 #define SETTLES_PER_H 0.01f
 #define SETTLES_WET_PER_H 0.05f
-#define TRODDEN_KG_M3 400.0f /* pressed to this it carries a foot */
 
 /* Thaw: 4 mm a day for each degree over 0, the usual degree-day factor; and what the light melts:
  * lux to W/m2 by 120 lm/W, of which old snow keeps 0.3, against 334 kJ/kg. */
@@ -46,6 +45,8 @@
 #define SHAKES_FROM_MPS 1.8f
 #define ON_GROUND_M 0.05f /* higher she stands on a step or a stone */
 #define PRINT_LEAST_M 0.006f /* thinner snow keeps no print */
+#define SAME_PLACE_M 0.03f   /* a foot set down so near stands in its old print */
+#define COMES_DOWN_SWING 0.5f /* the second half of its way through the air */
 
 /* where it lies less by itself */
 #define WASHED_M 0.35f /* so near the level of the sea */
@@ -60,6 +61,13 @@ static void thaw(Snow *snow, const Atmosphere *air, const SkyLight *sky, float h
 static void drift(Snow *snow, const Atmosphere *air, float hours);
 static float new_kg_per_m3(float temp_c);
 static float drifts_at(Vec2 at_m);
+static void tread_foot(Snow *snow, const Terrain *terrain, const HeroGait *gait, int32_t side);
+static float lowest_of_foot(const BodyBuild *build, const Foot *foot);
+static void print_press(Snow *snow, const Foot *foot, int32_t side, Vec3 ground, float sunk_m);
+static void print_draw_out(Snow *snow, const BodyBuild *build, const Foot *foot, int32_t side);
+static void print_end(Snow *snow, int32_t side);
+static SnowPrint *print_of(Snow *snow, int32_t side);
+static float along_print(const SnowPrint *print, Vec3 at);
 
 bool snow_init(Snow *snow) {
     memset(snow, 0, sizeof *snow);
@@ -221,20 +229,92 @@ void snow_tread(Snow *snow, const Terrain *terrain, const HeroGait *gait, float 
     const float over_mps = fmaxf(goes_mps - SHAKES_FROM_MPS, 0);
     snow->shakes_mm_s = snow->on_her_mm * SHAKES_OFF_PER_M * over_mps;
     snow->on_her_mm -= snow->shakes_mm_s * SIM_DT_S;
+    snow->treads++;
     for (int32_t side = 0; side < SIDE_COUNT; side++) {
-        const Foot *foot = &gait->foot[side];
-        const bool lands = foot->planted && !snow->foot_was_down[side];
-        snow->foot_was_down[side] = foot->planted;
-        const Vec2 at = { foot->sole.x, foot->sole.y };
-        const bool is_on_ground = foot->sole.z < terrain_height(terrain, at.x, at.y) + ON_GROUND_M;
-        const float snow_m = lands && is_on_ground ? snow_depth_m(snow, terrain, at) : 0;
-        if (snow_m < PRINT_LEAST_M) {
-            continue;
-        }
-        const float deep_m = snow_m * (1 - fminf(snow->kg_per_m3 / TRODDEN_KG_M3, 1));
-        snow->prints[snow->trodden++ % SNOW_PRINTS] =
-            (SnowPrint){ foot->sole, foot->heading_rad, deep_m, snow->filled_m };
+        tread_foot(snow, terrain, gait, side);
     }
+}
+
+/* A print begins where the foot breaks the surface, lies where the foot stands, and is drawn out
+ * ahead until the foot has left it: in deep snow one runs into the next, a furrow. */
+static void tread_foot(Snow *snow, const Terrain *terrain, const HeroGait *gait, int32_t side) {
+    const Foot *foot = &gait->foot[side];
+    const Vec3 on = foot->planted ? foot->sole : foot->ankle;
+    const Vec3 ground = { on.x, on.y, terrain_height(terrain, on.x, on.y) };
+    const float snow_m = snow_depth_m(snow, terrain, (Vec2){ on.x, on.y });
+    const float sunk_m = ground.z + snow_m - lowest_of_foot(gait->build, foot);
+    const bool is_on_thing = foot->planted && foot->sole.z >= ground.z + ON_GROUND_M;
+    if (snow_m < PRINT_LEAST_M || sunk_m <= 0 || is_on_thing) {
+        print_end(snow, side);
+    } else if (foot->planted || foot->swing > COMES_DOWN_SWING) {
+        print_press(snow, foot, side, ground, sunk_m);
+    } else {
+        print_draw_out(snow, gait->build, foot, side);
+    }
+}
+
+static float lowest_of_foot(const BodyBuild *build, const Foot *foot) {
+    if (foot->planted) {
+        return foot->sole.z;
+    }
+    const float toes_up = sinf(foot->pitch_rad);
+    const float end_m = toes_up > 0 ? -build->heel_back_m : build->ball_ahead_m;
+    return foot->ankle.z - build->ankle_m * cosf(foot->pitch_rad) + end_m * toes_up;
+}
+
+/* the foot comes down through the snow, or stands in it */
+static void print_press(Snow *snow, const Foot *foot, int32_t side, Vec3 ground, float sunk_m) {
+    SnowPrint *print = print_of(snow, side);
+    const bool has_stood = print && print->came != 0;
+    if (!print || (has_stood && (snow->foot_lifts[side] ||
+                                 fabsf(along_print(print, ground)) > SAME_PLACE_M))) {
+        print_end(snow, side);
+        snow->foot_in[side] = ++snow->trodden;
+        print = print_of(snow, side);
+        *print = (SnowPrint){ .at = ground,
+                              .heading_rad = foot->heading_rad,
+                              .filled_m = snow->filled_m };
+    } else if (has_stood) {
+        return;
+    }
+    print->back_m += fmaxf(along_print(print, ground), 0);
+    print->at = ground;
+    print->heading_rad = foot->heading_rad;
+    print->deep_m = fmaxf(print->deep_m, sunk_m);
+    print->came = foot->planted ? snow->treads : 0;
+}
+
+/* the foot goes up and forward, its ball last */
+static void print_draw_out(Snow *snow, const BodyBuild *build, const Foot *foot, int32_t side) {
+    SnowPrint *print = print_of(snow, side);
+    if (!print) {
+        return;
+    }
+    snow->foot_lifts[side] = true;
+    const float ball_m =
+        cosf(foot->pitch_rad) * build->ball_ahead_m + sinf(foot->pitch_rad) * build->ankle_m;
+    const float out_m = along_print(print, foot->ankle) + ball_m - build->ball_ahead_m;
+    print->front_m = fmaxf(print->front_m, out_m);
+}
+
+static void print_end(Snow *snow, int32_t side) {
+    SnowPrint *print = print_of(snow, side);
+    if (print) {
+        print->left = snow->treads;
+    }
+    snow->foot_in[side] = 0;
+    snow->foot_lifts[side] = false;
+}
+
+/* the one her foot is in, or NULL */
+static SnowPrint *print_of(Snow *snow, int32_t side) {
+    const uint32_t number = snow->foot_in[side];
+    return number ? &snow->prints[(number - 1) % SNOW_PRINTS] : NULL;
+}
+
+static float along_print(const SnowPrint *print, Vec3 at) {
+    return (at.x - print->at.x) * cosf(print->heading_rad) +
+           (at.y - print->at.y) * sinf(print->heading_rad);
 }
 
 float snow_print_deep_m(const Snow *snow, const SnowPrint *print) {
@@ -251,9 +331,10 @@ uint32_t snow_hash(const Snow *snow) {
     for (uint32_t i = 0; i < kept; i++) {
         const SnowPrint *print = &snow->prints[i];
         const float values[] = { print->at.x, print->at.y, print->at.z, print->heading_rad,
-                                 print->deep_m };
+                                 print->deep_m, print->back_m, print->front_m };
         hash = fnv1a_bytes(hash, values, sizeof values);
         hash = fnv1a_bytes(hash, &print->filled_m, sizeof print->filled_m);
     }
-    return fnv1a_bytes(hash, snow->foot_was_down, sizeof snow->foot_was_down);
+    hash = fnv1a_bytes(hash, snow->foot_lifts, sizeof snow->foot_lifts);
+    return fnv1a_bytes(hash, snow->foot_in, sizeof snow->foot_in);
 }

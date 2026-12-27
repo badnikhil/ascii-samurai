@@ -10,7 +10,7 @@ layout(std140) uniform Lamps {
     vec4 lamp_across[LAMPS_WITH_SHADOW], lamp_up[LAMPS_WITH_SHADOW], lamp_ahead[LAMPS_WITH_SHADOW]; // seen from that flame
     vec4 lamp_halo[LAMPS_SHINING / 4];   // how much each lights the air in the light picture
     vec4 lamp_ground;                    // the land that uLampGround shows: its south-west corner, its side; w: how much light hangs in the air
-    ivec4 lamp_count;                    // so many places of lamp_now are in use, some of them empty
+    ivec4 lamp_count;                    // so many places of lamp_now are in use, some of them empty; y: a bit for each that is an open fire
 };
 uniform sampler2D uLampGround;
 uniform sampler2DArrayShadow uLampDepth; // six ways round for each of the first lamps
@@ -91,6 +91,23 @@ float lamp_free(int i, vec3 off_m, vec3 from) {
 float lamp_falls(float far2) {
     float part = far2 / (LAMP_REACH_M * LAMP_REACH_M), left = max(1.0 - part * part, 0.0);
     return left * left / (far2 + 0.05);
+}
+// Open fires: a strong light close to the ground, before which all others give way. x: how much falls on a place that
+// faces there; y: how much there is, whichever way it faces, without shadow and flicker. Both 0..1.
+const vec3 FIRELIGHT = vec3(1.0, 0.39, 0.09);
+bool is_fire(int i) { return (lamp_count.y >> i & 1) == 1; }
+vec2 fire_on(vec3 pos, vec3 normal) {
+    vec2 sum = vec2(0.0);
+    if (lamp_count.y == 0) return sum;
+    for (int i = 0; i < min(lamp_count.x, LAMPS_WITH_SHADOW); i++) {
+        vec3 way = lamp_now[i].xyz - pos;
+        float far2 = dot(way, way);
+        if (!is_fire(i) || far2 > LAMP_REACH_M * LAMP_REACH_M) continue;
+        float falls = lamp_falls(far2), facing = (dot(normal, way) / sqrt(far2 + 1e-4) + 0.15) / 1.15; // flames are wide
+        if (facing > 0.0) sum.x += lamp_now[i].w * falls * facing * lamp_free(i, pos + normal * 0.03, lamp_now[i].xyz);
+        sum.y += lamp_rest[i].w * falls;
+    }
+    return 1.0 - exp(-vec2(0.75, 2.5) * sum);
 }
 // Through the lattice of a door: bars of light, sharp close to it and softer farther on, for the flame is no point.
 float through_door(int i, vec3 pos, vec3 off_m) {

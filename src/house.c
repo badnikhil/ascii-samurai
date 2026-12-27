@@ -23,8 +23,8 @@
 /* She stands beside the way of the leaf, to the east of it, and is not before what opens: her
  * shoulder is so far from the hollow where that is nearest to her. */
 #define HOLLOW_ASIDE_M 0.16f
-#define REACH_S 0.42f
-#define LETS_GO_S 0.40f
+#define REACH_S 0.55f
+#define LETS_GO_S 0.60f
 /* the hollow for the fingers */
 #define HOLLOW_IN_M 0.09f
 #define HOLLOW_UP_M 0.92f
@@ -243,12 +243,17 @@ Vec3 house_grip(const Dwelling *house) {
     const HousePlan *plan = &house->plan;
     const float out = house->from_inside ? 1.0f : -1.0f;
     return (Vec3){ plan->door.x + 0.5f * plan->door_m.x - HOLLOW_IN_M - house->open_m,
-                   plan->door.y + out * (DOOR_HALF_THICK_M + 0.03f), plan->door.z + HOLLOW_UP_M };
+                   plan->door.y + out * DOOR_HALF_THICK_M, plan->door.z + HOLLOW_UP_M };
 }
 
 /* the one to the west: it stays before the wall when the way is free */
 int32_t house_hand_side(const Dwelling *house) {
     return house->from_inside ? SIDE_RIGHT : SIDE_LEFT;
+}
+
+float house_hand_way(const Dwelling *house) {
+    const float moved = fminf(house->pushed_m / HAND_MOVES_M, 1);
+    return house->opens ? moved : 1 - moved;
 }
 
 bool house_is_inside(const Dwelling *house, Vec3 at) {

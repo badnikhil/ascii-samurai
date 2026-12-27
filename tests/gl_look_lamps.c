@@ -137,7 +137,7 @@ TEST_F(Lane, grass_and_she_take_the_light_of_a_lamp) {
     place_her(fixture, (Vec2){ 2.2f, 1.4f });
     double light[2];
     for (int32_t bare = 0; bare < 2; bare++) {
-        const uint32_t off = LOOK_GLOW | (bare ? LOOK_GRASS : 0);
+        const uint64_t off = LOOK_GLOW | (bare ? LOOK_GRASS : 0);
         REQUIRE(take(fixture, (Change){ .only_lamp = &STONE_LANTERN, .tricks_off = off }, whole));
         REQUIRE(take(fixture, (Change){ .no_lamps = true, .tricks_off = off }, other));
         const PixelBox box = box_at(fixture, (Vec2){ 3.8f, 1.4f }, 0.1f, 9);
@@ -210,9 +210,10 @@ TEST_F(Lane, halo_stays_behind_what_stands_before_it) {
     turn_to_camera(fixture, yaw, pitch, 9);
     place_her(fixture, before);
     fixture->scene.sim.atmosphere.dew_point_c = fixture->scene.sim.atmosphere.temp_c;
-    const uint32_t off = LOOK_AIR;
-    REQUIRE(take(fixture, (Change){ .only_lamp = &STONE_LANTERN }, whole));
-    REQUIRE(take(fixture, (Change){ .only_lamp = &STONE_LANTERN, .tricks_off = off }, other));
+    const uint64_t mist = LOOK_MIST; /* it would come too, and lies over all of it */
+    REQUIRE(take(fixture, (Change){ .only_lamp = &STONE_LANTERN, .tricks_off = mist }, whole));
+    REQUIRE(take(fixture, (Change){ .only_lamp = &STONE_LANTERN, .tricks_off = mist | LOOK_AIR },
+                 other));
     const Vec3 her = fixture->look.her;
     const PixelBox on_her = box_round(fixture, vec3_add(her, (Vec3){ 0, 0, 0.65f }), 5);
     PixelBox beside = box_round(fixture, vec3_add(her, (Vec3){ 0, 0, 1 }), 5);

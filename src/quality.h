@@ -27,6 +27,17 @@ typedef struct {
     float since_s;            /* it began to watch */
 } Quality;
 
+/* QUALITY_BLUR goes down in two halves, each from 1 to 0: first what is hardly missed (steps of the
+ * mist, the soft shade in corners and along shadows), then what she is seen through (depth of
+ * field, motion blur). */
+static inline float quality_first_half(float level) {
+    return level > 0.5f ? 2 * level - 1 : 0;
+}
+
+static inline float quality_second_half(float level) {
+    return level < 0.5f ? 2 * level : 1;
+}
+
 void quality_init(Quality *q);              /* everything at 1 */
 void quality_hold(Quality *q, float level); /* all groups at it: to look at, and for measuring */
 /* After each picture: how long the slower of card and processor worked on it, and the time since

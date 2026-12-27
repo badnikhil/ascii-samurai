@@ -6,6 +6,7 @@
 #include "glr_gl.h"
 #include "glr_programs.h"
 #include "glr_textures.h"
+#include "glr_through.h"
 
 #define SHUTTER_S (1.0f / 48) /* as in a film: open for half of each of its pictures */
 #define MOST_SHUTTER 4.0f     /* pictures in a row: more would draw streaks out of tiny movements */
@@ -89,12 +90,14 @@ bool glr_motion_begin(const LookScene *look) {
 }
 
 /* The shutter is open so much of the time since the picture before; 0: nothing is to be blurred. It
- * closes when pictures take too long. */
+ * closes when pictures take too long, and while she is seen through a roof, as the lens does. */
 static float shutter_share(const LookScene *look) {
     const float since_s = M.now.time_s - M.before.time_s;
     const bool is_cut = since_s <= 0 || since_s > CUT_S ||
                         vec3_len(vec3_sub(M.now.eye, M.before.eye)) > CUT_M;
-    return is_cut ? 0 : fminf(SHUTTER_S / since_s, MOST_SHUTTER) * look->quality.of[QUALITY_BLUR];
+    return is_cut ? 0
+                  : fminf(SHUTTER_S / since_s, MOST_SHUTTER) * (1 - glr_through_figure()) *
+                        quality_second_half(look->quality.of[QUALITY_BLUR]);
 }
 
 GlrTarget glr_motion_input(void) {
