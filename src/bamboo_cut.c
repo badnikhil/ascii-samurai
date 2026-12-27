@@ -13,10 +13,9 @@
 #define DRAGGED_MOST 0.1f   /* of the speed of the blade: it only slides along the face */
 #define BREAKS_AT 0.7f      /* of its wall gone, its own weight does the rest; estimated */
 #define NOTCHED_LEAST 0.15f /* of what a whole culm needs: so much is always left */
-/* TASTE: for a breath nothing happens, and then one after the other lets go, as the blade came by.
- * (Nothing in the wood holds it so long.) */
-#define WAITS_STEPS 7      /* 0.3 s for who plays: the blow slows time (blow_pace) */
-#define WAITS_MORE_STEPS 3 /* for each that still waits */
+/* It lets go in the step of the cut; of several one after the other, as the blade came by. */
+#define WAITS_STEPS 1
+#define WAITS_MORE_STEPS 2 /* for each that still waits */
 #define SHAKEN_LEAVES 7
 #define CUT_LEAVES 5
 #define CROWN_WIDE_M 1.1f
@@ -90,14 +89,18 @@ static BambooPart *newest_part(Bamboo *bamboo) {
     return &bamboo->parts[(bamboo->parts_made - 1) % BAMBOO_PARTS];
 }
 
-/* A force that does the work E at the speed v leaves the push E / v. kg: E / v^2 */
+/* A force that does the work E at the speed v leaves the push E / v. kg: E / v^2. A rod that is pushed
+ * at its end turns: that end goes with the push, the other one half as fast against it. */
 static void drag_along(BambooPart *part, Vec3 blade_mps, float kg) {
     float all_kg = 0;
     for (int32_t n = 0; n < BAMBOO_PART_NODES; n++) {
         all_kg += part->kg[n];
     }
     const float share = fminf(kg / (END_SHARE * all_kg), DRAGGED_MOST);
-    part->vel[0] = vec3_add(part->vel[0], vec3_scale(blade_mps, share));
+    for (int32_t n = 0; n < BAMBOO_PART_NODES; n++) {
+        const float turns = 1 - 1.5f * (float)n / (BAMBOO_PART_NODES - 1);
+        part->vel[n] = vec3_add(part->vel[n], vec3_scale(blade_mps, share * turns));
+    }
 }
 
 static void tell(Bamboo *bamboo, int32_t i, BambooBlow kind, Vec3 at, float joules) {

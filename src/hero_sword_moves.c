@@ -40,7 +40,7 @@ static const SwordKey RUNNING_CUT[] = {
     { RAISE_S, { 68, 0.48f, 112,  -12,  -24, 0.08f, 0.05f, 0,       1, 0, 0,        0, 0 } },
     { CUT_END_S, { -40, 0.52f, -32,  12,   20, 0.02f, 0.01f, 0,       1, 0, 0,        0, 0 } },
 };
-/* from behind her to ahead, always so far aside that neither the horse nor her leg is in the way */
+/* from low behind her up and ahead: what it cuts slides away from the horse. Always so far aside that neither the horse nor her leg is in the way */
 static const SwordKey SADDLE_CUT[] = {
     { 0,    { 58, 0.50f, 104,   -10,  -16, 0.04f, 0,     0,       1, 0, 0,        0, 0 } },
     { RAISE_S, { 58, 0.50f, 104,  -10,  -16, 0.04f, 0,     0,       1, 0, 0,        0, 0 } },
@@ -109,7 +109,7 @@ const SwordMove SWORD_MOVES[MOVE_COUNT] = {
                           .gather_s = 0.40f, .over_s = 0.74f, .then = MOVE_GUARD,
                           .next = MOVE_FALLING_CUT, .reach = { 0.62f, 0.36f, 0.44f },
                           .hands_low_m = 0.54f, .point_low = 0.21f },
-    [MOVE_SADDLE_CUT] = { "cut from the saddle", KEYS(SADDLE_CUT), .cut_key = 2, .from_deg = 15,
+    [MOVE_SADDLE_CUT] = { "cut from the saddle", KEYS(SADDLE_CUT), .cut_key = 2, .from_deg = 322,
                           .gather_s = 0.18f, .over_s = CUT_END_S + 0.15f, .then = MOVE_CARRY,
                           .next = MOVE_SADDLE_CUT },
 };

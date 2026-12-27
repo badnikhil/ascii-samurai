@@ -26,6 +26,8 @@
 #define CULMS_APART_M 5.0f
 #define CULM_ASIDE_M 1.15f
 #define CULM_HANGS_RAD 0.30f
+#define PLANK_WIDE_M 0.24f
+#define PLANKS_OVER_M 0.03f /* over the beam they are nailed to */
 #define PASSES_M 24.0f /* to each side of her, showing its paces */
 #define PASSES_AHEAD_M 3.0f
 
@@ -92,6 +94,21 @@ static void add_beam(LookSet *set, Vec3 middle, Vec3 half, const SetWeave *weave
     set_net(set, points, ROUND, ENDS, true, weave);
 }
 
+/* Planks across the bridge, from its middle_x so far to each side, each with a tone of its own. Seen
+ * flat from far off their signs are too small to be seen: so they lie on SET_WARM_STONE, the one stuff
+ * whose body has light and small signs of its own. */
+static void lay_planks(LookSet *set, float middle_x, float half_m, float up_m) {
+    const float gap_m = 0.03f, wide_m = 2 * half_m / roundf(2 * half_m / PLANK_WIDE_M);
+    const int32_t count = (int32_t)roundf(2 * half_m / wide_m);
+    for (int32_t i = 0; i < count; i++) {
+        const SetWeave plank = { "|!|l|:", SET_WOOD, { 0.052f, 0.115f }, 1.2f + 0.7f * hash_unit(i, count, 5), 0.3f };
+        const SetFace top = set_face_up(middle_x - half_m + (float)i * wide_m, BRIDGE_HALF_Y_M, up_m);
+        const Vec2 size_m = { wide_m - gap_m, 2 * BRIDGE_HALF_Y_M };
+        set_body(set, &top, size_m, SET_WARM_STONE);
+        set_signs(set, &top, size_m, &plank);
+    }
+}
+
 static void dress(LookSet *set) {
     static const SetWeave BOARDS = { "==-=", SET_WOOD, { 0.080f, 0.105f }, 1.5f, 0.25f };
     static const SetWeave RAILS = { "#=H%", SET_BEAM, { 0.046f, 0.062f }, 1.35f, 0.30f };
@@ -101,12 +118,14 @@ static void dress(LookSet *set) {
     const float middle_x = BRIDGE_HALF_X_M;
     add_beam(set, (Vec3){ middle_x, 0, 0.8f * BRIDGE_UP_M },
              (Vec3){ BRIDGE_HALF_X_M, BRIDGE_HALF_Y_M, 0.2f * BRIDGE_UP_M }, &BOARDS);
+    lay_planks(set, middle_x, BRIDGE_HALF_X_M, BRIDGE_UP_M + PLANKS_OVER_M);
     for (int32_t side = -1; side <= 1; side += 2) {
         for (int32_t i = 1; i < BRIDGE_STEPS; i++) {
             const float off_m = BRIDGE_HALF_X_M + ((float)i - 0.5f) * STEP_LONG_M;
             const float up_m = BRIDGE_UP_M * (float)(BRIDGE_STEPS - i) / BRIDGE_STEPS;
             add_beam(set, (Vec3){ middle_x + (float)side * off_m, 0, up_m - 0.1f },
                      (Vec3){ 0.5f * STEP_LONG_M, BRIDGE_HALF_Y_M, 0.1f }, &BOARDS);
+            lay_planks(set, middle_x + (float)side * off_m, 0.5f * STEP_LONG_M, up_m + PLANKS_OVER_M);
         }
         const float y = (float)side * (BRIDGE_HALF_Y_M + 0.05f);
         add_beam(set, (Vec3){ middle_x, y, BRIDGE_UP_M + 0.78f },
