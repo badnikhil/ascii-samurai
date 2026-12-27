@@ -14,6 +14,7 @@ typedef struct { /* 0 dry .. 1 as wet as it gets */
 
 typedef struct {
     Wet hers, open;
+    float top_m; /* so high up from her soles she is wet: she dries from the top */
     bool has_begun;
 } Wetness;
 

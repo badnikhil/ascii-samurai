@@ -42,7 +42,7 @@ typedef struct {
     const char *defined;
 } LookWork;
 /* clang-format off */
-static const LookWork FULL = { 4, 1, 1, 1, 512,
+static const LookWork FULL = { 4, 1, 1, 0.75f, 512,
                                "#define IS_LIGHT false\n#define LAMP_TAPS_PER_PIXEL 4\n" };
 static const LookWork LIGHT = { 2, 0.25f, 1.50f, 0.5f, 256,
                                 "#define IS_LIGHT true\n#define LAMP_TAPS_PER_PIXEL 1\n" };
@@ -79,7 +79,7 @@ static void draw_her_under(const LookScene *look);
 static GlrPeople people_of(const LookScene *look);
 static void draw_people(const LookScene *look, ProgramId id, LookPass pass);
 static void develop(const LookScene *look, const GlrLayer *text, GlrTarget target);
-static bool is_off(const LookScene *look, uint32_t trick);
+static bool is_off(const LookScene *look, uint64_t trick);
 
 bool glr_look_init(const GlrLookConfig *config) {
     memset(&L, 0, sizeof L);
@@ -495,6 +495,6 @@ static void develop(const LookScene *look, const GlrLayer *text, GlrTarget targe
     glr_overlay_draw(text, target, L.width, L.height);
 }
 
-static bool is_off(const LookScene *look, uint32_t trick) {
+static bool is_off(const LookScene *look, uint64_t trick) {
     return (look->tricks_off & trick) != 0;
 }

@@ -110,7 +110,7 @@ void main() {
     if (is_lost_under_water(vPos) || is_in_glare(gl_FragCoord.xy)) discard;
     if (is_off_eye(vStuff, vPlace)) discard;
 #endif
-    float high_m = fold_m();
+    float wet = wet_on(vStuff, vPos, normalize(vNormal), vWeave), clings = wet > 0.0 ? wet_fold(vStuff, vWeave) : 0.0, high_m = fold_m() + WET_FOLD_M * wet * clings;
     vec3 to_eye = normalize(eye.xyz - vPos), geometry = normalize(vNormal);
     bool inside = dot(geometry, to_eye) < 0.0;
     if (inside) geometry = -geometry;
@@ -184,8 +184,8 @@ void main() {
             gleam += fresh.w * (3.4 * at_edge * exp(-off * off / 0.00035) + 0.45 * exp(-off * off / 0.018)) * mix(1.0, not_shaded, leads) * mix(0.6, 1.0, hour);
         }
     }
-    lamps_in_it += through_cloth(vStuff, colour, vPos, normal, inside, in_open);
-    lamps_in_it += water_on(vStuff, colour, vPos, normal, vWeave, not_shaded);
+    lamps_in_it += water_on(vStuff, colour, vPos, normal, vPlace, vWeave, wet, clings, not_shaded);
+    lamps_in_it += through_cloth(vStuff, colour, vPos, normal, vPlace, inside, in_open);
     if (is_skin(vStuff)) { // soft, and warm where the light leaves it
         colour = vStuff == SKIN ? linear(STUFF[SKIN]) : colour;
         tone = 0.34 + 0.66 * smoothstep(-0.35, 0.62, dot(normal, key)) * mix(1.0, 0.85 + 0.25 * sun, to_light.w);

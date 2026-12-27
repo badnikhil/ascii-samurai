@@ -48,12 +48,12 @@ enum {
         LOOK_TRICK_COUNT
 };
 enum {
-#define TRICK(id, name) LOOK_##id = 1 << LOOK_TRICK_BIT_##id,
+#define TRICK(id, name) LOOK_##id = INT64_C(1) << LOOK_TRICK_BIT_##id,
     LOOK_TRICKS(TRICK)
 #undef TRICK
 };
 
 /* "shadow,rim" -> bits; false when a name is none of them */
-bool look_tricks_parse(const char *names, uint32_t *out_bits);
+bool look_tricks_parse(const char *names, uint64_t *out_bits);
 const char *look_trick_name(int32_t index);
 #endif

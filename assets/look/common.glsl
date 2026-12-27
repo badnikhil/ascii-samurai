@@ -16,7 +16,7 @@ layout(std140) uniform Frame {
     vec4 wind;          // node 0 from the origin; the mean wind
     vec4 screen;        // width, height, pixels per metre at 1 m, seconds
     vec4 spheres[LOOK_SPHERES];
-    ivec4 counts;       // spheres, bits of the tricks that are off, -, 1 where people keep the ground
+    ivec4 counts;       // spheres, bits of the tricks that are off, 0 to 31 and 32 to 63, 1 where people keep the ground
     vec4 gusts;         // the way the wind blows; bin 0 along it, from the origin; bins to a metre
     vec4 over_mean[LOOK_GUST_BINS / 4]; // the wind on lines across that way, against its mean
     vec4 wave;          // of the wind in the grass: how far along in the air the origin is, metres; how far from her any sphere darkens the ground; lean, rad
@@ -26,7 +26,7 @@ layout(std140) uniform Frame {
     vec4 eyes[2];       // the middle of hers, left and right; w: 0 closed .. 1 open, above that: open, and lit so much brighter
     vec4 air;           // how far the wind has carried what floats in it, modulo 8 LOOK_SEED_BOX_M; z: unused; w: how dark a blow has made the world
     vec4 fresh;         // the level of rivers and ponds of the land beside her, from the origin; y: 1 if there is any; z: the level of the pond; w: her blade, 0 dull and grey .. 1 a clear mirror
-    vec4 flood;         // x: the height of the still water that mirrors; from the origin; y: 1 with puddles; z: 1 when anything is wet
+    vec4 flood;         // x: the height of the still water that mirrors; from the origin; y: 1 with puddles; z: 1 when anything is wet; w: so high up she is wet from the rain, from the origin
     vec4 fly_light;     // of uFlyLight: its corner from the origin, 1 / its size, 1 when there is a light
     vec4 clouds;        // where the origin is on the map of the clouds, metres; z: the share of the land under them
     vec4 shock;         // of a blow that was stopped: its middle from the origin; how far its ring has run, metres; 0..1 how strong it is
@@ -72,7 +72,7 @@ uniform sampler2D uSkyShade; // sky_shade.glsl
 
 const int FILL = 0, LETTERS = 1, LIGHTS = 2, GRASS = 3, SHADOW = 4, CONTACT = 5, RIM = 6, GLOW = 7;
 const int OUTLINE = 8, SEEDS = 9, BLOW = 10, TOE = 11, CLOUDS = 12, AIR = 13, TREES = 14, SKY = 15, RAYS = 17, RINGS = 18, GRADE = 21, SKYSHADE = 22, SOFT = 26; // as in look_tricks.h
-bool has(int trick) { return (counts.y & (1 << trick)) == 0; }
+bool has(int trick) { return ((trick < 32 ? counts.y : counts.z) & (1 << (trick & 31))) == 0; }
 
 uint hash_u(uint x) {
     x ^= x >> 16; x *= 0x7feb352du; x ^= x >> 15; x *= 0x846ca68bu; return x ^ (x >> 16);

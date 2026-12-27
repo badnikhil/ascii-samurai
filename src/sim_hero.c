@@ -242,7 +242,8 @@ void sim_hero_body_step(Sim *sim, const FallWater *water) {
             shock_goes_on(sim);
         }
         sim->outfit.bed_lower_m = hero->sunk_m;
-        sim->outfit.cloth.soaked = SILK_TAKES_UP * hero_swim_wetness(&sim->swim);
+        sim->outfit.cloth.soaked =
+            SILK_TAKES_UP * fmaxf(hero_swim_wetness(&sim->swim), sim->wetness.hers.soft);
         sim->outfit.tail_low = sim->swim.share > 0; /* no hair floats up through her hat */
         hero_cloth_step(&sim->outfit, &sim->gait.body, &sim->wind, &sim->terrain, SIM_DT_S);
     }

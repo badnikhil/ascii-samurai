@@ -9,17 +9,18 @@ vec3 gone_through(vec3 colour) {
 // A leaf hangs any way round. The wider the angle between the eye and the light, the more of them have the light behind
 // them: 0 with the sun at one's back .. 1 against it.
 float against(vec3 to_eye, vec3 way) { return smoothstep(0.30, 0.80, acos(clamp(dot(to_eye, way), -1.0, 1.0)) / 3.1415927); }
-// open: how much of the light of sun or moon comes to the leaf
-vec3 through_leaf(vec3 colour, vec3 pos, float open) {
-    if (!has(BACKLIT)) return vec3(0.0);
+// open: how much of the light of sun or moon comes to the leaf; lamps: their light there
+vec3 through_leaf(vec3 colour, vec3 pos, float open, vec3 lamps) {
+    if (!has(BACKLIT) || to_light.w * open + lamps.r < 0.01) return vec3(0.0); // PERF: a meadow on a dull day
     vec3 to_eye = normalize(eye.xyz - pos);
     vec3 from_sky = lit_rgb.rgb * against(to_eye, to_light.xyz) * min(2.2 * to_light.w, 1.0) * open * cloud_light(pos.xy);
-    vec3 shines = gone_through(colour) * vec3(1.25, 1.1, 0.7) * (6.0 * from_sky + 3.0 * lamp_light(pos, -to_eye));
+    vec3 shines = gone_through(colour) * vec3(1.25, 1.1, 0.7) * (6.0 * from_sky + 3.0 * lamps);
     return shines / (1.0 + 2.2 * luminance(shines)); // never so bright that a crown burns like a lamp
 }
-// her hat, sleeves, scarf and robe have a side: the light must come from the other one
-vec3 through_cloth(int stuff, vec3 colour, vec3 pos, vec3 normal, bool inside, float open) {
-    float thin = stuff == HAT ? 2.4 : stuff == SLEEVE ? 0.45 : stuff == SCARF ? 0.5 : stuff == SHIRT || stuff == FOLK_STRAW ? 0.4 : 0.0;
+// her hat, sleeves, scarf and robe have a side: the light must come from the other one. Under the crown of the hat
+// is her head
+vec3 through_cloth(int stuff, vec3 colour, vec3 pos, vec3 normal, vec2 place, bool inside, float open) {
+    float thin = stuff == HAT ? 5.0 * smoothstep(0.15, 0.70, place.y) : stuff == SLEEVE ? 0.45 : stuff == SCARF ? 0.5 : stuff == SHIRT || stuff == FOLK_STRAW ? 0.4 : 0.0;
     if (!has(BACKLIT) || thin == 0.0) return vec3(0.0);
     if (stuff == HAT && inside) colour *= 9.0; // armour_paint gives its inside a tenth
     vec3 from_sky = lit_rgb.rgb * smoothstep(0.0, 0.6, -dot(normal, to_light.xyz)) * min(2.2 * to_light.w, 1.0) * open;

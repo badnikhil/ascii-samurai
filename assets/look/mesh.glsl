@@ -13,6 +13,7 @@ uniform vec3 uFrom; // where the mesh lies
 out vec3 vPos, vNormal, vWeave;
 out vec2 vPlace;
 flat out int vStuff, vPart;
+out float vWet;
 out float vLamps; // on the bodies under the letters, corner by corner: the letters carry the edges of the shadows
 void main() {
     bool is_hers = !is_thing(int(aStuff));
@@ -21,6 +22,7 @@ void main() {
     vNormal = is_hers ? turned(aNormal, aPart, aShare) : aNormal; vPlace = aPlace; vStuff = int(aStuff); vWeave = aWeave; vPart = int(aPart);
     bool is_lit = is_hers ? uMirror > 0.0 : vStuff == 21 || vStuff == 22 || vStuff == SET_STONE || vStuff == WARM_STONE || vStuff == SET_LEAF;
     vLamps = uPass == 0 && is_lit ? lamp_sum(vPos + vNormal * 0.02, vNormal, 0.10) : 0.0;
+    vWet = uPass == 0 && !is_hers ? wet_thing(vStuff == SET_WOOD, vPos, vNormal) : 0.0;
     if (uPass == 1 || uPass == 2) {
         // A low sun shines under her hem: two lines and then a block. There the shadow of the skirt reaches down.
         if (vStuff == HAKAMA && counts.w == 0) vPos.z -= 0.17 * aPlace.y * aPlace.y * smoothstep(0.5, 0.25, to_light.z);
@@ -40,7 +42,7 @@ void main() {} // its depth is all: for the shadow maps
 in vec3 vPos, vNormal, vWeave;
 in vec2 vPlace;
 flat in int vStuff, vPart;
-in float vLamps;
+in float vLamps, vWet;
 uniform int uPass;
 out vec4 outColour;
 vec3 stage_here(vec3 normal) { // stage_of, with the light of the lamps from the corners
@@ -78,6 +80,8 @@ void main() {
             float skin = ink_at(float(int[](5, 56, 3, 88, 11, 10, 40, 6)[own & 7u]), vec2(fract(on_it.x), 1.0 - fract(on_it.y))); // % X # x + * H &
             fill *= mix(1.0, mix(0.22, 1.5 + 1.1 * unit(hash_u(own)), skin), 0.35 + 0.65 * close_by(screen.z / length(eye.xyz - vPos)));
         }
+        bool is_paper = vStuff == 21 || vStuff == 22 || vStuff == 23 || vStuff == SHOJI || vStuff == LANTERN || vStuff == FLAME;
+        if (!is_paper) fill = wet_colour(fill, vWet, 0.35);
         if (has_snow() && normalize(vNormal).z > 0.30 && vStuff != 21 && vStuff != 22 && vStuff != 23 && vStuff != SHOJI && vStuff != FLAME && vStuff != 26) {
             float on = snow_on_thing(vPos, normalize(vNormal), vStuff == 17 || vStuff == 18 || vStuff == SET_TILE || vStuff == LANTERN);
             bool is_low = on > 0.0 && vNormal.z > 0.7 && vStuff != SET_TILE && vStuff != LANTERN; // PERF: a roof is over the lamps
