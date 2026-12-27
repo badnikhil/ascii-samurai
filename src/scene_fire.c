@@ -40,6 +40,7 @@ static void add_brazier(LookSet *set);
 static void add_torch(LookSet *set, Vec3 at);
 static void add_torii(LookSet *set);
 static void add_rock(LookSet *set, Vec3 foot);
+static void strew_signs(LookSet *set, int32_t first);
 
 const SceneDef scene_fire = {
     .name = "fire",
@@ -125,7 +126,7 @@ static void dress(LookSet *set) {
 static void add_rod(LookSet *set, Vec3 from, Vec3 to, Vec2 half_m, const SetWeave *weave) {
     const Vec3 along = vec3_norm(vec3_sub(to, from));
     const Vec3 any = fabsf(along.z) > 0.9f ? (Vec3){ 1, 0, 0 } : (Vec3){ 0, 0, 1 };
-    const Vec3 aside = vec3_norm(vec3_cross(any, along)), over = vec3_cross(along, aside);
+    const Vec3 aside = vec3_norm(vec3_cross(any, along)), over = vec3_cross(aside, along);
     const MeshRing rings[2] = {
         { from, vec3_scale(aside, half_m.x), vec3_scale(over, half_m.x) },
         { to, vec3_scale(aside, half_m.y), vec3_scale(over, half_m.y) },
@@ -146,10 +147,12 @@ static void add_camp(LookSet *set) {
         const Vec3 tip = { -0.06f * cosf(turn), -0.06f * sinf(turn), 0.34f + 0.03f * (float)(i % 3) };
         add_rod(set, foot, tip, (Vec2){ 0.050f, 0.035f }, &CHAR);
     }
+    const int32_t first = set->mesh.letter_count;
     for (int32_t i = 0; i < 11; i++) {
         const float turn = TAU_F * (float)i / 11;
         set_turned(set, (Vec3){ 0.60f * cosf(turn), 0.60f * sinf(turn), 0 }, PEBBLE, 4, 8, &GREY);
     }
+    strew_signs(set, first);
 }
 
 /* an iron bowl on three legs */
@@ -187,7 +190,20 @@ static void add_rock(LookSet *set, Vec3 foot) {
         points[i] = (Vec3){ foot.x + out * cosf(turn), foot.y + out * sinf(turn),
                             foot.z + PROFILE[row].y + 0.14f * (hash_unit(row, col, 6) - 0.5f) };
     }
+    const int32_t first = set->mesh.letter_count;
     set_net(set, points, ROCK_COLS, ROCK_ROWS, true, &GREY);
+    strew_signs(set, first);
+}
+
+/* rough stone: its signs lie any way, one over the other, and not in rows */
+static void strew_signs(LookSet *set, int32_t first) {
+    for (int32_t i = first; i < set->mesh.letter_count; i++) {
+        MeshLetter *sign = &set->mesh.letters[i];
+        const float turn = TAU_F * hash_unit(i, 1, 7);
+        const Vec3 aside = vec3_cross(sign->normal, sign->grain);
+        sign->grain = vec3_add(vec3_scale(sign->grain, cosf(turn)), vec3_scale(aside, sinf(turn)));
+        sign->half_m = vec2_scale(sign->half_m, 1.45f);
+    }
 }
 
 /* it faces the camera */

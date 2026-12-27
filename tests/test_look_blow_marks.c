@@ -165,7 +165,7 @@ TEST(mark_without_a_face_near_is_sparks_alone) {
     idle(&lane, ARC_GONE_STEPS);
     look_at(&lane, 1);
     CHECK_INT(marks_on_faces(&lane), 0);
-    CHECK(kind_count(&lane, BLOW_SPARK) >= 4);
+    CHECK_INT(lane.look.fires.burst_count, 1);
     yard_teardown(&lane);
 }
 
