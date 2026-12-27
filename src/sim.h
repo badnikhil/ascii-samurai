@@ -39,6 +39,9 @@
 /*  5 agents decide */
 #include "deer.h"
 #include "hero.h"
+#include "horse.h"
+#include "horse_tracks.h"
+#include "ride.h"
 #include "villagers.h"
 /*  6 bodies */
 #include "bodies.h"
@@ -160,6 +163,9 @@ typedef struct Sim {
     int32_t hero_entity; /* index in world.ents of the body the input drives, or SIM_NO_HERO */
     Hero hero;           /* what moves that body */
     DeerHerd deer;       /* none until a scene settles them */
+    Horse horse;         /* none until a scene settles it */
+    HorseTracks tracks;  /* of its hooves */
+    Ride ride;           /* she on it; zeroed: on her feet */
     Villagers villagers; /* none until a scene adds some: sim_add_villager */
     /*  6 bodies */
     Colliders colliders; /* the solid things that do not move, added by whoever owns them */

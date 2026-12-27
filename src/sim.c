@@ -13,6 +13,7 @@
 #include "physics_constants.h"
 #include "rng.h"
 #include "sim_deer.h"
+#include "sim_horse.h"
 #include "sim_storm.h"
 #include "sim_flash.h"
 #include "sim_folk.h"
@@ -80,6 +81,7 @@ bool sim_init_with_terrain(Sim *sim, const SimConfig *config, int32_t posts_x, i
     /*  5 agents decide */
     hero_init(&sim->hero);
     deer_init(&sim->deer, rng_stream_seed(config->seed, RNG_STREAM_DEER));
+    horse_init(&sim->horse, rng_stream_seed(config->seed, RNG_STREAM_DEER) + 1);
     villagers_init(&sim->villagers, rng_stream_seed(config->seed, RNG_STREAM_VILLAGERS));
     /*  6 bodies */
     world_init(&sim->world, config->seed);
@@ -173,7 +175,8 @@ void sim_shutdown(Sim *sim) {
  * (16) is view state: the caller steps it after sim_step. */
 void sim_step(Sim *sim, const Input *in) {
     const Input none = input_neutral();
-    const Input after_house = sim_house_step(sim, in);
+    const Input after_ride = sim_ride_input(sim, in);
+    const Input after_house = sim_house_step(sim, &after_ride);
     in = sim->sit.sits || sim->duel.runs || sim->exchange.runs ? &none : &after_house;
     const bool is_out = sim->sword.move == MOVE_GUARD || sim->sword.move == MOVE_CARRY;
     const Input hers = hero_swim_input(&sim->swim, in, is_out);
@@ -208,6 +211,7 @@ void sim_step(Sim *sim, const Input *in) {
     const Entity hero_before = sim_hero_apply_input(sim, in, &surface);
     sim_hero_step_bow(sim, in);
     sim_deer_step(sim);
+    sim_horse_step(sim);
     const VillagersAround folk_around = sim_folk_around(sim);
     villagers_walk(&sim->villagers, &folk_around);
     /*  6 bodies */
@@ -215,6 +219,7 @@ void sim_step(Sim *sim, const Input *in) {
     if (sim->hero_entity != SIM_NO_HERO) {
         deer_keep_out(&sim->deer, &sim->world.ents[sim->hero_entity]);
     }
+    sim_ride_carry(sim);
     sim_hero_carry_body(sim);
     SurfaceProps lawns[GRASS_LENGTHS];
     const SurfaceQuery ground = sim_surface_by_grass(&sim->grass, lawns);
@@ -222,7 +227,9 @@ void sim_step(Sim *sim, const Input *in) {
                 SIM_DT_S);
     const FallWater water = sim_fall_water(sim);
     fall_carry_bodies(&water, &sim->bodies, SIM_DT_S);
-    sim_hero_end_step(sim, &hero_before);
+    if (!ride_carries(&sim->ride)) { /* nothing on the ground pushes her in the saddle */
+        sim_hero_end_step(sim, &hero_before);
+    }
     villagers_feel(&sim->villagers, &folk_around);
     /*  7 hero body */
     knocker_hand_wish(&sim->knocker_hand, &sim->knocker, &sim->gait.body,
@@ -275,6 +282,7 @@ void sim_step(Sim *sim, const Input *in) {
         const Vec3 goes = sim->world.ents[sim->hero_entity].vel;
         snow_tread(&sim->snow, &sim->terrain, &sim->gait, hypotf(goes.x, goes.y));
     }
+    sim_horse_treads(sim);
     bamboo_snow_step(&sim->bamboo_snow, &sim->bamboo, &sim->snow,
                      clock_calendar_dt_s(&sim->clock) / (float)CLOCK_HOUR_S, SIM_DT_S);
     /* 12 fire */
@@ -386,7 +394,7 @@ uint32_t sim_hash(const Sim *sim) {
     /* clang-format on */
     /* 3 lightning, 12 fire and 15 light sources: only when there are any, so that older hashes stand */
     const uint32_t hash =
-        storm_hash(fnv1a_bytes(FNV1A_OFFSET_BASIS, parts, sizeof parts), &sim->storm);
+        storm_hash(sim_horse_hash(sim, fnv1a_bytes(FNV1A_OFFSET_BASIS, parts, sizeof parts)), &sim->storm);
     return lamp_orders_hash(fires_hash(hash, &sim->fires), &sim->lamp_orders);
 }
 

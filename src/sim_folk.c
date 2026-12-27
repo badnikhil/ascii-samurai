@@ -9,7 +9,8 @@ VillagersAround sim_folk_around(Sim *sim) {
         .bodies = &sim->bodies,
         .her = { .pos = is_there ? sim->world.ents[sim->hero_entity].pos : (Vec3){ 0, 0, 0 },
                  .is_there = is_there,
-                 .armed = is_there && sim->sword.move != MOVE_SHEATHED,
+                 .armed = is_there && (sim->sword.move != MOVE_SHEATHED || /* from a horse that comes fast too */
+                                       (ride_carries(&sim->ride) && sim->horse.pace > HORSE_WALK)),
                  .bows = sim->bow.hold_s > 0 && sim->bow.depth > 0.3f },
         .walk = sim->walk,
         .ways = &sim->ways,

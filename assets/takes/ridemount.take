@@ -1,0 +1,15 @@
+# She walks up to its left side, takes mane and saddle, and swings up.
+scene horse
+picture 1080 1920
+seed 7
+time 172 16.6
+wind 1.6 0.5
+lens 34
+lead 1
+length 7
+dry
+clear
+
+start 0.2 6.3
+key -0.9 interact 0.1 0 0
+eye 0  -2.4 0.9 1.5   2.2 5.6 1.15

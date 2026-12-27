@@ -24,8 +24,10 @@ void main() {
     ivec2 at = ivec2(gl_FragCoord.xy);
     float per_m = nearness(uDepth, at, 0), deep_m = 1.0 / max(per_m, 1e-3);
     vec2 way;
-    if (is_somebody(uHerForm, uDepth, gl_FragCoord.xy)) {
-        way = texelFetch(uHerWay, at, 0).xy;
+    vec3 its_way = texelFetch(uHerWay, at, 0).xyz;
+    bool is_horse = abs(its_way.z - per_m) < 0.02 * per_m; // and no blade of grass before it
+    if (is_horse || is_somebody(uHerForm, uDepth, gl_FragCoord.xy)) {
+        way = its_way.xy;
     } else { // the land stands still: the camera alone moves it
         vec2 off = (gl_FragCoord.xy - 0.5 * screen.xy) / screen.z;
         vec3 place = eye.xyz + (fwd.xyz + right.xyz * off.x + up.xyz * off.y) * deep_m;

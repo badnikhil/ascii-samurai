@@ -4,6 +4,9 @@
 #define FALL_SEEN_FROM_M 31.0f
 #define FALL_UP_SHARE \
     0.42f /* of the height of the picture, straight up: she stands in its lower third */
+#define RIDES_FAST_MPS 9.0f
+#define RIDE_SEEN_FROM_M 29.0f
+#define RIDE_AHEAD_S 0.42f
 #define THROW_SEEN_FROM_M 42.0f
 #define THROW_PAST_HER 0.34f /* metres for each that it steps back */
 #define TIME_SCALE_COUNT 3
@@ -351,6 +354,19 @@ static Vec3 look_along_the_throw(Scene *s, Vec3 seen) {
     return (Vec3){ seen.x + past_m * way.x, seen.y + past_m * way.y, seen.z };
 }
 
+/* When she rides fast the camera steps back and looks ahead of her, where she will be. */
+static Vec3 look_ahead_of_the_ride(Scene *s, Vec3 seen) {
+    const Vec3 goes = s->sim.horse.body.vel;
+    const float fast = clampf(hypotf(goes.x, goes.y) / RIDES_FAST_MPS, 0, 1);
+    if (!ride_carries(&s->sim.ride)) {
+        return seen;
+    }
+    s->orbit.least_m = s->chose_distance
+                           ? 0
+                           : lerpf(s->orbit.wanted_m, fmaxf(s->orbit.wanted_m, RIDE_SEEN_FROM_M), fast);
+    return (Vec3){ seen.x + RIDE_AHEAD_S * goes.x, seen.y + RIDE_AHEAD_S * goes.y, seen.z };
+}
+
 static void orbit_her(Scene *s, const Input *in) {
     if (whet_view_step(s)) {
         return;
@@ -375,7 +391,8 @@ static void orbit_her(Scene *s, const Input *in) {
     s->orbit.kick = camera_breath_kick(&s->breath, s->blow.breath_steps);
     s->orbit.looks_up = in->held[ACT_LOOK_UP] && scene_is_world_view(s);
     orbit_keep_clear(&s->orbit, &s->sim.terrain, &s->sim.colliders);
-    orbit_step(&s->orbit, look_along_the_throw(s, look_at_the_fall(s)), SIM_DT_S);
+    orbit_step(&s->orbit, look_ahead_of_the_ride(s, look_along_the_throw(s, look_at_the_fall(s))),
+               SIM_DT_S);
 }
 
 /* Our days last 24 minutes: the sun would set in seconds before the eyes of whoever looks up at it.

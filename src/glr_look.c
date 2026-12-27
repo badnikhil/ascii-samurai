@@ -8,6 +8,7 @@
 #include "glr_clippings.h"
 #include "glr_corners.h"
 #include "glr_deer.h"
+#include "glr_horse.h"
 #include "glr_fall.h"
 #include "glr_fire.h"
 #include "glr_frame.h"
@@ -146,7 +147,7 @@ void glr_look_shutdown(void) {
         glr_rain_shutdown, glr_snow_shutdown, glr_village_shutdown, glr_life_shutdown,
         glr_blow_shutdown, glr_bamboo_shutdown, glr_trees_shutdown, glr_reeds_shutdown,
         glr_glow_shutdown, glr_rays_shutdown, glr_sky_shade_shutdown, glr_rings_shutdown,
-        glr_sky_shutdown, glr_through_shutdown, glr_fall_shutdown, glr_deer_shutdown,
+        glr_sky_shutdown, glr_through_shutdown, glr_fall_shutdown, glr_deer_shutdown, glr_horse_shutdown,
         glr_corners_shutdown, glr_lens_shutdown, glr_motion_shutdown, glr_mist_shutdown,
         glr_fire_shutdown,    glr_bounce_shutdown, glr_hanging_shutdown,
     };
@@ -204,7 +205,7 @@ static void buffers_init(void) {
     static void (*const BEGINS[])(void) = {
         glr_grass_init, glr_land_init,    glr_clippings_init, glr_leaves_init, glr_rain_init,
         glr_snow_init,  glr_village_init, glr_hanging_init,   glr_life_init,   glr_blow_init,
-        glr_bamboo_init, glr_reeds_init,  glr_fall_init,      glr_deer_init,   glr_fire_init,
+        glr_bamboo_init, glr_reeds_init,  glr_fall_init,      glr_deer_init,   glr_fire_init, glr_horse_init,
     };
     for (size_t i = 0; i < sizeof BEGINS / sizeof BEGINS[0]; i++) {
         BEGINS[i]();
@@ -232,6 +233,7 @@ static void upload(const LookScene *look) {
         L.set_from = look->dressed_by;
     }
     glr_deer_upload(look);
+    glr_horse_upload(look);
     glr_bamboo_upload(&look->bamboo);
     glr_trees_upload(&look->trees);
     glr_grass_upload(look);
@@ -331,6 +333,7 @@ static void draw_picture(const LookScene *look) {
     draw_people(look, PROGRAM_HER, PASS_PICTURE);
     draw_other_bodies(look, PASS_PICTURE);
     glr_deer_draw(look, PASS_PICTURE);
+    glr_horse_draw(look, PASS_PICTURE);
     glr_village_draw(&look->village, look->origin, PASS_PICTURE);
     glr_hanging_draw(&look->hangings, PASS_PICTURE);
     glr_bamboo_draw(look, PASS_PICTURE, L.work->blades);
@@ -348,6 +351,7 @@ static void draw_picture(const LookScene *look) {
         glCullFace(GL_FRONT);
         draw_people(look, PROGRAM_MESH, PASS_OUTLINE);
         glr_deer_draw(look, PASS_OUTLINE);
+        glr_horse_draw(look, PASS_OUTLINE);
         glDisable(GL_CULL_FACE);
     }
     glr_snow_draw_holes(glr_program(PROGRAM_FOOTPRINTS), look);
@@ -427,6 +431,7 @@ static void draw_bodies(const LookScene *look, LookPass pass) {
     }
     draw_other_bodies(look, pass);
     glr_deer_draw(look, pass);
+    glr_horse_draw(look, pass);
 }
 
 static void draw_other_bodies(const LookScene *look, LookPass pass) {

@@ -26,6 +26,7 @@
     SCENE(slope) \
     SCENE(deer) \
     SCENE(villagers) \
+    SCENE(horse) \
     /*  6 bodies */ \
     SCENE(pins) \
     /*  7 hero body */ \

@@ -13,6 +13,7 @@
 #include "sim_koi.h"
 #include "sim_whet.h"
 #include "sim_house.h"
+#include "sim_horse.h"
 
 #define BOWS_SINK_M 0.11f /* TASTE: under a load as heavy as she is */
 #define BOWS_LEAN 0.16f
@@ -239,6 +240,7 @@ void sim_hero_body_step(Sim *sim, const FallWater *water) {
         sim_lantern_body(sim);
         sim_koi_body(sim);
         sim->sword.left_busy = hero_swim_takes_arms(&sim->swim, hero->pos.z);
+        sim_ride_body(sim);
         if (whetstone_runs(&sim->whetstone) && sim->whet_pose.kneel.state >= KNEEL_DOWN) {
             sim_whet_body_step(sim, &near);
         } else {

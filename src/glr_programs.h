@@ -10,7 +10,7 @@
 
 #define FRAME_BINDING 0 /* of the uniform blocks */
 #define BONES_BINDING 2
-#define BONES_BEFORE_BINDING 4 /* 3 belongs to glr_deer.c */
+#define BONES_BEFORE_BINDING 4 /* 3 belongs to glr_deer.c, 5 to glr_horse.c */
 #define TILE_PX 32 /* a square of the picture: lens.glsl, motion.glsl */
 #define FIRST_UNIT 24 /* the flat views keep theirs, below */
 
@@ -141,6 +141,9 @@ typedef enum {
     PROGRAM_FIRE_STEP, /* these two: glr_fire.c */
     PROGRAM_FIRE,
     PROGRAM_HANGING,
+    PROGRAM_HORSE,
+    PROGRAM_HORSE_SHADOW,
+    PROGRAM_HORSE_STILL, /* for the motion blur: where it is seen */
     PROGRAM_COUNT
 } ProgramId;
 

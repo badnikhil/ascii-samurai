@@ -38,8 +38,8 @@ SurfaceQuery sim_surface_by_grass(const Grass *grass, SurfaceProps out_lawns[GRA
 }
 
 void sim_bodies_touch_grass(Sim *sim) {
-    BodyProxy bodies[HERO_GRASS_PARTS + DEER_GRASS_PARTS + GRASS_MAX_OBSTACLES];
-    GrassTread treads[HERO_TREADS + DEER_GRASS_PARTS];
+    BodyProxy bodies[HERO_GRASS_PARTS + DEER_GRASS_PARTS + HOOF_COUNT + GRASS_MAX_OBSTACLES];
+    GrassTread treads[HERO_TREADS + DEER_GRASS_PARTS + HOOF_COUNT];
     GrassTouch touch = { .terrain = &sim->terrain, .bodies = bodies, .treads = treads };
     BodyProxy *others = bodies;
     if (sim->hero_entity != SIM_NO_HERO) {
@@ -49,6 +49,8 @@ void sim_bodies_touch_grass(Sim *sim) {
     }
     touch.tread_count += deer_treads(&sim->deer, treads + touch.tread_count);
     others += deer_legs_in_grass(&sim->deer, others);
+    touch.tread_count += horse_treads(&sim->horse, treads + touch.tread_count);
+    others += horse_legs_in_grass(&sim->horse, others);
     touch.body_count = (int32_t)(others - bodies) +
                        bodies_proxies(&sim->bodies, others, GRASS_MAX_OBSTACLES, sim->hero_body);
     grass_step_bodies(&sim->grass, &touch, SIM_DT_S);

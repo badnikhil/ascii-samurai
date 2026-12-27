@@ -4,7 +4,6 @@
 
 #define VERTICES_MOST 7000 /* of all kinds together */
 #define INDICES_MOST (8 * VERTICES_MOST)
-#define BESIDE 0.01f /* of the way: over so much the change of the sizes is taken */
 #define STAG_NECK 1.22f
 #define BREATH_WIDER 0.055f /* of the flanks */
 
@@ -61,29 +60,9 @@ static const float TINE[][3] = {
 };
 
 typedef struct {
-    Vec3 points[DEER_PIPE_POINTS]; /* in the world, from where `place` is 0 */
-    int32_t count;
-    Vec3 side;    /* unit, about square to it: its breadth */
-    Vec3 upper;   /* roughly the way its upper side looks */
-    float long_m; /* at rest */
-    const float (*sizes)[3];
-    int32_t size_rows;
-    float size_m; /* what the sizes are parts of */
-    int32_t cols, rows;
-    float wider; /* by this part in the middle: a trunk full of air */
-    DeerStuff stuff;
-} Pipe;
-#define SIZES(table) .sizes = (table), .size_rows = SHAPE_COUNT(table)
-
-typedef struct { /* one of the two is wanted: the net, or the points */
-    SolidMesh *mesh;
-    DeerPipe *pipes;
+    PipeSink sink;
     DeerPose pose;
-    Vec3 origin;
     float h, flanks;
-    int32_t self, pipe_count;
-    int32_t step; /* of the net: 1 every column and row, 2 every other */
-    bool is_young; /* its spots are larger */
 } Shaping;
 
 static void add_trunk(Shaping *to);
@@ -91,10 +70,7 @@ static void add_neck_and_head(Shaping *to, bool is_stag);
 static void add_leg(Shaping *to, int32_t hoof);
 static void add_ears(Shaping *to);
 static void add_antler(Shaping *to, float out);
-static void add_pipe(Shaping *to, const Pipe *pipe);
 static void shape_all(Shaping *to, DeerKind kind);
-static void add_net(const Shaping *to, const Pipe *pipe);
-static void add_triangles(SolidMesh *mesh, int32_t first, const Pipe *pipe, int32_t step);
 
 /* The indices of the fine net of a kind, then those of the coarse one. */
 bool deer_forms_init(DeerForms *forms) {
@@ -108,7 +84,10 @@ bool deer_forms_init(DeerForms *forms) {
         for (int32_t step = 1; step <= 2; step++) {
             const int32_t first = mesh->index_count;
             mesh->vertex_count = vertices;
-            Shaping to = { .mesh = mesh, .h = h, .step = step, .is_young = kind == DEER_FAWN };
+            Shaping to = { .sink = { .mesh = mesh,
+                                     .step = step,
+                                     .share = kind == DEER_FAWN ? UINT8_MAX : 0 },
+                           .h = h };
             shape_all(&to, (DeerKind)kind);
             *(step == 1 ? &forms->fine[kind] : &forms->coarse[kind]) =
                 (DeerNet){ first, mesh->index_count - first };
@@ -123,12 +102,10 @@ void deer_forms_shutdown(DeerForms *forms) {
 
 void deer_pipes(const Deer *deer, int32_t self, Vec3 origin, float alpha,
                 DeerPipe out[DEER_PIPES]) {
-    Shaping to = { .pipes = out,
+    Shaping to = { .sink = { .ways = out, .origin = origin, .self = self },
                    .pose = deer_pose_at(&deer->gait, alpha),
-                   .origin = origin,
                    .h = deer->gait.shoulder_m,
-                   .flanks = deer_flanks(&deer->gait),
-                   .self = self };
+                   .flanks = deer_flanks(&deer->gait) };
     shape_all(&to, deer->kind);
 }
 
@@ -142,12 +119,12 @@ static void shape_all(Shaping *to, DeerKind kind) {
     }
     const Vec3 tail = vec3_sub(at[DEER_TAIL_TIP], at[DEER_TAIL_ROOT]);
     const Vec3 middle = vec3_lerp(at[DEER_TAIL_ROOT], at[DEER_TAIL_TIP], 0.5f);
-    add_pipe(to, &(Pipe){ .points = { at[DEER_TAIL_ROOT], middle, at[DEER_TAIL_TIP] },
+    pipe_add(&to->sink, &(Pipe){ .points = { at[DEER_TAIL_ROOT], middle, at[DEER_TAIL_TIP] },
                            .count = 3,
                            .side = to->pose.left,
                            .upper = vec3_cross(tail, to->pose.left),
                            .long_m = 0.17f * to->h,
-                           SIZES(TAIL),
+                           PIPE_SIZES(TAIL),
                            .size_m = to->h,
                            .cols = 8,
                            .rows = 7,
@@ -171,12 +148,12 @@ static void add_trunk(Shaping *to) {
     const Vec3 rump = vec3_add(at[DEER_HIPS], vec3_scale(hind, 0.18f * to->h));
     Vec3 chest = vec3_add(at[DEER_WITHERS], vec3_scale(fore, 0.16f * to->h));
     chest.z -= 0.09f * to->h;
-    add_pipe(to, &(Pipe){ .points = { rump, at[DEER_HIPS], at[DEER_BACK], at[DEER_WITHERS], chest },
+    pipe_add(&to->sink, &(Pipe){ .points = { rump, at[DEER_HIPS], at[DEER_BACK], at[DEER_WITHERS], chest },
                           .count = 5,
                           .side = to->pose.left,
                           .upper = { 0, 0, 1 },
                           .long_m = 1.04f * to->h,
-                          SIZES(TRUNK),
+                          PIPE_SIZES(TRUNK),
                           .size_m = to->h,
                           .cols = 18,
                           .rows = 19,
@@ -190,12 +167,12 @@ static void add_neck_and_head(Shaping *to, bool is_stag) {
     const Vec3 side = vec3_norm(vec3_cross(to->pose.brow, nose));
     const Vec3 along = vec3_sub(at[DEER_POLL], at[DEER_NECK]);
     const Vec3 root = at[DEER_WITHERS];
-    add_pipe(to, &(Pipe){ .points = { root, at[DEER_NECK], at[DEER_THROAT], at[DEER_POLL] },
+    pipe_add(&to->sink, &(Pipe){ .points = { root, at[DEER_NECK], at[DEER_THROAT], at[DEER_POLL] },
                           .count = 4,
                           .side = vec3_norm(vec3_add(to->pose.left, side)),
                           .upper = vec3_cross(along, to->pose.left),
                           .long_m = 0.62f * to->h,
-                          SIZES(NECK),
+                          PIPE_SIZES(NECK),
                           .size_m = to->h * (is_stag ? STAG_NECK : 1),
                           .cols = 14,
                           .rows = 12,
@@ -203,12 +180,12 @@ static void add_neck_and_head(Shaping *to, bool is_stag) {
     const float size_m = to->h > 0.6f ? to->h : 1.18f * to->h; /* the young have large heads */
     const Vec3 back = vec3_sub(at[DEER_POLL], vec3_scale(nose, 0.05f * size_m));
     const Vec3 middle = vec3_lerp(back, at[DEER_NOSE], 0.5f);
-    add_pipe(to, &(Pipe){ .points = { back, middle, at[DEER_NOSE] },
+    pipe_add(&to->sink, &(Pipe){ .points = { back, middle, at[DEER_NOSE] },
                           .count = 3,
                           .side = side,
                           .upper = to->pose.brow,
                           .long_m = 0.35f * size_m,
-                          SIZES(HEAD),
+                          PIPE_SIZES(HEAD),
                           .size_m = size_m,
                           .cols = 14,
                           .rows = 14,
@@ -233,7 +210,7 @@ static void add_leg(Shaping *to, int32_t hoof) {
                   .stuff = COAT_LEG };
     pipe.sizes = fore ? FORE_LEG : HIND_LEG;
     pipe.size_rows = SHAPE_COUNT(FORE_LEG);
-    add_pipe(to, &pipe);
+    pipe_add(&to->sink, &pipe);
 }
 
 static void add_ears(Shaping *to) {
@@ -246,12 +223,12 @@ static void add_ears(Shaping *to) {
         const Vec3 root = vec3_add(vec3_lerp(at[DEER_POLL], tip, 0.12f), aside);
         /* its hollow looks forward and out */
         const Vec3 broad = vec3_norm(vec3_cross(way, vec3_add(nose, vec3_scale(aside, 9))));
-        add_pipe(to, &(Pipe){ .points = { root, vec3_lerp(root, tip, 0.5f), tip },
+        pipe_add(&to->sink, &(Pipe){ .points = { root, vec3_lerp(root, tip, 0.5f), tip },
                               .count = 3,
                               .side = broad,
                               .upper = vec3_scale(nose, -1),
                               .long_m = 0.16f * to->h,
-                              SIZES(EAR),
+                              PIPE_SIZES(EAR),
                               .size_m = to->h,
                               .cols = 8,
                               .rows = 7,
@@ -278,7 +255,7 @@ static void add_antler(Shaping *to, float out) {
                   .side = side,
                   .upper = brow,
                   .long_m = 0.60f * to->h,
-                  SIZES(BEAM),
+                  PIPE_SIZES(BEAM),
                   .size_m = to->h,
                   .cols = 7,
                   .rows = 13,
@@ -291,93 +268,21 @@ static void add_antler(Shaping *to, float out) {
     for (int32_t i = 0; i < 5; i++) {
         pipe.points[i] = ON_HEAD(WAY[i]);
     }
-    add_pipe(to, &pipe);
+    pipe_add(&to->sink, &pipe);
     for (int32_t i = 0; i < 3; i++) {
         const Vec3 from = ON_HEAD(TINES[i][0]), tip = ON_HEAD(TINES[i][1]);
         Vec3 middle = vec3_lerp(from, tip, 0.55f);
         middle = vec3_sub(middle, vec3_scale(brow, 0.02f * to->h));
-        add_pipe(to, &(Pipe){ .points = { from, middle, tip },
+        pipe_add(&to->sink, &(Pipe){ .points = { from, middle, tip },
                               .count = 3,
                               .side = side,
                               .upper = brow,
                               .long_m = 0.18f * to->h,
-                              SIZES(TINE),
+                              PIPE_SIZES(TINE),
                               .size_m = to->h,
                               .cols = 6,
                               .rows = 6,
                               .stuff = COAT_ANTLER });
     }
 #undef ON_HEAD
-}
-
-static void add_pipe(Shaping *to, const Pipe *pipe) {
-    if (to->mesh) {
-        add_net(to, pipe);
-        to->pipe_count++;
-        return;
-    }
-    DeerPipe *out = &to->pipes[to->pipe_count++];
-    for (int32_t i = 0; i < pipe->count; i++) {
-        const Vec3 at = vec3_sub(pipe->points[i], to->origin);
-        out->points[i] = (Vec4){ at.x, at.y, at.z, 0 };
-    }
-    /* as in shape_ring */
-    const Vec3 along = vec3_sub(pipe->points[pipe->count - 1], pipe->points[0]);
-    const bool is_up = vec3_dot(vec3_cross(pipe->side, along), pipe->upper) > 0;
-    out->points[0].w = (float)pipe->count;
-    out->points[1].w = is_up ? 1 : -1;
-    out->points[2].w = pipe->wider;
-    out->side = (Vec4){ pipe->side.x, pipe->side.y, pipe->side.z, (float)to->self };
-}
-
-/* What deer.glsl needs to know of a point of a pipe: pos: where on the ring it is, cosine and sine,
- * and how far along; normal: half the breadth and the depth there, metres; place: how fast these
- * two change along the pipe. */
-static void add_net(const Shaping *to, const Pipe *pipe) {
-    SolidMesh *mesh = to->mesh;
-    const int32_t across = pipe->cols + 1, first = mesh->vertex_count; /* the seam twice */
-    if (first + across * pipe->rows > mesh->vertex_max ||
-        mesh->index_count + 6 * across * pipe->rows > mesh->index_max) {
-        mesh->left_out++;
-        return;
-    }
-    for (int32_t row = 0; row < pipe->rows; row++) {
-        const float t = (float)row / (float)(pipe->rows - 1);
-        const float before = fmaxf(t - BESIDE, 0), after = fminf(t + BESIDE, 1);
-        float size[2], less[2], more[2];
-        shape_measure(&pipe->sizes[0][0], pipe->size_rows, 3, t, size);
-        shape_measure(&pipe->sizes[0][0], pipe->size_rows, 3, before, less);
-        shape_measure(&pipe->sizes[0][0], pipe->size_rows, 3, after, more);
-        const Vec2 half = { size[0] * pipe->size_m, size[1] * pipe->size_m };
-        const float per = pipe->size_m / (after - before);
-        for (int32_t col = 0; col < across; col++) {
-            const float u = (float)col / (float)pipe->cols;
-            mesh->vertices[mesh->vertex_count++] = (MeshVertex){
-                .pos = { cosf(TAU_F * u), sinf(TAU_F * u), t },
-                .normal = { half.x, half.y, 0 },
-                .place = { (more[0] - less[0]) * per, (more[1] - less[1]) * per },
-                .weave = { u, t * pipe->long_m, TAU_F * sqrtf(0.5f * vec2_dot(half, half)) },
-                .stuff = (uint8_t)pipe->stuff,
-                .part = (uint8_t)to->pipe_count,
-                .share = to->is_young ? UINT8_MAX : 0
-            };
-        }
-    }
-    add_triangles(mesh, first, pipe, to->step);
-}
-
-static void add_triangles(SolidMesh *mesh, int32_t first, const Pipe *pipe, int32_t step) {
-    const int32_t across = pipe->cols + 1, last = pipe->rows - 1;
-    for (int32_t row = 0; row < last; row += step) {
-        const int32_t below = (row + step < last ? row + step : last) * across;
-        for (int32_t col = 0; col < pipe->cols; col += step) {
-            const int32_t next = col + step < pipe->cols ? col + step : pipe->cols;
-            const int32_t here = first + row * across, there = first + below;
-            const int32_t corners[6] = { here + col,  there + col, here + next,
-                                         here + next, there + col, there + next };
-            for (int32_t i = 0; i < 6; i++) {
-                mesh->indices[mesh->index_count++] = (uint32_t)corners[i];
-            }
-        }
-    }
 }

@@ -27,9 +27,10 @@ void main() {
 #else
 in vec4 vNow, vBefore;
 flat in int vStuff;
-out vec2 outWay; // pixels
+out vec4 outWay; // pixels; then 1 / how far off, 1 / m
 void main() {
     bool is_face = vStuff == FACE || vStuff == EYE; // it is always to be read
-    outWay = is_face || vBefore.w <= 0.0 ? vec2(0.0) : (vNow.xy / vNow.w - vBefore.xy / vBefore.w) * 0.5 * screen.xy;
+    vec2 way = is_face || vBefore.w <= 0.0 ? vec2(0.0) : (vNow.xy / vNow.w - vBefore.xy / vBefore.w) * 0.5 * screen.xy;
+    outWay = vec4(way, gl_FragCoord.w, 0.0);
 }
 #endif

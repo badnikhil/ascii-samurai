@@ -86,7 +86,7 @@ bool look_scene_init(LookScene *look) {
     if (!look->hero_motion || !look->folk_motion || !look->tiles || !look->grass.near ||
         !look->grass.lean || !look->wet || !look_clippings_init(&look->clippings) ||
         !look_bamboo_init(&look->bamboo) || !look_trees_init(&look->trees) ||
-        !look_deer_init(&look->deer) || !look_hangings_init(&look->hangings) ||
+        !look_deer_init(&look->deer) || !horse_form_init(&look->horse.form) || !look_hangings_init(&look->hangings) ||
         !mesh_init(&look->hero, HERO_VERTICES, HERO_INDICES, HERO_LETTERS) ||
         !mesh_init(&look->flash.body, HERO_VERTICES, HERO_INDICES, HERO_LETTERS) ||
         !hero_shown_init(&look->shown, HERO_VERTICES) ||
@@ -122,6 +122,7 @@ void look_scene_shutdown(LookScene *look) {
     look_bamboo_shutdown(&look->bamboo);
     look_trees_shutdown(&look->trees);
     look_deer_shutdown(&look->deer);
+    mesh_shutdown(&look->horse.form);
     look_reeds_free(&look->reeds);
     mesh_shutdown(&look->hero);
     mesh_shutdown(&look->flash.body);
@@ -192,6 +193,7 @@ void look_scene_collect(LookScene *look, const LookFrom *from) {
     look->puddles = &sim->puddles;
     look->snow = &sim->snow;
     look_deer_collect(look, from);
+    look_horse_collect(look, from);
     look->bamboo_snow = &sim->bamboo_snow;
     look->her_mps = sim_hero_motion(sim).vel;
     look->air_c = sim_atmosphere(sim)->temp_c;

@@ -11,14 +11,11 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#include "hooves.h"
 #include "terrain.h"
 #include "vec.h"
 
 typedef enum { DEER_WALK, DEER_TROT, DEER_GALLOP } DeerPace;
-typedef enum { HOOF_LEFT_HIND, HOOF_LEFT_FORE, HOOF_RIGHT_HIND, HOOF_RIGHT_FORE, HOOF_COUNT } Hoof;
-
-/* where the legs are joined to the body, and their joints from there down */
-typedef enum { LEG_ROOT, LEG_UPPER, LEG_LOWER, LEG_FETLOCK, LEG_HOOF, LEG_JOINTS } LegJoint;
 typedef enum {
     DEER_TAIL_ROOT,
     DEER_HIPS, /* the middle of the back over the hind legs */
@@ -109,11 +106,5 @@ DeerPace deer_pace_at(float shoulder_m, float speed_mps, DeerPace before);
 
 static inline int32_t deer_leg_joint(int32_t hoof, LegJoint joint) {
     return DEER_LEGS + LEG_JOINTS * hoof + (int32_t)joint;
-}
-static inline bool hoof_is_fore(int32_t hoof) {
-    return hoof == HOOF_LEFT_FORE || hoof == HOOF_RIGHT_FORE;
-}
-static inline float hoof_side(int32_t hoof) { /* 1 left, -1 right */
-    return hoof <= HOOF_LEFT_FORE ? 1.0f : -1.0f;
 }
 #endif

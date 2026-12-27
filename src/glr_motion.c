@@ -4,6 +4,7 @@
 #include <string.h>
 
 #include "glr_gl.h"
+#include "glr_horse.h"
 #include "glr_programs.h"
 #include "glr_textures.h"
 #include "glr_through.h"
@@ -15,8 +16,8 @@
 #define CUT_S 0.1f
 #define CUT_M 10.0f
 
-/* her way: that of people, in pixels since the picture before. streaks: of every pixel. fastest:
- * the longest one near each tile of TILE_PX */
+/* her way: that of people and the horse, in pixels since the picture before, and how near they are.
+ * streaks: of every pixel. fastest: the longest one near each tile of TILE_PX */
 typedef enum { SHARP, HER_WAY, STREAKS, FASTEST, TEXTURE_COUNT } MotionTexture;
 
 /* units that nobody reads any more in this picture: as in glr_lens.c */
@@ -47,7 +48,7 @@ bool glr_motion_init(int32_t width, int32_t height) {
         int32_t width, height;
     } KIND[TEXTURE_COUNT] = {
         [SHARP] = { GL_SRGB8_ALPHA8, GL_LINEAR, width, height }, /* read back as light */
-        [HER_WAY] = { GL_RG16F, GL_NEAREST, width, height },
+        [HER_WAY] = { GL_RGBA16F, GL_NEAREST, width, height },
         [STREAKS] = { GL_RGBA16F, GL_NEAREST, width, height },
         [FASTEST] = { GL_RG16F, GL_NEAREST, tiles(width), tiles(height) },
     };
@@ -128,9 +129,12 @@ static void draw_people(const LookScene *look, const GlrPeople *people) {
     glClearBufferfv(GL_COLOR, 0, STILL);
     glClear(GL_DEPTH_BUFFER_BIT);
     glEnable(GL_DEPTH_TEST);
-    glUseProgram(glr_program(PROGRAM_HER_SPEED));
-    glUniform4fv(glr_program_place(PROGRAM_HER_SPEED, "uScreenBefore"), 4, M.before.to_screen.m);
-    glr_people_draw(look, people, PROGRAM_HER_SPEED, PASS_PICTURE);
+    glr_horse_draw_still(look);
+    if (!look->horse.carries_her) { /* on the horse she draws no streak either */
+        glUseProgram(glr_program(PROGRAM_HER_SPEED));
+        glUniform4fv(glr_program_place(PROGRAM_HER_SPEED, "uScreenBefore"), 4, M.before.to_screen.m);
+        glr_people_draw(look, people, PROGRAM_HER_SPEED, PASS_PICTURE);
+    }
     glDisable(GL_DEPTH_TEST);
 }
 

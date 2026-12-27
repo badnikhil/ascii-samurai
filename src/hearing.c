@@ -85,6 +85,7 @@ void hearing_init(Hearing *hearing, const Sim *sim) {
     skim_sounds_init(&hearing->skim, &sim->skim, sim_seed(sim));
     bandit_sounds_init(&hearing->bandits, sim);
     deer_sounds_init(&hearing->deer, sim);
+    horse_sounds_init(&hearing->horse, sim);
     fight_sounds_init(&hearing->fight, sim_seed(sim));
     koi_sounds_init(&hearing->koi, &sim->koi_catch, sim_seed(sim) + 5);
     whet_sounds_init(&hearing->whet, sim_seed(sim));
@@ -152,6 +153,7 @@ void hearing_step(Hearing *hearing, const HearingFrom *from, SoundStep *out) {
     const GrassMown *mown = &from->sim->grass.mown;
     sword_sounds_mow(&hearing->sword, mown->at, mown->shoots, &ears, out);
     whet_sounds_hear(&hearing->whet, &from->sim->whetstone, &ears, out);
+    horse_sounds_hear(&hearing->horse, from->sim, &ears, out);
     footsteps_hear(&hearing->steps, from->sim, from->paved_at, &ears, out);
     bandit_sounds_hear(&hearing->bandits, from->sim, from->paved_at, &ears, out);
     stone_sounds_hear(&hearing->stones, from->sim, from->paved_at, &ears, out);
