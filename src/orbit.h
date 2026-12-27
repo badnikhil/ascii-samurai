@@ -20,6 +20,7 @@ typedef struct { /* a camera that is put somewhere and minds nobody, for a take 
     bool stands;
     Vec3 eye, to; /* metres in the world */
     float half_view; /* its lens: as ORBIT_HALF_VIEW */
+    float focus_m;   /* so far off all is sharp; 0: she is */
 } OrbitTripod;
 
 typedef struct {
@@ -48,6 +49,7 @@ typedef struct {              /* one display frame's camera */
     Vec3 eye, fwd, right, up; /* metres in the world; unit vectors */
     float far_m;              /* from the eye to the point it looks at */
     float half_view;          /* tangent of half the angle, top to bottom */
+    float focus_m;            /* as in OrbitTripod */
 } OrbitView;
 
 Orbit orbit_start(Vec3 feet);

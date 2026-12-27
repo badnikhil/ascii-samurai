@@ -39,7 +39,8 @@ uniform vec3 uLastCorner;
 uniform float uLayer;
 const int TRIES = 6;
 const float THICK = 2.0; // cells that a surface counts as filled behind what is seen: thinner, and land seen at a slant is not caught
-const float NEW_SHARE = 0.22, FORGETS = 0.001; // each time; what nobody sees any more fades in some ten seconds
+uniform float uWaited; // so many pictures since this layer was drawn last
+const float KEPT = 0.88, REMEMBERED = 0.9995; // of the last in each picture; what nobody sees any more fades in some ten seconds
 // By eye: colours are thrown on more strongly than they are, dim ones most, or nobody sees it. What is bright is held:
 // snow under a bench would light itself brighter and brighter, and the light of a flame comes from lamps.glsl already.
 const float STRENGTH = 40.0, HELD = 15.0, HELD_MORE = 60.0;
@@ -53,7 +54,7 @@ float behind_picture(vec3 at, out vec2 px) {
 void main() {
     vec3 slot = vec3(floor(gl_FragCoord.xy), uLayer), cell = uCorner + mod(slot - uCorner, CELLS); // the grid wraps, so nothing moves in it when she walks
     bool is_known = all(greaterThanEqual(cell, uLastCorner)) && all(lessThan(cell, uLastCorner + CELLS));
-    outColour = is_known ? texelFetch(uLightGrid, ivec3(slot), 0) * (1.0 - FORGETS) : vec4(0.0);
+    outColour = is_known ? texelFetch(uLightGrid, ivec3(slot), 0) * pow(REMEMBERED, uWaited) : vec4(0.0);
     vec3 sum = vec3(0.0);
     float strength = STRENGTH * mix(0.5, 1.0, land_is_dark());
     float seen = 0.0, filled = 0.0, weights = 1e-4;
@@ -76,7 +77,7 @@ void main() {
         weights += level;
         filled += 1.0;
     }
-    if (seen > 0.0) outColour = mix(outColour, vec4(sum / weights, 1.0) * filled / seen, is_known ? NEW_SHARE : 1.0);
+    if (seen > 0.0) outColour = mix(outColour, vec4(sum / weights, 1.0) * filled / seen, is_known ? 1.0 - pow(KEPT, uWaited) : 1.0);
 }
 #endif
 
@@ -122,7 +123,7 @@ void main() {
     float far = seen_m(uDepth, px);
     vec3 at = place_at(px), normal = normal_there(px, at), sum = vec3(0.0);
     float sky = (is_somebody(uHerForm, uDepth, px) ? 0.5 : 1.2) * vSkyGain * sky_open(at + before_wall(normal)); // the rays reach 5 m: a house higher up is in that
-    int rays = 2 + int(2.0 * quality[QUALITY_TRACED] + 0.5);
+    int rays = 1 + int(3.0 * max(2.0 * quality[QUALITY_BLUR] - 1.0, 0.0) + 0.5); // fewer when time is short, as the corners
     for (int i = 0; i < rays; i++) {
         float z = 2.0 * roll() - 1.0, turn = 6.2831853 * roll();
         vec3 ball = vec3(sqrt(1.0 - z * z) * vec2(cos(turn), sin(turn)), z);

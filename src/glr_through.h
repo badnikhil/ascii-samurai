@@ -11,4 +11,5 @@ MUST_CHECK bool glr_through_init(void);
 void glr_through_shutdown(void);
 /* over the finished picture (UNIT_PICTURE), by the depth of its samples (UNIT_DEPTH) */
 void glr_through_draw(const LookScene *look, const GlrPeople *people);
+float glr_through_figure(void); /* how far she is shown through what hides her, 0..1 */
 #endif

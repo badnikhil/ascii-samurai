@@ -132,9 +132,11 @@ float orbit_pitch(const Orbit *orbit) {
 
 OrbitView orbit_view(const Orbit *orbit, const Terrain *terrain, float alpha) {
     if (orbit->tripod.stands) {
-        return look_from(vec3_lerp(orbit->tripod_prev.eye, orbit->tripod.eye, alpha),
-                         vec3_lerp(orbit->tripod_prev.to, orbit->tripod.to, alpha),
-                         orbit->tripod.half_view);
+        const OrbitTripod *prev = &orbit->tripod_prev, *now = &orbit->tripod;
+        OrbitView view = look_from(vec3_lerp(prev->eye, now->eye, alpha),
+                                   vec3_lerp(prev->to, now->to, alpha), now->half_view);
+        view.focus_m = lerpf(prev->focus_m, now->focus_m, alpha);
+        return view;
     }
     Vec3 target = vec3_lerp(orbit->prev, orbit->follow, alpha);
     target.z += LOOK_HEIGHT_M;

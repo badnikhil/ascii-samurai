@@ -29,7 +29,7 @@ FIXTURE(Hills, hills_setup, hills_teardown)
 
 TEST(perspective_puts_what_is_ahead_in_the_middle_and_right_to_the_right) {
     const OrbitView view = { { 3, 4, 5 }, { 0, 1, 0 }, { 1, 0, 0 }, { 0, 0, 1 }, 10,
-                             ORBIT_HALF_VIEW };
+                             ORBIT_HALF_VIEW, 0 };
     const Mat4 to_screen = orbit_matrix(&view, (Vec3){ 0, 0, 0 }, ASPECT);
     const Vec3 ahead = on_screen(&to_screen, (Vec3){ 3, 14, 5 });
     CHECK_NEAR(ahead.x, 0, 1e-5);

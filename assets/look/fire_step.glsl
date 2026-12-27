@@ -1,0 +1,121 @@
+// One step, 1/60 s, of all that flies from a fire or a blade (glr_fire.c). A place in the buffer keeps its kind and its
+// fire; when what is there has died, the next begins at the fire.
+#ifdef VERTEX
+layout(location = 0) in vec4 aAt;   // place from the origin; w: what is left of its life, 1 .. 0
+layout(location = 1) in vec4 aGoes; // m/s; w: of a spark: 0 steel or stone, 1 a splinter
+out vec4 vAt, vGoes;
+uniform vec4 uFire[FIRES_SHOWN], uFireIs[FIRES_SHOWN]; // LookFire: place, half its breadth; burns, steams, roof, bursts
+uniform vec4 uBurstAt[FIRE_BURSTS], uBurstMps[FIRE_BURSTS]; // place, first place in the buffer; the fastest, how many (below 0: splinters)
+uniform vec3 uMoved; // so far the origin has moved since the last step
+uniform int uStep, uBursts;
+const float DT = 1.0 / 60.0, G = 9.81, TAU = 6.2831853;
+uint dice; // each call throws it again
+float any() { dice = hash_u(dice + 0x9e3779b9u); return unit(dice); }
+vec3 any_way() {
+    float z = 2.0 * any() - 1.0, turn = TAU * any();
+    return vec3(sqrt(1.0 - z * z) * vec2(cos(turn), sin(turn)), z);
+}
+// the wind over a meadow, by the logarithm of the height
+vec2 wind_over(vec3 pos) { return wind_at(pos.xy) * clamp(log(max(pos.z - height_at(pos.xy), 0.05) / 0.03) / 5.8, 0.0, 1.0); }
+// eddies: a flow that turns and neither gathers nor thins out anywhere (the ABC flow); they rise with the air
+vec3 eddies(vec3 pos, float per_m, float up_mps, float time) {
+    vec3 at = (pos - vec3(0.0, 0.0, up_mps * time)) * per_m;
+    return vec3(sin(at.z) + cos(at.y), sin(at.x) + cos(at.z), sin(at.y) + cos(at.x));
+}
+void main() {
+    int id = gl_VertexID, f = id & (FIRES_SHOWN - 1);
+    uint own = hash_u(uint(id));
+    dice = own ^ uint(uStep) * 0x85ebca77u;
+    float time = float(uStep) * DT, mine = unit(own), left = aAt.w;
+    vec3 at = aAt.xyz + uMoved, goes = aGoes.xyz;
+    vec4 fire = uFire[f], is = uFireIs[f];
+    vGoes.w = aGoes.w;
+    if (left <= 0.0) at = goes = vec3(0.0);
+    float tall = (0.22 + 2.2 * fire.w) * sqrt(is.x); // of the flames
+    bool is_open = is.z <= 0.0;
+    vec2 blown = is_open && left > 0.0 ? wind_over(at) : vec2(0.0);
+
+    if (id >= FIRE_SMOKE + FIRE_FLAME + FIRE_EMBER) {
+        int nth = id - FIRE_SMOKE - FIRE_FLAME - FIRE_EMBER;
+        for (int i = 0; i < uBursts; i++) {
+            int first = int(uBurstAt[i].w);
+            if (nth < first || nth >= first + int(abs(uBurstMps[i].w))) continue;
+            float fast = any();
+            at = uBurstAt[i].xyz;
+            goes = (normalize(uBurstMps[i].xyz) + 0.75 * any_way() * sqrt(any())) * length(uBurstMps[i].xyz) * mix(0.12, 1.0, fast * fast);
+            left = 1.0;
+            vGoes.w = uBurstMps[i].w < 0.0 ? 1.0 : 0.0;
+        }
+        if (left > 0.0) {
+            goes += ((vec3(blown, 0.0) - goes) * (vGoes.w > 0.5 ? 2.5 : 1.3) - vec3(0.0, 0.0, G)) * DT;
+            at += goes * DT;
+            float ground = height_at(at.xy) + 0.01;
+            if (at.z < ground) { at.z = ground; goes *= vec3(0.55, 0.55, -0.42); }
+            left -= DT / mix(0.35, 1.5, mine * mine);
+        }
+    } else if (id >= FIRE_SMOKE + FIRE_FLAME) { // embers
+        if (left <= 0.0) {
+            // they come in puffs: a knot in the wood cracks
+            float cracks = unit(hash_u(uint(uStep / 9) * 8u + uint(f))) > 0.90 ? 0.06 : 0.003;
+            if (any() < max(cracks, 0.5 * is.w) * is.x * min(2.5 * fire.w, 1.0) * (is_open ? 1.0 : 0.3)) {
+                at = fire.xyz + vec3(any_way().xy * fire.w * 0.7, 0.10 + 0.25 * tall * any());
+                goes = vec3(any_way().xy * 0.7, 1.0 + 2.0 * any());
+                left = 1.0;
+            }
+        } else {
+            float ground = is_open ? height_at(at.xy) + 0.012 : fire.z + 0.012, up = max(at.z - fire.z, 0.2);
+            if (at.z <= ground) { goes = vec3(0.0); at.z = ground; } // it lies there and goes out
+            else {
+                vec2 from_axis = at.xy - fire.xy - blown * up * 0.45; // the wind lays the column of hot air over
+                float wide = 0.6 * fire.w + 0.16 * up, rises = 2.5 * sqrt(is.x) * pow(up, -0.33) * exp(-dot(from_axis, from_axis) / (wide * wide));
+                vec3 air = vec3(blown, rises) + eddies(at + mine * 0.4, 5.5, 1.2, time) * (0.22 + 0.20 * rises);
+                goes += (air - goes - vec3(0.0, 0.0, mix(0.35, 1.0, mine))) * 5.0 * DT; // the last: so fast it falls in still air
+                at += goes * DT;
+            }
+            left -= DT * (1.0 + 2.0 * is.y) / mix(0.9, 4.2, mine);
+            if (!is_open && up > is.z) left = 0.0;
+        }
+    } else if (id >= FIRE_SMOKE) {
+        // Tongues: every flame belongs to one of five, stands over its own place among the logs and is drawn in to the
+        // middle by the air that rises there. A tongue swells and tears off, 1.5 / sqrt(breadth) times a second (Cetegen 1993).
+        float k = float(id >> 2 & 7), hertz = 1.5 / sqrt(2.0 * fire.w), beat = 0.5 + 0.5 * sin(TAU * hertz * time * (0.85 + 0.05 * k) + 2.4 * k);
+        k = mod(k, 5.0);
+        vec2 stands = k == 0.0 ? vec2(0.0) : 0.58 * fire.w * vec2(cos(k * 1.571 + 0.4 * sin(0.7 * time + k)), sin(k * 1.571 + 0.4 * sin(0.7 * time + k)));
+        if (left <= 0.0) {
+            if (mine < is.x && any() < 0.25) {
+                at = fire.xyz + vec3(stands + any_way().xy * 0.42 * fire.w * sqrt(any()), 0.06 * any());
+                goes = vec3(0.0, 0.0, 0.4);
+                left = mix(0.45, 1.0, beat) * (k == 0.0 ? 1.0 : 0.72) * mix(0.55, 1.0, any());
+            }
+        } else {
+            float h = clamp((at.z - fire.z) / tall, 0.0, 1.3), up = mix(0.7, 2.3, sqrt(h)) * sqrt(max(tall, 0.1));
+            vec2 lean = min(length(blown), 3.0) * normalize(blown + 1e-4) / (up + 0.6);
+            float wave = 5.5 * h - TAU * hertz * time;
+            vec2 sways = tall * h * (0.10 * vec2(sin(wave + 1.9 * k), cos(0.8 * wave + 2.7 * k)) + 0.05 * vec2(sin(2.3 * wave + k), sin(2.7 * wave - k)));
+            vec2 axis = fire.xy + stands * (1.0 - 0.75 * smoothstep(0.0, 0.8, h)) + lean * (at.z - fire.z) + sways;
+            goes = vec3(mix(goes.xy, (axis - at.xy) * mix(1.5, 7.0, h) + lean * up, 0.22), up);
+            at += goes * DT;
+            left -= DT * up / (1.05 * tall);
+        }
+    } else { // smoke
+        if (left <= 0.0) {
+            if (mine < is.x * (is_open ? 0.55 + 0.45 * is.y : 0.10) * min(4.0 * fire.w, 1.0) && any() < 0.012) {
+                at = fire.xyz + vec3(any_way().xy * 0.35 * fire.w, tall * mix(0.55, 1.0, any()));
+                goes = vec3(0.0, 0.0, 1.3);
+                left = 1.0;
+            }
+        } else { // hot it rises fast, then it cools, slows and goes with the wind
+            vec3 air = vec3(blown, mix(0.35, 1.7, left * left)) + eddies(at + 0.15 * mine, 2.2, 0.9, time) * mix(0.42, 0.14, left);
+            goes += (air - goes) * 2.6 * DT;
+            at += goes * DT;
+            left -= DT / mix(3.5, 7.5, mine);
+            if (!is_open && at.z - fire.z > is.z) left = 0.0;
+        }
+    }
+    vAt = vec4(at, max(left, 0.0));
+    vGoes.xyz = goes;
+    gl_Position = vec4(0.0);
+}
+#else
+void main() {}
+#endif

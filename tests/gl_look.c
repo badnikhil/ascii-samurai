@@ -51,13 +51,14 @@ TEST_F(Studio, every_trick_can_be_left_out_alone_and_does_something) {
     for (int32_t i = 0; i < LOOK_TRICK_COUNT; i++) {
         /* only round a lamp: damp_air_shines_round_a_lantern; or with water, houses, a fish, deer;
          * or in the next test. Leaves (app.c gives them to the picture) and the drops of a skipped
-         * stone are in no picture here */
-        if ((1u << i) & (LOOK_AIR | LOOK_TREES | LOOK_SKY | LOOK_SNOW | LOOK_RAYS | LOOK_RINGS |
+         * stone are in no picture here, it does not rain and nobody asked for the lens or motion blur */
+        if ((UINT64_C(1) << i) & (LOOK_AIR | LOOK_TREES | LOOK_SKY | LOOK_SNOW | LOOK_RAYS | LOOK_RINGS |
                          LOOK_CATCH | LOOK_DEER | LOOK_SKYSHADE | LOOK_THROUGH | LOOK_REEDS |
-                         LOOK_LEAVES | LOOK_SKIM | LOOK_CUT)) {
+                         LOOK_LEAVES | LOOK_SKIM | LOOK_CUT | LOOK_LENS | LOOK_MOTION |
+                         LOOK_MIST | LOOK_FIRE | LOOK_WET)) {
             continue;
         }
-        REQUIRE(take(fixture, (Change){ .tricks_off = 1u << i, .clouds = &fair }, other));
+        REQUIRE(take(fixture, (Change){ .tricks_off = UINT64_C(1) << i, .clouds = &fair }, other));
         const int32_t apart = pixels_apart(whole, other);
         if (apart == 0) {
             printf("    without %s nothing changes\n", look_trick_name(i));
@@ -69,7 +70,7 @@ TEST_F(Studio, every_trick_can_be_left_out_alone_and_does_something) {
 TEST(what_only_some_places_have_can_be_left_out_there) {
     static const struct {
         const char *scene;
-        uint32_t trick;
+        uint64_t trick;
         float pitch_rad;
         bool in_snow;
     } SEEN[] = { { "trees", LOOK_TREES, 0.75f, false },
@@ -148,10 +149,11 @@ TEST(every_shader_of_the_world_knows_the_dimming) {
         "blow.glsl",         "develop.glsl",   "glow.glsl",         "her.glsl",
         "overlay.glsl",      "her_under.glsl", "stuff.glsl",        "letter_ramp.glsl",
         "sky_shade.glsl",    "cutaway.glsl",
-        "rings.glsl",        "strewn.glsl",    "lamps.glsl",        "lamp_ground.glsl",
+        "rings.glsl", "waves.glsl", "strewn.glsl",    "lamps.glsl",        "lamp_ground.glsl",
         "lamp_shadow.glsl",  "letter_lamps.glsl", "meadow.glsl",    "falling_water.glsl",
         "seen.glsl",         "her_cover.glsl",  "yards.glsl",
-        "still_water.glsl",  "snow.glsl",      "footprints.glsl" /* they multiply what is there */
+        "fire_step.glsl", /* draws nothing */
+        "still_water.glsl",  "snow.glsl"
     };
     static char text[1 << 16];
     DIR *folder = opendir("assets/look");

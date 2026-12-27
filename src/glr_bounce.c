@@ -8,50 +8,57 @@
 
 #define COARSER 5         /* pixels of the picture to one place that is asked for, each way */
 #define LAYERS_UNDER 6.0f /* of the grid, below her feet */
+/* PERF: so many layers of the grid are drawn anew in one picture, the next ones in the next */
+#define LAYERS_DUE_MOST 16
+#define LAYERS_DUE_LEAST 4
 
 static struct {
-    GLuint grid[2]; /* as it is, and the one that the next is drawn into */
-    GLuint fresh;   /* before it is smoothed */
-    GLuint grid_fbo, fresh_fbo, light_fbo;
+    GLuint grid;
+    GLuint layer; /* a new layer, before it is copied into the grid */
+    GLuint fresh; /* before it is smoothed */
+    GLuint layer_fbo, fresh_fbo, light_fbo;
     int32_t width, height;
-    Vec3 corner; /* of grid[0], in cells of the world */
-    bool is_grid_due;
+    Vec3 corner;                    /* of the grid, in cells of the world */
+    Vec3 corner_was[BOUNCE_LAYERS]; /* when each layer was drawn */
+    int32_t next_layer;
 } B;
 
 static void fill_grid(const LookScene *look);
+static void draw_layer(int32_t layer);
+static bool target_init(GLuint texture, GLuint *fbo, int32_t width, int32_t height);
 static void linear(GLenum kind, GLint wrap);
 
 bool glr_bounce_init(int32_t width, int32_t height) {
     memset(&B, 0, sizeof B);
     B.width = width / COARSER;
     B.height = height / COARSER;
-    B.corner.x = -INFINITY; /* nothing of it is known yet */
-    glGenTextures(2, B.grid);
+    for (int32_t i = 0; i < BOUNCE_LAYERS; i++) {
+        B.corner_was[i].x = -INFINITY; /* nothing of it is known yet */
+    }
+    glGenTextures(1, &B.grid);
     glr_unit_activate(UNIT_LIGHT_GRID);
-    for (int32_t i = 0; i < 2; i++) {
-        glBindTexture(GL_TEXTURE_3D, B.grid[i]);
-        linear(GL_TEXTURE_3D, GL_REPEAT);
-        glTexImage3D(GL_TEXTURE_3D, 0, GL_RGBA16F, BOUNCE_CELLS, BOUNCE_CELLS, BOUNCE_LAYERS, 0,
-                     GL_RGBA, GL_FLOAT, NULL);
-    }
+    glBindTexture(GL_TEXTURE_3D, B.grid);
+    linear(GL_TEXTURE_3D, GL_REPEAT);
+    glTexImage3D(GL_TEXTURE_3D, 0, GL_RGBA16F, BOUNCE_CELLS, BOUNCE_CELLS, BOUNCE_LAYERS, 0,
+                 GL_RGBA, GL_FLOAT, NULL);
     glGenTextures(1, &B.fresh);
-    const GLuint flat[2] = { B.fresh, glr_texture_of(UNIT_BOUNCE) };
-    GLuint *const fbo[2] = { &B.fresh_fbo, &B.light_fbo };
+    glGenTextures(1, &B.layer);
     glr_unit_activate(UNIT_BOUNCE);
-    bool is_whole = true;
-    for (int32_t i = 0; i < 2; i++) {
-        glBindTexture(GL_TEXTURE_2D, flat[i]);
-        linear(GL_TEXTURE_2D, GL_CLAMP_TO_EDGE);
-        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA16F, B.width, B.height, 0, GL_RGBA, GL_FLOAT, NULL);
-        glGenFramebuffers(1, fbo[i]);
-        glBindFramebuffer(GL_FRAMEBUFFER, *fbo[i]);
-        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, flat[i], 0);
-        is_whole = is_whole && glr_fbo_is_whole("bounced light");
-        static const float DARK[4] = { 0, 0, 0, 0 };
-        glClearBufferfv(GL_COLOR, 0, DARK);
-    }
-    glGenFramebuffers(1, &B.grid_fbo);
-    return is_whole;
+    return target_init(B.layer, &B.layer_fbo, BOUNCE_CELLS, BOUNCE_CELLS) &&
+           target_init(B.fresh, &B.fresh_fbo, B.width, B.height) &&
+           target_init(glr_texture_of(UNIT_BOUNCE), &B.light_fbo, B.width, B.height);
+}
+
+static bool target_init(GLuint texture, GLuint *fbo, int32_t width, int32_t height) {
+    glBindTexture(GL_TEXTURE_2D, texture);
+    linear(GL_TEXTURE_2D, GL_CLAMP_TO_EDGE);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA16F, width, height, 0, GL_RGBA, GL_FLOAT, NULL);
+    glGenFramebuffers(1, fbo);
+    glBindFramebuffer(GL_FRAMEBUFFER, *fbo);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, texture, 0);
+    static const float DARK[4] = { 0, 0, 0, 0 };
+    glClearBufferfv(GL_COLOR, 0, DARK);
+    return glr_fbo_is_whole("bounced light");
 }
 
 static void linear(GLenum kind, GLint wrap) {
@@ -63,10 +70,10 @@ static void linear(GLenum kind, GLint wrap) {
 }
 
 void glr_bounce_shutdown(void) {
-    const GLuint fbos[] = { B.grid_fbo, B.fresh_fbo, B.light_fbo };
+    const GLuint fbos[] = { B.layer_fbo, B.fresh_fbo, B.light_fbo };
     glDeleteFramebuffers(3, fbos);
-    glDeleteTextures(2, B.grid);
-    glDeleteTextures(1, &B.fresh);
+    const GLuint textures[] = { B.grid, B.layer, B.fresh };
+    glDeleteTextures(3, textures);
 }
 
 void glr_bounce_draw(const LookScene *look) {
@@ -74,11 +81,8 @@ void glr_bounce_draw(const LookScene *look) {
         return;
     }
     glr_unit_activate(UNIT_LIGHT_GRID);
-    B.is_grid_due = !B.is_grid_due;
-    if (B.is_grid_due) { /* PERF: in every other picture */
-        fill_grid(look);
-    }
-    glBindTexture(GL_TEXTURE_3D, B.grid[0]);
+    glBindTexture(GL_TEXTURE_3D, B.grid);
+    fill_grid(look);
     glViewport(0, 0, B.width, B.height);
     glBindFramebuffer(GL_FRAMEBUFFER, B.fresh_fbo);
     glr_program_use(PROGRAM_BOUNCE_GATHER, PASS_PICTURE);
@@ -92,26 +96,31 @@ void glr_bounce_draw(const LookScene *look) {
     glDrawArrays(GL_TRIANGLES, 0, 3);
 }
 
-/* The next grid out of the last one and the picture. */
+/* Some layers of the grid, out of what they were and the picture. */
 static void fill_grid(const LookScene *look) {
-    const Vec3 last = B.corner;
     B.corner = (Vec3){ floorf(look->her.x / BOUNCE_CELL_M) - BOUNCE_CELLS / 2,
                        floorf(look->her.y / BOUNCE_CELL_M) - BOUNCE_CELLS / 2,
                        floorf(look->her.z / BOUNCE_CELL_M) - LAYERS_UNDER };
-    glBindTexture(GL_TEXTURE_3D, B.grid[0]);
-    glBindFramebuffer(GL_FRAMEBUFFER, B.grid_fbo);
+    const float work = quality_first_half(look->quality.of[QUALITY_BLUR]);
+    const int32_t due =
+        LAYERS_DUE_LEAST + (int32_t)(work * (LAYERS_DUE_MOST - LAYERS_DUE_LEAST) + 0.5f);
+    glBindFramebuffer(GL_FRAMEBUFFER, B.layer_fbo);
     glViewport(0, 0, BOUNCE_CELLS, BOUNCE_CELLS);
     glr_program_use(PROGRAM_BOUNCE_GRID, PASS_PICTURE);
     glUniform3f(glr_program_place(PROGRAM_BOUNCE_GRID, "uCorner"), B.corner.x, B.corner.y,
                 B.corner.z);
-    glUniform3f(glr_program_place(PROGRAM_BOUNCE_GRID, "uLastCorner"), last.x, last.y, last.z);
-    const GLint layer_at = glr_program_place(PROGRAM_BOUNCE_GRID, "uLayer");
-    for (int32_t layer = 0; layer < BOUNCE_LAYERS; layer++) {
-        glFramebufferTextureLayer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, B.grid[1], 0, layer);
-        glUniform1f(layer_at, (float)layer);
-        glDrawArrays(GL_TRIANGLES, 0, 3);
+    glUniform1f(glr_program_place(PROGRAM_BOUNCE_GRID, "uWaited"), (float)BOUNCE_LAYERS / due);
+    for (int32_t i = 0; i < due; i++) {
+        draw_layer(B.next_layer);
+        B.next_layer = (B.next_layer + 1) % BOUNCE_LAYERS;
     }
-    const GLuint next = B.grid[1];
-    B.grid[1] = B.grid[0];
-    B.grid[0] = next;
+}
+
+static void draw_layer(int32_t layer) {
+    Vec3 *was = &B.corner_was[layer];
+    glUniform3f(glr_program_place(PROGRAM_BOUNCE_GRID, "uLastCorner"), was->x, was->y, was->z);
+    glUniform1f(glr_program_place(PROGRAM_BOUNCE_GRID, "uLayer"), (float)layer);
+    glDrawArrays(GL_TRIANGLES, 0, 3);
+    glCopyTexSubImage3D(GL_TEXTURE_3D, 0, 0, 0, layer, 0, 0, BOUNCE_CELLS, BOUNCE_CELLS);
+    *was = B.corner;
 }

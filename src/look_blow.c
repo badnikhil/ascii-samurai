@@ -20,6 +20,9 @@
 #define ARC_HALO_LETTERS 3.5f /* the glow round it, half its size in letter heights */
 #define ARC_INNER_LIGHT 0.12f /* of the light at the tip */
 #define ARC_SALT 0xa4cu
+#define SPARKS 900 /* of the hardest blow on stone */
+#define SPLINTERS 60 /* and on wood */
+#define SPARK_MPS 9.0f /* the fastest */
 #define MARK_STEPS 30.0f
 #define MARK_BRIGHT_STEPS 10.0f /* until then it is as bright as it was */
 #define MARK_OPENS_STEPS 4.0f   /* the letters come one after the other, the way the blade went */
@@ -41,6 +44,7 @@ static void add_arc_column(LookScene *look, const ArcPlace *at, const ArcPlace *
 static float band_light(float row, float light, float inner);
 static int32_t every_nth(float seen);
 static void add_halo(LookScene *look, Vec3 at, float light);
+static void throw_sparks(LookScene *look, const BlowMark *mark, Vec3 from);
 static void add_mark(LookScene *look, const BlowMark *mark, const BlowTrace *trace, float alpha);
 
 void look_blow_collect(LookScene *look, const Blow *blow, const Sim *sim, bool dims) {
@@ -52,6 +56,7 @@ void look_blow_collect(LookScene *look, const Blow *blow, const Sim *sim, bool d
     const float alpha = 1 - look->back_s / SIM_DT_S;
     look->blow.dim = dims ? blow_dim(blow, alpha) : 0;
     add_arc(look, blow, &sim->sword, alpha);
+    look_flash_add(look, sim);
     look_blow_add_catch(look, sim);
     look_swim_drops(look, sim);
     for (int32_t i = 0; i < WORLD_DUST_MAX && i < sim->fight_world.dusts; i++) {
@@ -69,7 +74,18 @@ void look_blow_collect(LookScene *look, const Blow *blow, const Sim *sim, bool d
             add_mark(look, &blow->marks[i], trace, alpha);
         }
         const Vec3 from = trace->count > 0 ? trace->at[trace->count / 2] : blow->marks[i].hit;
-        look_blow_add_sparks(look, &blow->marks[i], from, alpha);
+        throw_sparks(look, &blow->marks[i], from);
+    }
+}
+
+/* once, in the first picture that knows the mark */
+static void throw_sparks(LookScene *look, const BlowMark *mark, Vec3 from) {
+    if (mark->age < look->fires.new_steps) {
+        const float most = mark->is_wood ? SPLINTERS : SPARKS;
+        look_fires_burst(&look->fires, (LookBurst){ .at = vec3_sub(from, look->origin),
+                                                    .mps = vec3_scale(mark->away, SPARK_MPS),
+                                                    .count = (int32_t)(most * mark->strength),
+                                                    .is_wood = mark->is_wood });
     }
 }
 

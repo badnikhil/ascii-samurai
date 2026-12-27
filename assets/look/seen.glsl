@@ -20,3 +20,16 @@ vec3 bounced(vec3 pos) {
 vec3 sky_as_flat(vec3 normal, float from_sky) {
     return has(SKYLIGHT) ? flat_sky() * from_sky + from_west(normal) : vec3(0.0);
 }
+// 1 / how far off what a sample of a pixel shows is, metres along the line of sight. That is what the card keeps as depth.
+float nearness(sampler2DMS depth, ivec2 at, int samp) {
+    float per_m = (1.0 - texelFetch(depth, at, samp).r) / ORBIT_NEAR_M;
+    // still water leaves no depth (pond.glsl): it is where the line of sight meets its level
+    float falls = -fwd.z - up.z * (float(at.y) + 0.5 - 0.5 * screen.y) / screen.z;
+    return per_m < 1e-3 && falls > 0.0 && eye.z > flood.x ? falls / (eye.z - flood.x) : per_m;
+}
+// light as the screen wants it (sRGB); the grain keeps the dark free of bands
+vec4 on_screen(vec3 light, vec2 px) {
+    float grain = fract(52.9829189 * fract(dot(px, vec2(0.06711056, 0.00583715))));
+    vec3 bright = 1.055 * pow(max(light, 1e-6), vec3(1.0 / 2.4)) - 0.055;
+    return vec4(mix(bright, light * 12.92, lessThan(light, vec3(0.0031308))) + (grain - 0.5) / 255.0, 1.0);
+}

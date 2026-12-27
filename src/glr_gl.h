@@ -12,7 +12,7 @@
 /* clang-format off */
 #define GL_FUNCS(X)                                                                                \
     X(PFNGLGETSTRINGPROC, glGetString)                                                             \
-    X(PFNGLFRAMEBUFFERTEXTURELAYERPROC, glFramebufferTextureLayer)                                 \
+    X(PFNGLCOPYTEXSUBIMAGE3DPROC, glCopyTexSubImage3D)                                             \
     X(PFNGLGETERRORPROC, glGetError)                                                               \
     X(PFNGLGETINTEGERVPROC, glGetIntegerv)                                                         \
     X(PFNGLVIEWPORTPROC, glViewport)                                                               \
@@ -134,6 +134,8 @@ GLuint glr_program_link(const char *vertex_src, const char *fragment_src);
 bool glr_gl_ok(const char *stage);
 /* the framebuffer that is bound; false, with a message, when the card cannot draw into it */
 bool glr_fbo_is_whole(const char *name);
+/* a texture to draw into and read from, bound to the active unit */
+GLuint glr_target_texture(GLint kept, int32_t width, int32_t height, GLint filter);
 /* PERF: the two triangles of a four-cornered thing share two corners, so each is worked out once: the
  * indices for `count` of them, corner 4 n + 0 .. 3 being those of the nth, round it. Bound to the
  * vertex array that is bound now, to be drawn with GL_UNSIGNED_SHORT. */

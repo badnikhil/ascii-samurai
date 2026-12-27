@@ -1,5 +1,6 @@
 #include "glr_people.h"
 
+#include "glr_textures.h"
 #include "hero_mesh.h"
 
 /* Her finer forms have fewer triangles from here on: 14 m on 1080 lines. */
@@ -18,6 +19,22 @@ static void draw_eyes(const LookScene *look, const GlrPeople *people, ProgramId 
 static bool may_wade(const LookScene *look);
 static IndexRange hers(const LookScene *look, const GlrPeople *people, LookPass pass);
 static IndexRange eyes_within(const SolidMesh *hero, bool is_far);
+
+bool glr_people_target_init(GLuint *out_fbo, GLuint *out_depth, int32_t width, int32_t height) {
+    glGenFramebuffers(1, out_fbo);
+    glGenRenderbuffers(1, out_depth);
+    glBindFramebuffer(GL_FRAMEBUFFER, *out_fbo);
+    glBindRenderbuffer(GL_RENDERBUFFER, *out_depth);
+    glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH_COMPONENT32F, width, height);
+    glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, *out_depth);
+    static const GLenum TARGETS[2] = { GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1 };
+    for (int32_t i = 0; i < 2; i++) {
+        glFramebufferTexture2D(GL_FRAMEBUFFER, TARGETS[i], GL_TEXTURE_2D,
+                               glr_texture_of(UNIT_HER_LIGHT + i), 0);
+    }
+    glDrawBuffers(2, TARGETS);
+    return glr_fbo_is_whole("her");
+}
 
 /* PERF: what is under water and what is beside an open eye is left out by a hole in the program,
  * and with that the card works out every layer of cloth, also those that others hide. So on dry

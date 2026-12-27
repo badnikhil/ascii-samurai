@@ -34,10 +34,12 @@
 #define SNOW_SHELTER_CELL_M 0.5f
 
 typedef struct {
-    Vec3 at; /* the ground under her ankle */
+    Vec3 at; /* the ground under her ankle as she stood */
     float heading_rad;
-    float deep_m;    /* as it was trodden */
-    double filled_m; /* Snow.filled_m then */
+    float deep_m;          /* as it was trodden */
+    float back_m, front_m; /* so far beyond heel and toes the foot came in and was drawn out */
+    double filled_m;       /* Snow.filled_m then */
+    uint32_t came, left;   /* Snow.treads when the foot stood and when it was out; 0: not yet */
 } SnowPrint;
 
 typedef struct { /* of a cell round the houses: 0 none .. 255 as in the open */
@@ -59,7 +61,9 @@ typedef struct {
 
     SnowPrint prints[SNOW_PRINTS];
     uint32_t trodden; /* so many so far: the last one is prints[(trodden - 1) % SNOW_PRINTS] */
-    bool foot_was_down[SIDE_COUNT];
+    uint32_t treads;              /* simulation steps in which snow_tread was called */
+    uint32_t foot_in[SIDE_COUNT]; /* `trodden` when the print her foot is in was made; 0: none */
+    bool foot_lifts[SIDE_COUNT];  /* the foot is on its way out of that print */
 
     /* What stands round the village or the house of a scene; follows from them. */
     SnowShelter *shelter; /* owned; SNOW_SHELTER_CELLS squared, from its south-west corner on */
@@ -81,7 +85,8 @@ void snow_shutdown(Snow *snow);
 void snow_step(Snow *snow, const SnowAround *around);
 /* the weather has been set: the snow of that weather lies there at once */
 void snow_settle(Snow *snow);
-/* her feet leave their prints, and she shakes off what lies on her the sooner the faster she is */
+/* her feet press and plough the snow wherever they are below its surface, and she shakes off what
+ * lies on her the sooner the faster she is */
 void snow_tread(Snow *snow, const Terrain *terrain, const HeroGait *gait, float goes_mps);
 uint32_t snow_hash(const Snow *snow);
 

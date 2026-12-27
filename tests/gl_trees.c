@@ -34,7 +34,7 @@ typedef enum { WITH_ALL, WITHOUT_TREES, WITHOUT_SIGNS, ONLY_SHADOWS } Drawn;
 
 static bool studio_setup(Studio *fixture);
 static void studio_teardown(Studio *fixture);
-static bool take(Studio *studio, uint32_t tricks_off, Drawn drawn, uint8_t *out_px);
+static bool take(Studio *studio, uint64_t tricks_off, Drawn drawn, uint8_t *out_px);
 static bool read_picture(uint8_t *out_px);
 static Vec2 pixel_of(const LookScene *look, Vec4 at);
 static bool differ(int32_t x, int32_t y);
@@ -137,7 +137,7 @@ static void studio_teardown(Studio *fixture) {
     scene_shutdown(&fixture->scene);
 }
 
-static bool take(Studio *studio, uint32_t tricks_off, Drawn drawn, uint8_t *out_px) {
+static bool take(Studio *studio, uint64_t tricks_off, Drawn drawn, uint8_t *out_px) {
     const LookFrom from = {
         &studio->scene.sim, &studio->scene.orbit,    &studio->scene.eye, NIGHT_DARK, 1,
         (float)FB_W / FB_H, studio->scene.def->dress

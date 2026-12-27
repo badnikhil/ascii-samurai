@@ -1,0 +1,18 @@
+# The flash step through the shallows of the river, by day
+scene island
+place pond -34 18
+picture 1080 1920
+seed 7
+time 186 16.5
+wind 1 0.4
+lens 40
+lead 1.5
+length 3
+
+pace 1.35
+start 0 0
+go 12 0
+
+eye 0  5.0 -7.0 1.9  5.0 0 0.8
+
+key 0.8 flash 0.1 12 0

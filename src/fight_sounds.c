@@ -24,6 +24,7 @@
 #define RING_LEAST_S 0.10f
 #define RING_MOST_S 0.55f
 #define RING_GROUND_S 0.12f
+#define FLASH_LANDS_S 0.045f /* the second crack is heard as one of its own */
 
 /* The lowest bending tones of a katana held in two hands (as in sword_sounds.c) and one more. They
  * are no multiples of each other, and two blades of unlike length make them beat. The rest is
@@ -44,6 +45,9 @@ static const StruckSound
     TAP     = {   0, 0.010f,  0, 0.000f, 0.006f, 78, { 1000,  4200, 48000 } },
     HUM     = {  96, 0.030f, 62, 0.003f, 0.010f,  0, {   60,   300, 48000 } },
     GUST    = {   0, 0.010f,  0, 0.160f, 0.420f, 66, {  140,  1500, 12000 } },
+    CRACKS  = {   0, 0.010f,  0, 0.000f, 0.014f, 95, { 1100, 14000, 48000 } },
+    BOOMS   = {  62, 0.070f, 86, 0.001f, 0.050f, 74, {   60,   500, 48000 } },
+    RUSHES  = {   0, 0.010f,  0, 0.020f, 0.170f, 79, {  350,  4200, 30000 } },
     PRESSES = {  44, 0.420f, 68, 0.060f, 0.300f, 59, {   20,   110, 48000 } };
 /* clang-format on */
 
@@ -154,6 +158,17 @@ void fight_sounds_earth(FightSounds *sounds, Vec3 at, float hard, const Ears *ea
 
 void fight_sounds_leap(FightSounds *sounds, Vec3 at, const Ears *ears, SoundStep *out) {
     add(sounds, &GUST, 1, at, ears, out);
+}
+
+void fight_sounds_flash(FightSounds *sounds, Vec3 from, Vec3 to, const Ears *ears,
+                        SoundStep *out) {
+    add(sounds, &CRACKS, 1, from, ears, out);
+    add(sounds, &BOOMS, 1, from, ears, out);
+    add(sounds, &RUSHES, 1, vec3_lerp(from, to, 0.5f), ears, out);
+    SoundStrike *lands = add(sounds, &CRACKS, 0.5f, to, ears, out);
+    if (lands) {
+        lands->delay_s += FLASH_LANDS_S;
+    }
 }
 
 void fight_sounds_fingers(FightSounds *sounds, Vec3 at, float hard, const Ears *ears,

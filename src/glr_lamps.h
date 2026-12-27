@@ -20,9 +20,11 @@ MUST_CHECK bool glr_lamps_init(int32_t unit, int32_t texels);
 void glr_lamps_shutdown(void);
 MUST_CHECK bool glr_lamps_bind_block(GLuint program); /* in use */
 void glr_lamps_upload(const LookScene *look);
-/* `program`: lamp_shadow.glsl. Only what has changed since the last picture is drawn. */
-void glr_lamps_draw(const LookScene *look, GLuint program, const LampMesh *set,
-                    const LampMesh *her);
+typedef struct {
+    LampMesh set, her, stands; /* stands: of the fires */
+} LampCasters;
+/* Only what has changed since the last picture is drawn. */
+void glr_lamps_draw(const LookScene *look, const LampCasters *casters);
 /* Has the program keep what its vertices say instead of painting; once, before its first use. */
 MUST_CHECK bool glr_lamps_keep_letters(GLuint program);
 /* `vao`: letters, one each instance; `out` becomes their attribute 8 while lamps shine */

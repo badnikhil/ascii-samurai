@@ -30,6 +30,8 @@ const float NOBODY = 0.5;
 
 vec4 light_at(vec2 px) { return texelFetch(uHerLight, ivec2(px), 0); }
 vec4 form_at(vec2 px) { return texelFetch(uHerForm, ivec2(px), 0); }
+// how much of the light there is on water, 0..1. It is in the letters alone: the ground between them stays dark
+float water_there(vec4 form) { return clamp((form.w - float(cloth_of(vStuff, vPart))) / WATER_SHARE, 0.0, 1.0); }
 bool is_mine(vec4 form) { return abs(form.w - float(cloth_of(vStuff, vPart))) < 0.5; }
 
 // what is over a place and takes its light: 0 nothing, 1 all round
@@ -100,6 +102,11 @@ Sheet letters(vec3 weave, float tall_m, vec2 dWx, vec2 dWy) {
     vec4 light = light_at(middle);
     float white = snow_on_her(form_at(middle), cell);
     float glyph = is_silk(vStuff) ? silk_sign(vec2((cell.x + 0.5) * weave.z / cols, (cell.y + 0.5) * tall_m)) : glyph_for(vStuff, cell, vPart);
+    if (water_there(form_at(middle)) > 0.35) { // a drop, or a lamp in the film: signs that run down, beads on steel
+        uint own = hash_at(ivec2(cell), 37u);
+        glyph = is_hard(vStuff) && !is_skin(vStuff) ? one_of(FOUR(79, 10, 79, 7), own) : one_of(FOUR(92, 1, 73, 92), own); // o * o ' and | ! i |
+        light.a = 1.0;
+    }
     if (vStuff == HAT) light.rgb *= is_hat_ring(cell) ? 0.55 : 1.15;
     if (white > 0.0) { // small mounds, close to each other
         glyph = snow_sign(hash_at(ivec2(cell), 31u));
@@ -144,10 +151,11 @@ void main() {
     }
     float near = vStuff == EYE ? smoothstep(270.0, 540.0, px_per_m) : close_by(px_per_m); // an eye of few pixels is a light, no picture
     if (is_robe(vStuff)) { float lit = smoothstep(0.18, 0.60, light.a) * mix(1.0, smoothstep(0.55, 1.0, horizon.w), lit_rgb.w); light.rgb *= mix(mix(1.0, 1.5, lit), 1.0, near); sheet.colour *= mix(mix(1.1, 1.7, lit), 1.0, near); } // white silk: from afar it is she who is seen first
-    vec3 seen = (has(FILL) ? light.rgb * ground_of(vStuff, light.a) : vec3(0.0));
+    float dark = 1.0 - water_there(form);
+    vec3 seen = (has(FILL) ? light.rgb * dark * ground_of(vStuff, light.a * dark) : vec3(0.0));
     // where one colour meets another the border goes straight through the letters
     vec3 other = normalize(sheet.colour + 1e-3) - normalize(light.rgb + 1e-3);
-    if (dot(other, other) > 0.10) sheet.colour = light.rgb;
+    if (dot(other, other) > 0.10 && dark > 0.95) sheet.colour = light.rgb;
     if (has(LETTERS)) seen = mix(seen, sheet.colour * ink_of(vStuff, light.a), sheet.ink);
 
     // where one form lies over another: a soft shade, and close to the edge a dark line
