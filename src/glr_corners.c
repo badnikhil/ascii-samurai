@@ -15,6 +15,7 @@ static struct {
 
 #define MOST_SHARE 0.85f  /* of both each way */
 #define LEAST_SHARE 0.5f /* when time is short */
+#define FADES_FROM 2.0f   /* 1 / the work from which on the shade grows pale */
 
 static void draw_into(int32_t target, ProgramId id, int32_t cols, int32_t rows);
 
@@ -52,15 +53,14 @@ void glr_corners_shutdown(void) {
 }
 
 void glr_corners_draw(const LookScene *look, GLuint picture_fbo, GLuint samples) {
-    if (look->tricks_off & LOOK_CORNERS) {
+    const float work = quality_first_half(look->quality.of[QUALITY_BLUR]);
+    if ((look->tricks_off & LOOK_CORNERS) || work <= 0) {
         return;
     }
     glBindVertexArray(C.empty_vao);
     glr_unit_activate(UNIT_PICTURE);
     glBindTexture(GL_TEXTURE_2D_MULTISAMPLE, samples);
     glr_unit_activate(UNIT_GLOW);
-    /* it is at its least when the group is half way down: others need the time more */
-    const float work = fmaxf(2 * look->quality.of[QUALITY_BLUR] - 1, 0);
     const float share = LEAST_SHARE + (MOST_SHARE - LEAST_SHARE) * work;
     const int32_t cols = (int32_t)((float)(C.width / 2) * share);
     const int32_t rows = (int32_t)((float)(C.height / 2) * share);
@@ -74,6 +74,8 @@ void glr_corners_draw(const LookScene *look, GLuint picture_fbo, GLuint samples)
     glBlendFunc(GL_ZERO, GL_SRC_COLOR);
     glr_program_use(PROGRAM_CORNERS, PASS_PICTURE);
     glUniform2f(glr_program_place(PROGRAM_CORNERS, "uFoundPx"), (float)cols, (float)rows);
+    /* PERF: it goes altogether when time is short, softly: its three passes cost 0.4 ms at the least */
+    glUniform1f(glr_program_place(PROGRAM_CORNERS, "uShade"), fminf(FADES_FROM * work, 1));
     glDrawArrays(GL_TRIANGLES, 0, 3);
     glDisable(GL_BLEND);
 }

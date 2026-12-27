@@ -96,8 +96,8 @@ static float shutter_share(const LookScene *look) {
     const bool is_cut = since_s <= 0 || since_s > CUT_S ||
                         vec3_len(vec3_sub(M.now.eye, M.before.eye)) > CUT_M;
     return is_cut ? 0
-                  : fminf(SHUTTER_S / since_s, MOST_SHUTTER) * look->quality.of[QUALITY_BLUR] *
-                        (1 - glr_through_figure());
+                  : fminf(SHUTTER_S / since_s, MOST_SHUTTER) * (1 - glr_through_figure()) *
+                        quality_second_half(look->quality.of[QUALITY_BLUR]);
 }
 
 GlrTarget glr_motion_input(void) {

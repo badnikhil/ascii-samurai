@@ -77,6 +77,7 @@ void main() {
 #else
 uniform sampler2DMS uPicture; // as it was drawn
 uniform sampler2D uGlow; // what FIND found: how open, how far off
+uniform float uShade;    // so much of the shade is laid on, 0..1
 const float SAME = 0.004;     // a neighbour that much nearer or farther, by the distance of the place, is something else
 void main() {
     ivec2 px = ivec2(gl_FragCoord.xy);
@@ -89,7 +90,7 @@ void main() {
     }
     // what shines by itself after dark, as lit paper, needs no light of the sky
     float shines = shade_rgb.w > 0.0 ? shade_rgb.w * smoothstep(0.15, 0.60, luminance(texelFetch(uPicture, px, 0).rgb)) : 0.0;
-    outColour = vec4(vec3(mix(open / sum, 1.0, shines)), 1.0);
+    outColour = vec4(vec3(mix(1.0, open / sum, uShade * (1.0 - shines))), 1.0);
 }
 #endif
 #endif
