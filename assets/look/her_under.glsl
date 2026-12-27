@@ -107,6 +107,7 @@ vec3 steel(vec3 normal, vec3 to_eye, inout vec3 colour, inout float tone, inout 
     return WARM * sum * mix(0.06, 3.0, keen * keen);
 }
 const float FACE_IN_SHADE = 0.05; // by eye
+const vec3 HAIR_IN_SHADE = vec3(0.012, 0.014, 0.021);
 const float BOUNCED_ON_HER = 2.5, BOUNCED_ON_FOLK = 1.5; // people stand brighter than the land in every light, so in this one too
 void main() {
 #ifndef WHOLE
@@ -233,6 +234,7 @@ void main() {
     if (vStuff == FACE || vStuff == EYE) hatless *= hatless * hatless * mix(0.01, 1.0, hat_leaves(vPos, key)); // nobody sees a face under it
     seen *= hatless;
     if (vStuff == FACE) seen = max(seen, FACE_IN_SHADE * colour); // dark signs, no hole
+    if (vStuff == HAIR || vStuff == HOOD) seen = max(seen, HAIR_IN_SHADE);
     seen += colour * bounced(vPos) * (is_folk(vStuff) ? BOUNCED_ON_FOLK : BOUNCED_ON_HER) * mix(0.35, 1.0, lit_rgb.w);
     // it comes from below, under the brim of her hat too
     seen += (colour + 0.02) * FIRELIGHT * 4.2 * fire.x * mix(0.40, 1.0, fold) * (vStuff == FACE || vStuff == EYE ? 0.35 : 1.0);

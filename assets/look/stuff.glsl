@@ -306,10 +306,10 @@ bool holds_snow(int stuff, vec3 pos) { // what flies in the wind or is polished 
 }
 float finer_of(int stuff) { return is_folk(stuff) || is_skin(stuff) ? 0.75 : is_robe(stuff) ? 0.85 : stuff == BLADE ? 1.0 : is_bandit(stuff) ? (stuff == BANDIT_STEEL || stuff == BANDIT_GRIP ? 0.40 : 0.55) : stuff == SCARF || stuff == HAIR || stuff == TAIL ? 0.75 : stuff == HAT ? 1.0 : stuff == TABI || stuff == SHOE ? 0.60 : 1.0; }
 float ground_of(int stuff, float light) {
-    if (is_skin(stuff)) return 0.20;
+    if (is_skin(stuff)) return 0.11;
     if (stuff == HAIR || stuff == TAIL || stuff == BANDIT_HAIR) return 0.25;
     if (is_robe(stuff)) return mix(0.11, 0.28, smoothstep(0.15, 0.95, light)); // close silk: its folds are seen between the signs
-    if (stuff == BLADE) return 0.20;
+    if (stuff == BLADE) return 0.08;
     if (stuff == BANDIT_STEEL || stuff == BANDIT_LACQUER || stuff == BANDIT_MASK) return 0.80;
     if (is_folk(stuff) || is_bandit(stuff)) return mix(0.22, 0.52, smoothstep(0.15, 0.80, light)); // closed cloth: its folds are seen between the signs
     if (stuff == TABI) return mix(0.22, 0.42, smoothstep(0.15, 0.85, light));
@@ -351,7 +351,7 @@ bool is_hat_ring(vec2 cell) { return int(cell.y) % 3 == 2; }
 // moves and the light goes over it. What falls has signs that fall with it: rows of x and = read as knitting.
 float glyph_for(int stuff, vec2 cell, int part) {
     if (stuff == HAT) return is_hat_ring(cell) ? 29.0 : (int(cell.x) + int(cell.y) & 1) == 0 ? 15.0 : 60.0; // = and / backslash: plaited
-    if (stuff == BLADE) return one_of(FOUR(92, 15, 92, 1), hash_at(ivec2(cell), 77u)); // | / | !
+    if (stuff == BLADE) return one_of(FOUR(15, 92, 60, 1), hash_at(ivec2(cell), 77u)); // / | backslash !
     if (is_robe(stuff) || is_bandit_cloth(stuff)) return (int(cell.x) + int(cell.y) & 3) < 2 ? 15.0 : 60.0; // the plait: strokes that lean one way and the other
     uint seed = hash_at(ivec2(cell) + ivec2(0, part * 512), 77u);
     const float FALLING[8] = float[](15.0, 60.0, 1.0, 8.0, 9.0, 73.0, 17.0, 92.0); // / \ ! ( ) i 1 |
@@ -361,5 +361,6 @@ float glyph_for(int stuff, vec2 cell, int part) {
     if (stuff == SCARF) return (int(cell.x) + int(cell.y) & 7) == 0 ? 8.0 : 15.0; // ( /
     if (stuff == SASH || stuff == SHOE || stuff == TABI) return (seed & 3u) == 0u ? 13.0 : 29.0; // - =
     if (is_cloth(stuff) || stuff == HAIR || stuff == TAIL || stuff == BANDIT_STEEL || stuff == BANDIT_HAIR || stuff == FOLK_HAIR || stuff == FOLK_WHITE_HAIR) return FALLING[seed & 7u];
+    if (is_skin(stuff)) return one_of(FOUR(29, 11, 94, 88), seed); // = + ~ x
     return is_smooth(stuff) || stuff == HOOD || stuff == FOLK_WOOD ? SMOOTH[seed & 7u] : ROUGH[seed & 7u];
 }

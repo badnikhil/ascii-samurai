@@ -112,7 +112,7 @@ Sheet letters(vec3 weave, float tall_m, vec2 dWx, vec2 dWy) {
         glyph = snow_sign(hash_at(ivec2(cell), 31u));
         light = vec4(mix(vec3(0.55, 0.66, 0.90), vec3(0.95, 0.98, 1.05), lit_rgb.w) * mix(0.75, 1.0, light.a), 1.0);
     }
-    return Sheet(light.rgb, glyph_ink(glyph, (q - cell - 0.5) / vec2(1.0, 1.08) + 0.5, dx, dy, light.a));
+    return Sheet(light.rgb, glyph_ink(glyph, (q - cell - 0.5) / vec2(1.0, vStuff == BLADE ? 0.82 : 1.08) + 0.5, dx, dy, light.a));
 }
 void main() {
 #ifndef WHOLE
@@ -153,6 +153,7 @@ void main() {
     if (is_robe(vStuff)) { float lit = smoothstep(0.18, 0.60, light.a) * mix(1.0, smoothstep(0.55, 1.0, horizon.w), lit_rgb.w); light.rgb *= mix(mix(1.0, 1.5, lit), 1.0, near); sheet.colour *= mix(mix(1.1, 1.7, lit), 1.0, near); } // white silk: from afar it is she who is seen first
     float dark = 1.0 - water_there(form);
     vec3 seen = (has(FILL) ? light.rgb * dark * ground_of(vStuff, light.a * dark) * (1.0 - 0.5 * by_bolt()) : vec3(0.0));
+    seen /= 1.0 + 2.0 * luminance(seen); // where all the light of a lamp falls the signs still stand out
     // where one colour meets another the border goes straight through the letters
     vec3 other = normalize(sheet.colour + 1e-3) - normalize(light.rgb + 1e-3);
     if (dot(other, other) > 0.10 && dark > 0.95) sheet.colour = light.rgb;
@@ -174,7 +175,7 @@ void main() {
         float there = form_at(px + LIT[i]).z;
         rim = max(rim, smoothstep(0.06, 0.16, there - form.z));
     }
-    if (has(RIM) && vStuff != HAIR && vStuff != TAIL) seen += (light.rgb * 0.5 + mix(vec3(0.16, 0.21, 0.30), vec3(0.24, 0.21, 0.16), lit_rgb.w)) * rim * smoothstep(0.05, 0.35, light.a) * mix(1.7, 1.0, near) * (0.55 + 0.45 * horizon.w) * (is_folk(vStuff) ? 0.35 : 1.0);
+    if (has(RIM) && vStuff != HAIR && vStuff != TAIL && vStuff != BLADE) seen += (light.rgb * 0.5 + mix(vec3(0.16, 0.21, 0.30), vec3(0.24, 0.21, 0.16), lit_rgb.w)) * rim * smoothstep(0.05, 0.35, light.a) * mix(1.7, 1.0, near) * (0.55 + 0.45 * horizon.w) * (is_folk(vStuff) ? 0.35 : 1.0);
     seen *= min(1.0, (is_steel(vStuff) ? 3.6 : mix(2.2, 1.35, shade_rgb.w)) / max(max(seen.r, max(seen.g, seen.b)), 1e-3)); // all of it, or orange light on white silk is cut to white. The glow begins at 2.3
     float glows = min(luminance(glow_rgb.rgb) / 0.030, 1.0);
     if (has(RIM) && glows > 0.0 && !is_folk(vStuff) && vStuff != EYE) { // a low sun burns along her edge on its side, and the sky there after it
@@ -187,7 +188,7 @@ void main() {
             edge += there.w < NOBODY ? 1.0 / 3.0 : 0.6 * smoothstep(0.10, 0.25, there.z - form.z) / 3.0;
         }
         if (edge > 0.0) {
-            edge *= glows * (vStuff == SHEATH || vStuff == HILT || vStuff == BLADE ? 0.12 : 1.0) * smoothstep(-0.80, 0.10, dot(to_sun.xyz, fwd.xyz));
+            edge *= glows * (vStuff == BLADE ? 0.0 : vStuff == SHEATH || vStuff == HILT ? 0.12 : 1.0) * smoothstep(-0.80, 0.10, dot(to_sun.xyz, fwd.xyz));
             if (distance(to_light.xyz, to_sun.xyz) < 0.01) edge *= lit_at(vPos + to_light.xyz * 2.0, to_light.xyz, false);
             seen = mix(seen, vec3(2.15, 0.72, 0.13) * mix(vec3(1.0), light.rgb / max(max(light.r, max(light.g, light.b)), 1e-3), 0.25), edge);
         }
