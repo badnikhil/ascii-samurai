@@ -170,6 +170,14 @@ float sign_of_net(int k, vec2 px, float deep_m, float size_m, float share, float
     bool is_bold = chance(own, 24u) < glare;
     return ink_at(one_of(is_bold ? FOUR(3, 32, 24, 10) : FOUR(14, 26, 94, 13), own >> 8), in_) * near * is_there * mix(faint, 1.0, glare); // # @ 8 * or . : ~ -
 }
+// The light of the mist would lie over the ground as one colour: it lies on signs there. 1 on average, or not the ground
+float ground_signs(vec2 px, float here_m) {
+    vec3 at = eye.xyz + way_through(px) * here_m;
+    if (here_m > REACH_M || abs(at.z - height_at(at.xy)) > 0.05) return 1.0;
+    float px_m = here_m / screen.z;
+    vec2 place = to_world(at.xy), sign_ = strewn(vec2(0.86 * place.x - 0.51 * place.y, 0.51 * place.x + 0.86 * place.y), px_m, 0.060 * coarse_at(px_m), 2); // % : * ;
+    return mix(0.72, 1.25 + 0.55 * sign_.y, sign_.x);
+}
 void main() {
     vec2 px = gl_FragCoord.xy;
     float here_m = seen_m(uDepth, px);
@@ -181,7 +189,7 @@ void main() {
         // Glaring mist would be one flat colour: there its signs are bold and close, on a paper a step darker.
         float share = 0.10 + 0.45 * thick + 0.15 * glare, ink = 0.0;
         for (int k = 0; k < NETS; k++) ink = max(ink, sign_of_net(k, px, deep_m, size_m, share, glare));
-        mist.rgb *= mix(1.0, mix(mix(0.90, 0.50, glare), 2.4, ink), thick);
+        mist.rgb *= mix(1.0, mix(mix(0.90, 0.50, glare), 2.4, ink), thick) * ground_signs(px, here_m);
     }
     if (is_somebody(uHerForm, uDepth, px)) {
         float up_m = eye.z + here_m * way_through(px).z - her.z;
