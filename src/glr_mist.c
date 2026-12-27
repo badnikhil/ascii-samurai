@@ -64,7 +64,7 @@ void glr_mist_draw(const LookScene *look, GLuint picture_fbo) {
     if (look->mist <= 0 || (look->tricks_off & LOOK_MIST)) {
         return;
     }
-    const float quality = look->quality.of[QUALITY_BLUR];
+    const float quality = quality_first_half(look->quality.of[QUALITY_BLUR]);
     const float share = lerpf(LEAST_SHARE, 1, quality);
     const int32_t cols = (int32_t)((float)(M.width / SMALLER) * share);
     const int32_t rows = (int32_t)((float)(M.height / SMALLER) * share);

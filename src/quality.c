@@ -4,8 +4,9 @@
 
 #include "vec.h"
 
-#define BUSY 0.95f /* of the budget: from here on it saves */
-#define ROOM 0.82f /* below this it spends again; between the two nothing changes */
+/* of the budget: from here on it saves; single pictures take a tenth longer than the mean */
+#define BUSY 0.88f
+#define ROOM 0.74f /* below this it spends again; between the two nothing changes */
 #define SMOOTH_S 0.25f
 #define SPIKE 2.0f         /* budgets: a single picture counts for no more */
 #define SAVES_PER_S 1.5f   /* groups, when the work is over by FAR_OVER */

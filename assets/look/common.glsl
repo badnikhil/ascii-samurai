@@ -164,7 +164,8 @@ vec3 light_on(vec3 pos, vec3 normal, float open) {
     return direct.rgb * facing * lit + sky.rgb * open * mix(0.35, 1.0, above);
 }
 
-vec3 lamp_light(vec3 pos, vec3 normal), lamp_through(vec3 pos); // lamps.glsl
+vec3 lamp_light(vec3 pos, vec3 normal); // lamps.glsl
+vec3 lamp_through(vec3 pos);
 // 1 on the shore of the pond, less in the water
 float pond_at(vec2 xy) {
     if (pond.z <= 0.0) return 9.0;

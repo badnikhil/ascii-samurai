@@ -17,6 +17,7 @@
 #define LEVEL_LEAST 0.3f
 #define DRIPS_APART_M 0.09f /* as in rain.glsl */
 #define SEEN_FROM_MM_H 0.02f
+#define LEAST_KEPT 0.35f /* of the drops in the air and on the ground, when time is short */
 
 /* as in rain.glsl */
 typedef enum { VEIL, STREAKS, LANDING, FAR, DRIP, ON_HER, PASSING, FOOT, PARTS } Part;
@@ -200,7 +201,8 @@ static void draw_part(uint32_t program, Part part, int32_t count) {
 static void draw_tiles(uint32_t program, const LookScene *look, float share) {
     const float rate = look->rain->rate_mm_h;
     const float near = USUAL_M / vec3_len(vec3_sub(look->camera.eye, look->about));
-    const float signs = share * fminf(near < 1 ? near * near : powf(near, 1.5f), NEAR_MOST);
+    const float kept = lerpf(LEAST_KEPT, 1, look->quality.of[QUALITY_SMALL]);
+    const float signs = kept * share * fminf(near < 1 ? near * near : powf(near, 1.5f), NEAR_MOST);
     const float much = signs * fminf(powf(rate / DOWNPOUR_MM_H, MORE_SIGNS_POWER), 1.4f);
     /* looking level one sees through three times as much rain as from the usual camera: as many
      * signs as there would close the view like a wall */
@@ -218,7 +220,7 @@ static void draw_tiles(uint32_t program, const LookScene *look, float share) {
         glUniform4f(glGetUniformLocation(program, "uTile"), corner.x - look->origin.x,
                     corner.y - look->origin.y, TILE_M, (float)((ix & 255) + (iy & 255) * 256));
         draw_part(program, VEIL, (int32_t)(MOST[VEIL] * in_air));
-        draw_part(program, STREAKS, (int32_t)(MOST[STREAKS] * much * in_air / signs));
+        draw_part(program, STREAKS, (int32_t)(MOST[STREAKS] * kept * much * in_air / signs));
         draw_part(program, LANDING, (int32_t)(MOST[LANDING] * much));
         draw_part(program, FAR, (int32_t)(MOST[FAR] * hard * signs));
     }

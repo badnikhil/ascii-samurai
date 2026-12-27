@@ -82,7 +82,6 @@
     X(PFNGLRENDERBUFFERSTORAGEPROC, glRenderbufferStorage)                                         \
     X(PFNGLREADBUFFERPROC, glReadBuffer)                                                           \
     X(PFNGLGENBUFFERSPROC, glGenBuffers)                                                           \
-    X(PFNGLCOPYBUFFERSUBDATAPROC, glCopyBufferSubData)                                             \
     X(PFNGLBINDBUFFERPROC, glBindBuffer)                                                           \
     X(PFNGLBUFFERDATAPROC, glBufferData)                                                           \
     X(PFNGLBUFFERSUBDATAPROC, glBufferSubData)                                                     \
