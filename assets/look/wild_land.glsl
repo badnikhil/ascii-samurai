@@ -439,7 +439,8 @@ void main() {
     } else if (low.a <= 0.97) {
         if (!is_hidden) {
             float signs = yard.is_there ? 1.0 : kind_signs(place, px_m, kind);
-            if (kind == EARTH || kind == MUD || kind == TRODDEN) signs = mix(0.70, signs, mix(0.60, 0.85, lit_rgb.w)) * mix(0.67, 0.85, lit_rgb.w); // soil is dull
+            if (kind == EARTH || kind == MUD || kind == TRODDEN) signs = mix(0.60, signs, mix(0.85, 0.95, lit_rgb.w)) * mix(0.70, 0.85, lit_rgb.w); // soil is dull
+            signs *= mix(1.0, 1.4 * signs, 4.0 * lit.not_shaded * (1.0 - lit.not_shaded)); // the soft edge of a shadow is in the signs, not between them
             vec2 at = xy + origin.xy; // a carpet of straw: it ends in tongues and islands, not along a line
             float frayed = 0.5 * sin(at.x * 2.3 + 1.7 * sin(at.y * 1.9)) + 0.3 * sin(at.y * 4.1 + 1.5 * sin(at.x * 3.7)) + 0.2 * sin(at.x * 8.3 + 2.0 * sin(at.y * 6.1));
             float fallen = texture(uFallen, (at + 0.5) / vec2(textureSize(uFallen, 0))).r;
