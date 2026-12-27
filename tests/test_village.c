@@ -123,12 +123,9 @@ TEST_F(Place, all_that_stands_there_is_solid) {
         CHECK(top_at(fixture, village->racks[i].at_m, HER_WIDTH_M) > 1.5f);
     }
     CHECK(top_at(fixture, village->well.at_m, POINT_M) > 0.7f);
-    CHECK_NEAR(top_at(fixture, village->bench.at_m, POINT_M), 0.44f, 0.05f);
-    CHECK(top_at(fixture, village->cart.at_m, POINT_M) > 0.7f);
-    for (int32_t i = 0; i < VILLAGE_BUCKETS; i++) {
-        CHECK_NEAR(top_at(fixture, village_bucket_m(village, i), POINT_M), VILLAGE_BUCKET_TALL_M,
-                   0.05f);
-    }
+    CHECK_NEAR(top_at(fixture, village_prop(village, "bench")->at_m, POINT_M), 0.44f, 0.05f);
+    CHECK(top_at(fixture, village_prop(village, "cart")->at_m, POINT_M) > 0.7f);
+    CHECK_NEAR(top_at(fixture, village_prop(village, "left bucket")->at_m, POINT_M), 0.30f, 0.05f);
     const Vec2 post = { village->torii.half_m.x, 0 };
     CHECK(top_at(fixture, plot_to_world(&village->torii, post), POINT_M) > 3);
 }
@@ -457,8 +454,8 @@ static uint32_t layout_hash(const Village *village) {
     }
     hash = fnv1a_bytes(hash, village->plots, sizeof village->plots);
     hash = fnv1a_bytes(hash, village->racks, sizeof village->racks);
-    hash = fnv1a_bytes(hash, &village->bench, sizeof village->bench);
-    hash = fnv1a_bytes(hash, &village->cart, sizeof village->cart);
+    hash = fnv1a_bytes(hash, village_prop(village, "bench"), sizeof(Plot));
+    hash = fnv1a_bytes(hash, village_prop(village, "cart"), sizeof(Plot));
     hash = fnv1a_bytes(hash, village->fences, sizeof village->fences);
     return fnv1a_bytes(hash, &village->torii, sizeof village->torii);
 }

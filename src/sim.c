@@ -22,6 +22,7 @@
 #include "sim_lantern.h"
 #include "sim_koi.h"
 #include "sim_whet.h"
+#include "sim_wood.h"
 #include "sim_house.h"
 
 #define STILL_MPS 0.05f     /* of a stone in a pond */
@@ -290,6 +291,7 @@ void sim_step(Sim *sim, const Input *in) {
     fires_step(&sim->fires, sim->rain.rate_mm_h, SIM_DT_S);
     /* 13 objects */
     sim_skim_step(sim);
+    sim_wood_step(sim);
     /* 14 particles */
     clippings_step(&sim->clippings, &sim->wind, &sim->terrain, SIM_DT_S);
     fireflies_live(sim);
@@ -392,9 +394,10 @@ uint32_t sim_hash(const Sim *sim) {
         /* 15 light sources */
     };
     /* clang-format on */
-    /* 3 lightning, 12 fire and 15 light sources: only when there are any, so that older hashes stand */
-    const uint32_t hash =
-        storm_hash(sim_horse_hash(sim, fnv1a_bytes(FNV1A_OFFSET_BASIS, parts, sizeof parts)), &sim->storm);
+    /* 3 lightning, 12 fire, 13 wood, 15 lamps, the horse: only when there are any, so that older
+     * hashes stand */
+    const uint32_t base = sim_horse_hash(sim, fnv1a_bytes(FNV1A_OFFSET_BASIS, parts, sizeof parts));
+    const uint32_t hash = wood_hash(&sim->wood, storm_hash(base, &sim->storm));
     return lamp_orders_hash(fires_hash(hash, &sim->fires), &sim->lamp_orders);
 }
 

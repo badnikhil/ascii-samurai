@@ -1,5 +1,5 @@
 /* look_blow_letters: the letters that a blow leaves in the picture: how large they are, and how one
- * is added. Shared by the files of look_blow alone. */
+ * is added. For the files of look_blow and for look_wood. */
 #ifndef LOOK_BLOW_LETTERS_H
 #define LOOK_BLOW_LETTERS_H
 #include "hash.h"

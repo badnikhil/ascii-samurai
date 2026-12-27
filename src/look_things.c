@@ -1,6 +1,7 @@
 #include "look_things.h"
 
 #include "look_scene.h"
+#include "look_wood.h"
 #include "sim.h"
 
 #define THING_REACH_M 120.0f /* solid things farther from her than this are not drawn */
@@ -14,6 +15,7 @@ static void add_wall(LookScene *look, const Shape *shape);
 static void add_ball(LookScene *look, Vec3 centre, float radius_m, uint8_t stuff);
 
 void look_things_collect(LookScene *look, const LookFrom *from) {
+    look_wood_collect(&look->village, &from->sim->wood, from->alpha);
     if (from->dress) { /* its colliders are the things of the set */
         return;
     }

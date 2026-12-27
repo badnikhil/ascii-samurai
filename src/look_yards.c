@@ -55,7 +55,7 @@ static void lay_way(const Survey *s, const VillageWays *ways, int32_t from, int3
                     float often);
 static Vec2 beyond_the_gate(const Village *village);
 static void lay_carts_way(const Survey *s, const Village *village, const VillageWays *ways,
-                          int32_t gate);
+                          int32_t gate, Vec2 cart_m);
 static float patch_amount(const void *thing, Vec2 at_m);
 static float drip_amount(const void *thing, Vec2 at_m);
 static float stretch_amount(const void *thing, Vec2 at_m);
@@ -178,8 +178,9 @@ static void lay_things(const Survey *s, const Village *village) {
     if (village->has_well) {
         lay_patch(s, DAMP, &(Patch){ village->well, 0.5f, 1.9f, 1 });
     }
-    if (village->has_cart) {
-        lay_patch(s, STRAW, &(Patch){ village->cart, 0.2f, 1.7f, 0.9f });
+    const Plot *cart = village_prop(village, "cart");
+    if (cart) {
+        lay_patch(s, STRAW, &(Patch){ *cart, 0.2f, 1.7f, 0.9f });
     }
     if (village->has_torii) {
         lay_patch(s, CREEPS, &(Patch){ village->torii, 0.1f, 0.8f, 0.6f });
@@ -248,8 +249,9 @@ static void lay_ways(const Survey *s, const Village *village, const VillageWays 
         const float far_m = vec2_len(vec2_sub(way.to, way.from));
         lay(s, WORN, way.from, far_m + WAY_REACH_M, stretch_amount, &way);
     }
-    if (village->has_cart) {
-        lay_carts_way(s, village, ways, gate);
+    const Plot *cart = village_prop(village, "cart");
+    if (cart) {
+        lay_carts_way(s, village, ways, gate, cart->at_m);
     }
 }
 
@@ -263,9 +265,9 @@ static Vec2 beyond_the_gate(const Village *village) {
 
 /* in through the gate to where it stands now, by the ways of the people, but in wide bends */
 static void lay_carts_way(const Survey *s, const Village *village, const VillageWays *ways,
-                          int32_t gate) {
-    Vec2 line[2][CART_LINE_MAX] = { { village->cart.at_m } };
-    int32_t count = 1, at = village_ways_nearest(ways, village->cart.at_m, gate, -1);
+                          int32_t gate, Vec2 cart_m) {
+    Vec2 line[2][CART_LINE_MAX] = { { cart_m } };
+    int32_t count = 1, at = village_ways_nearest(ways, cart_m, gate, -1);
     while (at != WAYS_NOWHERE && count < (CART_LINE_MAX >> CART_ROUNDINGS) - 2) {
         line[0][count++] = ways->node[at];
         at = at == gate ? WAYS_NOWHERE : ways->next[at][gate];

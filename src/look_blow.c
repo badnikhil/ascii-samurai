@@ -8,6 +8,7 @@
 #include "look_scene.h"
 #include "look_storm.h"
 #include "look_swim.h"
+#include "look_wood.h"
 #include "sim.h"
 
 #define ARC_ROWS_MAX 16
@@ -21,6 +22,7 @@
 #define ARC_HALO_LETTERS 3.5f /* the glow round it, half its size in letter heights */
 #define ARC_INNER_LIGHT 0.12f /* of the light at the tip */
 #define ARC_SALT 0xa4cu
+#define EDGE_LETTER 0.7f /* of the arc's: the line of light along the blade itself */
 #define SPARKS 900 /* of the hardest blow on stone */
 #define SPLINTERS 60 /* and on wood */
 #define SPARK_MPS 9.0f /* the fastest */
@@ -46,6 +48,7 @@ static float band_light(float row, float light, float inner);
 static int32_t every_nth(float seen);
 static void add_halo(LookScene *look, Vec3 at, float light);
 static void throw_sparks(LookScene *look, const BlowMark *mark, Vec3 from);
+static void add_edge(LookScene *look, const HeroSword *sword, float alpha);
 static void add_mark(LookScene *look, const BlowMark *mark, const BlowTrace *trace, float alpha);
 
 void look_blow_collect(LookScene *look, const Blow *blow, const Sim *sim, bool dims) {
@@ -57,11 +60,13 @@ void look_blow_collect(LookScene *look, const Blow *blow, const Sim *sim, bool d
     const float alpha = 1 - look->back_s / SIM_DT_S;
     look->blow.dim = dims ? blow_dim(blow, alpha) : 0;
     add_arc(look, blow, &sim->sword, alpha);
+    add_edge(look, &sim->sword, alpha);
     look_flash_add(look, sim);
     look_storm_add(look, sim);
     look_blow_add_catch(look, sim);
     look_swim_drops(look, sim);
     look_horse_letters(look, sim);
+    look_wood_add_blow(look, &sim->wood, alpha);
     for (int32_t i = 0; i < WORLD_DUST_MAX && i < sim->fight_world.dusts; i++) {
         look_blow_add_dust(look, &sim->fight_world.dust[i], (uint32_t)(i + KNOCKS_MAX), alpha);
     }
@@ -73,7 +78,7 @@ void look_blow_collect(LookScene *look, const Blow *blow, const Sim *sim, bool d
     }
     for (int32_t i = 0; i < blow->mark_count; i++) {
         const BlowTrace *trace = look_blow_trace(look, &blow->marks[i], i);
-        if (!trace->is_bare && !blow->marks[i].flies) {
+        if (!trace->is_bare && !blow->marks[i].flies && !blow->marks[i].is_board) {
             add_mark(look, &blow->marks[i], trace, alpha);
         }
         const Vec3 from = trace->count > 0 ? trace->at[trace->count / 2] : blow->marks[i].hit;
@@ -108,6 +113,26 @@ static void add_arc(LookScene *look, const Blow *blow, const HeroSword *sword, f
                 add_arc_column(look, &at, &next, nth);
             }
         }
+    }
+}
+
+/* The light on its edge while it cuts, where the blade is now: a line of letters along it. */
+static void add_edge(LookScene *look, const HeroSword *sword, float alpha) {
+    const ArcPlace now = arc_place(sword, 0, alpha, alpha);
+    const Vec3 way = vec3_sub(now.blade.tip, now.blade.base);
+    const float high_m = EDGE_LETTER * letter_height(look), long_m = vec3_len(way);
+    const int32_t count = now.light > 0 ? (int32_t)(long_m / (LETTER_BROAD * high_m)) : 0;
+    for (int32_t i = 0; i < count; i++) {
+        const float share = ((float)i + 0.5f) / (float)count;
+        const Vec3 pos = vec3_add(now.blade.base, vec3_scale(way, share));
+        const Vec3 to_eye = vec3_sub(look->camera.eye, pos);
+        const Vec3 over = vec3_norm(vec3_cross(to_eye, way));
+        add_letter(look, (BlowLetter){ .pos = pos,
+                                       .along = vec3_scale(way, 0.5f / (float)count),
+                                       .over = vec3_scale(over, 0.5f * high_m),
+                                       .light = sqrtf(now.light),
+                                       .white = 1,
+                                       .glyph = sign_of(TIP_SIGNS, hash2_u32(i, 1, ARC_SALT)) });
     }
 }
 

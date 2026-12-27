@@ -30,6 +30,9 @@ extern const SurfaceProps SURFACE_WOOD;
 extern const SurfaceProps SURFACE_BAMBOO; /* a hollow culm */
 extern const SurfaceProps SURFACE_STONE;
 
+/* thin dry boards; the share of what is solid that is wood: the rest is the air between them */
+SurfaceProps surface_of_boards(float wood);
+
 /* every point of the world is `props`, which must outlive the query */
 SurfaceQuery surface_uniform(const SurfaceProps *props);
 

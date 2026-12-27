@@ -1,0 +1,159 @@
+/* wood: the wooden props of the village that her blade cuts in two, where and as steeply as it went
+ * through them. What is still fast in the ground stays; the rest falls, tumbles and comes to lie,
+ * and can be cut again.
+ *
+ * wood.c        the blade: which thing it went through, and in what plane
+ * wood_split.c  the shape: a thing and a plane make two or more pieces
+ * wood_fall.c   the weight: how a piece falls. The pool of bodies.h has only balls and upright
+ *               capsules, which cannot tip over, so a piece has a step of its own.
+ *
+ * A piece is a number of boards and beams, each closed and convex, given by the faces that the
+ * picture draws. All places are metres from Wood.origin: at 400 m from the corner of the world a
+ * float is too coarse for the way that a piece falls in a short step. */
+#ifndef WOOD_H
+#define WOOD_H
+#include "blade_strike.h"
+#include "skeleton.h"
+#include "village_look.h"
+
+#define WOOD_PIECES_MAX 24 /* one more takes the place of the oldest */
+#define WOOD_FACES_MAX 96
+#define WOOD_CORNERS_MAX 64
+#define WOOD_BLOCKS_MAX 64
+#define WOOD_KNOCKS 8
+#define WOOD_BLOW_PLACES 16
+#define WOOD_FAST_M 0.2f /* what goes so deep into the ground is held by it */
+
+typedef struct { /* all p with dot(out, p) = off_m */
+    Vec3 out;    /* unit */
+    float off_m;
+} Plane;
+
+typedef struct {
+    Plane plane;
+    uint8_t solid; /* of which board or beam it is a side; those of one stand together */
+    bool is_fresh; /* made by a blade */
+} WoodSide;
+
+typedef struct {
+    /* its shape, along its own axes from the middle of its mass */
+    FacePart faces[WOOD_FACES_MAX];
+    int32_t face_count;
+    WoodSide sides[WOOD_FACES_MAX];
+    int32_t side_count;
+    Vec3 corners[WOOD_CORNERS_MAX];
+    int32_t corner_count;
+    float reach_m; /* no corner is farther out */
+    float mass_kg;
+    Vec3 turns[3]; /* the inverse of its moments of inertia: its spin is turns * momentum */
+    float wood;    /* as VillageProp.wood */
+
+    bool is_fast; /* in the ground: it never moves, it only shudders when it is struck, */
+    Vec3 tilts, tilt_rate; /* so far (rad, rad/s, as in rotation.h), and only for the eye, */
+    Vec3 foot;             /* about its foot */
+    bool is_asleep; /* it lies, until something near is cut */
+    Vec3 at, was_at;
+    BodyAxes axes, was_axes;
+    Vec3 vel_mps, momentum; /* the momentum of its turning, kg m^2 / s */
+    Vec3 rested_at;         /* it sleeps when it is still there after some time */
+    BodyAxes rested_axes;
+    int32_t still_steps, quiet_steps; /* the second: since it was last heard, */
+    float told_ns;                    /* and how hard that was */
+
+    ColliderId blocks[WOOD_BLOCKS_MAX]; /* what is solid of it for her, while it does not move */
+    int32_t block_count;
+} WoodPiece;
+
+typedef enum {
+    WOOD_BITE, /* the blade goes on through it, a step of it */
+    WOOD_CUT,  /* it is through */
+    WOOD_THUD, /* on the ground */
+    WOOD_KNOCK /* on wood */
+} WoodKnockKind;
+
+typedef struct { /* for the sound and the dust */
+    WoodKnockKind kind;
+    Vec3 at_m, to_m; /* in the world; THUD: it lies on the ground from here to there */
+    float hard;      /* BITE, CUT: joules; else the momentum that what it hit took, kg m/s */
+    int32_t steps;   /* since then */
+} WoodKnock;
+
+typedef struct { /* one blow on its way through one thing */
+    int32_t piece;               /* of Wood.pieces */
+    Vec3 at[WOOD_BLOW_PLACES];   /* in the world: where the blade came out of it */
+    Vec3 line[WOOD_BLOW_PLACES]; /* from Wood.origin: the same on the long middle of the thing */
+    Vec3 across;                 /* unit, level: from there to its front or back */
+    int32_t count;
+    Vec3 normals; /* the sum of the ways square to the blade and its way */
+    Vec3 blade_mps;
+    float energy_j; /* 0: there is no blow */
+    int32_t steps;  /* since it was last in it */
+    bool is_over;
+    bool stays; /* the line is still on it: a part of the thing stands fast */
+} WoodBlow;
+
+typedef struct {
+    Vec3 origin;
+    WoodPiece pieces[WOOD_PIECES_MAX]; /* the last ones: piece n is pieces[n % WOOD_PIECES_MAX] */
+    uint32_t made;
+    uint32_t props_gone; /* a bit for each prop of the village that is a piece, or several, now */
+    bool is_struck;      /* by a blade that cuts, in this step */
+    WoodBlow blow;
+    uint32_t knocked; /* so many so far: the last is knocks[(knocked - 1) % WOOD_KNOCKS] */
+    WoodKnock knocks[WOOD_KNOCKS];
+} Wood;
+
+typedef struct {
+    const Village *village;
+    const Terrain *terrain;
+    Colliders *colliders;
+    const BladeStrike *strike; /* of this step, or NULL */
+    Vec3 blade_mps;            /* of its tip */
+    const Vec3 *her;           /* where she stands, or NULL */
+} WoodAround;
+
+/* After the step of her sword. What was cut keeps its old shape in the colliders until something
+ * is added there. */
+void wood_step(Wood *wood, const WoodAround *around, float dt_s);
+uint32_t wood_hash(const Wood *wood, uint32_t hash);
+
+static inline int32_t wood_count(const Wood *wood) {
+    return wood->made < WOOD_PIECES_MAX ? (int32_t)wood->made : WOOD_PIECES_MAX;
+}
+/* from the piece's own axes to Wood.origin, and back */
+static inline Vec3 wood_from_piece(const WoodPiece *piece, Vec3 p) {
+    return vec3_add(piece->at, body_axes_vector(&piece->axes, p));
+}
+static inline Vec3 wood_along_piece(const WoodPiece *piece, Vec3 v) {
+    return (Vec3){ vec3_dot(piece->axes.fwd, v), vec3_dot(piece->axes.left, v),
+                   vec3_dot(piece->axes.up, v) };
+}
+static inline Vec3 wood_to_piece(const WoodPiece *piece, Vec3 p) {
+    return wood_along_piece(piece, vec3_sub(p, piece->at));
+}
+static inline float plane_over(const Plane *plane, Vec3 p) {
+    return vec3_dot(plane->out, p) - plane->off_m;
+}
+/* corner i of what is left of a face; the faces of boards and beams are parallelograms */
+static inline Vec3 face_part_corner(const FacePart *of, int32_t i) {
+    const Vec3 *c = of->face.corner;
+    return vec3_add(c[0], vec3_add(vec3_scale(vec3_sub(c[1], c[0]), of->part[i].x),
+                                   vec3_scale(vec3_sub(c[2], c[0]), of->part[i].y)));
+}
+
+/* for the files of this module */
+typedef struct { /* along the axes of the piece */
+    Plane plane;
+    const Vec3 *reached; /* where the blade was in it */
+    int32_t count;
+} WoodPlane;
+/* The pieces a cut leaves, where they are; at most `max`. Less than two: it holds together. */
+int32_t wood_split(const WoodPiece *from, const WoodPlane *cut, WoodPiece *out, int32_t max);
+/* After its faces are set: mass, middle, sides and corners. The middle becomes its `at`. */
+void wood_weigh(WoodPiece *piece);
+void wood_fall_step(Wood *wood, const WoodAround *around, float dt_s);
+void wood_tell(Wood *wood, const WoodKnock *knock);
+/* What lies is a floor of low posts for her; they are taken away when it moves again. */
+void wood_lay_blocks(const Wood *wood, WoodPiece *piece, const WoodAround *around);
+void wood_take_blocks(WoodPiece *piece, Colliders *colliders);
+#endif

@@ -33,6 +33,16 @@ const SurfaceProps SURFACE_STONE = { .friction = 0.65f,
                                      .restitution = 0.83f,
                                      .rolling_resistance = 0.02f };
 
+/* Tearing pine apart takes 1.1 kJ/m^2. A blade that goes in as a wedge and splits a thin board of
+ * cedar needs little more: CHOSEN, so that one good blow parts a signboard. */
+#define BOARDS_CUT_J_PER_M2 1.5e3f
+
+SurfaceProps surface_of_boards(float wood) {
+    SurfaceProps boards = SURFACE_WOOD;
+    boards.cut_j_per_m2 = wood * BOARDS_CUT_J_PER_M2;
+    return boards;
+}
+
 static const uint8_t UNIFORM_MATERIAL_ID = 0;
 
 SurfaceQuery surface_uniform(const SurfaceProps *props) {
