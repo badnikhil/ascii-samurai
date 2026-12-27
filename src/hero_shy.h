@@ -18,7 +18,8 @@ typedef struct {
     bool leads_gaze;   /* the gaze of the gait is hers, not a take's */
 } HeroShy;
 
-/* calls: she looks up at her raised blade. may: she stands on her feet and nothing else has her hands; her: the ground under her */
+/* may: she stands on her feet and nothing else has her hands; calls: she looks up at her raised
+ * blade; her: the ground under her */
 void hero_shy_feel(HeroShy *shy, GrassFireHeat heat, float rain_mm_h, bool may, bool calls,
                    Vec3 her, float dt_s);
 void hero_shy_look(HeroShy *shy, HeroGait *gait);

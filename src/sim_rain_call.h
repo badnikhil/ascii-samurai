@@ -1,6 +1,7 @@
-/* sim_rain_call: her power over the rain. She holds her sword up to the sky (ACT_CALL_RAIN): a gust comes, it thunders once in the clouds, they close over her and it pours. It rains on for a
- * while after she lowers the blade, then the weather that was before comes back. Lowered before a
- * drop has fallen, the clouds go again at once. */
+/* sim_rain_call: her power over the rain. She holds her sword up to the sky (ACT_CALL_RAIN): a gust
+ * comes, it thunders once in the clouds, they close over her and it pours. It rains on for a while
+ * after she lowers the blade, then the weather that was before comes back. Lowered before a drop
+ * has fallen, the clouds go again at once. */
 #ifndef SIM_RAIN_CALL_H
 #define SIM_RAIN_CALL_H
 #include <stdbool.h>
