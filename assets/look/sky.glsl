@@ -129,7 +129,7 @@ void star() {
     if (aLook.r < 180.0 && aLook.b < 220.0) magnitude -= 1.4;
     float above = max(uLevels.z - magnitude, 0.0);
     vec3 px = on_screen(way);
-    float shown = above / (above + 2.2) * smoothstep(0.0, 0.02, way.z);
+    float shown = above / (above + 2.2) * smoothstep(0.03, 0.18, way.z); // the haze over the land puts them out
     float open = 1.0 - coarse_at_px(px.xy).a;
     shown *= open * open * step(MOON_RAD, distance(way, uMoon.xyz));
     float shows = aStar.w + (uAgain > 0.0 ? 2.0 : 0.0); // the second ones are never the great ones

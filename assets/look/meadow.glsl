@@ -62,6 +62,7 @@ float stand_shade(vec2 xy, float up_m) {
 // Ink and gold: 1, 0, 0.6, with 420 blades on a tile (glr_grass.c).
 const float ARCHING = 0.33, SEED_HEADS = 0.22, GOLD = 0.0;
 const vec3 GOLDEN = vec3(1.42, 0.98, 0.38); // times a brightness
+const float GRASS_ENDS_M = 66.0; // from the eye: look_grass.c draws blades to 70
 // the colour of a meadow at a place of the world: soft areas some metres wide; w: how dense and light it is there
 vec4 meadow_at(vec2 at) {
     float broad = 0.5 + 0.28 * sin(at.x * 0.43 + 1.9 * sin(at.y * 0.27 + 0.6)) + 0.22 * sin(at.y * 0.61 + 1.6 * sin(at.x * 0.35));

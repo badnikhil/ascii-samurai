@@ -31,6 +31,9 @@ const float TILE_M = 2.0;
 const uint TUFTS = 49u; // on a tile; fewer blades make all of them thinner, and none is lost
 const float FAR_READ_M = 16.0, READ_M = 8.0; // from the eye: on this way the signs come out one by one
 const float MOON_ON_TIPS = 13.0; // by night the light is on the tips and the ground stays black
+// Seen flat and far one sees nothing but tips, and the field was a pale blue band: there they shine less, and at the end
+// of what is drawn the grass sinks into the dark land behind it.
+const float TIPS_MERGE_M = 12.0;
 const uint NET = 7u;    // squares along a side of the tile
 const float UP_TO_RAD = 0.95; // off upright: a storm lays it no flatter, or nothing would stand
 
@@ -187,7 +190,8 @@ void main() {
     float wave_light = gust_light(crest);
     vColour = colour * (on_grass(light, 0.80) * 1.25 + 0.12 * horizon.w) * wave_light * mix(1.0, counts.w != 0 ? 0.90 : 1.0, lit_rgb.w); // in the lane a step back by day
     vColour += luminance(colour) * lamps * 2.2; // green gives little of so red a light back, its wax and dry tips do
-    vTips = mix(colour, luminance(colour) * GOLDEN, max(GOLD, 0.30 * mix(1.0, 0.1 + 0.9 * smoothstep(0.60, 0.90, horizon.w), lit_rgb.w) + 0.50 * smoothstep(0.05, 0.45, (light.r - light.b) / max(light.r, 1e-3)))) * (light * mix(MOON_ON_TIPS, 2.5, lit_rgb.w) + 0.10 * horizon.w) * wave_light * mix(0.6, 1.0, unit(hash_u(seed ^ 0x62u)));
+    float merges = smoothstep(TIPS_MERGE_M, 2.5 * TIPS_MERGE_M, foot.w) * smoothstep(0.5, 0.15, -fwd.z), ends = smoothstep(GRASS_ENDS_M, 0.4 * GRASS_ENDS_M, foot.w);
+    vTips = mix(colour, luminance(colour) * GOLDEN, max(GOLD, 0.30 * mix(1.0, 0.1 + 0.9 * smoothstep(0.60, 0.90, horizon.w), lit_rgb.w) + 0.50 * smoothstep(0.05, 0.45, (light.r - light.b) / max(light.r, 1e-3)))) * (light * mix(MOON_ON_TIPS * mix(1.0, 0.25, merges), 2.5, lit_rgb.w) + 0.10 * horizon.w) * wave_light * mix(0.6, 1.0, unit(hash_u(seed ^ 0x62u)));
     vTips += luminance(colour) * 7.0 * west_on_tips() * open; // dry tips take the red of the west
     vec3 through = through_leaf(3.0 * colour, top, luminance(light), vec3(0.0)); // a meadow is all edges: against a low sun it burns
     vColour += 0.7 * through;
@@ -197,6 +201,9 @@ void main() {
         vTips = unit(hash_u(seed ^ 0x59u)) < 0.35 + 0.5 * load ? snow_light(light, open, vec3(0.0, 0.0, 1.0)) * 1.3 : luminance(vTips) * vec3(1.40, 1.05, 0.62);
     }
     if (is_cut) vTips = vec3(0.52, 0.62, 0.31) * (light + 0.05) * mix(0.35, 1.0, luck); // the inside of a stem, as the stubs of low_grass
+    float night_edge = mix(mix(0.15, 1.0, ends), 1.0, lit_rgb.w);
+    vColour *= night_edge;
+    vTips *= night_edge;
 }
 #else
 in vec2 vAt;

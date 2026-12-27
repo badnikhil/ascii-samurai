@@ -18,6 +18,7 @@ void main() {} // its depth is all: for the shadow maps
 in vec3 vPos;
 in float vUnder, vSnow;
 out vec4 outColour;
+const float FAR_BY_NIGHT = 0.45; // by eye: as dim as the last blades before it
 vec3 snow_over(vec3 seen, vec2 at, vec3 stage, float open, float mark, uint seed) { // at: a place of the world
     return vSnow <= 0.0 ? seen : mix(seen, snow_seen(snow_light(stage, open, vec3(0.0, 0.0, 1.0)), vec2(mark, unit(hash_u(seed)))), snow_white(vSnow, at));
 }
@@ -125,6 +126,12 @@ void main() {
         vec3 fall = (stage + lamps) * by_day + 0.16 * horizon.w;
         float dark = mix(1.0, 0.55, water.x) * (1.0 - band);
         vec3 seen = (soil + what * mark * (0.45 + 0.55 * unit(hash_u(kind)))) * fall * dark + gleam * (0.02 + 0.5 * mark);
+        float far_m = length(vPos - eye.xyz), by_grass = smoothstep(0.4 * GRASS_ENDS_M, GRASS_ENDS_M, far_m);
+        if (by_grass > 0.0) { // where no blades are drawn any more the meadow goes on as signs of the screen, up to the sky
+            vec2 cell = letter_cell(7.0);
+            vec3 meadow = meadow_at(patch_at).rgb * mix(FAR_BY_NIGHT, 1.0, lit_rgb.w) * (on_grass(stage, 0.80) + 0.12 * horizon.w);
+            seen = mix(seen, in_letters(meadow, LETTERS_MIST, gl_FragCoord.xy, cell), by_grass);
+        }
         outColour = vec4((BLACK + snow_over(seen, along, stage_unlit(vPos, normal, open_) + lamps, open_, snow_mark, seed)) * world_left(), 1.0);
         return;
     }
