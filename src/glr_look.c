@@ -13,6 +13,7 @@
 #include "glr_frame.h"
 #include "glr_glow.h"
 #include "glr_grass.h"
+#include "glr_hanging.h"
 #include "glr_lamps.h"
 #include "glr_land.h"
 #include "glr_leaves.h"
@@ -149,7 +150,7 @@ void glr_look_shutdown(void) {
         glr_glow_shutdown, glr_rays_shutdown, glr_sky_shade_shutdown, glr_rings_shutdown,
         glr_sky_shutdown, glr_through_shutdown, glr_fall_shutdown, glr_deer_shutdown,
         glr_corners_shutdown, glr_lens_shutdown, glr_motion_shutdown, glr_mist_shutdown,
-        glr_fire_shutdown,    glr_bounce_shutdown,
+        glr_fire_shutdown,    glr_bounce_shutdown, glr_hanging_shutdown,
     };
     for (size_t i = 0; i < sizeof ENDS / sizeof ENDS[0]; i++) {
         ENDS[i]();
@@ -202,20 +203,14 @@ static void buffers_init(void) {
     glr_mesh_init(&L.things);
     glr_mesh_init(&L.shore);
     glr_mesh_init(&L.set);
-    glr_grass_init();
-    glr_land_init();
-    glr_clippings_init();
-    glr_leaves_init();
-    glr_rain_init();
-    glr_snow_init();
-    glr_village_init();
-    glr_life_init();
-    glr_blow_init();
-    glr_bamboo_init();
-    glr_reeds_init();
-    glr_fall_init();
-    glr_deer_init();
-    glr_fire_init();
+    static void (*const BEGINS[])(void) = {
+        glr_grass_init, glr_land_init,    glr_clippings_init, glr_leaves_init, glr_rain_init,
+        glr_snow_init,  glr_village_init, glr_hanging_init,   glr_life_init,   glr_blow_init,
+        glr_bamboo_init, glr_reeds_init,  glr_fall_init,      glr_deer_init,   glr_fire_init,
+    };
+    for (size_t i = 0; i < sizeof BEGINS / sizeof BEGINS[0]; i++) {
+        BEGINS[i]();
+    }
     glBindVertexArray(L.empty_vao);
 }
 
@@ -242,6 +237,7 @@ static void upload(const LookScene *look) {
     glr_bamboo_upload(&look->bamboo);
     glr_trees_upload(&look->trees);
     glr_grass_upload(look);
+    glr_hanging_upload(&look->hangings);
 }
 
 /* What stands there for years; she and the men do not. */
@@ -275,6 +271,7 @@ static void draw_shadows(const LookScene *look) {
         glr_land_draw(look, pass);
         draw_bodies(look, pass);
         draw_village(look, pass);
+        glr_hanging_draw(&look->hangings, pass);
         glr_bamboo_draw(look, pass, L.work->blades);
         draw_tree_shadows(look, pass, i);
         if (pass == PASS_SHADOW_NEAR) { /* the other one is too coarse for them */
@@ -333,6 +330,7 @@ static void draw_picture(const LookScene *look) {
     draw_other_bodies(look, PASS_PICTURE);
     glr_deer_draw(look, PASS_PICTURE);
     draw_village(look, PASS_PICTURE);
+    glr_hanging_draw(&look->hangings, PASS_PICTURE);
     glr_bamboo_draw(look, PASS_PICTURE, L.work->blades);
     if (!is_off(look, LOOK_TREES)) {
         glr_trees_draw(&look->trees);

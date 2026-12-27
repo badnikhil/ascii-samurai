@@ -57,6 +57,7 @@ static void light_gate(Sim *sim) {
 void scene_island_land(Sim *sim) {
     grass_sow(&sim->grass, sim_land(sim)); /* on the island that sim_init has made */
     village_make(&sim->village, sim_land(sim), sim->seed);
+    village_hang_cloth(&sim->village, sim_land(sim));
     village_add_colliders(&sim->village, &sim->terrain, &sim->colliders);
     village_clear_grass(&sim->village, &sim->grass);
     const TreesPlan plan = { rng_stream_seed(sim->seed, RNG_STREAM_TREES),

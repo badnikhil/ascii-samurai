@@ -29,7 +29,6 @@ static void add_bench(Site3 *site);
 static void add_cart(Site3 *site);
 static void add_wheel(Site3 *site, float x, float y);
 static void add_torii(Site3 *site);
-static void add_paper_rope(Site3 *site, float half_m, float up_m);
 static void add_paper_lantern(Site3 *site, Vec3 hook);
 static void add_lantern_post(Site3 *site);
 
@@ -349,33 +348,8 @@ static void add_torii(Site3 *site) {
         add_beam(site, vec3_add(a, over), vec3_add(b, over), 0.165f, FACE_WOOD);
         add_beam(site, a, b, 0.14f, FACE_RED);
     }
-    add_paper_rope(site, half - 0.12f, tie - 0.10f);
     for (int32_t s = -1; s <= 1; s += 2) {
         add_paper_lantern(site, (Vec3){ (float)s * (half - 0.45f), 0, tie });
-    }
-}
-
-/* a rope of straw from post to post, and paper folded in zigzag on it: the mark of a holy place */
-static void add_paper_rope(Site3 *site, float half_m, float up_m) {
-    enum { PARTS = 14 };
-    const float y = -0.20f;
-    for (int32_t i = 0; i < PARTS; i++) {
-        const float u = 2 * (float)i / PARTS - 1, v = 2 * (float)(i + 1) / PARTS - 1;
-        const Vec3 a = { u * half_m, y, up_m - 0.24f * (1 - u * u) };
-        const Vec3 b = { v * half_m, y, up_m - 0.24f * (1 - v * v) };
-        add_beam(site, a, b, 0.045f, FACE_BUNDLE);
-        if (i % 4 == 2) {
-            const Vec3 at = { b.x, y - 0.05f, b.z - 0.05f };
-            for (int32_t fold = 0; fold < 2; fold++) {
-                const float x = at.x + 0.05f * (float)fold, z = at.z - 0.19f * (float)fold;
-                add_face(site,
-                         (Vec3[4]){ { x - 0.07f, at.y, z },
-                                    { x + 0.07f, at.y, z },
-                                    { x - 0.07f, at.y, z - 0.2f },
-                                    { x + 0.07f, at.y, z - 0.2f } },
-                         FACE_WHITE);
-            }
-        }
     }
 }
 

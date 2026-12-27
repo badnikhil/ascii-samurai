@@ -43,7 +43,8 @@
     TRICK(MIST, "mist")       /* in damp calm air: over water, in hollows, round lamps */         \
     TRICK(FIRE, "fire")       /* flames, embers, smoke, and the sparks of a blade */ \
     TRICK(BOUNCE, "bounce")   /* what is lit lights what is near it */                            \
-    TRICK(SKYLIGHT, "skylight") /* each place gets the colours of the sky that it sees */
+    TRICK(SKYLIGHT, "skylight") /* each place gets the colours of the sky that it sees */ \
+    TRICK(CLOTH, "cloth")     /* what hangs: door curtains, banners, washing, papers */
 
 /* how much of the 3D picture a card has to do; auto: light on a slow one */
 typedef enum { DETAIL_AUTO, DETAIL_FULL, DETAIL_LIGHT } LookDetail;
