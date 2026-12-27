@@ -44,9 +44,9 @@ vec3 snow_light(vec3 stage, float open, vec3 normal) {
     lamps = max(lamps, max(stage.r - stage.b, 0.0) * shade_rgb.w * (1.0 - to_light.w));
     return hour * white * mix(0.115, 0.50, lit_rgb.w) * mix(form, 1.0, to_light.w * lit_rgb.w) + vec3(0.30, 0.13, 0.035) * lamps + hour * of_sky * open * form;
 }
-// one closed soft white with small signs on it. mark: ink and a number of the sign
-vec3 snow_seen(vec3 light, vec2 mark) { return light * (0.66 + (0.30 + 0.42 * mark.y) * mark.x); }
+// one closed white with small signs on it. mark: ink and a number of the sign
+vec3 snow_seen(vec3 light, vec2 mark) { return light * (0.50 + (0.60 + 0.55 * mark.y) * mark.x); }
 // how much of a surface is white, by how deep it lies there: it thins out in tongues and islands. at: metres
 float snow_white(float deep, vec2 at) { return smoothstep(0.004, 0.012, deep - 0.026 * (0.6 * rough_at(at, 4.3) + 0.4 * rough_at(at, 0.9))); }
 // one sign of it, for what is written letter by letter; own: a number of the cell
-float snow_sign(uint own) { return one_of((own & 28u) == 0u ? FOUR(10, 11, 88, 10) : FOUR(94, 14, 26, 7), own); } // * + x and ~ . : '
+float snow_sign(uint own) { return one_of((own & 28u) == 0u ? FOUR(10, 11, 88, 10) : FOUR(94, 11, 26, 7), own); } // * + x and ~ + : '

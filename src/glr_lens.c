@@ -132,12 +132,13 @@ static float focus_m(const LookScene *look) {
     return fmaxf(vec3_dot(vec3_sub(sash, camera->eye), camera->fwd), ORBIT_NEAR_M);
 }
 
-/* The opening of the lens: focal length by f-number. It closes when pictures take too long, and
- * while she is seen through a roof: she would be blurred as the roof is. */
+/* The opening of the lens: focal length by f-number. It closes when pictures take too long,
+ * while she is seen through a roof (she would be blurred as the roof is), and in mist, which parts near
+ * from far by itself. */
 static float aperture_m(const LookScene *look) {
     const float focal_m = FILM_HIGH_M / (2 * look->camera.half_view);
     return focal_m / F_NUMBER * quality_second_half(look->quality.of[QUALITY_BLUR]) *
-           (1 - glr_through_figure());
+           (1 - glr_through_figure()) * fmaxf(1 - 3 * look->mist, 0);
 }
 
 static float px_at_1m(const LookScene *look) {

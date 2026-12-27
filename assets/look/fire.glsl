@@ -74,12 +74,16 @@ flat in float vGlyph;
 flat in float vNear;
 flat in vec3 vToFire;
 out vec4 outColour;
+const float PUFF_WIDE = 6.0; // of the letters of a soft puff
 void main() {
-    float ink = ink_at(max(vGlyph, 0.0), vec2(vOff.x, -vOff.y) * 0.5 + 0.5), round_ = max(1.0 - dot(vOff, vOff), 0.0);
+    float ink = ink_at(max(vGlyph, 0.0), vec2(vOff.x, -vOff.y) * 0.5 + 0.5);
     vec3 colour = vColour.rgb;
     if (vGlyph < 0.0) { // a ball of smoke is bright on the side of the fire
-        ink = round_ * round_;
-        colour *= 1.0 + 0.9 * dot(vec3(vOff, sqrt(round_)), vToFire);
+        vec2 cell = letter_cell(PUFF_WIDE), off = gl_FragCoord.xy - cell_middle(gl_FragCoord.xy, cell);
+        vec2 there = vOff - dFdx(vOff) * off.x - dFdy(vOff) * off.y; // in the middle of the cell
+        float round_ = max(1.0 - dot(there, there), 0.0);
+        ink = round_ * round_ * mix(PAPER_LIGHT, 3.0, letter_ink(round_, LETTERS_GLOW, off, cell));
+        colour *= 1.0 + 0.9 * dot(vec3(there, sqrt(round_)), vToFire);
     }
     if (vNear > 0.0) { // a dark red edge round the sign parts it from those behind it
         float round_it = smoothstep(0.02, 0.30, textureLod(uGlyphs, vec3(vec2(vOff.x, -vOff.y) * 0.5 + 0.5, vGlyph), 3.0).r) * 0.75 * vNear;

@@ -232,7 +232,7 @@ void main() {
     bool is_white = on > 0.0 && snow_white(on, to_world(vPos.xy)) > 0.5;
     if (is_white && is_roof) {
         const float STEP_M = 0.05;
-        vec2 here = roof_snow(vAt, on), aside = roof_snow(vAt + vec2(STEP_M, 0.0), on), below = roof_snow(vAt + vec2(0.0, STEP_M), on);
+        vec2 at_m = vAt + to_middle, here = roof_snow(at_m, on), aside = roof_snow(at_m + vec2(STEP_M, 0.0), on), below = roof_snow(at_m + vec2(0.0, STEP_M), on); // one light for each sign
         is_white = here.x > 0.0;
         normal = normalize(vNormal - (vAcross * (aside.y - here.y) + vDown * (below.y - here.y)) / STEP_M);
         slid = 1.0 - 0.6 * smoothstep(0.30, 0.0, -here.x); // bare straw in the shade of the slab beside it
@@ -256,7 +256,7 @@ void main() {
         return;
     }
     if (is_white) {
-        outColour = vec4(snow_seen(snow_light(stage_of(vPos + vNormal * 0.03, normal), 1.0, normal), vec2(ink, unit(hash_u(flake)))) * world_left(), 1.0);
+        outColour = vec4(snow_seen(snow_light(stage_of(middle + vNormal * 0.03, normal), 1.0, normal), vec2(ink, unit(hash_u(flake)))) * world_left(), 1.0);
         return;
     }
     // closed: the thing itself, dark, light above and darker at its sides

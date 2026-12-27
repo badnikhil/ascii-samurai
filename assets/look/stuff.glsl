@@ -304,15 +304,15 @@ bool holds_snow(int stuff, vec3 pos) { // what flies in the wind or is polished 
 }
 float finer_of(int stuff) { return is_skin(stuff) ? 0.50 : is_folk(stuff) ? 0.75 : is_robe(stuff) ? 0.85 : stuff == BLADE ? 0.40 : is_bandit(stuff) ? (stuff == BANDIT_STEEL || stuff == BANDIT_GRIP ? 0.40 : 0.55) : stuff == SCARF || stuff == HAIR || stuff == TAIL ? 0.75 : stuff == HAT ? 0.55 : stuff == TABI || stuff == SHOE ? 0.42 : 1.0; }
 float ground_of(int stuff, float light) {
-    if (is_skin(stuff)) return 0.86; // a closed skin
-    if (stuff == HAIR || stuff == TAIL || stuff == BANDIT_HAIR) return 0.70;
+    if (is_skin(stuff)) return 0.50;
+    if (stuff == HAIR || stuff == TAIL || stuff == BANDIT_HAIR) return 0.25;
     if (is_robe(stuff)) return mix(0.13, 0.44, smoothstep(0.15, 0.95, light)); // close silk: its folds are seen between the signs
     if (stuff == BLADE || stuff == BANDIT_STEEL || stuff == BANDIT_LACQUER || stuff == BANDIT_MASK) return 0.80;
     if (is_folk(stuff) || is_bandit(stuff)) return mix(0.22, 0.52, smoothstep(0.15, 0.80, light)); // closed cloth: its folds are seen between the signs
-    if (stuff == TABI) return mix(0.30, 0.72, smoothstep(0.15, 0.85, light)); // closely woven, hardly a sign on it
+    if (stuff == TABI) return mix(0.22, 0.42, smoothstep(0.15, 0.85, light));
     return mix(0.17, stuff == SCARF ? 0.50 : 0.34, smoothstep(0.25, 0.95, light));
 }
-float ink_of(int stuff, float light) { return stuff == TABI ? mix(0.8, 1.7, light) : is_robe(stuff) ? mix(1.10, 2.90, smoothstep(0.10, 0.85, light)) : is_skin(stuff) ? 1.16 : stuff == BLADE || stuff == BANDIT_STEEL || stuff == BANDIT_HAIR ? 1.4 : is_folk(stuff) || is_bandit(stuff) ? mix(1.2, 2.6, smoothstep(0.12, 0.50, light)) : stuff == HAIR || stuff == TAIL ? 1.7 : stuff == SCARF || stuff == SASH ? mix(1.2, 2.5, smoothstep(0.12, 0.80, light)) : stuff == HAT ? mix(0.5, 1.9, smoothstep(0.20, 1.0, light)) : mix(1.2, 4.6, smoothstep(0.12, 0.80, light)); }
+float ink_of(int stuff, float light) { return stuff == TABI ? mix(1.0, 2.2, light) : is_robe(stuff) ? mix(1.10, 2.90, smoothstep(0.10, 0.85, light)) : is_skin(stuff) ? 1.55 : stuff == BLADE || stuff == BANDIT_STEEL || stuff == BANDIT_HAIR ? 1.4 : is_folk(stuff) || is_bandit(stuff) ? mix(1.2, 2.6, smoothstep(0.12, 0.50, light)) : stuff == HAIR || stuff == TAIL ? 4.0 : stuff == SCARF || stuff == SASH ? mix(1.2, 2.5, smoothstep(0.12, 0.80, light)) : stuff == HAT ? mix(0.5, 1.9, smoothstep(0.20, 1.0, light)) : mix(1.2, 4.6, smoothstep(0.12, 0.80, light)); }
 // Letters of a row: by how long it is, in powers of two, so that the columns go on where the form gets narrow.
 bool is_woven(vec3 weave) { return abs(weave.z - CLOTH_WIDE_M) < 1e-3; }
 float cols_of(vec3 weave, float tall_m) { return is_woven(weave) ? CLOTH_WIDE_M / (0.50 * tall_m) : exp2(max(floor(log2(max(weave.z, 1e-3) / (0.48 * tall_m)) + 0.5), 0.0)); }

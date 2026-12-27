@@ -4,8 +4,8 @@
 #include "glr_textures.h"
 
 #define SMALLER 3        /* pixels of the picture to one of the mist, each way */
-#define LEAST_SHARE 0.6f /* of them each way, when time is short */
-#define STEPS_SHORT 12   /* along a line of sight, at most: when time is short */
+#define LEAST_SHARE 0.45f /* of them each way, when time is short */
+#define STEPS_SHORT 8    /* along a line of sight, at most: when time is short */
 #define STEPS_LONG 40    /* and when there is enough */
 
 /* the small pictures; FAR: how far off is what is seen there, made together with MARCHED */

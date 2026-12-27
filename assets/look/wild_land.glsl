@@ -338,8 +338,10 @@ vec3 snow_ground(vec2 place, float px_m, Lit lit, vec3 form) {
     vec3 normal = normalize(form - vec3(snow_high(place + vec2(STEP_M, 0.0)) - here, snow_high(place + vec2(0.0, STEP_M)) - here, 0.0) * 1.5 / STEP_M);
     vec2 roofs = shelter_at(vPos.xy); // what hides the sun of the day hides a part of the sky
     vec3 light = snow_light(stage_facing(lit, normal) * mix(1.0, mix(0.62, 1.0, roofs.x * roofs.y), 1.0 - 0.7 * to_light.w), lit.open * mix(0.55, 1.0, roofs.x * roofs.y), normal);
-    vec2 mark = strewn(vec2(dot(place, vec2(0.91, -0.42)), dot(place, vec2(0.42, 0.91))), px_m, 0.056 * coarse_at(px_m), SAND * 2 + 1);
-    mark.x *= smoothstep(0.0012, 0.0065, px_m); // close by quiet: a large . is a square. And a crystal here and there throws the light to the eye
+    vec2 at = vec2(dot(place, vec2(0.91, -0.42)), dot(place, vec2(0.42, 0.91))), mark = strewn(at, px_m, 0.056 * coarse_at(px_m), SAND * 2 + 1);
+    vec2 close = strewn(at + 0.37, px_m, 0.048 * coarse_at(px_m), SAND * 2); // fainter ones between them close the surface
+    if (close.x * 0.5 > mark.x) mark = close * vec2(0.5, 1.0);
+    mark.x *= smoothstep(0.0004, 0.0040, px_m); // close by quiet: a large . is a square. And a crystal here and there throws the light to the eye
     float glint = step(0.975, fract(mark.y * 91.7 + dot(eye.xy + origin.xy, vec2(0.37, 0.23)))) * mark.x * (1.0 - smoothstep(0.02, 0.05, px_m));
     // PERF: the ways are a tint of the snow: the earth itself drawn under them took a whole millisecond
     vec3 trodden = mix(vec3(1.0), vec3(0.50, 0.40, 0.33), 0.85 * snow_trodden(place - mod(origin.xy, 1024.0), place, vSnow));
@@ -434,12 +436,14 @@ void main() {
     vec3 seen = is_hidden ? vec3(0.0) : lit_ground(xy, place, yard.is_there ? TRODDEN : kind, yard.is_there ? 0.5 : -water.w, wet, lit, frays); // 0.5: no ruts of its own
     if (HAS_WATER && kind == WET_SAND) seen += 0.10 * sky_colour(normalize(vec3(way_in.xy, -way_in.z))) * smoothstep(0.30, 0.02, z - origin.w);
     if (is_wet) {
-        seen *= mix(1.0, nets(top, water.x), not_shaded);
+        seen *= mix(1.0, nets(top, water.x), not_shaded) * 1.5 * kind_signs(place, px_m, kind);
         seen = under_clouds(water_over(water, top, stone, not_shaded, seen, px_m, way_in), xy);
     } else if (low.a <= 0.97) {
         if (!is_hidden) {
             float signs = yard.is_there ? 1.0 : kind_signs(place, px_m, kind);
-            if (kind == EARTH || kind == MUD || kind == TRODDEN) signs = mix(0.70, signs, mix(0.60, 0.85, lit_rgb.w)) * mix(0.67, 0.85, lit_rgb.w); // soil is dull
+            if (kind == EARTH || kind == MUD || kind == TRODDEN) signs = mix(0.60, signs, mix(0.85, 0.95, lit_rgb.w)) * mix(0.70, 0.85, lit_rgb.w); // soil is dull
+            float level = luminance(seen) / 0.10, edge = 4.0 * lit.not_shaded * (1.0 - lit.not_shaded);
+            signs *= mix(1.0, 1.4 * signs, max(edge, smoothstep(0.5, 2.0, level))); // strong light and the soft edge of a shadow are in the signs, not between them
             vec2 at = xy + origin.xy; // a carpet of straw: it ends in tongues and islands, not along a line
             float frayed = 0.5 * sin(at.x * 2.3 + 1.7 * sin(at.y * 1.9)) + 0.3 * sin(at.y * 4.1 + 1.5 * sin(at.x * 3.7)) + 0.2 * sin(at.x * 8.3 + 2.0 * sin(at.y * 6.1));
             float fallen = texture(uFallen, (at + 0.5) / vec2(textureSize(uFallen, 0))).r;
