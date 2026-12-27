@@ -1,5 +1,6 @@
 #include "hero_pose.h"
 
+#include "hero_shape.h"
 #include "physics_constants.h"
 
 #define DEG (PI_F / 180)
@@ -14,8 +15,10 @@
 #define WALK_KNEE_GIVE_M 0.005f   /* a walking knee is never quite straight */
 #define HAKAMA_LOWER_M 0.025f     /* TASTE: walking as recorded, but on softer knees */
 #define BREATH_S 3.6f
-#define BREATH_LEAN 0.02f /* TASTE: the breast comes up with every breath */
-#define REST_EASES_IN_S 1.5f
+#define BREATH_LEAN 0.03f     /* TASTE: the breast comes up with every breath, */
+#define BREATH_LIFTS_M 0.012f /* and the shoulders with it */
+#define GLANCE_RAD 0.24f      /* TASTE: standing, she looks from one side to the other */
+#define GLANCE_S 9.0f
 #define TURN_SINK 0.11f    /* metres per radian: her knees give as she turns on them */
 #define HIPS_LEAD 0.35f    /* of what the breast does in a turn */
 #define RUN_LOWER_M 0.065f /* the hips as a running foot comes down, against standing */
@@ -59,6 +62,8 @@ static const ArmSwing PUSH_ARM = { -0.80f, 0, 2.60f, 0, 0.17f, 0.05f };
 static const ArmSwing RUN_ARM = { -0.30f, 0.66f, 1.35f, 0.35f, 0.26f, 0.42f };
 
 static void go_by_recorded(const HeroGait *gait, WalkMoment *swing);
+static float breath(const HeroGait *gait);
+static float glance_rad(const HeroGait *gait);
 static float vault_m(const BodyBuild *build, float step_m);
 static float bounce_m(float step_phase, Stride stride);
 static void pose_leg(HeroGait *gait, int32_t side);
@@ -96,8 +101,8 @@ void hero_pose_trunk(HeroGait *gait, Vec3 at, Stride stride) {
                          .sway_m = PELVIS_SWAY_M * over_left * walk };
     if (gait->walk) {
         go_by_recorded(gait, &swing);
-        const float breath = sinf(TAU_F * gait->stands_s / BREATH_S) * rest;
-        lean = vec2_add(lean, vec2_add(gait->sways, vec2_scale(facing, -BREATH_LEAN * breath)));
+        lean = vec2_add(lean, gait->sways);
+        lean = vec2_add(lean, vec2_scale(facing, -BREATH_LEAN * breath(gait)));
     }
     const Vec2 bow = vec2_scale(facing, tanf(stance->bow_rad));
     float roll = swing.pelvis_roll + REST_ROLL_RAD * rest;
@@ -112,7 +117,8 @@ void hero_pose_trunk(HeroGait *gait, Vec3 at, Stride stride) {
                             gait->heading_rad + chest_yaw, chest_roll);
 
     Vec3 head_up = { lean.x * HEAD_LEAN_SHARE + bow.x, lean.y * HEAD_LEAN_SHARE + bow.y, 1 };
-    const float looks = gait->heading_rad + gait->look_rad, back = tanf(gait->look_up_rad);
+    const float looks = gait->heading_rad + gait->look_rad + glance_rad(gait);
+    const float back = tanf(gait->look_up_rad);
     head_up.x -= back * cosf(looks);
     head_up.y -= back * sinf(looks);
     body->head = body_axes(head_up, looks, 0);
@@ -136,14 +142,27 @@ static void go_by_recorded(const HeroGait *gait, WalkMoment *swing) {
     swing->chest_roll = lerpf(swing->chest_roll, full * real.chest_roll, share);
     swing->sway_m = lerpf(swing->sway_m, full * real.sway_m, share);
     /* standing: with the sword in both hands she keeps stiller */
-    const WalkMoment idle = hero_rest_at(gait->walk, gait->stands_s);
-    const float eases_in = fminf(gait->stands_s / REST_EASES_IN_S, 1);
-    const float rests = (1 - full) * eases_in * (1 - 0.5f * gait->stance.steady);
+    const WalkMoment idle = hero_rest_at(gait->walk, gait->lives_s);
+    const float rests = (1 - full) * gait->settled * (1 - 0.5f * gait->stance.steady);
     swing->pelvis_yaw += rests * idle.pelvis_yaw + HIPS_LEAD * gait->leads_rad;
     swing->pelvis_roll += rests * idle.pelvis_roll;
     swing->chest_yaw += rests * idle.chest_yaw + gait->leads_rad;
     swing->chest_roll += rests * idle.chest_roll;
     swing->sway_m += rests * idle.sway_m;
+}
+
+/* -1 out .. 1 in; only who learnt from people breathes */
+static float breath(const HeroGait *gait) {
+    return gait->walk ? sinf(TAU_F * gait->lives_s / BREATH_S) * (1 - gait->vigour) : 0;
+}
+
+/* a look to one side, held, and to the other: eyes and head go in jumps, not evenly */
+static float glance_rad(const HeroGait *gait) {
+    if (!gait->walk) {
+        return 0;
+    }
+    const float to_left = shape_smooth(-0.35f, 0.35f, sinf(TAU_F * gait->lives_s / GLANCE_S));
+    return GLANCE_RAD * (to_left - 0.5f) * gait->settled * (1 - gait->stance.steady);
 }
 
 Vec3 hero_pose_hip(const HeroGait *gait, int32_t side) {
@@ -235,7 +254,8 @@ static void pose_arm(HeroGait *gait, int32_t side) {
     arm_ways(gait, side, gait->phase, &upper, &fore);
     arm_ways(gait, side, gait->phase - HAND_LAGS, &then, &was);
     const Vec3 fingers = vec3_norm(vec3_sub(was, vec3_scale(chest->up, HAND_DROOPS)));
-    const Vec3 out = { 0, side_sign(side) * build->half_shoulders_m, build->shoulder_over_neck_m };
+    const float up_m = build->shoulder_over_neck_m + BREATH_LIFTS_M * breath(gait);
+    const Vec3 out = { 0, side_sign(side) * build->half_shoulders_m, up_m };
     Vec3 shoulder = vec3_add(body->joint[JOINT_NECK], body_axes_vector(chest, out));
     Vec3 elbow = vec3_add(shoulder, vec3_scale(upper, build->upper_arm_m));
     Vec3 wrist = vec3_add(elbow, vec3_scale(fore, build->forearm_m));
@@ -261,11 +281,14 @@ static void arm_ways(const HeroGait *gait, int32_t side, float phase, Vec3 *uppe
     if (gait->walk) {
         const WalkMoment walks = hero_walk_at(gait->walk, phase),
                          runs = hero_run_at(gait->walk, phase);
-        const float share = gait->vigour * (1 - fminf(vec2_len(gait->strives), 1));
+        const WalkMoment idle = hero_rest_at(gait->walk, gait->lives_s);
         const Vec3 real_upper = vec3_lerp(walks.upper[side], runs.upper[side], gait->run),
                    real_fore = vec3_lerp(walks.fore[side], runs.fore[side], gait->run);
-        *upper = vec3_norm(vec3_lerp(*upper, body_axes_vector(chest, real_upper), share));
-        *fore = vec3_norm(vec3_lerp(*fore, body_axes_vector(chest, real_fore), share));
+        const Vec3 upper_now = vec3_lerp(idle.upper[side], real_upper, gait->vigour);
+        const Vec3 fore_now = vec3_lerp(idle.fore[side], real_fore, gait->vigour);
+        const float strives = fminf(vec2_len(gait->strives), 1);
+        *upper = vec3_norm(vec3_lerp(body_axes_vector(chest, upper_now), *upper, strives));
+        *fore = vec3_norm(vec3_lerp(body_axes_vector(chest, fore_now), *fore, strives));
     }
 }
 

@@ -82,7 +82,8 @@ typedef struct {
     float sink_m;   /* how much lower than the gait asks the hips are, for the feet to be reached */
     float sink_mps; /* and how fast they go down */
     /* only with `walk`: */
-    float stands_s;       /* since she stands */
+    float lives_s;        /* the clock of her breath and of what she does at rest */
+    float settled;        /* 0 on her way .. 1 come to rest */
     Vec2 sways, sways_ps; /* her trunk goes on as her feet stop, and swings back: tangents */
     float leads_rad;      /* the breast turns ahead of her feet */
     float hips_m;         /* their height above the motion's pos.z */

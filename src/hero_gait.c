@@ -32,6 +32,8 @@
 #define LEADS 0.5f
 #define LEADS_MAX 0.6f
 #define LEADS_EASE_S 0.09f
+#define SETTLES_EASE_S 0.6f
+#define SETS_OUT_EASE_S 0.15f
 #define WALK_DUTY 0.62f
 #define RUN_DUTY 0.35f
 /* The ground a running foot can stay on while the hips pass over it. It hardly grows with speed:
@@ -160,7 +162,7 @@ uint32_t hero_gait_hash(const HeroGait *gait) {
                             gait->hips_m,  gait->strives.x,   gait->strives.y,  gait->climb };
     const uint8_t flags = (uint8_t)(gait->running | gait->airborne << 1);
     if (gait->walk) {
-        const float lives[] = { gait->stands_s,   gait->sways.x,    gait->sways.y,
+        const float lives[] = { gait->lives_s,    gait->settled,    gait->sways.x,   gait->sways.y,
                                 gait->sways_ps.x, gait->sways_ps.y, gait->leads_rad };
         hash = fnv1a_bytes(hash, lives, sizeof lives);
     }
@@ -255,7 +257,10 @@ static void turn_to_face(HeroGait *gait, const GaitStep *now) {
  * behind, and the breast that turns before the hips do. */
 static void live_on(HeroGait *gait, const GaitStep *now) {
     const float dt_s = now->dt_s;
-    gait->stands_s = now->speed_mps < HERO_STILL_MPS ? gait->stands_s + dt_s : 0;
+    const bool stands = now->speed_mps < HERO_STILL_MPS;
+    gait->lives_s += dt_s;
+    gait->settled =
+        eased(gait->settled, stands, dt_s / (stands ? SETTLES_EASE_S : SETS_OUT_EASE_S));
     const Vec2 to = vec2_scale(gait->accel, -SWAY_PER_MPS2);
     const Vec2 pull = vec2_scale(vec2_sub(to, gait->sways), SWAY_PER_S * SWAY_PER_S);
     const Vec2 slows = vec2_scale(gait->sways_ps, 2 * SWAY_DAMPS * SWAY_PER_S);

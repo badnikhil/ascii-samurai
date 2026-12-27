@@ -12,8 +12,8 @@
 #define REACH_ROUNDS 4 /* pulls towards one shoulder, then the other */
 /* the elbows hang down and a little out when the arms are held out in front */
 static const Vec3 ELBOWS_TO = { 0, 0.45f, -1 };
-static const Vec3 ELBOW_RESTS = { -0.70f, 0.71f, 0 };
-#define RESTS_DOWN_M 0.34f /* her hand from the mouth of the sheath: by her hip, the arm hangs */
+static const Vec3 ELBOW_RESTS = { -0.70f, 0.45f, -0.55f };
+#define RESTS_UP_M 0.14f /* her idle hand from the mouth of the sheath: on the hilt she wears */
 
 typedef struct {
     Vec3 palm;    /* where it should be */
@@ -34,11 +34,11 @@ void hero_sword_put_hands(const HeroSword *sword, Skeleton *body) {
     move_arm(body, SIDE_RIGHT, (Grasp){ right, sword->channel[SWORD_RIGHT], 0 });
     if (on_hilt + on_mouth > 0) {
         const float share = on_mouth / (on_hilt + on_mouth);
-        /* as she draws it goes up to the mouth, where the thumb pushes the guard */
+        /* the right one takes the hilt: it goes down to the mouth and its thumb pushes the guard */
         const float rests =
-            sword->moves ? clampf(1 - sword->channel[SWORD_SHEATH_TURN], 0, 1) * share : 0;
+            sword->moves ? (1 - clampf(sword->channel[SWORD_RIGHT], 0, 1)) * share : 0;
         const Vec3 on_sheath =
-            vec3_add(sword->sheath.mouth, vec3_scale(sword->sheath.to_tip, rests * RESTS_DOWN_M));
+            vec3_add(sword->sheath.mouth, vec3_scale(sword->sheath.to_tip, -rests * RESTS_UP_M));
         const Vec3 palm = round_her(&body->chest, left, on_sheath, share);
         move_arm(body, SIDE_LEFT, (Grasp){ palm, on_hilt + on_mouth, rests });
     }

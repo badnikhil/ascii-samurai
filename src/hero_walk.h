@@ -37,6 +37,6 @@ WalkMoment hero_walk_at(const HeroWalk *walk, float phase); /* 0 .. 1 */
 WalkMoment hero_run_at(const HeroWalk *walk, float phase);
 WalkMoment hero_sweep_at(const HeroWalk *walk, float share); /* 0 its beginning .. 1 its end */
 WalkMoment hero_throw_at(const HeroWalk *walk, float time_s);
-/* standing, so long after she came to a stop; there and back again without an end */
-WalkMoment hero_rest_at(const HeroWalk *walk, float stands_s);
+/* standing; there and back again without an end */
+WalkMoment hero_rest_at(const HeroWalk *walk, float time_s);
 #endif

@@ -20,7 +20,7 @@
 #define HIPS_SWING 0.85f
 #define HIPS_RISE 0.55f
 #define REST_FROM_S 1.5f /* her first shift is not long after */
-#define REST_SWING 0.2f  /* she who was recorded shows it, as told to */
+#define REST_SWING 0.4f  /* she who was recorded shows it, as told to */
 
 #define FLOATS ((int32_t)(sizeof(WalkMoment) / sizeof(float)))
 
@@ -98,8 +98,8 @@ static WalkMoment stride_at(const WalkMoment *row, float phase) {
     return between(&row[i], &row[(i + 1) % WALK_MOMENTS], at - floorf(at));
 }
 
-WalkMoment hero_rest_at(const HeroWalk *walk, float stands_s) {
-    const float there = 1 - fabsf(1 - fmodf((stands_s + REST_FROM_S) / REST_LONG_S, 2));
+WalkMoment hero_rest_at(const HeroWalk *walk, float time_s) {
+    const float there = 1 - fabsf(1 - fmodf((time_s + REST_FROM_S) / REST_LONG_S, 2));
     return along_row(walk->rest, REST_MOMENTS, there);
 }
 
