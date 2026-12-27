@@ -36,7 +36,7 @@ void main() {
         bank = max(bank, step(1.02, pond_at(there)) * step(0.2, tuft.r) * smoothstep(-0.05, 0.12, tuft.g * 2.55 - far * from.z / length(from.xy)));
     }
     vec3 mirror = mix(heaven, vec3(0.012, 0.045, 0.022) * (0.4 + 0.9 * luminance(lit_rgb.rgb)), bank * 0.85);
-    float net = is_puddle ? 1.0 : nets(vPos.xy, 0.4);
+    float net = is_puddle ? 1.0 : nets(centre, 0.4);
     float depth = 1.0 - smoothstep(0.35, 1.0, shore); // it is dark in the middle
     vec3 deep = vec3(0.0010, 0.0105, 0.0125) * mix(0.6, 1.5, direct.w) * mix(1.5, 0.75, depth) * net;
     vec3 streak = is_puddle ? lamps_mirrored(vec3(centre, vPos.z), 1.0) : vec3(0.0);
@@ -65,6 +65,7 @@ void main() {
     mud *= net;
     if (unit(hash_u(more)) < bottom * 0.8) { glyph = int[](79, 14, 79, 26)[more & 3u]; sign_ = mix(sign_, mud * 1.5, bottom); } // o . o :
     body = mix(body, mud * 0.16, bottom * 0.7);
+    sign_ = max(sign_, 1.8 * body); // it can be read on any water
 
     // stars stand still in the picture, as far things do; the swell puts them out and lights them again
     const float SKY_CELLS = 40.0; // to a way as long as the eye is high
