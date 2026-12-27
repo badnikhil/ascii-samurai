@@ -197,8 +197,11 @@ static void take_things(const HeroSeiza *seiza, const SeizaHer *her) {
     for (int32_t side = 0; side < SIDE_COUNT; side++) {
         const Vec3 way =
             vec3_norm(vec3_sub(holds[side], body->joint[joint_of(JOINT_SHOULDER, side)]));
-        const ArmGoal on_thing = { vec3_sub(holds[side], vec3_scale(way, HOLDS_AT_M[side])), way,
-                                   body_axes_vector(&body->chest, BENDS[side]), has[side] };
+        const Vec3 wrist = vec3_sub(holds[side], vec3_scale(way, HOLDS_AT_M[side]));
+        const ArmGoal on_thing = { .wrist = wrist,
+                                   .fingers = way,
+                                   .pole = body_axes_vector(&body->chest, BENDS[side]),
+                                   .share = has[side] };
         skeleton_reach(body, side, &on_thing);
         her->sit->hand[side].grips = has[side];
     }

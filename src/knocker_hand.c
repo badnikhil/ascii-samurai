@@ -59,7 +59,11 @@ void knocker_hand_reach(KnockerHand *hand, const WaterKnocker *knocker, Skeleton
     const Vec3 fingers = vec3_norm((Vec3){ palm.x - shoulder.x, palm.y - shoulder.y, 0 });
     const Vec3 elbow_to =
         body_axes_vector(&body->chest, (Vec3){ -0.5f, 0.7f * side_sign(hand->side), -0.4f });
-    const ArmGoal goal = { vec3_sub(palm, vec3_scale(fingers, PALM_M)), fingers, elbow_to, share };
+    const ArmGoal goal = { .wrist = vec3_sub(palm, vec3_scale(fingers, PALM_M)),
+                           .fingers = fingers,
+                           .pole = elbow_to,
+                           .share = share,
+                           .palm = { 0, 0, -1 } };
     skeleton_reach(body, hand->side, &goal);
     const Vec3 wrist = joint[joint_of(JOINT_WRIST, hand->side)];
     const Vec3 really = vec3_add(wrist, vec3_scale(fingers, PALM_M));

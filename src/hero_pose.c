@@ -239,6 +239,7 @@ static void pose_arm(HeroGait *gait, int32_t side) {
     Vec3 shoulder = vec3_add(body->joint[JOINT_NECK], body_axes_vector(chest, out));
     Vec3 elbow = vec3_add(shoulder, vec3_scale(upper, build->upper_arm_m));
     Vec3 wrist = vec3_add(elbow, vec3_scale(fore, build->forearm_m));
+    body->hand[side].share = 0;
     body->joint[joint_of(JOINT_SHOULDER, side)] = shoulder;
     body->joint[joint_of(JOINT_ELBOW, side)] = elbow;
     body->joint[joint_of(JOINT_WRIST, side)] = wrist;

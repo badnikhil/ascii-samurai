@@ -36,6 +36,7 @@ static void hold_arms_off(BodyPose *pose, const HeroFigure *her, const KatanaPla
 static void turn_arm(BodyPose *pose, int32_t side, Vec3 turn);
 static void hold_arm_off_sword(BodyPose *pose, const KatanaPlace *katana, float free);
 static HandPose hand_pose(const HeroFigure *her, const BodyPose *pose, int32_t side, float alpha);
+static HandLaid hand_laid(const Skeleton *body, Vec3 fingers, int32_t side, float alpha);
 
 /* Which order the parts come in is their number for good: cut_all and this go through them alike.
  */
@@ -214,7 +215,7 @@ static HandPose hand_pose(const HeroFigure *her, const BodyPose *pose, int32_t s
                                 (1 - sword->left_busy)
                           : 0;
     const Vec3 to_tip = hero_sheath_at(sword, alpha).to_tip;
-    HandLaid laid = { .weight = 0 };
+    HandLaid laid = hand_laid(&her->gait->body, vec3_sub(tip, wrist), side, alpha);
     if (side == SIDE_RIGHT && her->thrown && her->thrown->state == KATANA_GRIPPED) {
         const Vec3 hilt = katana_at(her->thrown, alpha).axes.fwd;
         return (HandPose){ .elbow = pose->joint[JOINT_ELBOW + side],
@@ -237,4 +238,16 @@ static HandPose hand_pose(const HeroFigure *her, const BodyPose *pose, int32_t s
                        { vec3_add(fist, vec3_scale(to_tip, SHEATH_GRIP_M * on_mouth)),
                          vec3_scale(to_tip, -1), on_mouth },
                        laid };
+}
+
+/* on what it reached (skeleton_reach) */
+static HandLaid hand_laid(const Skeleton *body, Vec3 fingers, int32_t side, float alpha) {
+    const HandShape *was = &body->hand_prev[side], *is = &body->hand[side];
+    /* a palm that was nowhere yet, or is so no more, comes and goes as the other one looks */
+    const Vec3 palm = was->share <= 0   ? is->palm
+                      : is->share <= 0 ? was->palm
+                                       : vec3_lerp(was->palm, is->palm, alpha);
+    return (HandLaid){ .axes = body_axes_from(vec3_cross(palm, fingers), palm),
+                       .weight = lerpf(was->share, is->share, alpha),
+                       .cups = lerpf(was->cups, is->cups, alpha) };
 }

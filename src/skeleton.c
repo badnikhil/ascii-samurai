@@ -75,6 +75,7 @@ BodyBuild body_build_scaled(const BodyBuild *build, float times) {
 
 void skeleton_begin_step(Skeleton *s) {
     memcpy(s->prev, s->joint, sizeof s->prev);
+    memcpy(s->hand_prev, s->hand, sizeof s->hand_prev);
     s->head_prev = s->head;
 }
 
@@ -156,6 +157,9 @@ void skeleton_reach(Skeleton *body, int32_t side, const ArmGoal *goal) {
     *elbow = limb_middle_joint(*shoulder, *wrist, (LimbLengths){ UPPER_ARM_M, FOREARM_M },
                                vec3_lerp(bent, vec3_norm(goal->pole), first));
     *hand = vec3_add(*wrist, vec3_scale(vec3_norm(fingers), HAND_M));
+    if (vec3_dot(goal->palm, goal->palm) > 0) {
+        body->hand[side] = (HandShape){ goal->palm, goal->cups, share };
+    }
 }
 
 Vec3 skeleton_com(const Skeleton *s) {

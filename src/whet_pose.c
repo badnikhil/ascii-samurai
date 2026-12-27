@@ -414,7 +414,8 @@ static float pose_arm(const Reach *reach, int32_t side, float grip, Skeleton *bo
     const Vec3 round = { 0.40f, 0.85f, 0.05f };
     const Vec3 pole = body_axes_vector(
         &body->chest, side == SIDE_LEFT ? vec3_lerp(round, hangs, near) : hangs);
-    skeleton_reach(body, side, &(ArmGoal){ wrist, fingers, pole, 1 });
+    skeleton_reach(body, side,
+                   &(ArmGoal){ .wrist = wrist, .fingers = fingers, .pole = pole, .share = 1 });
     return vec3_len(vec3_sub(wrist, body->joint[joint_of(JOINT_WRIST, side)]));
 }
 

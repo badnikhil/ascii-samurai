@@ -17,11 +17,16 @@ typedef struct { /* floats only. Angles as in body_axes, against the way she goe
 #define REST_MOMENTS 96
 #define REST_LONG_S 12.0f
 #define SWEEP_MOMENTS 24
+#define THROW_MOMENTS 128
+#define THROW_LONG_S 2.6f /* as recorded; the hand is fastest at THROW_LEAVES_S */
+#define THROW_LEAVES_S 1.43f
+#define THROW_WOUND_S 0.80f /* and farthest back */
 
 typedef struct {
     WalkMoment at[WALK_MOMENTS], run[WALK_MOMENTS]; /* of the run only the arms are used */
     WalkMoment rest[REST_MOMENTS]; /* standing, over REST_LONG_S: her weight goes from leg to leg */
     WalkMoment sweep[SWEEP_MOMENTS]; /* a hand goes along a wall from before her out to her right */
+    WalkMoment thrown[THROW_MOMENTS]; /* from the side, over THROW_LONG_S */
     Clip kneel; /* from her feet down on her right knee, and up again */
 } HeroWalk;
 
@@ -31,6 +36,7 @@ void hero_walk_forget(HeroWalk *walk); /* NULL is allowed */
 WalkMoment hero_walk_at(const HeroWalk *walk, float phase); /* 0 .. 1 */
 WalkMoment hero_run_at(const HeroWalk *walk, float phase);
 WalkMoment hero_sweep_at(const HeroWalk *walk, float share); /* 0 its beginning .. 1 its end */
+WalkMoment hero_throw_at(const HeroWalk *walk, float time_s);
 /* standing, so long after she came to a stop; there and back again without an end */
 WalkMoment hero_rest_at(const HeroWalk *walk, float stands_s);
 #endif

@@ -1,10 +1,13 @@
 #include "sim_house.h"
 
 #define APPROACH_MPS 1.1f
-#define PALM_M (0.5f * HAND_M)
+/* bent into the hollow of the door her finger tips are so far from the wrist */
+#define TIPS_AHEAD_M 0.135f
+#define TIPS_OFF_PALM_M 0.055f
+#define HOOKED 1.0f
 #define LEANS 0.07f
 
-static WalkMoment sweep_of(const Sim *sim);
+static Vec3 way_of(Vec3 a, float of_a, Vec3 b, float of_b, float up);
 
 static bool has_free_hands(const Sim *sim) {
     return sim->sword.move == MOVE_SHEATHED;
@@ -65,34 +68,36 @@ void sim_house_pose(Sim *sim) {
     }
     Skeleton *body = &sim->gait.body;
     const int32_t side = house_hand_side(house);
-    const Vec3 from = body->joint[joint_of(JOINT_SHOULDER, side)], grip = house_grip(house);
-    /* the fingers lie in the hollow: they point up and to the door */
+    const Vec3 grip = house_grip(house);
+    /* Away from her she pushes it with the tips of her fingers, the palm to the door; back to her
+     * she draws it with them, the thumb up. */
     const Vec3 to_door = { 0, house->from_inside ? -1.0f : 1.0f, 0 };
-    const Vec3 fingers = vec3_norm(vec3_add(vec3_scale(to_door, 0.55f),
-                                            vec3_add(vec3_scale(vec3_norm(vec3_sub(grip, from)),
-                                                                0.6f),
-                                                     (Vec3){ 0, 0, 0.55f })));
-    const Vec3 upper = sweep_of(sim).upper[SIDE_RIGHT];
-    const Vec3 elbow = { upper.x, -side_sign(side) * upper.y, upper.z };
+    const Vec3 goes = { house->opens ? -1.0f : 1.0f, 0, 0 };
+    const Vec3 fingers = house->opens ? vec3_norm(way_of(to_door, 0.45f, goes, 0.75f, 0.30f))
+                                      : vec3_norm(way_of(to_door, 0.85f, goes, 0, 0.35f));
+    const Vec3 looks = house->opens ? to_door : goes;
+    const Vec3 palm = vec3_norm(vec3_sub(looks, vec3_scale(fingers, vec3_dot(looks, fingers))));
+    const Vec3 wrist = vec3_sub(vec3_sub(grip, vec3_scale(fingers, TIPS_AHEAD_M)),
+                                vec3_scale(palm, TIPS_OFF_PALM_M));
+    /* the hollow is lower than her elbow: that hangs, and the sleeve from it */
+    const Vec3 elbow = { -0.5f, 0.35f * side_sign(side), -0.8f };
     skeleton_reach(body, side,
-                   &(ArmGoal){ vec3_sub(grip, vec3_scale(fingers, PALM_M)), fingers,
-                               body_axes_vector(&body->chest, elbow), house->hand });
+                   &(ArmGoal){ wrist, fingers, body_axes_vector(&body->chest, elbow), house->hand,
+                               palm, HOOKED });
     sim->sword.left_busy = side == SIDE_LEFT ? house->hand : 0;
 }
 
-/* as recorded of a right hand; without the clips a still trunk and a hanging elbow */
-static WalkMoment sweep_of(const Sim *sim) {
-    if (!sim->walk) {
-        return (WalkMoment){ .upper = { [SIDE_RIGHT] = { -0.2f, -0.35f, -1 } } };
-    }
-    return hero_sweep_at(sim->walk, house_hand_way(&sim->house));
+static Vec3 way_of(Vec3 a, float of_a, Vec3 b, float of_b, float up) {
+    return vec3_add(vec3_add(vec3_scale(a, of_a), vec3_scale(b, of_b)), (Vec3){ 0, 0, up });
 }
 
 /* her trunk goes with the hand that slides the door */
 void sim_house_lean(const Sim *sim, HeroStance *stance) {
     const Dwelling *house = &sim->house;
     if (house->hand > 0) {
-        const WalkMoment sweep = sweep_of(sim);
+        /* recorded of a right hand; without the clips her trunk keeps still */
+        const WalkMoment sweep =
+            sim->walk ? hero_sweep_at(sim->walk, house_hand_way(house)) : (WalkMoment){ 0 };
         const float share = -side_sign(house_hand_side(house)) * house->hand;
         stance->chest_rad += sweep.chest_yaw * share;
         stance->pelvis_rad += sweep.pelvis_yaw * share;

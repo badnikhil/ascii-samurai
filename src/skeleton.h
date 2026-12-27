@@ -70,8 +70,15 @@ typedef struct { /* unit vectors at right angles */
     Vec3 fwd, left, up;
 } BodyAxes;
 
+typedef struct { /* what a hand does on the thing it reached; the joints end in a line */
+    Vec3 palm;   /* unit: out of it, square to the fingers or nearly */
+    float cups;  /* 0 the fingers lie flat .. 1 bent round something */
+    float share; /* 0 it hangs loose .. 1 as said */
+} HandShape;
+
 typedef struct {
     Vec3 joint[JOINT_COUNT], prev[JOINT_COUNT];
+    HandShape hand[SIDE_COUNT], hand_prev[SIDE_COUNT];
     BodyAxes pelvis, chest, head; /* which way the parts of the trunk face */
     BodyAxes head_prev;           /* the joints do not tell which way it faces */
 } Skeleton;
@@ -122,6 +129,8 @@ typedef struct {
     Vec3 wrist, fingers; /* where the wrist belongs; the way the fingers point, unit */
     Vec3 pole;           /* the side her elbow bends to */
     float share;         /* 0 the arm stays as it is .. 1 it is there */
+    Vec3 palm;           /* as HandShape; 0: the hand stays loose */
+    float cups;
 } ArmGoal;
 /* Moves her arm from where it is towards the goal: round the shoulder, which goes first and gives a
  * little to an arm that stretches; the hand turns last. What is out of reach it points at. */

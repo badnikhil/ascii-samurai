@@ -9,6 +9,8 @@
 #define WALK_CLIP "assets/moves/recorded/her_walk_normal_loop_osuF1_B03_94-131.bvh"
 #define RUN_CLIP "assets/moves/recorded/her_run_loop_osuF1_C05_123-147.bvh"
 #define SWEEP_CLIP "assets/moves/recorded/sweep_aside_cmu1320_836-914.bvh"
+#define THROW_CLIP "assets/moves/recorded/throw_from_the_side_cmu11133_636-948.bvh"
+#define THROWS_LEFT_RAD 0.279f /* there: she throws so far to the left of the hips' mean way */
 #define KNEEL_CLIP "assets/moves/recorded/kneel_and_rise_cmu2303_12-690.bvh"
 #define RUN_STRIKES 0.12f /* the left foot comes down so far into that clip */
 #define REST_CLIP "assets/moves/recorded/her_stand_shift_weight_osuF1_A02_3-361.bvh"
@@ -34,9 +36,14 @@ HeroWalk *hero_walk_learn(void) {
     if (!walk || !learn(walk->at, WALK_MOMENTS, WALK_CLIP, 0) ||
         !learn(walk->run, WALK_MOMENTS, RUN_CLIP, RUN_STRIKES) ||
         !learn(walk->rest, REST_MOMENTS, REST_CLIP, 0) ||
-        !learn(walk->sweep, SWEEP_MOMENTS, SWEEP_CLIP, 0) || !clip_load(&walk->kneel, KNEEL_CLIP)) {
+        !learn(walk->sweep, SWEEP_MOMENTS, SWEEP_CLIP, 0) ||
+        !learn(walk->thrown, THROW_MOMENTS, THROW_CLIP, 0) || !clip_load(&walk->kneel, KNEEL_CLIP)) {
         free(walk);
         return NULL;
+    }
+    for (int32_t i = 0; i < THROW_MOMENTS; i++) {
+        walk->thrown[i].pelvis_yaw -= THROWS_LEFT_RAD;
+        walk->thrown[i].chest_yaw -= THROWS_LEFT_RAD;
     }
     quieten(walk->at, WALK_MOMENTS, false);
     quieten(walk->run, WALK_MOMENTS, false);
@@ -98,6 +105,10 @@ WalkMoment hero_rest_at(const HeroWalk *walk, float stands_s) {
 
 WalkMoment hero_sweep_at(const HeroWalk *walk, float share) {
     return along_row(walk->sweep, SWEEP_MOMENTS, clampf(share, 0, 1));
+}
+
+WalkMoment hero_throw_at(const HeroWalk *walk, float time_s) {
+    return along_row(walk->thrown, THROW_MOMENTS, clampf(time_s / THROW_LONG_S, 0, 1));
 }
 
 static WalkMoment along_row(const WalkMoment *row, int32_t count, float share) {
