@@ -1,5 +1,6 @@
 #include "glr_leaves.h"
 
+#include <math.h>
 #include <stddef.h>
 #include <string.h>
 
@@ -8,11 +9,12 @@
 #include "leaves.h"
 
 #define CORNERS 4
-#define FLOCK 10 /* petals drawn for each leaf that flies: leaves.glsl */
+#define FLOCK 10 /* petals drawn for each leaf that flies: leaves.glsl; */
+#define LEAST_FLOCK 5 /* when time is short */
 
 typedef struct {
     GLuint marks, vao;
-    int32_t flock; /* so many are drawn for each mark */
+    float flock; /* so many are drawn for each mark */
 } LeafBuffer;
 
 static struct {
@@ -21,7 +23,8 @@ static struct {
     uint32_t lying_changes;
 } V;
 
-static void buffer_init(LeafBuffer *buffer, int32_t flock);
+static void buffer_init(LeafBuffer *buffer, float flock);
+static void flock_set(LeafBuffer *buffer, float flock);
 static void draw(const LeafBuffer *buffer, const LeafMark *marks, int32_t count, bool is_new);
 
 void glr_leaves_init(void) {
@@ -46,6 +49,9 @@ void glr_leaves_draw(const LookScene *look) {
     glr_program_use(PROGRAM_LEAVES, PASS_PICTURE);
     glEnable(GL_SAMPLE_ALPHA_TO_COVERAGE);
     const bool is_new = V.lying_of != leaves || V.lying_changes != leaves->lying_changes;
+    /* the last petal of a flock grows bit by bit: leaves.glsl */
+    const float flock = lerpf(LEAST_FLOCK, FLOCK, look->quality.of[QUALITY_SMALL]);
+    flock_set(&V.flying, flock);
     draw(&V.lying, leaves->lying, leaves->lying_count, is_new);
     draw(&V.flying, leaves->shown, leaves->shown_count, false); /* the shadows have sent them */
     V.lying_of = leaves;
@@ -60,8 +66,7 @@ void glr_leaves_draw_shadows(const LookScene *look, LookPass pass) {
     }
 }
 
-static void buffer_init(LeafBuffer *buffer, int32_t flock) {
-    buffer->flock = flock;
+static void buffer_init(LeafBuffer *buffer, float flock) {
     glGenBuffers(1, &buffer->marks);
     glGenVertexArrays(1, &buffer->vao);
     glBindVertexArray(buffer->vao);
@@ -75,7 +80,15 @@ static void buffer_init(LeafBuffer *buffer, int32_t flock) {
 #undef FIELD
     for (GLuint i = 0; i < 4; i++) {
         glEnableVertexAttribArray(i);
-        glVertexAttribDivisor(i, (GLuint)flock);
+    }
+    flock_set(buffer, flock);
+}
+
+static void flock_set(LeafBuffer *buffer, float flock) {
+    buffer->flock = flock;
+    glBindVertexArray(buffer->vao);
+    for (GLuint i = 0; i < 4; i++) {
+        glVertexAttribDivisor(i, (GLuint)ceilf(flock));
     }
 }
 
@@ -88,6 +101,6 @@ static void draw(const LeafBuffer *buffer, const LeafMark *marks, int32_t count,
         glBindBuffer(GL_ARRAY_BUFFER, buffer->marks);
         glBufferData(GL_ARRAY_BUFFER, count * (GLsizeiptr)sizeof *marks, marks, GL_STREAM_DRAW);
     }
-    glUniform1i(glGetUniformLocation(glr_program(PROGRAM_LEAVES), "uFlock"), buffer->flock);
-    glDrawArraysInstanced(GL_TRIANGLE_STRIP, 0, CORNERS, count * buffer->flock);
+    glUniform1f(glGetUniformLocation(glr_program(PROGRAM_LEAVES), "uFlock"), buffer->flock);
+    glDrawArraysInstanced(GL_TRIANGLE_STRIP, 0, CORNERS, count * (int32_t)ceilf(buffer->flock));
 }

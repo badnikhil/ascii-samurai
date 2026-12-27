@@ -11,7 +11,7 @@ flat out vec3 vColour;
 flat out float vGlyph;
 flat out float vHalf;
 flat out float vBold; // how much thicker its letter is drawn: a petal is one bold sign
-uniform int uFlock; // so many petals are drawn for each one that flies
+uniform float uFlock; // so many petals are drawn for each one that flies; the last one may be small
 const vec3 FLOCK_M = vec3(2.6, 2.6, 1.8);
 const float LEAST_PX = 11.0; // smaller letters are dust
 
@@ -20,11 +20,11 @@ void main() {
     vec3 pos = aAt - origin.xyz, along = normalize(aAlong.xyz), normal = normalize(aNormal.xyz);
     bool is_petal = aLook.b > aLook.g; // of all leaves only they are pink
     float follows = 1.0;
-    int nth = gl_InstanceID % uFlock;
+    int nth = gl_InstanceID % int(ceil(uFlock));
     if (nth > 0) { // others that fly with it: each somewhere round it, tumbling its own way; they are gone before it lands
         uvec4 look = uvec4(aLook * 255.0 + 0.5); // the colour is as good as a name: its place in the list changes
         uint own = hash_u(hash_u(look.r | look.g << 8 | look.b << 16 | look.a << 24) + uint(nth)), more = hash_u(own);
-        follows = is_petal ? clamp((round(aAlong.w * 127.0) - 8.0) / 12.0, 0.0, 1.0) : 0.0; // LEAF_FREE
+        follows = is_petal ? clamp((round(aAlong.w * 127.0) - 8.0) / 12.0, 0.0, 1.0) * min(uFlock - float(nth), 1.0) : 0.0; // LEAF_FREE
         float drifts = screen.w * mix(0.5, 1.1, chance(own, 0u)) + 6.28 * chance(own, 8u);
         pos += FLOCK_M * (vec3(chance(own, 16u), chance(own, 24u), chance(more, 0u)) - vec3(0.5, 0.5, 0.2)) + 0.12 * vec3(sin(drifts), cos(1.3 * drifts), 0.4 * sin(2.0 * drifts));
         float turn = 6.28 * chance(more, 8u), roll = screen.w * mix(4.0, 9.0, chance(more, 16u)) + 6.28 * chance(more, 24u);
@@ -36,7 +36,7 @@ void main() {
     gl_Position = to_screen * vec4(pos, 1.0);
     vAt = vec2(0.0); vColour = vec3(0.0); vGlyph = 0.0; vHalf = 0.0; vBold = is_petal ? 0.20 : 0.0;
     // when time is short fewer lie there; those that go shrink first
-    float left = 1.0 - 8.0 * max(unit(hash_u(floatBitsToUint(aAt.x) ^ floatBitsToUint(aAt.y))) - mix(0.55, 1.13, quality[QUALITY_SMALL]), 0.0);
+    float left = 1.0 - 8.0 * max(unit(hash_u(floatBitsToUint(aAt.x) ^ floatBitsToUint(aAt.y))) - mix(0.42, 1.13, quality[QUALITY_SMALL]), 0.0);
     if (aAlong.w > 0.0) left = 1.0;
     left *= follows;
     if (left <= 0.0 || any(greaterThan(abs(gl_Position.xy), vec2(1.04 * gl_Position.w)))) { // most of them: no light for these

@@ -30,6 +30,9 @@
 #define BREEZE_MPS { 3.2f, 1.2f }
 #define GUST_FROM_M 12.0f
 #define LAWN_CM 9
+#define LAWN_FROM_M (-7.0f) /* thinner behind the first rows of trees */
+#define LAWN_TO_M 11.0f
+#define LAWN_COVER 75 /* PERF: thin: the petals lie over it */
 
 typedef struct { /* a row of trees: its line, where it begins, and how it leans to the water */
     Vec2 from_m;
@@ -70,11 +73,10 @@ static const Row ROWS[] = {
 #define PROP_FROM_TRUNK_M 1.5f
 
 #define LAMP_STRENGTH 4.0f /* it reaches up into the crowns */
-#define LANTERNS 11
-static const Vec2 LANTERNS_M[LANTERNS] = { { -26.6f, 7.5f },  { -20.6f, 4.35f }, { -14.8f, 7.5f },
-                                           { -10.7f, 4.45f }, { -5.9f, 7.55f },  { 1.6f, 4.35f },
-                                           { 8.4f, 7.5f },    { 15.0f, 4.35f },  { 21.5f, 7.5f },
-                                           { -7.2f, -4.4f },  { 4.5f, -4.4f } };
+#define LANTERNS 8 /* PERF: whatever a lamp may light asks each of them */
+static const Vec2 LANTERNS_M[LANTERNS] = { { -26.6f, 7.5f }, { -20.6f, 4.35f }, { -14.8f, 7.5f },
+                                           { -5.9f, 7.55f }, { 1.6f, 4.35f },   { 8.4f, 7.5f },
+                                           { 15.0f, 4.35f }, { -7.2f, -4.4f } };
 
 static void setup(Sim *sim);
 static bool tree_at(int32_t row, int32_t nth, Tree *out);
@@ -227,7 +229,8 @@ static void sow(Sim *sim, Vec2 middle) {
             continue;
         }
         grass->species[cell] = GRASS_ZOYSIA;
-        grass->cover[cell] = 140;
+        const bool is_near = at.y > LAWN_FROM_M && at.y < LAWN_TO_M;
+        grass->cover[cell] = is_near ? LAWN_COVER : LAWN_COVER / 2;
         grass->length_cm[cell] = grass->max_length_cm[cell] = LAWN_CM;
     }
     grass->is_sown = true;

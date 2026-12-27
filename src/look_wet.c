@@ -9,6 +9,7 @@
 #define CANAL_HALF_M 20.0f        /* is_canal in common.glsl */
 #define POND_UNDER_LAND_M 0.05f   /* WATER_M in common.glsl */
 
+static float pond_level_m(const LookScene *look);
 static LookWet wet_cell(uint32_t water, uint32_t cover);
 static uint32_t cover_over(const Grass *grass, int32_t ix, int32_t iy);
 static uint32_t cover_of(const Grass *grass, int32_t ix, int32_t iy);
@@ -17,7 +18,7 @@ static void round_off(LookWet *wet, int32_t stride);
 void look_wet_collect(LookScene *look, const Puddles *puddles, const Grass *grass) {
     const Vec4 pond = look->set.pond;
     const Vec2 her = { look->her.x, look->her.y };
-    look->mirror_m = pond.z > 0       ? look_pond_level_m(look)
+    look->mirror_m = pond.z > 0       ? pond_level_m(look)
                      : look->has_fresh ? look->fresh_m
                                        : terrain_height(look->terrain, her.x, her.y);
     look->is_wet = look->has_puddles = false;
@@ -43,11 +44,15 @@ void look_wet_collect(LookScene *look, const Puddles *puddles, const Grass *gras
     look->has_mirror = pond.z > 0 || look->has_puddles || look->has_fresh;
 }
 
-bool look_has_canal(const LookScene *look) {
-    return look->set.pond.z > CANAL_HALF_M;
+Canal look_canal(const LookScene *look) {
+    const Vec4 pond = look->set.pond;
+    return (Canal){ pond.z > CANAL_HALF_M,
+                    { look->set.at.x + pond.x, look->set.at.y + pond.y },
+                    { pond.z, pond.w },
+                    pond.z > 0 ? pond_level_m(look) : 0 };
 }
 
-float look_pond_level_m(const LookScene *look) {
+static float pond_level_m(const LookScene *look) {
     const LookSet *set = &look->set;
     return terrain_height(look->terrain, set->at.x + set->pond.x, set->at.y + set->pond.y) -
            POND_UNDER_LAND_M;

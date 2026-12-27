@@ -311,18 +311,18 @@ vec3 among_petals(vec3 stage) {
     float warm = smoothstep(0.0, 0.5, hue.r - hue.b); // of a warm light they keep more than of a blue one, most when the sun is low
     return mix(vec3(1.12, 0.93, 0.97), hue, mix(0.12, mix(0.36, 0.25, is_high), warm)) * mix(bright, full, 0.30);
 }
-const float LAMPS_IN_BLOOM = 0.30; // by eye: each petal hands the light on
+const float LAMPS_IN_BLOOM = 0.38; // by eye: each petal hands the light on
 // what a low sun behind a crown sends through its petals to the eye; edge: 0..1, how thin the cloud is there
 vec3 glows_through(vec3 pos, float edge) {
     return vec3(1.0, 0.60, 0.42) * 1.1 * sun_behind(pos) * smoothstep(0.45, 0.20, to_light.z) * mix(0.30, 1.0, edge);
 }
 // the light on a crown in bloom; the lamps shine through it
 vec3 bloom_there(vec3 pos, vec3 normal, float open) {
-    vec3 stage = among_petals(unlit_there(pos, normal, open)) * mix(vec3(0.13, 0.15, 0.38), vec3(1.0), smoothstep(0.6, 0.95, lit_rgb.w)); // blue by night
+    vec3 stage = among_petals(unlit_there(pos, normal, open)) * mix(vec3(0.18, 0.15, 0.35), vec3(1.0), smoothstep(0.6, 0.95, lit_rgb.w)); // blue by night
     if (shade_rgb.w <= 0.0) return stage;
     vec3 lamps = lamp_through(pos);
     float bright = luminance(lamps); // its square: a glow over each lamp and dark between them
-    return stage + LAMPS_IN_BLOOM * (1.0 - 0.8 * lit_rgb.w) * bright * mix(vec3(bright), lamps, 0.62);
+    return stage + LAMPS_IN_BLOOM * (1.0 - 0.8 * lit_rgb.w) * bright * mix(vec3(bright), lamps, 0.80);
 }
 // The top of each cloud of a crown has the sky, its lower rim hardly any light: `up` goes from -1 to 1 over it.
 float crown_light(float faces, float open) { return mix(0.38, 1.35, smoothstep(0.18, 0.88, faces)) * mix(0.80, 1.15, open); }

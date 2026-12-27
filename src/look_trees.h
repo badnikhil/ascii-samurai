@@ -52,6 +52,12 @@ typedef struct {
 MUST_CHECK bool look_trees_init(LookTrees *look);
 void look_trees_shutdown(LookTrees *look); /* safe on a zeroed one */
 
+typedef struct { /* water in which the trees stand mirrored */
+    bool is_there;
+    Vec2 middle_m, half_m;
+    float water_m; /* how high it lies */
+} Canal;
+
 typedef struct {
     const Trees *trees;
     const OrbitView *camera;
@@ -60,8 +66,7 @@ typedef struct {
     const WindField *wind;
     float aspect, alpha, time_s;
     float far_quality; /* 0..1, Quality.of[QUALITY_FAR] */
-    bool has_canal; /* the trees stand mirrored in it */
-    float water_m;  /* how high its water lies */
+    Canal canal;
     int32_t day_of_year;
 } TreesSeen;
 void look_trees_collect(LookTrees *look, const TreesSeen *seen);

@@ -41,6 +41,7 @@ float sun_through(sampler2DShadow map, sampler2D deep, mat4 to, vec3 pos, vec3 n
         if (gap > 0.0 && gap * SOFT_PER_M + 1.5 * texel_m > length(off)) { gaps += gap; found += 1.0; }
     }
     if (found == 0.0) return 1.0; // PERF: most of the land
+    if (found == float(finds)) return 0.0; // PERF: under a crown: whatever way one looks something is before the light
     float bamboo = textureLod(uFallen, (pos.xy + origin.xy + 0.5) / vec2(textureSize(uFallen, 0)), 0.0).r;
     float softest_m = mix(SOFTEST_M, SOFTEST_IN_GROVE_M, smoothstep(0.0, 0.2, bamboo));
     float soft_m = clamp(gaps / found * SOFT_PER_M, texel_m, max(softest_m * work, texel_m)), sum = 0.0;
