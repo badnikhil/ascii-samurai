@@ -238,7 +238,7 @@ flat in vec3 vTips;
 flat in float vNear, vPlume;
 out vec4 outColour;
 const float SLASH_LEANS = 0.43; // of the / in the font, rad
-const float SIGN_UNITS = 45.0; // of the font, from one sign of a blade to the next: a stroke has 37 of them
+const float SIGN_UNITS = 39.0; // of the font, from one sign of a blade to the next: a stroke has 37 of them, so they nearly touch
 float aside_at(float up_) {
     float curve = up_ * (1.0 - up_) * (vCurve.x + vCurve.y * up_); // close by: through the same places
     if (vNear >= 1.0) return curve;
@@ -298,8 +298,8 @@ void main() {
     if (ink < 0.1) discard;
     float up_ = clamp(middle + half_, 0.0, 1.0), rise = up_ * mix(0.75, 1.0, vRise); // one colour a sign
     vec3 seen = vGlyph < -1.5 ? vColour * (0.75 + 0.75 * up_)
-              : vColour * mix(0.10, 1.15, smoothstep(0.05, 0.85, rise)) + vTips * smoothstep(0.62, 1.0, rise);
-    seen /= 1.0 + mix(0.4, 1.6, lit_rgb.w) * luminance(seen); // or in the sun all far blades are one bright green
+              : vColour * mix(0.22, 1.15, smoothstep(0.0, 0.70, rise)) + vTips * 0.8 * smoothstep(0.25, 1.0, rise) * rise; // one colour that gets lighter to the tip: a light tip on a dark blade was a dash in the air
+    seen /= 1.0 + mix(0.4, 1.0, lit_rgb.w) * luminance(seen); // or in the sun all far blades are one bright green
     outColour = vec4((seen + BLACK) * world_left(), ink);
 }
 #endif
