@@ -26,9 +26,9 @@ static void begin(BambooSnow *on, Bamboo *bamboo, const Snow *snow);
 static void weigh(BambooSnow *on, Bamboo *bamboo, int32_t i, float dt_s);
 static void let_go(BambooSnow *on, const Bamboo *bamboo, int32_t i);
 
-bool bamboo_snow_init(BambooSnow *on, const Bamboo *bamboo) {
+bool bamboo_snow_init(BambooSnow *on) {
     memset(on, 0, sizeof *on);
-    on->load = calloc((size_t)bamboo->count + 1, sizeof *on->load);
+    on->load = calloc(BAMBOO_MAX, sizeof *on->load); /* a scene may add culms later */
     if (!on->load) {
         fprintf(stderr, "bamboo: out of memory\n");
     }

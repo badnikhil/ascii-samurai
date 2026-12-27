@@ -158,7 +158,7 @@ void skeleton_reach(Skeleton *body, int32_t side, const ArmGoal *goal) {
                                vec3_lerp(bent, vec3_norm(goal->pole), first));
     *hand = vec3_add(*wrist, vec3_scale(vec3_norm(fingers), HAND_M));
     if (vec3_dot(goal->palm, goal->palm) > 0) {
-        body->hand[side] = (HandShape){ goal->palm, goal->cups, share };
+        body->hand[side] = (HandShape){ goal->palm, goal->cups, share, goal->shuts };
     }
 }
 

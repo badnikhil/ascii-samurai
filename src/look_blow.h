@@ -39,6 +39,7 @@ typedef struct {        /* as blow.glsl reads it */
 #define BLOW_PRINT 11.0f   /* the same: pressed into the ground, darker than it */
 #define BLOW_FRESH 12.0f   /* the same: wood that is being cut */
 #define BLOW_SOIL 13.0f    /* the same: earth and chips, in the light of the hour */
+#define BLOW_CRUMB 14.0f   /* the same: dark earth, up to 0.9 more: torn grass, in the light of the hour */
 #define BLOW_HALO -1.0f    /* no sign: a soft light */
 #define BLOW_BODY -2.0f    /* no sign: the whole cell, dark light behind the letters of an image */
 

@@ -34,6 +34,7 @@ const float MOON_ON_TIPS = 13.0; // by night the light is on the tips and the gr
 // Seen flat and far one sees nothing but tips, and the field was a pale blue band: there they shine less, and at the end
 // of what is drawn the grass sinks into the dark land behind it.
 const float TIPS_MERGE_M = 12.0;
+const float LOW_BY_HORSE_M = 0.09; // so high the hooves are
 const uint NET = 7u;    // squares along a side of the tile
 const float UP_TO_RAD = 0.95; // off upright: a storm lays it no flatter, or nothing would stand
 
@@ -82,6 +83,16 @@ void main() {
         long_ = min(whole, tuft.g * 2.55 * (0.92 + 0.16 * unit(hash_u(seed ^ 0x96u))));
         is_cut = long_ < whole;
         if (is_cut) vRise = 1.0; // pale up to its end
+    }
+
+    if (horse.w > 0.0) { // tall blades between its running legs and the eye would hide them: none reaches up to that line
+        vec2 off = xy - horse.xy, to_eye = eye.xy - horse.xy;
+        float far = max(length(to_eye), 1.0);
+        to_eye /= far;
+        float ahead = dot(off, to_eye), before = smoothstep(-1.0, -0.4, ahead);
+        float under_line = LOW_BY_HORSE_M + max(ahead - 0.3, 0.0) * max(eye.z - horse.z, 0.0) / far;
+        float beside = smoothstep(2.6, 1.7, abs(dot(off, vec2(-to_eye.y, to_eye.x))));
+        long_ = mix(long_, min(long_, under_line * (0.5 + 0.6 * vRise)), before * beside * horse.w);
     }
 
     // which way: the wind of the simulation, the wave that runs through it, and its own

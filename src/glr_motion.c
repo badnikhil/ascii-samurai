@@ -3,6 +3,7 @@
 #include <math.h>
 #include <string.h>
 
+#include "glr_blow.h"
 #include "glr_gl.h"
 #include "glr_horse.h"
 #include "glr_programs.h"
@@ -16,7 +17,8 @@
 #define CUT_S 0.1f
 #define CUT_M 10.0f
 
-/* her way: that of people and the horse, in pixels since the picture before, and how near they are.
+/* her way: that of people and the horse, in pixels since the picture before, how near they are, and 1 where bits of
+ * earth fly before all of it.
  * streaks: of every pixel. fastest: the longest one near each tile of TILE_PX */
 typedef enum { SHARP, HER_WAY, STREAKS, FASTEST, TEXTURE_COUNT } MotionTexture;
 
@@ -135,6 +137,7 @@ static void draw_people(const LookScene *look, const GlrPeople *people) {
         glUniform4fv(glr_program_place(PROGRAM_HER_SPEED, "uScreenBefore"), 4, M.before.to_screen.m);
         glr_people_draw(look, people, PROGRAM_HER_SPEED, PASS_PICTURE);
     }
+    glr_blow_draw(glr_program(PROGRAM_BLOW_STILL), look);
     glDisable(GL_DEPTH_TEST);
 }
 

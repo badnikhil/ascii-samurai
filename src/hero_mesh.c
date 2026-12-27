@@ -228,7 +228,7 @@ static HandPose hand_pose(const HeroFigure *her, const BodyPose *pose, int32_t s
     if (hero_sit_hands(her->sit) > 0) {
         const SitHand hand = hero_sit_hand_at(her->sit, side, alpha);
         laid = (HandLaid){ hand.axes, hero_sit_hands(her->sit) * (1 - hand.grips), hand.two,
-                           hand.nips, hand.cups };
+                           hand.nips, hand.cups, 0 };
     }
     return (HandPose){ pose->joint[JOINT_ELBOW + side],
                        wrist,
@@ -249,5 +249,6 @@ static HandLaid hand_laid(const Skeleton *body, Vec3 fingers, int32_t side, floa
                                        : vec3_lerp(was->palm, is->palm, alpha);
     return (HandLaid){ .axes = body_axes_from(vec3_cross(palm, fingers), palm),
                        .weight = lerpf(was->share, is->share, alpha),
-                       .cups = lerpf(was->cups, is->cups, alpha) };
+                       .cups = lerpf(was->cups, is->cups, alpha),
+                       .shuts = lerpf(was->shuts, is->shuts, alpha) };
 }

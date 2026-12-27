@@ -6,6 +6,7 @@
 
 #include "clock.h"
 #include "sim_storm.h"
+#include "spring.h"
 
 /* Who walks looks a pace ahead and so rounds a corner. */
 #define STEERS_AHEAD_M 0.7f
@@ -16,6 +17,7 @@
 #define ARRIVES_LEAST_MPS 0.45f /* below it no stride would carry her on */
 #define FELT_M 2.6f /* so far before it is lit a lamp begins to glow: two seconds of her way */
 #define ARRIVED_M 0.10f
+#define GROUND_GLIDES_PER_S 3.0f /* a camera beside her goes softly over bumps */
 
 static void walk(const Take *take, TakeRun *run, const Scene *scene, Input *out_in);
 static void press_keys(const Take *take, const TakeRun *run, const Scene *scene, float at_s,
@@ -61,6 +63,8 @@ void take_begin(const Take *take, TakeRun *run, Scene *scene) {
     clock_set_time_scale(&sim->clock, 0);
     scene->leaves->keeps_water_clear = take->is_clear;
     sim->storm.waits_for_orders = true;
+    const Vec2 her = vec2_add(run->from_m, take->start_m);
+    run->ground_m.at = terrain_height(&sim->terrain, her.x, her.y);
     scene->orbit.tripod = scene->orbit.tripod_prev = tripod_at(take, run, sim, -take->lead_s);
 }
 
@@ -71,6 +75,9 @@ void take_step(const Take *take, TakeRun *run, Scene *scene, float at_s, Input *
     if (run->goes_s > 0) {
         scene->sim.hero_gone = fminf(scene->sim.hero_gone + SIM_DT_S / run->goes_s, 1);
     }
+    const Vec2 her = vec2_add(run->from_m, her_place(run, &scene->sim));
+    spring_step(&run->ground_m.at, &run->ground_m.rate,
+                terrain_height(&scene->sim.terrain, her.x, her.y), GROUND_GLIDES_PER_S, SIM_DT_S);
     scene->orbit.tripod_prev = scene->orbit.tripod;
     scene->orbit.tripod = tripod_at(take, run, &scene->sim, at_s);
     if (run->petal_s > 0) {
@@ -272,8 +279,11 @@ static OrbitTripod tripod_at(const Take *take, const TakeRun *run, const Sim *si
     const TakeEye *to = &take->eyes[next < take->eye_count ? next : take->eye_count - 1];
     const TakeEye *from = &take->eyes[next > 0 ? next - 1 : 0];
     const float share = to == from ? 0 : smoothf(from->at_s, to->at_s, at_s);
-    const float ground_m = terrain_height(&sim->terrain, run->from_m.x, run->from_m.y);
-    const Vec3 origin = { run->from_m.x, run->from_m.y, ground_m };
+    const Vec2 her = her_place(run, sim);
+    const Vec2 from_m = take->goes_beside ? vec2_add(run->from_m, her) : run->from_m;
+    const float ground_m = take->goes_beside ? run->ground_m.at
+                                             : terrain_height(&sim->terrain, from_m.x, from_m.y);
+    const Vec3 origin = { from_m.x, from_m.y, ground_m };
     const float lens_deg = setting_at(take->zoom_deg, take->zoom_count, at_s, take->lens_deg);
     return (OrbitTripod){ .stands = true,
                           .half_view = tanf(lens_deg * PI_F / 360),

@@ -163,7 +163,7 @@ static void digit_points(int32_t side, const HandPose *pose, const BodyAxes *han
         const Finger finger = finger_laid(nth, pose, hand);
         finger_points(&finger, out, closed, points);
     } else {
-        thumb_points(out, fmaxf(closed, 0.9f * pose->laid.two), points);
+        thumb_points(out, fmaxf(fmaxf(closed, 0.9f * pose->laid.two), pose->laid.shuts), points);
     }
 }
 
@@ -192,7 +192,7 @@ static Finger finger_laid(int32_t nth, const HandPose *pose, const BodyAxes *han
     for (int32_t i = 0; i < 3; i++) {
         finger.open[i] = lerpf(finger.open[i] * curls, FLAT[i], laid->weight);
         finger.open[i] = lerpf(finger.open[i], nth < 2 ? OUT[i] : FINGER[nth].closed[i], laid->two);
-        finger.open[i] = lerpf(finger.open[i], FINGER[nth].closed[i], CUPPED * laid->cups);
+        finger.open[i] = lerpf(finger.open[i], FINGER[nth].closed[i], fmaxf(CUPPED * laid->cups, laid->shuts));
     }
     if (nth < 2) {
         finger.spread = lerpf(finger.spread, lerpf(APART[nth], NIPS[nth], laid->nips), laid->two);

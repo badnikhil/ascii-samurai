@@ -1,9 +1,9 @@
 // Flakes: one letter each, slow, carried by the air and swirled by it. Nothing is kept between two pictures: where a
 // flake is follows from its number, the time and how far the wind has blown.
 #ifdef VERTEX
-uniform int uKind;   // 0 flakes; 1 the few between her and the eye, large and soon past; 2 her breath; 3 what falls off her
+uniform int uKind;   // 0 flakes; 1 the few between her and the eye, large and soon past; 2 her breath; 3 what falls off her; 6 the breath of the horse
 uniform vec4 uHers;  // her way, m/s; how much of it there is, 0..1. Of kind 4, snow off a bamboo: where from; since when, s
-uniform vec3 uAbout; // what the picture is of: she, or what a camera that stands looks at
+uniform vec3 uAbout; // what the picture is of: she, or what a camera that stands looks at. Of kind 6 the nostrils of the horse, and uDump the way it blows
 // the ground under it; how much it was, 0..1. Of kind 5, clods round a print: uHers is where, how far the foot was drawn
 // out ahead, since when it stands; uDump the way of the toes, since when it is out (below 0: not yet), its number
 uniform vec3 uDump;
@@ -26,19 +26,24 @@ void put(vec3 pos, vec2 at, vec3 light, float shows) {
     gl_Position.xy += at / (0.5 * screen.xy) * gl_Position.w;
 }
 vec3 hour_light() { return mix(vec3(0.42, 0.52, 0.72), vec3(1.00, 1.04, 1.12), lit_rgb.w); }
-// A puff with each breath: out of the scarf, slower and wider as it goes, up and away with the wind; she walks out of it.
-void breath(vec2 corner, uint one, uint two) {
+// A puff with each breath: out of her scarf or its nostrils, slower and wider as it goes, up and away with the wind; who
+// breathes walks out of it.
+void breath(vec3 from, vec3 ahead, vec2 corner, uint one, uint two) {
     float runs = smoothstep(1.5, 4.0, length(uHers.xy)), every = mix(2.8, 1.3, runs);
     float age = fract(screen.w / every) * every - 0.55 * unit(one), lives = mix(0.7, 1.4, unit(two)), part = age / lives; // it leaves her for half a second
-    if (age < 0.0 || part >= 1.0 || her.w < 0.5) return;
-    vec3 left_ = normalize(eyes[0].xyz - eyes[1].xyz), ahead = normalize(cross(left_, vec3(0.0, 0.0, 1.0)));
-    vec3 pos = 0.5 * (eyes[0].xyz + eyes[1].xyz) + ahead * 0.10 - vec3(0.0, 0.0, 0.075) - uHers.xyz * 0.6 * age;
+    if (age < 0.0 || part >= 1.0) return;
+    vec3 pos = from - uHers.xyz * 0.6 * age;
     vec3 own = vec3(unit(hash_u(two)) + unit(hash_u(two ^ 9u)), unit(hash_u(two ^ 3u)) + unit(hash_u(two ^ 11u)), unit(hash_u(two ^ 5u)) + unit(hash_u(two ^ 13u))) - 1.0; // thick in its middle
     float out_ = 0.26 * (1.0 - exp(-2.5 * age)), wide = 0.018 + 0.085 * age;
     pos += ahead * out_ + own * wide + vec3(wind.zw * 0.05 * age, 0.09 * age) + (uHers.xyz + ahead * 0.2) * 0.25 * (1.0 - exp(-4.0 * age));
     float px_m = screen.z / max(dot(pos - eye.xyz, fwd.xyz), 0.1), tall = max(0.022 + 0.030 * part, 5.0 * screen.y / 1080.0 / px_m) * px_m;
     vGlyph = (one & 1u) == 0u ? 94.0 : (one & 2u) == 0u ? 67.0 : 7.0; // ~ c '
     put(pos, corner * vec2(0.5, 1.0) * 0.5 * tall, hour_light() * 0.85, uHers.w * 0.50 * (1.0 - part) * smoothstep(0.0, 0.08, age));
+}
+void her_breath(vec2 corner, uint one, uint two) {
+    if (her.w < 0.5) return;
+    vec3 left_ = normalize(eyes[0].xyz - eyes[1].xyz), ahead = normalize(cross(left_, vec3(0.0, 0.0, 1.0)));
+    breath(0.5 * (eyes[0].xyz + eyes[1].xyz) + ahead * 0.10 - vec3(0.0, 0.0, 0.075), ahead, corner, one, two);
 }
 // Clods that she shakes from her head and her shoulders as she runs
 void shed(vec2 corner, uint one, uint two) {
@@ -99,10 +104,11 @@ void main() {
     float wet = snow.y, large = unit(three) * unit(three);
     gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
     vAt = corner * vec2(0.5, -0.5) + 0.5; vColour = vec4(0.0); vGlyph = 0.0;
-    if (uKind == 2) { breath(corner, one, two); return; }
+    if (uKind == 2) { her_breath(corner, one, two); return; }
     if (uKind == 3) { shed(corner, one, two); return; }
     if (uKind == 4) { dump(corner, one, two); return; }
     if (uKind == 5) { clods(corner, one, two); return; }
+    if (uKind == 6) { breath(uAbout, uDump, corner, one, two); return; }
     // Wet ones stick together, are larger and fall faster: 0.5 to 0.8 m/s fine, to 1.6 m/s
     float fast = mix(0.45, 0.80, unit(four)) + wet * mix(0.25, 0.80, large);
     const float BOX = LOOK_SEED_BOX_M;

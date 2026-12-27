@@ -30,6 +30,9 @@
 #define FLARES_M 0.07f       /* outwards, at the hem */
 #define LEG_ALONE_M 0.05f    /* the cloth goes no closer round it */
 #define CROSSED_M 0.05f
+/* so near it lies round a leg that lies at a horse, at the hip and at the hem */
+#define ASTRIDE_HIP_M 0.115f
+#define ASTRIDE_HEM_M 0.080f
 #define SEWN_LOOSE_M 0.055f
 #define DIVIDED_ROW 3 /* the crotch hangs low */
 /* so far before and behind the middle between her legs the seam may lie, row by row */
@@ -138,7 +141,8 @@ void hakama_cloth_press_pleats(HeroCloth *outfit, const BodyPose *pose, float dt
     const BodyAxes *axes = &pose->axes[TURNS_WITH_PELVIS];
     const Vec3 pelvis = vec3_sub(pose->joint[JOINT_PELVIS], outfit->origin);
     const float seated = hero_cloth_seated(outfit);
-    const float spring_per_s2 = lerpf(PLEAT_SPRING_PER_S2, SEATED_SPRING_PER_S2, seated);
+    const float pleats_per_s2 = PLEAT_SPRING_PER_S2 * (1 - outfit->astride); /* astride they lie open */
+    const float spring_per_s2 = lerpf(pleats_per_s2, SEATED_SPRING_PER_S2, seated);
     for (int32_t i = HAKAMA_COLS; i < HAKAMA_COLS * HAKAMA_ROWS; i++) {
         const int32_t row = i / HAKAMA_COLS;
         const float down = (float)(row - 1) / (HAKAMA_ROWS - 2);
@@ -213,6 +217,8 @@ static void keep_legs_inside(HeroCloth *outfit, const BodyPose *pose) {
         for (int32_t side = 0; side < SIDE_COUNT; side++) {
             legs[side] = leg_at(pose, side, below_hip_m);
             legs[side].middle = vec3_sub(legs[side].middle, outfit->origin);
+            const float astride_m = lerpf(ASTRIDE_HIP_M, ASTRIDE_HEM_M, (float)row / (HAKAMA_ROWS - 1));
+            legs[side].radius_m = lerpf(legs[side].radius_m, astride_m, outfit->astride);
         }
         const float half_gap_m = vec3_len(vec3_sub(legs[0].middle, legs[1].middle)) / 2;
         for (int32_t side = 0; side < SIDE_COUNT; side++) {
@@ -221,7 +227,7 @@ static void keep_legs_inside(HeroCloth *outfit, const BodyPose *pose) {
                 const float inside_m = clampf(half_gap_m, LEG_ALONE_M, leg->radius_m);
                 leg->thinner.y = (side == SIDE_LEFT ? -1 : 1) * (leg->radius_m - inside_m);
                 leg->broader.y =
-                    (side == SIDE_LEFT ? 1 : -1) * FLARES_M * (float)row / (HAKAMA_ROWS - 1);
+                    (side == SIDE_LEFT ? 1 : -1) * FLARES_M * (1 - outfit->astride) * (float)row / (HAKAMA_ROWS - 1);
                 leg->sides = TROUSER_SIDES;
                 leg->first_col = side == SIDE_LEFT ? 1 : HAKAMA_COLS / 2 + 1;
                 leg->end_col = leg->first_col + HAKAMA_COLS / 2 - 1;

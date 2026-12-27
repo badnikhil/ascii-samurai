@@ -41,7 +41,9 @@ void horse_settle(Horse *horse, Bodies *bodies, MappedLand land, Vec2 home_m, fl
     horse_change_to(horse, HORSE_GRAZES);
     const HorseMotion still = { .pos = at, .heading_rad = heading_rad };
     horse_gait_stand(&horse->gait, &still, &(EntitySurroundings){ land.terrain, NULL });
-    horse->reins = horse->reins_prev = horse_on_trunk(&horse->gait.pose, REINS_LIE);
+    for (int32_t i = 0; i < 2; i++) {
+        horse->reins[i] = horse->reins_prev[i] = horse_on_trunk(&horse->gait.pose, REINS_LIE);
+    }
     for (int32_t i = 0; i < HORSE_BALLS && !horse->is_there; i++) {
         BodySpawn spawn = body_spawn_sphere(ball_of(horse, i), BALL_M, HORSE_KG / HORSE_BALLS);
         spawn.restitution = 0.1f;
@@ -103,8 +105,10 @@ void horse_step(Horse *horse, Bodies *bodies, const HorseSurroundings *around) {
     const HorseBearing bearing = horse_bearing_of(horse);
     const EntitySurroundings among = { around->land.terrain, around->colliders };
     horse_gait_step(&horse->gait, &motion, &bearing, &among, around->dt_s);
-    horse->reins_prev = horse->reins;
-    horse->reins = horse_on_trunk(&horse->gait.pose, REINS_LIE);
+    for (int32_t i = 0; i < 2; i++) {
+        horse->reins_prev[i] = horse->reins[i];
+        horse->reins[i] = horse_on_trunk(&horse->gait.pose, REINS_LIE);
+    }
     for (int32_t i = 0; i < HORSE_BALLS; i++) {
         if (horse->balls[i] != BODY_NONE) {
             bodies_carry(bodies, horse->balls[i], bodies_pos_at(bodies, horse->balls[i], 1),

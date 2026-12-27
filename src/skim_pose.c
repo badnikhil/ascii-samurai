@@ -178,7 +178,7 @@ void skim_pose_arms(const SkimPose *pose, const HeroWalk *walk, Skeleton *body, 
                                       body->joint[joint_of(JOINT_WRIST, SIDE_RIGHT)]);
         body->hand[SIDE_RIGHT] =
             (HandShape){ palm_of(body, vec3_norm(fingers), at[SKIM_PALM].at), HOLDS_CUPPED,
-                         clampf(right.weight, 0, 1) };
+                         clampf(right.weight, 0, 1), 0 };
     }
 }
 

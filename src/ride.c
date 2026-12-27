@@ -17,7 +17,10 @@
 #define DOWN_SPEED 1.15f
 #define PELVIS_OVER_SEAT_M 0.115f
 #define POSTS_M 0.075f /* so high she rises in a trot, every second beat */
-#define GALLOP_RISES_M 0.02f
+#define GALLOP_RISES_M 0.055f
+#define SWINGS_RAD 0.09f    /* cantering and galloping her trunk goes to and fro with the stride, */
+#define SWINGS_M 0.030f     /* and her hips in the saddle */
+#define GIVES_M 0.045f      /* so far her hands go with its head */
 #define LAYS_ON_HER_S 0.45f /* from how she stood to the first posture of the way up */
 #define LANDS_S 0.95f
 #define PALM_M (0.55f * HAND_M)
@@ -51,9 +54,10 @@ static const MountKey WAY_UP[] = {
 };
 #define WAY_UP_KEYS SHAPE_COUNT(WAY_UP)
 /* her hands on the way: the left one on the mane before the saddle all the time, the right one on
- * the saddle's back arch until she stands in the stirrup, then on the front one */
+ * the saddle's back arch until she stands in the stirrup, then on the front one; at last both take
+ * the reins (REINS: the left hand) */
 static const Vec3 ON_MANE = { 0.31f, 0.045f, 1.405f }, ON_CANTLE = { -0.115f, 0.07f, 1.455f },
-                  ON_POMMEL = { 0.25f, -0.05f, 1.475f }, REINS = { 0.345f, 0.03f, 1.545f };
+                  ON_POMMEL = { 0.25f, -0.05f, 1.475f }, REINS = { 0.37f, 0.07f, 1.53f };
 
 /* by pace, from standing on: how she sits */
 static const float LEANS[1 + HORSE_PACES] = { 0.0f, 0.03f, 0.17f, 0.12f, 0.46f };
@@ -237,20 +241,21 @@ static Seat seat_in_the_saddle(Ride *ride, const Horse *horse, const HeroStance 
     spring_step(&ride->back_m.at, &ride->back_m.rate, gallops ? 0.06f : 0, 5, dt_s);
     /* a cut goes down beside the horse, not over its neck */
     spring_step(&ride->aside_rad.at, &ride->aside_rad.rate, ride->cuts ? CUTS_ASIDE_RAD : 0, 11, dt_s);
+    const float swings = horse_stretched(gait);
     const float turned = heading + ride->aside_rad.at + stance->chest_rad;
     const float pitch = asinf(clampf(pose->trunk.fwd.z, -1, 1));
     const float roll = asinf(clampf(pose->trunk.left.z, -1, 1));
     /* her hips go with its back, her shoulders stay */
     const float hips_lean = 0.45f * ride->lean.at - 0.85f * pitch;
-    const float chest_lean = ride->lean.at - 0.15f * pitch + stance->lean * 0.5f;
+    const float chest_lean = ride->lean.at - 0.15f * pitch + stance->lean * 0.5f + SWINGS_RAD * swings;
     const Vec3 fwd = { cosf(heading), sinf(heading), 0 }, left = { -fwd.y, fwd.x, 0 };
     const float sideways = -tanf(roll);
 #define UP(lean, share)                                                      \
     ((Vec3){ fwd.x *(lean) + left.x * sideways * (share),                    \
              fwd.y *(lean) + left.y * sideways * (share), 1 })
     const float looks = heading + clampf(remainderf(horse->rein.way_rad - heading, TAU_F), -0.8f, 0.8f);
-    Seat seat = { .pelvis = on_horse(pose, (Vec3){ 0.108f - ride->back_m.at, 0,
-                                                   SEAT_Z + ride->rises_m.at }),
+    Seat seat = { .pelvis = on_horse(pose, (Vec3){ 0.108f - ride->back_m.at - SWINGS_M * swings, 0,
+                                                   SEAT_Z + ride->rises_m.at + 0.4f * SWINGS_M * swings }),
                   .hips = body_axes(UP(hips_lean, 1), lerpf(heading, turned, 0.4f), 0),
                   .chest = body_axes(UP(chest_lean, 0.6f), turned, 0),
                   .head = body_axes(UP(0.25f * chest_lean, 0.2f), looks, 0) };
@@ -318,17 +323,18 @@ static void put_arm(Skeleton *body, int32_t side) {
     body->joint[joint_of(JOINT_ELBOW, side)] = elbow;
     body->joint[joint_of(JOINT_WRIST, side)] = wrist;
     body->joint[joint_of(JOINT_HAND, side)] = vec3_add(wrist, vec3_scale(along, HAND_M));
-    body->hand[side] = (HandShape){ vec3_scale(chest->up, -1), 0.35f, 1 };
+    body->hand[side] = (HandShape){ vec3_scale(chest->up, -1), 0.35f, 1, 0 };
 }
 
 /* a fist round something: the middle of the palm is on it */
-static void hold(Skeleton *body, int32_t side, Vec3 at, Vec3 fingers, Vec3 palm, float share) {
+static void hold(Skeleton *body, int32_t side, Vec3 at, Vec3 fingers, Vec3 palm, float share, float shuts) {
     const ArmGoal goal = { .wrist = vec3_sub(at, vec3_scale(fingers, PALM_M)),
                            .fingers = fingers,
                            .pole = body_axes_vector(&body->chest, (Vec3){ -0.5f, 0.5f * side_sign(side), -0.8f }),
                            .share = share,
                            .palm = palm,
-                           .cups = shape_smooth(0.85f, 1, share) };
+                           .cups = shape_smooth(0.85f, 1, share),
+                           .shuts = shuts };
     skeleton_reach(body, side, &goal);
 }
 
@@ -355,16 +361,21 @@ void ride_pose(Ride *ride, const Horse *horse, const HeroStance *stance, HeroGai
     const Vec3 down = vec3_scale(trunk->up, -1), right = vec3_scale(trunk->left, -1);
     const Vec3 ahead = vec3_norm(vec3_add(trunk->fwd, vec3_scale(down, 0.35f)));
     /* the left one: the mane, and in the saddle the reins */
-    const Vec3 mane = on_horse(pose, ON_MANE), reins = on_horse(pose, REINS);
+    const Vec3 mane = on_horse(pose, ON_MANE);
+    /* her hands go with the head of the horse, so that the reins stay as tight as they are */
+    const float gives_m = GIVES_M * horse_stretched(&horse->gait);
+    const Vec3 gives = { gives_m, 0, -0.3f * gives_m };
+    const Vec3 reins = on_horse(pose, vec3_add(REINS, gives));
     const Vec3 over = vec3_norm(vec3_add(right, vec3_scale(down, 0.6f)));
     hold(body, SIDE_LEFT, vec3_lerp(mane, reins, sits), vec3_norm(vec3_lerp(over, ahead, sits)),
-         vec3_lerp(down, right, sits), shape_smooth(0.05f, 0.45f, t));
-    /* the right one: from the back of the saddle to its front, and there it lets go */
+         vec3_lerp(down, right, sits), shape_smooth(0.05f, 0.45f, t), sits);
+    /* the right one: from the back of the saddle to its front, and from there to the reins */
     const float changes = shape_smooth(1.75f, 2.10f, t);
     const Vec3 at = vec3_add(vec3_lerp(on_horse(pose, ON_CANTLE), on_horse(pose, ON_POMMEL), changes),
                              vec3_scale(trunk->up, 0.10f * sinf(PI_F * changes)));
-    hold(body, SIDE_RIGHT, at, vec3_norm(vec3_lerp(over, ahead, changes)), down,
-         shape_smooth(0.15f, 0.55f, t) * (1 - shape_smooth(2.65f, RIDE_UP_S, t)));
+    const Vec3 beside = on_horse(pose, vec3_add((Vec3){ REINS.x, -REINS.y, REINS.z }, gives));
+    hold(body, SIDE_RIGHT, vec3_lerp(at, beside, sits), vec3_norm(vec3_lerp(over, ahead, changes)),
+         vec3_lerp(down, trunk->left, sits), shape_smooth(0.15f, 0.55f, t), sits);
     if (ride->state == RIDE_DISMOUNTS && t < LANDS_S) { /* her gait has her feet again */
         return;
     }

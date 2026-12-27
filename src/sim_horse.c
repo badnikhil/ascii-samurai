@@ -66,7 +66,7 @@ static void whistle(Sim *sim, Vec2 her) {
     const bool gets_here = has_map && horse->is_there &&
                            horse_way_find(&way, land, &sim->colliders, horse_at(horse), her);
     if (has_map && !gets_here && is_away &&
-        horse_way_from_afar(&way, land, &sim->colliders, her)) {
+        horse_way_from_afar(&way, land, &sim->colliders, her, sim->hero.facing_rad)) {
         const Vec2 along = vec2_sub(way.point[1], way.point[0]);
         horse_settle(horse, &sim->bodies, land, way.point[0], atan2f(along.y, along.x));
         horse->trust = 1;
@@ -158,7 +158,11 @@ void sim_ride_body(Sim *sim) {
     ride_pose(ride, horse, &sim->gait.stance, &sim->gait, SIM_DT_S);
     sim->sword.left_busy = ride_holds(ride);
     if (ride->state == RIDE_SITS) {
-        horse->reins = vec3_lerp(sim->gait.body.joint[JOINT_WRIST], sim->gait.body.joint[JOINT_HAND], 0.55f);
+        const Vec3 *joint = sim->gait.body.joint;
+        for (int32_t i = 0; i < 2; i++) { /* with the sword in her right hand the left one has both */
+            const int32_t side = move == MOVE_SHEATHED ? i : SIDE_LEFT;
+            horse->reins[i] = vec3_lerp(joint[JOINT_WRIST + side], joint[JOINT_HAND + side], 0.55f);
+        }
     }
 }
 

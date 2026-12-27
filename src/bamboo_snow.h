@@ -25,7 +25,7 @@ typedef struct {
     BambooDump dumps[BAMBOO_DUMPS];
 } BambooSnow;
 
-MUST_CHECK bool bamboo_snow_init(BambooSnow *on, const Bamboo *bamboo);
+MUST_CHECK bool bamboo_snow_init(BambooSnow *on);
 void bamboo_snow_shutdown(BambooSnow *on);
 /* after bamboo_step and snow_step. hours: of the calendar */
 void bamboo_snow_step(BambooSnow *on, Bamboo *bamboo, const Snow *snow, float hours, float dt_s);

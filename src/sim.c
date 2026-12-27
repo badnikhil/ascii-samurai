@@ -118,7 +118,7 @@ bool sim_init_with_terrain(Sim *sim, const SimConfig *config, int32_t posts_x, i
     koi_init(&sim->koi, rng_stream_seed(config->seed, RNG_STREAM_KOI));
     koi_catch_init(&sim->koi_catch, rng_stream_seed(config->seed, RNG_STREAM_KOI) + 1);
     /* 11 ground */
-    if (!snow_init(&sim->snow) || !bamboo_snow_init(&sim->bamboo_snow, &sim->bamboo)) {
+    if (!snow_init(&sim->snow) || !bamboo_snow_init(&sim->bamboo_snow)) {
         goto fail;
     }
     /* 12 fire */

@@ -19,8 +19,9 @@
 
 typedef enum { HORSE_WALK, HORSE_TROT, HORSE_CANTER, HORSE_GALLOP, HORSE_PACES } HorsePace;
 
-#define HORSE_TAIL_NODES 4
-#define HORSE_LOCKS 17 /* of the mane; the first hangs over its brow, the others to each side by turns */
+#define HORSE_TAIL_CHAINS 3 /* of hair, side by side from its left to its right */
+#define HORSE_TAIL_NODES 4  /* of each; the first is the end of the bone */
+#define HORSE_LOCKS 41 /* of the mane; the first hangs over its brow */
 typedef enum {
     HORSE_DOCK, /* where the tail begins */
     HORSE_CROUP,
@@ -34,8 +35,8 @@ typedef enum {
     HORSE_SEAT, /* the lowest point of the saddle */
     HORSE_EAR_LEFT, /* the tips */
     HORSE_EAR_RIGHT,
-    HORSE_TAIL, /* + its nodes */
-    HORSE_MANE = HORSE_TAIL + HORSE_TAIL_NODES, /* + the ends of its locks */
+    HORSE_TAIL, /* + its nodes, see horse_tail_joint */
+    HORSE_MANE = HORSE_TAIL + HORSE_TAIL_CHAINS * HORSE_TAIL_NODES, /* + the ends of its locks */
     HORSE_LEGS = HORSE_MANE + HORSE_LOCKS,      /* + LEG_JOINTS * Hoof + LegJoint */
     HORSE_JOINTS = HORSE_LEGS + LEG_JOINTS * HOOF_COUNT
 } HorseJoint;
@@ -90,7 +91,8 @@ typedef struct {
     HorseEase nod_rad;
     HorseEase neck, nose, look, ear[2], tail, shift;
     float breath, out_of_breath; /* 0..1 through a breath; 0 at rest .. 1 after a gallop */
-    Vec3 hair_mps[HORSE_TAIL_NODES + HORSE_LOCKS];
+    Vec3 hair_mps[HORSE_LEGS - HORSE_TAIL];
+    float torn_s; /* the time of the eddies that run down its tail */
     float laden_rad; /* so far it gives to its left under who climbs on there; set from outside */
     HorsePose pose, prev;
 } HorseGait;
@@ -99,6 +101,8 @@ void horse_gait_stand(HorseGait *gait, const HorseMotion *motion, const EntitySu
 void horse_gait_step(HorseGait *gait, const HorseMotion *motion, const HorseBearing *bearing,
                      const EntitySurroundings *around, float dt_s);
 HorsePose horse_pose_at(const HorseGait *gait, float alpha); /* between the last two steps */
+/* -1..1, cantering and galloping: 1 stretched out over the fore legs that carry, -1 gathered */
+float horse_stretched(const HorseGait *gait);
 float horse_flanks(const HorseGait *gait); /* 0..1: how wide they are now */
 uint32_t horse_gait_hash(uint32_t hash, const HorseGait *gait);
 
@@ -106,10 +110,17 @@ typedef struct { /* m/s: where each pace is at home */
     float slowest_mps, usual_mps, fastest_mps;
 } HorseSpeeds;
 extern const HorseSpeeds HORSE_SPEEDS[HORSE_PACES];
+/* short ones that fall to its left; the others, long, to its right */
+static inline bool horse_lock_is_left(int32_t lock) {
+    return lock % 3 == 0 && lock > 0;
+}
 float horse_stride_hz(HorsePace pace, float speed_mps);
 
 static inline int32_t horse_leg_joint(int32_t hoof, LegJoint joint) {
     return HORSE_LEGS + LEG_JOINTS * hoof + (int32_t)joint;
+}
+static inline int32_t horse_tail_joint(int32_t chain, int32_t node) {
+    return HORSE_TAIL + HORSE_TAIL_NODES * chain + node;
 }
 /* a place on its trunk, parts of its height: ahead of the middle, to its left, up */
 Vec3 horse_on_trunk(const HorsePose *pose, Vec3 at);
