@@ -14,7 +14,7 @@ struct Sim;
 /* A burning cell has a spot for as long as it burns: what flies from it knows it by that number.
  * When more cells burn than there are spots some of them stay without flames. */
 #define GRASS_SPOTS 256
-#define GRASS_FIRE_LAMPS 3
+#define GRASS_FIRE_LAMPS 6
 
 /* so many places the card has for each kind, after those of LookFires */
 #define GRASS_SMOKE 8192

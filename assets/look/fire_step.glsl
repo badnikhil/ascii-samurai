@@ -52,9 +52,10 @@ void main() {
         f = left > 0.0 ? int(aGoes.w) : int(any() * float(uSpots));
         fire = uSpot[f];
         is = vec4(f < uSpots ? uSpotBurns[f >> 2][f & 3] : 0.0, uSpotSteams, 0.0, 0.0);
-        stands_m = 0.26;
-        smokes = smoothstep(0.0, 0.1, is.x); // most of it comes from what is no longer in flames
-        share = min(float(uSpots) * (kind == SMOKES ? SMOKE_OF_SPOT / float(GRASS_SMOKE) : kind == FLAMES ? FLAMES_OF_SPOT / float(GRASS_FLAME) : EMBERS_OF_SPOT / float(GRASS_EMBER)), 1.0);
+        stands_m = 0.26; // all over its cell
+        smokes = max(smoothstep(0.0, 0.1, is.x), is.y); // most of it comes from what is no longer in flames, and all of it steams in the rain
+        float of_spot = kind == SMOKES ? SMOKE_OF_SPOT * (1.0 + 2.0 * uSpotSteams) : kind == FLAMES ? FLAMES_OF_SPOT : EMBERS_OF_SPOT;
+        share = min(float(uSpots) * of_spot / float(kind == SMOKES ? GRASS_SMOKE : kind == FLAMES ? GRASS_FLAME : GRASS_EMBER), 1.0);
         vGoes.w = float(f);
     }
     if (left <= 0.0) at = goes = vec3(0.0);

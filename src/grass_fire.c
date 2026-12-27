@@ -41,13 +41,13 @@
 #define GLOWS_S 11.0f
 
 /* sparks that fly ahead of it and set the grass on fire where they come down */
-#define SPARKS_PER_S 0.006f /* of each cell in full flames */
-#define SPARK_LEAST_S 0.3f
-#define SPARK_MOST_S 0.7f /* so long the wind carries one that still glows, */
-#define SPARK_MOST_M 3.0f /* and no farther */
+#define SPARKS_PER_S 0.0015f /* of each cell in full flames: more, and they outrun the front */
+#define SPARK_LEAST_S 0.15f
+#define SPARK_MOST_S 0.5f /* so long the wind carries one that still glows, */
+#define SPARK_MOST_M 1.8f /* and no farther: a path is 3 m wide and stops the fire */
 #define SPARK_WIND_MPS 2.0f
 
-/* a downpour of 20 mm/h has it out in some 3 s; TASTE, as in fire.c */
+/* a downpour of 20 mm/h has it out in some 5 s; TASTE, as in fire.c */
 #define SOAKS_PER_MM 0.030f
 #define DRIES_PER_S 0.055f
 #define HISSES_AT_MM_H 8.0f
@@ -65,7 +65,10 @@ typedef struct {
 static const Way WAYS[] = { { 1, 0 },   { 0, 1 },  { -1, 0 },  { 0, -1 }, { 1, 1 },  { -1, 1 },
                             { -1, -1 }, { 1, -1 }, { 2, 1 },   { 1, 2 },  { -1, 2 }, { -2, 1 },
                             { -2, -1 }, { -1, -2 }, { 1, -2 }, { 2, -1 } };
-enum { WAY_COUNT = sizeof WAYS / sizeof WAYS[0] };
+enum {
+    WAY_COUNT = sizeof WAYS / sizeof WAYS[0],
+    TUFTS = GRASS_FIRE_GROUND_CELLS * GRASS_FIRE_GROUND_CELLS /* in each cell */
+};
 
 static void follow_ground(GrassFire *fire, const GroundGrid *grid);
 static bool lick_beside_fires(GrassFire *fire, const GrassFireAround *around);
@@ -78,6 +81,7 @@ static void catch_fire(GrassFire *fire, GroundCell cell, float fuel_m);
 static void burn(GrassFire *fire, const GrassFireAround *around, GroundCell cell);
 static void blacken(GrassFire *fire, Grass *grass, GroundCell cell, float share);
 static void throw_spark(GrassFire *fire, const GrassFireAround *around, GroundCell from);
+static int32_t tuft_of(const Grass *grass, GroundCell cell, int32_t nth);
 static float fuel_m_at(const Grass *grass, GroundCell cell);
 static float readiness(const GrassFireAround *around, GroundCell cell, float fuel_m);
 
@@ -176,11 +180,10 @@ Vec2 grass_fire_way_off(const GrassFire *fire, Vec2 at_m, float reach_m) {
         return off;
     }
     const GroundCell here = grass_fire_cell_of(at_m);
-    const int32_t reach = (int32_t)(reach_m / GRASS_FIRE_CELL_M) + 1;
+    const int32_t reach = (int32_t)(reach_m / GRASS_FIRE_CELL_M) + 1, side = 2 * reach + 1;
     float nearest_m = reach_m;
-    for (int32_t i = 0; i < (2 * reach + 1) * (2 * reach + 1); i++) {
-        const GroundCell cell = { here.ix + i % (2 * reach + 1) - reach,
-                                  here.iy + i / (2 * reach + 1) - reach };
+    for (int32_t i = 0; i < side * side; i++) {
+        const GroundCell cell = { here.ix + i % side - reach, here.iy + i / side - reach };
         const GrassFireCell *there = grass_fire_at(fire, cell);
         const Vec2 way = vec2_sub(at_m, grass_fire_centre(cell));
         if (there && there->burns_s > 0 && vec2_len(way) < nearest_m) {
@@ -326,6 +329,7 @@ static float readiness(const GrassFireAround *around, GroundCell cell, float fue
 
 static void catch_fire(GrassFire *fire, GroundCell at, float fuel_m) {
     fire->cells[grass_fire_index(at)] = (GrassFireCell){ .burns_s = TICK_S, .fuel_m = fuel_m };
+    fire->soaked = fire->is_alive ? fire->soaked : 0; /* that was of an earlier fire */
     fire->is_alive = true;
     fire->burning++;
     GroundRect *scar = &fire->scar;
@@ -361,10 +365,8 @@ static void burn(GrassFire *fire, const GrassFireAround *around, GroundCell at) 
 static void blacken(GrassFire *fire, Grass *grass, GroundCell cell, float share) {
     uint8_t *burnt = &fire->burnt[cell.iy * fire->burnt_cols + cell.ix];
     *burnt = (uint8_t)fmaxf(*burnt, 255 * fminf(2 * share, 1));
-    for (int32_t i = 0; i < GRASS_FIRE_GROUND_CELLS * GRASS_FIRE_GROUND_CELLS; i++) {
-        const int32_t tuft = ground_index(
-            grass->grid, cell.ix * GRASS_FIRE_GROUND_CELLS + i % GRASS_FIRE_GROUND_CELLS,
-            cell.iy * GRASS_FIRE_GROUND_CELLS + i / GRASS_FIRE_GROUND_CELLS);
+    for (int32_t i = 0; i < TUFTS; i++) {
+        const int32_t tuft = tuft_of(grass, cell, i);
         const float left_cm = fmaxf((float)grass->max_length_cm[tuft] * (1 - share), 1);
         if ((float)grass->length_cm[tuft] > left_cm) {
             grass->length_cm[tuft] = (uint8_t)left_cm;
@@ -379,20 +381,26 @@ static void throw_spark(GrassFire *fire, const GrassFireAround *around, GroundCe
     if (luck > SPARKS_PER_S * TICK_S * flames || vec2_len(wind) < SPARK_WIND_MPS) {
         return;
     }
-    const float flies_s = lerpf(SPARK_LEAST_S, SPARK_MOST_S, hash_unit(from.iy, from.ix, fire->steps));
+    const float flies_s =
+        lerpf(SPARK_LEAST_S, SPARK_MOST_S, hash_unit(from.iy, from.ix, fire->steps));
     const float far_m = fminf(vec2_len(wind) * flies_s, SPARK_MOST_M);
     const Vec2 lands = vec2_add(at, vec2_scale(vec2_norm(wind), far_m));
     (void)grass_fire_light(fire, around, lands);
 }
 
+/* the index of one of the TUFTS of a cell in the fields of the grass */
+static int32_t tuft_of(const Grass *grass, GroundCell cell, int32_t nth) {
+    return ground_index(grass->grid,
+                        cell.ix * GRASS_FIRE_GROUND_CELLS + nth % GRASS_FIRE_GROUND_CELLS,
+                        cell.iy * GRASS_FIRE_GROUND_CELLS + nth / GRASS_FIRE_GROUND_CELLS);
+}
+
 static float fuel_m_at(const Grass *grass, GroundCell cell) {
     float sum = 0;
-    for (int32_t i = 0; i < GRASS_FIRE_GROUND_CELLS * GRASS_FIRE_GROUND_CELLS; i++) {
-        const int32_t tuft = ground_index(
-            grass->grid, cell.ix * GRASS_FIRE_GROUND_CELLS + i % GRASS_FIRE_GROUND_CELLS,
-            cell.iy * GRASS_FIRE_GROUND_CELLS + i / GRASS_FIRE_GROUND_CELLS);
+    for (int32_t i = 0; i < TUFTS; i++) {
+        const int32_t tuft = tuft_of(grass, cell, i);
         sum += (float)grass->length_cm[tuft] * GRASS_M_PER_CM * (float)grass->cover[tuft] /
                UINT8_MAX;
     }
-    return sum / (GRASS_FIRE_GROUND_CELLS * GRASS_FIRE_GROUND_CELLS);
+    return sum / TUFTS;
 }

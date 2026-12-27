@@ -5,6 +5,7 @@
 #include "sim.h"
 
 #define RESTS_STEPS 60      /* the longest life of a flame */
+#define STEAMS_STEPS 120    /* and so much longer it steams in the rain */
 #define SPOTS_IN_USE 230.0f /* of a large fire: the rest are for its last flames */
 #define ASIDE_M 0.22f       /* of the middle of a cell, or the flames would stand in rows */
 #define WIDE_PER_FUEL 0.75f /* by eye: grass a metre high burns with flames of some 1.9 m */
@@ -12,7 +13,7 @@
 
 /* the lamps */
 #define LAMP_UP_M 0.55f
-#define LAMP_GAIN 1.3f /* times the root of the cells in full flames that it stands for */
+#define LAMP_GAIN 1.6f /* times the root of the cells in full flames that it stands for */
 #define LAMP_MOST 4.5f
 #define LAMP_GLIDES_PER_S 5.0f
 #define LAMPS_BEGIN_M 0.4f /* apart: so each of them takes another side of the fire */
@@ -55,12 +56,13 @@ static bool is_same(GroundCell a, GroundCell b) {
 }
 
 static void free_spots(LookGrassFire *look, const GrassFire *fire, int32_t new_steps) {
+    const int32_t rests = RESTS_STEPS + (int32_t)(STEAMS_STEPS * fire->hisses);
     int32_t last = 0;
     for (int32_t i = 0; i < look->spot_count; i++) {
         GrassSpot *spot = &look->spot[i];
         const GrassFireCell *cell = grass_fire_at(fire, spot->cell);
         spot->rests_steps = cell && cell->burns_s > 0 ? 0 : spot->rests_steps + new_steps;
-        if (spot->is_used && spot->rests_steps > RESTS_STEPS) {
+        if (spot->is_used && spot->rests_steps > rests) {
             spot->is_used = false;
             uint16_t *of = &look->spot_of[grass_fire_index(spot->cell)];
             *of = *of == i + 1 ? 0 : *of;
@@ -128,15 +130,16 @@ static void move_lamps(LookGrassFire *look, const GrassFire *fire, float dt_s) {
     for (int32_t iy = fire->rect.iy0; iy < fire->rect.iy1 && fire->burning > 0; iy++) {
         for (int32_t ix = fire->rect.ix0; ix < fire->rect.ix1; ix++) {
             const GroundCell cell = { ix, iy };
-            const float burns = fire->cells[grass_fire_index(cell)].flames;
-            if (burns <= 0) {
+            const float high = fire->cells[grass_fire_index(cell)].flames;
+            if (high <= 0) {
                 continue;
             }
+            const float shines = high * high; /* the tall front, not the low flames behind it */
             const Vec2 at = grass_fire_centre(cell);
             float far_m;
             const int32_t lamp = nearest_lamp(look, at, &far_m);
-            sum_m[lamp] = vec2_add(sum_m[lamp], vec2_scale(at, burns));
-            flames[lamp] += burns;
+            sum_m[lamp] = vec2_add(sum_m[lamp], vec2_scale(at, shines));
+            flames[lamp] += shines;
             if (far_m > farthest_m) {
                 farthest_m = far_m;
                 loneliest_m = at;

@@ -1,5 +1,6 @@
 #include "sim_grass_fire.h"
 
+#define CHARS_S 4.0f /* over embers and flames; TASTE: true is some minutes */
 #define TOO_HOT_M 1.4f /* for her */
 #define STEPS_OFF_MPS 1.6f
 #define HORSE_FEARS_M 4.0f
@@ -7,6 +8,7 @@
 
 static GrassFireAround around_of(Sim *sim);
 static void catch_from_lanterns(Sim *sim);
+static void char_wood(Sim *sim);
 static void keep_her_off(Sim *sim);
 static void frighten_horse(Sim *sim);
 
@@ -14,6 +16,9 @@ void sim_grass_fire_step(Sim *sim) {
     const GrassFireAround around = around_of(sim);
     catch_from_lanterns(sim);
     grass_fire_step(&sim->grass_fire, &around);
+    if (sim->grass_fire.is_alive) {
+        char_wood(sim);
+    }
     if (sim->grass_fire.burning > 0) {
         keep_her_off(sim);
         frighten_horse(sim);
@@ -35,13 +40,31 @@ static GrassFireAround around_of(Sim *sim) {
                               .has_snow = snow_lies(&sim->snow) };
 }
 
-/* The burning oil of a lantern runs out where it has just hit the ground. */
+/* The burning oil of a lantern splashes out where it has just hit the ground. */
 static void catch_from_lanterns(Sim *sim) {
+    static const Vec2 SPLASHES_M[] = {
+        { 0, 0 }, { 0.5f, 0 }, { -0.5f, 0 }, { 0, 0.5f }, { 0, -0.5f }
+    };
     for (int32_t i = 0; i < wood_count(&sim->wood); i++) {
         const WoodPiece *piece = &sim->wood.pieces[i];
-        if (piece->has_flame && piece->torn_steps == 1) {
-            const Vec3 at = vec3_add(sim->wood.origin, piece->at);
-            (void)sim_light_grass(sim, (Vec2){ at.x, at.y });
+        const Vec3 at = vec3_add(sim->wood.origin, piece->at);
+        const bool has_landed = piece->has_flame && piece->torn_steps == 1;
+        for (size_t k = 0; has_landed && k < sizeof SPLASHES_M / sizeof SPLASHES_M[0]; k++) {
+            (void)sim_light_grass(sim, vec2_add((Vec2){ at.x, at.y }, SPLASHES_M[k]));
+        }
+    }
+}
+
+/* ponytail: wood that lies in burning grass turns black and its paper is gone; it carries no fire
+ * on. A flame of its own when somebody misses it. */
+static void char_wood(Sim *sim) {
+    for (int32_t i = 0; i < wood_count(&sim->wood); i++) {
+        WoodPiece *piece = &sim->wood.pieces[i];
+        const Vec3 at = vec3_add(sim->wood.origin, piece->at);
+        const GroundCell under = grass_fire_cell_of((Vec2){ at.x, at.y });
+        const GrassFireCell *cell = grass_fire_at(&sim->grass_fire, under);
+        if (cell) {
+            piece->charred = fminf(piece->charred + cell->glows * SIM_DT_S / CHARS_S, 1);
         }
     }
 }

@@ -55,6 +55,7 @@ typedef struct {
     bool is_parted; /* the last blow went through it */
     bool has_flame; /* the lantern of a post, */
     int32_t torn_steps; /* until it hits the ground: 0, then since when */
+    float charred; /* 0 .. 1: by the grass that burns under it (sim_grass_fire.c) */
     Vec3 edges[WOOD_EDGES_MAX]; /* places along its long edges, between the corners */
     int32_t edge_count;
 

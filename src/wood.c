@@ -274,7 +274,8 @@ static int32_t take_prop(Wood *wood, const WoodAround *around, int32_t prop) {
                                   { -sinf(turn), cosf(turn), 0 },
                                   { 0, 0, 1 } } };
     for (int32_t i = 0; i < built.face_count; i++) {
-        out->faces[i] = (FacePart){ faces[i], { { 0, 0 }, { 1, 0 }, { 0, 1 }, { 1, 1 } } };
+        out->faces[i] = (FacePart){ .face = faces[i],
+                                    .part = { { 0, 0 }, { 1, 0 }, { 0, 1 }, { 1, 1 } } };
         for (int32_t k = 0; k < 4; k++) {
             out->faces[i].face.corner[k] = wood_along_piece(out, faces[i].corner[k]);
         }

@@ -10,6 +10,7 @@
 #define VERTICES_PER_LETTER 6
 #define ABOVE_PART 7 /* the places of aAbovePart and aBelowPart in village.glsl */
 #define BELOW_PART 8
+#define CHARRED 9 /* aCharred */
 #define ROUND_FACES 4096
 #define SAME_LAMP_M 0.01f
 #define PUFFS 1900 /* letters over each roof, as in smoke.glsl */
@@ -101,6 +102,7 @@ void glr_village_draw(const VillageLook *village, Vec3 origin, LookPass pass) {
     glUniform3f(glr_program_place(PROGRAM_VILLAGE, "uFrom"), from.x, from.y, from.z);
     glVertexAttrib4f(ABOVE_PART, 0, 0, 1, 0); /* of these all is there */
     glVertexAttrib4f(BELOW_PART, 0, 1, 1, 1);
+    glVertexAttrib4f(CHARRED, 0, 0, 0, 1);
     glBindVertexArray(V.closed_vao);
     glDrawArraysInstanced(GL_TRIANGLES, 0, VERTICES_PER_FACE, closed);
     glBindVertexArray(V.cut_vao);
@@ -124,6 +126,10 @@ static void draw_parts(const VillageLook *village) {
         glEnableVertexAttribArray(ABOVE_PART + i);
         glVertexAttribDivisor(ABOVE_PART + i, 1);
     }
+    glVertexAttribPointer(CHARRED, 1, GL_FLOAT, GL_FALSE, sizeof(FacePart),
+                          (const void *)offsetof(FacePart, charred));
+    glEnableVertexAttribArray(CHARRED);
+    glVertexAttribDivisor(CHARRED, 1);
     glDrawArraysInstanced(GL_TRIANGLES, 0, VERTICES_PER_FACE, village->part_count);
 }
 

@@ -174,7 +174,7 @@ static bool has_particles(const LookScene *look) {
             return true;
         }
     }
-    return snow_lies(look->snow) || look->snow->rate_mm_h > 0 ||
+    return look->grass_fire.spot_count > 0 || snow_lies(look->snow) || look->snow->rate_mm_h > 0 ||
            (look->leaves && look->leaves->shown_count > LEAVES_SEEN);
 }
 

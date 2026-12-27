@@ -155,6 +155,7 @@ static void join_parts(Part *parts, int32_t count) {
 static void add_part(WoodPiece *to, const WoodPiece *from, const Plane *plane, const Part *part) {
     const bool is_parted = part->is_parted;
     to->is_parted = to->is_parted || is_parted;
+    to->charred = from->charred;
     for (int32_t i = 0; i < from->face_count; i++) {
         const VillageFace *face = &from->faces[i].face;
         const bool runs_out = face->stuff == FACE_DARK; /* the water in a bucket */
