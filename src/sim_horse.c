@@ -20,6 +20,11 @@
 #define SPLASH_HARD 0.95f
 
 #define LEFT_BEHIND_M 70.0f
+/* A cut from the saddle: on her right, from behind her to before her */
+#define SWING_REACH_M 1.25f
+#define SWING_FROM_BEHIND_M 0.55f
+#define SWING_UP_M 1.1f /* over the ground, at its lowest */
+#define SWING_S 0.33f
 
 static void choose_side(Sim *sim);
 static Input go_to_its_side(Sim *sim);
@@ -228,6 +233,32 @@ void sim_ride_carry(Sim *sim) {
     }
 }
 
+/* Is there something in the way of the cut that her blade cannot go through, as a trunk or the pole
+ * of a banner? Her blade or her arm would stop at it. */
+static bool swing_is_barred(const Sim *sim) {
+    const Horse *horse = &sim->horse;
+    const Vec2 at = horse_at(horse);
+    const float goes_m = SWING_S * horse->walker.speed_mps;
+    ColliderId near[32];
+    const int32_t count =
+        colliders_query_circle(&sim->colliders, at, SWING_REACH_M + goes_m, near, 32);
+    for (int32_t i = 0; i < count; i++) {
+        const Collider *thing = colliders_get(&sim->colliders, near[i]);
+        const Shape *shape = &thing->shape;
+        const bool gives_way = surface_is_hollow(&thing->surface); /* bamboo, and wood that parts */
+        if (gives_way || shape->z1 < horse->body.pos.z + SWING_UP_M) {
+            continue;
+        }
+        const Vec2 off = vec2_rot(vec2_sub(shape->at, at), -horse->walker.heading_rad);
+        const Vec2 on = vec2_rot((Vec2){ clampf(off.x, 0, goes_m), 0 }, horse->walker.heading_rad);
+        if (off.y < 0 && off.x > -SWING_FROM_BEHIND_M &&
+            shape_footprint_gap(shape, vec2_add(at, on)).gap_m < SWING_REACH_M) {
+            return true;
+        }
+    }
+    return false;
+}
+
 void sim_ride_body(Sim *sim) {
     Ride *ride = &sim->ride;
     Horse *horse = &sim->horse;
@@ -241,6 +272,9 @@ void sim_ride_body(Sim *sim) {
     const SwordMoveId move = sim->sword.move;
     if (ride->cuts && move != MOVE_DRAW && move != MOVE_SADDLE_CUT) { /* they go through it */
         hero_sword_begin(&sim->sword, MOVE_SADDLE_CUT, 0);
+    }
+    if (sim->sword.move == MOVE_SADDLE_CUT && swing_is_barred(sim)) { /* until she has ridden past */
+        hero_sword_wait(&sim->sword, horse->walker.speed_mps);
     }
     ride_pose(ride, horse, &sim->gait.stance, &sim->gait, SIM_DT_S);
     sim->sword.left_busy = ride_holds(ride);
