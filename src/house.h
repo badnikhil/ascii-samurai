@@ -66,6 +66,8 @@ bool house_has_her(const Dwelling *house); /* it moves her, keys do not */
 /* where the palm of her hand belongs; which hand it is */
 Vec3 house_grip(const Dwelling *house);
 int32_t house_hand_side(const Dwelling *house);
+/* how far that hand is on its way: 0 before her .. 1 out at its side */
+float house_hand_way(const Dwelling *house);
 bool house_is_inside(const Dwelling *house, Vec3 at);
 /* 0 all shut .. 1 wide open */
 static inline float house_open_share(const Dwelling *house) {

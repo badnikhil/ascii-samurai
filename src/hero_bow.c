@@ -1,10 +1,15 @@
 #include "hero_bow.h"
 
-#include "vec.h"
+#include "hero_shape.h"
 
 /* One breath down, one below, one up, as etiquette teaches the bow; the times are taste. */
 #define DOWN_S 0.8f
 #define BELOW_S 0.7f
+/* of the way from hip to knee, upright and all the way down; over the bone: thigh and hakama */
+#define PALM_FROM 0.18f
+#define PALM_TO 0.62f
+#define ON_THIGH_M 0.095f
+#define LIES_BY 0.45f /* of the way down: there her palms lie on her thighs */
 
 void hero_bow_begin(HeroBow *bow) {
     bow->hold_s = (1 - bow->depth) * DOWN_S + BELOW_S;
@@ -17,4 +22,26 @@ void hero_bow_step(HeroBow *bow, bool may, float dt_s) {
 
 float hero_bow_rad(const HeroBow *bow, float deepest_rad) {
     return deepest_rad * bow->depth * bow->depth * (3 - 2 * bow->depth);
+}
+
+float hero_bow_hands(const HeroBow *bow, Skeleton *body) {
+    const float share = shape_smooth(0, LIES_BY, bow->depth);
+    for (int32_t side = 0; side < SIDE_COUNT && share > 0; side++) {
+        const Vec3 hip = body->joint[joint_of(JOINT_HIP, side)];
+        const Vec3 thigh = vec3_sub(body->joint[joint_of(JOINT_KNEE, side)], hip);
+        const Vec3 out = vec3_norm(vec3_cross(thigh, body->pelvis.left));
+        const Vec3 inwards = vec3_scale(body->pelvis.left, -0.25f * side_sign(side));
+        const Vec3 fingers = vec3_norm(vec3_add(vec3_norm(thigh), inwards));
+        const float down = lerpf(PALM_FROM, PALM_TO, bow->depth);
+        const Vec3 on_thigh = vec3_add(vec3_scale(thigh, down), vec3_scale(out, ON_THIGH_M));
+        const Vec3 wrist = vec3_sub(vec3_add(hip, on_thigh), vec3_scale(fingers, 0.5f * HAND_M));
+        const Vec3 elbow = { -0.8f, 0.45f * side_sign(side), 0 };
+        skeleton_reach(body, side,
+                       &(ArmGoal){ .wrist = wrist,
+                                   .fingers = fingers,
+                                   .pole = body_axes_vector(&body->pelvis, elbow),
+                                   .share = share,
+                                   .palm = vec3_scale(out, -1) });
+    }
+    return share;
 }

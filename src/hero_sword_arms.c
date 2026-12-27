@@ -30,7 +30,7 @@ void hero_sword_put_hands(const HeroSword *sword, Skeleton *body) {
     const Vec3 right = vec3_sub(base, vec3_scale(to_tip, RIGHT_GRIP_M));
     const Vec3 left = vec3_sub(base, vec3_scale(to_tip, LEFT_GRIP_M));
     const float on_hilt = fmaxf(sword->channel[SWORD_LEFT], 0);
-    const float on_mouth = fmaxf(sword->channel[SWORD_LEFT_MOUTH], 0) * (1 - sword->swims);
+    const float on_mouth = fmaxf(sword->channel[SWORD_LEFT_MOUTH], 0) * (1 - sword->left_busy);
     move_arm(body, SIDE_RIGHT, (Grasp){ right, sword->channel[SWORD_RIGHT], 0 });
     if (on_hilt + on_mouth > 0) {
         const float share = on_mouth / (on_hilt + on_mouth);
