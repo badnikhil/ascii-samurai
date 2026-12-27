@@ -18,7 +18,6 @@
 #include "grass.h"
 #include "ground.h"
 #include "hero_gait.h"
-#include "koi.h"
 #include "must_check.h"
 #include "rain.h"
 #include "sky_light.h"
@@ -85,7 +84,7 @@ void puddles_shutdown(Puddles *puddles);
 /* One row of tiles of the active rect in each step, so all of them 5 times a second. */
 void puddles_step(Puddles *puddles, const PuddlesAround *around);
 /* her steps splash where water stands */
-void puddles_tread(Puddles *puddles, const HeroGait *gait, const KoiPond *pond, Rain *rain);
+void puddles_tread(Puddles *puddles, const HeroGait *gait, Rain *rain);
 uint32_t puddles_hash(const Puddles *puddles);
 
 /* For whoever asks how wet a place is: 0 dry .. 1 as dark as wet ground gets. A place far from her
