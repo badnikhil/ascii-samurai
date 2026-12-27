@@ -58,6 +58,7 @@
 #include "hero_gait.h"
 #include "hero_kneel.h"
 #include "hero_seiza.h"
+#include "hero_shy.h"
 #include "hero_sit.h"
 #include "hero_swim.h"
 #include "hero_sword.h"
@@ -168,6 +169,7 @@ typedef struct Sim {
     Horse horse;         /* none until a scene settles it */
     HorseTracks tracks;  /* of its hooves */
     Ride ride;           /* she on it; zeroed: on her feet */
+    HeroShy shy;         /* of heat and rain */
     Villagers villagers; /* none until a scene adds some: sim_add_villager */
     /*  6 bodies */
     Colliders colliders; /* the solid things that do not move, added by whoever owns them */

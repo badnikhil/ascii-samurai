@@ -440,6 +440,7 @@ static void end(Falling *of, Wood *wood, const WoodAround *around) {
         if (piece->has_flame && piece->torn_steps == 0 && !of->met_wood) {
             piece->torn_steps = 1;
             wood_lantern_tear(piece);
+            wood_tell(wood, &(WoodKnock){ .kind = WOOD_BURST, .at_m = at, .hard = of->met_ns });
         }
         piece->quiet_steps = 0;
         piece->told_ns = of->met_ns;

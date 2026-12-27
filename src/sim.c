@@ -510,6 +510,7 @@ static void fireflies_live(Sim *sim) {
         .land = sim_land(sim),
         .grass = &sim->grass,
         .pond = &sim->koi.pond,
+        .fire = &sim->grass_fire,
         .colliders = &sim->colliders,
     };
     fireflies_step(&sim->fireflies, &around, SIM_DT_S);

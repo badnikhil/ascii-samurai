@@ -28,9 +28,9 @@ void sim_wood_step(Sim *sim) {
         }
     }
     /* on its way back to guard her blade would go through what falls */
-    sim->sword.holds_end =
-        has_her && wood_falls_near(&sim->wood, *around.her, HER_BLADE_REACHES_M);
-    if (sim->sword.holds_end && !hero_sword_in_cut(sword)) {
+    const bool falls = has_her && wood_falls_near(&sim->wood, *around.her, HER_BLADE_REACHES_M);
+    sim->sword.holds_end = falls || hero_shy_minds(&sim->shy);
+    if (falls && !hero_sword_in_cut(sword)) {
         const Vec2 off = wood_way_off(&sim->wood, *around.her, KEEPS_OFF_M);
         if (vec2_len(off) > 0) {
             hero_take_step(&sim->hero, off, STEPS_OFF_MPS);

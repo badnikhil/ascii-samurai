@@ -56,6 +56,7 @@ typedef struct {      /* what she does with her trunk besides walking: all 0 is 
 
 typedef struct { /* where she looks when somebody directs her; all 0: where she goes */
     bool is_led;
+    bool is_cued; /* to something a take wants her to see: that goes before what she minds */
     float left_rad, up_rad; /* from the way her body is turned, as far as a neck turns */
 } HeroGaze;
 

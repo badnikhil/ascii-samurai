@@ -213,7 +213,7 @@ TEST_F(Evening, running_through_scatters_them_in_the_dark) {
     while (fly->out <= 0 || !fly->flies) {
         fly++;
     }
-    fixture->around.centre_m = (Vec2){ fly->now.x - 0.5f, fly->now.y };
+    fixture->around.centre_m = (Vec2){ fly->now.x - 1.5f, fly->now.y };
     fixture->around.her_mps = (Vec2){ 1.35f, 0 };
     live_for(fixture, SIM_DT_S);
     CHECK_NEAR(fly->startled_s, 0, 0); /* she walks by */
@@ -222,7 +222,7 @@ TEST_F(Evening, running_through_scatters_them_in_the_dark) {
     CHECK(fly->startled_s > 1);
     live_for(fixture, 1);
     const Vec2 at = { fly->now.x, fly->now.y };
-    CHECK(vec2_len(vec2_sub(at, fixture->around.centre_m)) > 1.2f);
+    CHECK(vec2_len(vec2_sub(at, fixture->around.centre_m)) > 2);
     CHECK(fly->glow < 0.2f);
 }
 

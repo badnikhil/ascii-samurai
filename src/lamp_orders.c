@@ -17,10 +17,10 @@
 /* TASTE: the oil of a lantern that falls. */
 #define SPILLS 2.4f
 #define SPILL_RISE_S 0.04f
-#define SPILL_S 0.10f
+#define SPILL_S 0.18f
 #define GUTTERS 0.75f
 #define GUTTERS_HZ 8.0f
-#define GUTTERS_S 0.48f
+#define GUTTERS_S 0.70f
 
 static float glow_of(float warmth);
 static float knocked(float since_s);

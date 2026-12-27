@@ -17,6 +17,7 @@
 #include "clock.h"
 #include "colliders.h"
 #include "grass.h"
+#include "grass_fire.h"
 #include "koi.h"
 #include "rng.h"
 #include "sky_light.h"
@@ -67,6 +68,7 @@ typedef struct { /* what they notice, borrowed for a step */
     MappedLand land;
     const Grass *grass;
     const KoiPond *pond;        /* water that the map does not know */
+    const GrassFire *fire;      /* they flee its flames */
     const Colliders *colliders; /* what they fly round; NULL: nothing */
 } FirefliesAround;
 

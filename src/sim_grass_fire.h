@@ -4,5 +4,5 @@
 #include "sim.h"
 
 void sim_grass_fire_step(Sim *sim);
-bool sim_light_grass(Sim *sim, Vec2 at_m); /* false: nothing there can burn */
+bool sim_light_grass(Sim *sim, Vec2 at_m, bool with_oil); /* false: nothing there can burn */
 #endif

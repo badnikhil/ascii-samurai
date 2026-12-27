@@ -214,7 +214,7 @@ static void give_cues(const Take *take, TakeRun *run, Scene *scene, float at_s) 
             break;
         case TAKE_STRIKE: sim_storm_strike(&scene->sim, at); break;
         case TAKE_GLOW: storm_glow(&scene->sim.storm, at); break;
-        case TAKE_BURN: (void)sim_light_grass(&scene->sim, at); break;
+        case TAKE_BURN: (void)sim_light_grass(&scene->sim, at, false); break;
         case TAKE_AHEAD: run->looks = false; break;
         case TAKE_GONE: run->goes_s = fmaxf(cue->at_m.x, SIM_DT_S); break;
         case TAKE_HOUR: scene_start_at(scene, take->day, (double)cue->at_m.x * CLOCK_HOUR_S); break;
@@ -245,7 +245,7 @@ static bool is_due(const TakeCue *cue, Vec2 her_m, float at_s) {
 
 static void turn_her_head(const TakeRun *run, Sim *sim) {
     HeroGaze *gaze = &sim->gait.gaze;
-    *gaze = (HeroGaze){ .is_led = true };
+    *gaze = (HeroGaze){ .is_led = true, .is_cued = run->looks };
     if (run->looks) {
         const Vec3 way = vec3_sub(run->looks_at_m, sim->gait.body.joint[JOINT_HEAD]);
         gaze->left_rad = remainderf(atan2f(way.y, way.x) - sim->gait.heading_rad, TAU_F);

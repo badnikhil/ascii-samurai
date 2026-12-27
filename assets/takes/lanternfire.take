@@ -1,21 +1,21 @@
 # Dusk in the village: she cuts through the post of a lantern. It falls into dry grass and lights it;
-# the fire spreads with the wind, until rain comes and puts it out.
+# the wind drives the fire to the right, she shields her face and backs away, until rain puts it out.
 scene island
 place village 0 0
-picture 1080 1080
+picture 1080 1920
 seed 7
 time 172 20.2
-wind 1.5 7
+wind 5 -1
 lens 53
 lead 4
-length 8
+length 7.7
 
 start 2.069 4.559
 pace 1.35
 stop 3.045 6.248 30
 
-eye 0  1.5 12.2 2.6  3.6 7.5 0.6
+eye 0  4.2 1.8 1.35  2.6 7.0 1.15
 
 key -3.5 attack 0.1 0 0
 key -0.2 attack 0.1 0.5 0.865
-pour 4.1 90
+pour 3.7 120

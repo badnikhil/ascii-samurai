@@ -33,6 +33,7 @@ typedef struct {
     float burns_s; /* since it caught; 0: it does not burn */
     float fuel_m;  /* how high its grass stood then, times the share of the ground it covered */
     float flames;  /* 0 .. 1 */
+    float oil;     /* 1 .. 0: what was splashed on it burns off, at once and high */
     float glows;   /* 0 .. 1: embers on the ground, for some seconds after the flames too */
 } GrassFireCell;
 
@@ -54,6 +55,11 @@ typedef struct {
     Vec2 middle_m;   /* and where the middle of them is */
 } GrassFire;
 
+typedef struct {
+    float strong;
+    Vec2 way; /* unit: the heat goes that way */
+} GrassFireHeat;
+
 typedef struct { /* borrowed */
     const Terrain *terrain;
     const WindField *wind;
@@ -66,8 +72,8 @@ typedef struct { /* borrowed */
 
 MUST_CHECK bool grass_fire_init(GrassFire *fire, const GroundGrid *grid);
 void grass_fire_shutdown(GrassFire *fire); /* safe on a zeroed one */
-/* sets the grass there on fire; false: nothing there can burn */
-bool grass_fire_light(GrassFire *fire, const GrassFireAround *around, Vec2 at_m);
+/* sets the grass there on fire, with oil or without; false: nothing there can burn */
+bool grass_fire_light(GrassFire *fire, const GrassFireAround *around, Vec2 at_m, bool with_oil);
 void grass_fire_step(GrassFire *fire, const GrassFireAround *around);
 uint32_t grass_fire_hash(uint32_t hash, const GrassFire *fire); /* `hash` if nothing ever burnt */
 
@@ -75,6 +81,10 @@ uint32_t grass_fire_hash(uint32_t hash, const GrassFire *fire); /* `hash` if not
 const GrassFireCell *grass_fire_at(const GrassFire *fire, GroundCell cell);
 /* the way from the nearest flames to that place, 0: there are none within reach_m */
 Vec2 grass_fire_way_off(const GrassFire *fire, Vec2 at_m, float reach_m);
+/* how long its flames are now, from the ground to their tips, in that wind */
+float grass_fire_flame_m(const GrassFireCell *cell, Vec2 wind_mps);
+/* What somebody who stands there feels of the flames that are near: at 1 it is too much for her. */
+GrassFireHeat grass_fire_heat_at(const GrassFire *fire, Vec2 at_m, Vec2 wind_mps);
 /* do flames stand on the way? */
 bool grass_fire_bars(const GrassFire *fire, Vec2 from_m, Vec2 to_m);
 

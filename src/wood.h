@@ -76,10 +76,11 @@ typedef struct {
 } WoodPiece;
 
 typedef enum {
-    WOOD_BITE, /* the blade goes on through it, a step of it */
-    WOOD_CUT,  /* it is through */
-    WOOD_THUD, /* on the ground */
-    WOOD_KNOCK /* on wood */
+    WOOD_BITE,  /* the blade goes on through it, a step of it */
+    WOOD_CUT,   /* it is through */
+    WOOD_THUD,  /* on the ground */
+    WOOD_KNOCK, /* on wood */
+    WOOD_BURST  /* a burning lantern on the ground: it breaks and its oil goes up */
 } WoodKnockKind;
 
 typedef struct { /* for the sound and the dust */

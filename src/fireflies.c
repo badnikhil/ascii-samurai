@@ -69,7 +69,8 @@
 
 #define RUNS_MPS 2.2f
 #define RUN_REACH_M 2.0f
-#define TOUCH_REACH_M 0.45f
+#define KEEPS_OFF_M 1.1f /* of her as she stands: none on her hat */
+#define FIRE_REACH_M 3.0f
 #define STARTLED_S 2.2f
 #define GOES_DARK_PER_S 6.0f
 #define DARK_FOR_S 0.8f /* the last part of it: then the light comes back */
@@ -81,7 +82,7 @@
 typedef struct { /* the same for all of them in a step */
     float calm, period_s, dt_s;
     float height_factor;
-    bool she_runs, she_moves;
+    bool she_runs;
 } Evening;
 
 static Evening evening_of(const FirefliesAround *around, float dt_s);
@@ -154,7 +155,6 @@ static Evening evening_of(const FirefliesAround *around, float dt_s) {
         .dt_s = dt_s,
         .height_factor = wind_height_factor(FLIGHT_HEIGHT_M, WIND_ROUGHNESS_SHORT_GRASS_M),
         .she_runs = speed > RUNS_MPS,
-        .she_moves = speed > 0.2f,
     };
 }
 
@@ -285,13 +285,17 @@ static void live(Fireflies *flies, Firefly *fly, const FirefliesAround *around,
 static void startle(Fireflies *flies, Firefly *fly, const FirefliesAround *around,
                     const Evening *evening) {
     fly->startled_s = fmaxf(fly->startled_s - evening->dt_s, 0);
-    if (!evening->she_moves || fly->startled_s > 0) {
+    if (fly->startled_s > 0) {
         return;
     }
-    const Vec2 away = vec2_sub((Vec2){ fly->now.x, fly->now.y }, around->centre_m);
-    const float reach_m = evening->she_runs ? RUN_REACH_M : TOUCH_REACH_M;
-    if (vec2_dot(away, away) > reach_m * reach_m) {
-        return;
+    const Vec2 at = { fly->now.x, fly->now.y };
+    Vec2 away = around->fire ? grass_fire_way_off(around->fire, at, FIRE_REACH_M) : (Vec2){ 0, 0 };
+    if (vec2_len(away) == 0) {
+        const float reach_m = evening->she_runs ? RUN_REACH_M : KEEPS_OFF_M;
+        away = vec2_sub(at, around->centre_m);
+        if (!around->has_her || vec2_len(away) > reach_m) {
+            return;
+        }
     }
     fly->startled_s = STARTLED_S * rng_range(&flies->rng, 0.7f, 1.3f);
     fly->flies = true;

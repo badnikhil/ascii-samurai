@@ -17,7 +17,7 @@ struct Sim;
 #define GRASS_FIRE_LAMPS 6
 
 /* so many places the card has for each kind, after those of LookFires */
-#define GRASS_SMOKE 8192
+#define GRASS_SMOKE 16384
 #define GRASS_FLAME 16384
 #define GRASS_EMBER 4096
 
@@ -30,14 +30,15 @@ typedef struct {
 typedef struct {
     Vec2 at_m; /* on the ground, in the world */
     float strong;
+    float flames_m; /* how high the tallest are that it stands for */
 } GrassFireLamp;
 
 typedef struct {
     GrassSpot spot[GRASS_SPOTS];
     uint16_t spot_of[GRASS_FIRE_CELLS]; /* 1 + the spot of a cell, by grass_fire_index; 0: none */
     int32_t spot_count;                 /* all that are used come before this one */
-    /* for the card: the place from the origin, w: half the breadth of a wood fire with flames as
-     * high (LookFire.wide_m); and how much it burns, 0..1 */
+    /* for the card: the place from the origin, w: how long its flames are when it burns best; and
+     * how much it burns, 0..1 */
     Vec4 spot_at[GRASS_SPOTS];
     float spot_burns[GRASS_SPOTS];
     float steams;

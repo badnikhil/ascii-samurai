@@ -469,7 +469,7 @@ static void apply_clock_keys(Scene *s, const Input *in) {
 static void light_before_her(Scene *s) {
     const Vec3 her = s->sim.world.ents[s->marker].pos;
     const Vec2 ahead = vec2_rot((Vec2){ LIGHTS_BEFORE_HER_M, 0 }, s->sim.hero.facing_rad);
-    (void)sim_light_grass(&s->sim, vec2_add((Vec2){ her.x, her.y }, ahead));
+    (void)sim_light_grass(&s->sim, vec2_add((Vec2){ her.x, her.y }, ahead), false);
 }
 
 /* It comes in 20 s, as every weather that is held. After the hardest the scene has its own again.

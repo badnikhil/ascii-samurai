@@ -1,33 +1,35 @@
 #include "sim_grass_fire.h"
 
 #define CHARS_S 4.0f /* over embers and flames; TASTE: true is some minutes */
-#define TOO_HOT_M 1.4f /* for her */
-#define STEPS_OFF_MPS 1.6f
+#define STEP_OFF_M 0.35f
+#define STEPS_OFF_MPS 1.1f
 #define HORSE_FEARS_M 4.0f
 #define CALM_BELOW 0.3f /* of its alarm: it is not on the run already */
 
 static GrassFireAround around_of(Sim *sim);
 static void catch_from_lanterns(Sim *sim);
 static void char_wood(Sim *sim);
-static void keep_her_off(Sim *sim);
+static void warm_her(Sim *sim);
 static void frighten_horse(Sim *sim);
 
 void sim_grass_fire_step(Sim *sim) {
     const GrassFireAround around = around_of(sim);
     catch_from_lanterns(sim);
     grass_fire_step(&sim->grass_fire, &around);
+    if (sim->hero_entity != SIM_NO_HERO) {
+        warm_her(sim);
+    }
     if (sim->grass_fire.is_alive) {
         char_wood(sim);
     }
     if (sim->grass_fire.burning > 0) {
-        keep_her_off(sim);
         frighten_horse(sim);
     }
 }
 
-bool sim_light_grass(Sim *sim, Vec2 at_m) {
+bool sim_light_grass(Sim *sim, Vec2 at_m, bool with_oil) {
     const GrassFireAround around = around_of(sim);
-    return grass_fire_light(&sim->grass_fire, &around, at_m);
+    return grass_fire_light(&sim->grass_fire, &around, at_m, with_oil);
 }
 
 static GrassFireAround around_of(Sim *sim) {
@@ -50,7 +52,7 @@ static void catch_from_lanterns(Sim *sim) {
         const Vec3 at = vec3_add(sim->wood.origin, piece->at);
         const bool has_landed = piece->has_flame && piece->torn_steps == 1;
         for (size_t k = 0; has_landed && k < sizeof SPLASHES_M / sizeof SPLASHES_M[0]; k++) {
-            (void)sim_light_grass(sim, vec2_add((Vec2){ at.x, at.y }, SPLASHES_M[k]));
+            (void)sim_light_grass(sim, vec2_add((Vec2){ at.x, at.y }, SPLASHES_M[k]), true);
         }
     }
 }
@@ -69,15 +71,16 @@ static void char_wood(Sim *sim) {
     }
 }
 
-/* She backs away from flames that come near; a key held goes first. */
-static void keep_her_off(Sim *sim) {
-    if (sim->hero_entity == SIM_NO_HERO || ride_carries(&sim->ride)) {
-        return;
-    }
+/* She backs away from flames as they get too hot; a key held goes first. */
+static void warm_her(Sim *sim) {
     const Vec3 her = sim->world.ents[sim->hero_entity].pos;
-    const Vec2 off = grass_fire_way_off(&sim->grass_fire, (Vec2){ her.x, her.y }, TOO_HOT_M);
-    if (vec2_len(off) > 0) {
-        hero_take_step(&sim->hero, off, STEPS_OFF_MPS);
+    const GrassFireHeat heat =
+        grass_fire_heat_at(&sim->grass_fire, (Vec2){ her.x, her.y }, sim->wind.mean_mps);
+    const bool on_foot = !ride_carries(&sim->ride);
+    const bool may = on_foot && !sim->swim.floats;
+    hero_shy_feel(&sim->shy, heat, sim->rain.rate_mm_h, may, her, SIM_DT_S);
+    if (heat.strong > 1 && on_foot) {
+        hero_take_step(&sim->hero, vec2_scale(heat.way, STEP_OFF_M), STEPS_OFF_MPS);
     }
 }
 

@@ -47,6 +47,18 @@
 #define SPARK_MOST_M 1.8f /* and no farther: a path is 3 m wide and stops the fire */
 #define SPARK_WIND_MPS 2.0f
 
+/* Byram 1959: flames of 0.0775 I^0.46 m, where a metre of the front gives I kW */
+#define BYRAM_M 0.0775f
+#define BYRAM_POWER 0.46f
+#define GRASS_KJ_PER_KG 18000
+#define GRASS_KG_PER_M3 0.5f /* half a kilogram on each square metre of tall grass */
+#define OIL_S 0.8f
+#define OIL_FLAME_M 1.0f
+/* The heat of flames goes with how much of the view they fill; the last as measured on her: */
+#define FELT_WITHIN_M 6.0f
+#define FLAME_TOO_NEAR_M2 0.3f
+#define TOO_MUCH 3.3f
+
 /* a downpour of 20 mm/h has it out in some 5 s; TASTE, as in fire.c */
 #define SOAKS_PER_MM 0.030f
 #define DRIES_PER_S 0.055f
@@ -77,7 +89,7 @@ static void warm(GrassFire *fire, GroundCell cell, float per_s);
 static float front_mps(Vec2 wind_mps, Vec2 way, float slope);
 static void soak(GrassFire *fire, float rain_mm_h);
 static void wait_to_catch(GrassFire *fire, const GrassFireAround *around, GroundCell cell);
-static void catch_fire(GrassFire *fire, GroundCell cell, float fuel_m);
+static void catch_fire(GrassFire *fire, GroundCell cell, float fuel_m, float oil);
 static void burn(GrassFire *fire, const GrassFireAround *around, GroundCell cell);
 static void blacken(GrassFire *fire, Grass *grass, GroundCell cell, float share);
 static void throw_spark(GrassFire *fire, const GrassFireAround *around, GroundCell from);
@@ -100,7 +112,8 @@ void grass_fire_shutdown(GrassFire *fire) {
     fire->burnt = NULL;
 }
 
-bool grass_fire_light(GrassFire *fire, const GrassFireAround *around, Vec2 at_m) {
+bool grass_fire_light(GrassFire *fire, const GrassFireAround *around, Vec2 at_m,
+                      bool with_oil) {
     follow_ground(fire, around->grass->grid);
     const GroundCell cell = grass_fire_cell_of(at_m);
     if (!ground_rect_contains(fire->rect, cell)) {
@@ -111,7 +124,7 @@ bool grass_fire_light(GrassFire *fire, const GrassFireAround *around, Vec2 at_m)
         fire->cells[grass_fire_index(cell)].burns_s > 0) {
         return false;
     }
-    catch_fire(fire, cell, fuel_m);
+    catch_fire(fire, cell, fuel_m, with_oil ? 1 : 0);
     return true;
 }
 
@@ -141,7 +154,7 @@ void grass_fire_step(GrassFire *fire, const GrassFireAround *around) {
         for (int32_t ix = rect.ix0; ix < rect.ix1; ix++) {
             const GroundCell at = { ix, iy };
             GrassFireCell *cell = &fire->cells[grass_fire_index(at)];
-            cell->glows = fmaxf(cell->glows - TICK_S / GLOWS_S * (1 + 4 * fire->soaked), 0);
+            cell->glows = fmaxf(cell->glows - TICK_S / GLOWS_S * (1 + 2 * fire->soaked), 0);
             if (cell->burns_s > 0) {
                 burn(fire, around, at);
             } else {
@@ -286,6 +299,36 @@ static void warm(GrassFire *fire, GroundCell cell, float per_s) {
 
 /* From one point in a steady wind a fire grows into an ellipse, and the point is one focus of it
  * (Alexander 1985): so fast it goes along `way`, a unit vector. slope: rise over run that way */
+float grass_fire_flame_m(const GrassFireCell *cell, Vec2 wind_mps) {
+    const float head_mps = STILL_MPS + PER_WIND * vec2_len(wind_mps);
+    const float kw_per_m = GRASS_KJ_PER_KG * GRASS_KG_PER_M3 * cell->fuel_m * head_mps;
+    return cell->flames * (BYRAM_M * powf(kw_per_m, BYRAM_POWER) + OIL_FLAME_M * cell->oil);
+}
+
+GrassFireHeat grass_fire_heat_at(const GrassFire *fire, Vec2 at_m, Vec2 wind_mps) {
+    if (fire->burning == 0) {
+        return (GrassFireHeat){ 0 };
+    }
+    const GroundCell here = grass_fire_cell_of(at_m);
+    const int32_t reach = (int32_t)(FELT_WITHIN_M / GRASS_FIRE_CELL_M), side = 2 * reach + 1;
+    float felt = 0;
+    Vec2 off = { 0, 0 };
+    for (int32_t i = 0; i < side * side; i++) {
+        const GroundCell cell = { here.ix + i % side - reach, here.iy + i / side - reach };
+        const GrassFireCell *there = grass_fire_at(fire, cell);
+        if (!there || there->flames <= 0) {
+            continue;
+        }
+        const Vec2 way = vec2_sub(at_m, grass_fire_centre(cell));
+        const float seen_m2 = GRASS_FIRE_CELL_M * grass_fire_flame_m(there, wind_mps);
+        const float heat = seen_m2 / (vec2_dot(way, way) + FLAME_TOO_NEAR_M2);
+        felt += heat;
+        off = vec2_add(off, vec2_scale(way, heat / fmaxf(vec2_len(way), 0.01f)));
+    }
+    const float far = vec2_len(off);
+    return (GrassFireHeat){ felt / TOO_MUCH, far > 0 ? vec2_scale(off, 1 / far) : off };
+}
+
 static float front_mps(Vec2 wind_mps, Vec2 way, float slope) {
     const float blows_mps = vec2_len(wind_mps);
     const float head_mps = STILL_MPS + PER_WIND * blows_mps;
@@ -314,7 +357,7 @@ static void wait_to_catch(GrassFire *fire, const GrassFireAround *around, Ground
     const float uneven = 1 + UNEVEN * (2 * hash_unit(at.ix, at.iy, around->grass->seed) - 1);
     cell->heat += fire->warmed_per_s[i] * TICK_S * uneven * readiness(around, at, fuel_m);
     if (cell->heat >= 1 && fire->burning < MOST_BURNING) {
-        catch_fire(fire, at, fuel_m);
+        catch_fire(fire, at, fuel_m, 0);
     }
 }
 
@@ -327,8 +370,9 @@ static float readiness(const GrassFireAround *around, GroundCell cell, float fue
     return clampf(fuel_m / FULL_FUEL_M, THIN_CATCHES, 1) * fmaxf(1 - wet / WET_STOPS, 0);
 }
 
-static void catch_fire(GrassFire *fire, GroundCell at, float fuel_m) {
-    fire->cells[grass_fire_index(at)] = (GrassFireCell){ .burns_s = TICK_S, .fuel_m = fuel_m };
+static void catch_fire(GrassFire *fire, GroundCell at, float fuel_m, float oil) {
+    fire->cells[grass_fire_index(at)] =
+        (GrassFireCell){ .burns_s = TICK_S, .fuel_m = fuel_m, .oil = oil };
     fire->soaked = fire->is_alive ? fire->soaked : 0; /* that was of an earlier fire */
     fire->is_alive = true;
     fire->burning++;
@@ -350,6 +394,8 @@ static void burn(GrassFire *fire, const GrassFireAround *around, GroundCell at) 
     const float high = lerpf(LOW, 1, smoothf(LOW_FROM, TALL_UNTIL, share));
     cell->flames = high * fminf(cell->burns_s / FLARES_UP_S, 1) * smoothf(1, DIES_FROM, share) *
                    dry * dry;
+    cell->oil = fmaxf(cell->oil - TICK_S / OIL_S, 0);
+    cell->flames = fmaxf(cell->flames, sqrtf(cell->oil));
     const bool is_drowned = fire->soaked > 0 && cell->burns_s > FLARES_UP_S &&
                             dry * dry < OUT_BELOW;
     if (share >= 1 || is_drowned) {
@@ -385,7 +431,7 @@ static void throw_spark(GrassFire *fire, const GrassFireAround *around, GroundCe
         lerpf(SPARK_LEAST_S, SPARK_MOST_S, hash_unit(from.iy, from.ix, fire->steps));
     const float far_m = fminf(vec2_len(wind) * flies_s, SPARK_MOST_M);
     const Vec2 lands = vec2_add(at, vec2_scale(vec2_norm(wind), far_m));
-    (void)grass_fire_light(fire, around, lands);
+    (void)grass_fire_light(fire, around, lands, false);
 }
 
 /* the index of one of the TUFTS of a cell in the fields of the grass */

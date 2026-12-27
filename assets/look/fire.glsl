@@ -24,12 +24,16 @@ void main() {
     vec3 at = aAt.xyz - aGoes.xyz * uBack;
     vec4 fire = uFire[f], is = uFireIs[f];
     int kind = id < FIRE_SMOKE ? SMOKES : id < FIRE_SMOKE + FIRE_FLAME ? FLAMES : id < FIRE_SMOKE + FIRE_FLAME + FIRE_EMBER ? EMBERS : SPARKS;
-    if (id >= FIRE_PARTICLES) {
+    bool of_grass = id >= FIRE_PARTICLES;
+    float tall = (0.22 + 2.2 * fire.w) * sqrt(is.x); // of the flames
+    uint again = of_grass ? uint(screen.w * 14.0) : 0u; // its signs change as they fly
+    if (of_grass) {
         int nth = id - FIRE_PARTICLES;
         kind = nth < GRASS_SMOKE ? SMOKES : nth < GRASS_SMOKE + GRASS_FLAME ? FLAMES : EMBERS;
-        f = int(aGoes.w);
+        f = int(abs(aGoes.w));
         fire = uSpot[f];
         is = vec4(uSpotBurns[f >> 2][f & 3], uSpotSteams, 0.0, 0.0);
+        tall = fire.w * is.x;
     }
     vec2 half_m; // of the sign
     vec3 along = right.xyz, over = up.xyz;
@@ -46,13 +50,15 @@ void main() {
         float thick = max(is_spark ? 0.011 : 0.014, (is_spark ? 2.0 : 2.4) * px_m);
         half_m = vec2(max(mps / 90.0, thick), thick);
         vGlyph = is_spark || mps > 0.6 ? 13.0 : 10.0; // - *
+        if (of_grass) { half_m = vec2(max(0.022, 5.0 * px_m)); vGlyph = one_of(FOUR(14, 12, 10, 14), own >> 3); } // . , * .
         float glows = left * (0.75 + 0.25 * sin(screen.w * 23.0 + 60.0 * mine));
         vColour = vec4(flame_colour(is_spark ? left : 0.75 * left) * (is_spark ? 2.6 : 2.0) * glows * world_left(true), 0.0);
         if (is_splinter) { half_m = vec2(0.030, 0.012); vColour = vec4(vec3(0.95, 0.66, 0.36) * world_left(), 1.0) * min(3.0 * left, 1.0); }
     } else if (kind == FLAMES) {
-        bool is_puff = (id >> 5 & 7) == 0 && id < FIRE_PARTICLES; // a hundred of them side by side would be a wash of light
-        float tall = (0.22 + 2.2 * fire.w) * sqrt(is.x), h = clamp((at.z - fire.z) / tall, 0.0, 1.0);
-        vec3 colour = flame_colour(left * (1.0 - 0.35 * h)) * world_left(true);
+        bool is_puff = (id >> 5 & 7) == 0 && !of_grass; // a hundred of them side by side would be a wash of light
+        float h = clamp((at.z - fire.z) / max(tall, 0.01), 0.0, 1.0), heat = left * (1.0 - 0.35 * h);
+        if (of_grass) heat = 0.95 - 1.7 * h * (1.0 - 0.4 * h) + 0.3 * (left - 0.5) - 0.25 * mine; // or it would be as yellow as the straw
+        vec3 colour = flame_colour(heat) * world_left(true);
         float near = smoothstep(200.0, 420.0, 1.0 / px_m);
         if (is_puff) {
             half_m = vec2(0.10, 0.16) * tall * mix(1.0, 0.6, h);
@@ -62,11 +68,11 @@ void main() {
             if (unit(hash_u(own ^ 5u)) < 0.72 * vNear) { gl_Position = vec4(0.0, 0.0, 2.0, 1.0); return; }
             float size = max(0.030 + 0.022 * tall, 6.5 * px_m) * mix(1.1, 0.8, h);
             half_m = vec2(0.6, 1.0) * size;
-            vColour = vec4(colour * mix(0.45, 1.25, unit(hash_u(own))), 0.85); // one sign covers the next, or they would add up to paint
-            vGlyph = one_of(left > 0.62 ? FOUR(3, 6, 32, 5) : left > 0.3 ? FOUR(8, 9, 4, 83) : FOUR(62, 7, 94, 1), own >> 3); // # & @ % then ( ) $ s then ^ ' ~ !
+            vColour = vec4(colour * mix(0.45, 1.25, unit(hash_u(own))) * (of_grass ? 0.6 : 1.0), 0.85); // one sign covers the next, or they would add up to paint
+            vGlyph = one_of(left > 0.62 ? FOUR(3, 6, 32, 5) : left > 0.3 ? FOUR(8, 9, 4, 83) : FOUR(62, 7, 94, 1), (own >> 3) + again); // # & @ % then ( ) $ s then ^ ' ~ !
         }
     } else {
-        bool is_puff = (id >> 5 & 15) == 0 && id < FIRE_PARTICLES; // on black ground they are grey discs
+        bool is_puff = (id >> 5 & 15) == 0 && !of_grass; // on black ground they are grey discs
         float old = 1.0 - left, wide = 0.05 + 0.10 * old;
         // Far off small signs and puffs would run together to paint: there it is fewer and larger signs.
         float is_far = 1.0 - smoothstep(130.0, 260.0, 1.0 / px_m);
@@ -78,6 +84,13 @@ void main() {
         half_m = is_puff ? vec2(0.22 + 0.55 * old) * min(0.35 + 1.6 * fire.w, 1.0) : vec2(0.6, 1.0) * max(wide, mix(6.0, 13.0, is_far) * px_m) * (is.z > 0.0 ? 0.4 : 0.7);
         vColour = vec4(mix(vec3(0.42, 0.42, 0.45), vec3(0.75), is.y) * lit * world_left(), 1.0) * thick * (1.0 + 0.8 * is.y) * (is_puff ? 0.13 * (1.0 - is_far) : is.z > 0.0 ? 0.20 : mix(0.34, 1.10, is_far));
         if (!is_puff) vGlyph = one_of(FOUR(94, 8, 9, 83), own >> 3); // ~ ( ) s
+        if (of_grass) { // dark smoke, each sign another grey or they would run together, red from below; or a thin pale thread of steam
+            bool is_steam = aGoes.w < 0.0;
+            vec3 from_below = WARM * 1.5 * max(is.x, 0.25) * (1.0 - is.y) * exp(-0.9 * max(at.z - fire.z - 0.5 * tall, 0.0));
+            vec3 by_night = vec3(0.92, 0.98, 1.10) * luminance(lit_rgb.rgb) * mix(0.35, 0.8, lit_rgb.w);
+            half_m = vec2(0.6, 1.0) * max(is_steam ? 0.025 + 0.03 * old : 0.06 + 0.17 * old, mix(5.0, 11.0, is_far) * px_m);
+            vColour = vec4(is_steam ? by_night + 0.30 : (0.16 * by_night + 0.12 * from_below) * mix(0.25, 1.7, unit(hash_u(own ^ 9u))), 1.0) * world_left() * thick * (is_steam ? 0.6 : 0.9);
+        }
         vToFire = vec3(dot(way, right.xyz), dot(way, up.xyz), -dot(way, fwd.xyz)) / sqrt(far2);
     }
     vOff = CORNER[gl_VertexID % 6];
