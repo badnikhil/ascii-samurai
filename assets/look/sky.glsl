@@ -1,5 +1,5 @@
 // The sky. By steps (glr_sky.c): the clear air as a small picture; air and clouds, coarse; the whole of it with sun and
-// moon; stars; the letters of the clouds; a shooting star. Air and light carry no letters; clouds, moon and stars do.
+// moon; stars; the letters of the clouds; a shooting star. All of it is letters: those of the air stand still on the screen.
 uniform int uStep;
 const int STEP_AIR = 0, STEP_CLOUDS = 1, STEP_WHOLE = 2, STEP_STARS = 3, STEP_LETTERS = 4, STEP_METEOR = 5, STEP_PLAIN = 6, STEP_MIRROR = 7;
 uniform sampler2D uGlow;      // what the step before has made (the unit is that of the glow, which comes later)
@@ -326,6 +326,17 @@ bool is_covered(ivec2 px) {
     for (int i = 0; i < 16; i++) farthest = max(farthest, texelFetch(uDepth, clamp(px + ivec2(i & 3, i >> 2) * 4 - 4, ivec2(0), last), 0).r);
     return farthest < 1.0;
 }
+const float SKY_WIDE = 7.0; // of its letters
+vec4 air_and_clouds(vec2 px) { // a: how much of a cloud is there
+    vec2 texel = 0.5 / vec2(textureSize(uGlow, 0));
+    vec4 seen = textureLod(uGlow, px / screen.xy, 0.0);
+    if (seen.a <= 0.0) return seen; // PERF: only the clouds want the mean of four
+    seen = vec4(0.0);
+    for (int tap = 0; tap < 4; tap++) seen += 0.25 * textureLod(uGlow, px / screen.xy + (vec2(tap & 1, tap >> 1) * 2.0 - 1.0) * texel, 0.0);
+    return seen;
+}
+// a cloud's own letters carry the rest of its light
+vec3 body_of(vec4 seen, vec3 way) { return seen.rgb * (1.0 - 0.60 * (1.0 - uDeck.x) * seen.a * smoothstep(0.015, 0.17, way.z)); }
 void main() {
     if (uStep == STEP_STARS || uStep == STEP_LETTERS || uStep == STEP_METEOR) {
         float ink = ink_at(vPick.x, vAt);
@@ -362,16 +373,19 @@ void main() {
     }
     if (way.z < -0.01) discard; // beside the land it stays dark
     if (uStep == STEP_PLAIN) { outColour = vec4((sky_colour(way) + BLACK) * world_left(), 1.0); return; }
-    vec2 texel = 0.5 / vec2(textureSize(uGlow, 0));
-    vec4 seen = textureLod(uGlow, gl_FragCoord.xy / screen.xy, 0.0);
-    if (seen.a > 0.0) { // PERF: only the clouds want the mean of four
-        seen = vec4(0.0);
-        for (int tap = 0; tap < 4; tap++) seen += 0.25 * textureLod(uGlow, gl_FragCoord.xy / screen.xy + (vec2(tap & 1, tap >> 1) * 2.0 - 1.0) * texel, 0.0);
-    }
+    vec2 px = gl_FragCoord.xy, cell = letter_cell(SKY_WIDE), middle = cell_middle(px, cell);
+    vec4 seen = air_and_clouds(px);
     vec4 moon = moon_at(way);
     float open = (1.0 - seen.a) * (1.0 - seen.a);
-    seen.rgb *= 1.0 - 0.60 * (1.0 - uDeck.x) * seen.a * smoothstep(0.015, 0.17, way.z); // the body of a cloud; its letters carry the rest
-    seen.rgb = mix(seen.rgb, vec3(0.0), moon.w * open) + (moon.rgb + sun_at(way)) * open;
-    outColour = vec4((seen.rgb + BLACK) * world_left(), 1.0);
+    vec3 way_there = normalize(fwd.xyz + (right.xyz * (middle.x - 0.5 * screen.x) + up.xyz * (middle.y - 0.5 * screen.y)) / screen.z);
+    vec4 there = air_and_clouds(middle);
+    vec3 light = body_of(there, way_there) + sun_at(way_there) * (1.0 - there.a) * (1.0 - there.a);
+    // quiet: a flat paper that has nearly all of the light, and a sign in one cell of three
+    uint own = hash_at(ivec2(middle / cell), 5u);
+    float glare = smoothstep(0.8, 2.5, luminance(light)); // the sun is made of close ones
+    float ink = letter_ink(letter_level(light), glare > 0.5 ? LETTERS_DISC : LETTERS_MIST, px - middle, cell) * step(chance(own, 0u), mix(0.34, 1.0, glare));
+    vec3 shown = light * mix(mix(0.90, 0.45, glare), mix(1.70, 1.50, glare), ink);
+    shown = mix(shown, vec3(0.0), moon.w * open) + moon.rgb * open;
+    outColour = vec4((shown + BLACK) * world_left(), 1.0);
 }
 #endif
