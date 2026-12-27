@@ -7,7 +7,7 @@
 #define STEPS_OFF_MPS 1.1f
 #define SPRINGS_OFF_MPS 2.8f
 #define HORSE_FEARS_M 4.0f
-#define RIDDEN_FEARS_M 2.8f
+#define RIDDEN_FEARS_M 2.8f /* as BACKS_FROM_FIRE_M in horse_go.c */
 #define CALM_BELOW 0.3f /* of its alarm: it is not on the run already */
 
 static GrassFireAround around_of(Sim *sim);
@@ -102,8 +102,8 @@ static void warm_her(Sim *sim) {
 static void frighten_horse(Sim *sim) {
     Horse *horse = &sim->horse;
     const bool is_ridden = horse->mood == HORSE_RIDDEN;
-    const bool is_mounted_now = ride_carries(&sim->ride) && !is_ridden;
-    if (!horse->is_there || is_mounted_now || horse->alarm > CALM_BELOW) {
+    const bool is_climbed_on = ride_carries(&sim->ride) && !is_ridden; /* then it stands still */
+    if (!horse->is_there || is_climbed_on || horse->alarm > CALM_BELOW) {
         return;
     }
     const float fears_m = is_ridden ? RIDDEN_FEARS_M : HORSE_FEARS_M;

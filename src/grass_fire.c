@@ -417,8 +417,8 @@ static void blacken(GrassFire *fire, Grass *grass, GroundCell cell, float share)
     *burnt = (uint8_t)fmaxf(*burnt, 255 * fminf(share / BLACK_AT, 1));
     for (int32_t i = 0; i < TUFTS; i++) {
         const int32_t tuft = tuft_of(grass, cell, i);
-        const float left_cm = fmaxf(
-            (float)grass->max_length_cm[tuft] * (1 - share / GONE_AT), STUBBLE_CM);
+        const float whole_cm = grass->max_length_cm[tuft];
+        const float left_cm = fmaxf(whole_cm * (1 - share / GONE_AT), STUBBLE_CM);
         if ((float)grass->length_cm[tuft] > left_cm) {
             grass->length_cm[tuft] = (uint8_t)left_cm;
         }

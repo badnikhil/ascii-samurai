@@ -312,7 +312,7 @@ static void add_channel(LookScene *look, const Channel *channel, ChannelLook who
         }
         const Vec3 way = vec3_norm(vec3_sub(next, at)), middle = vec3_lerp(at, next, 0.5f);
         at = next;
-        if (!is_seen(look, middle)) {
+        if (!is_seen(look, middle) || how.light < 0.02f) {
             continue;
         }
         const uint32_t own = hash2_u32(nth, 3, channel->seed);
