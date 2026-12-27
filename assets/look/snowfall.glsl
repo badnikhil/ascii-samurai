@@ -125,6 +125,7 @@ void main() {
     }
     vec3 light = hour_light() + lamp_seen(lamps) * 0.55;
     float shows = mix(0.65, 1.0, unit(hash_u(four ^ 9u))) * clamp(edge / 1.2, 0.0, 1.0);
+    shows *= behind_torn(pos);
     if (uKind == 1) shows *= (four & 768u) == 0u ? 0.30 : 0.55;
     put(pos, at, light, shows);
 }

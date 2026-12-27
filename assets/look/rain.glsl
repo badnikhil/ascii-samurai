@@ -69,7 +69,8 @@ void put_streak(vec3 pos, vec3 speed, int letters, float tall_px, float wide, fl
     uint own = hash_u(lottery);
     float glyph = letters == 1 ? ((own & 1u) == 0u ? QUOTE : (own & 2u) == 0u ? DOT : TICK) : SIGN[(uint(nth) + (own & 1u)) % 5u];
     vec4 light = water_light(pos);
-    vColour = vec4(light.rgb, min(light.a * strong * (1.0 - 0.8 * float(nth) / float(letters)), 1.0));
+    vec3 lit = flash_lit(pos);
+    vColour = vec4(light.rgb + lit, min((light.a + lit.b) * strong * (1.0 - 0.8 * float(nth) / float(letters)), 1.0) * behind_torn(pos));
     put_letter(glyph, pos - speed * (float(nth) * step_m), tall_px, wide, turn, 0.0);
 }
 

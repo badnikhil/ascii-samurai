@@ -19,7 +19,8 @@ static bool may_flash(const Sim *sim);
 static void flash_now(Sim *sim);
 static bool is_free(const Sim *sim, const Entity *from, const Entity *to, Vec2 way);
 static bool meets_somebody(const Sim *sim, const Entity *her);
-static void run_a_step(Sim *sim, const Entity *her);
+static void run_a_step(Sim *sim);
+static void splash(Sim *sim, const Entity *her);
 
 void sim_flash_step(Sim *sim, const Input *in) {
     FlashStep *flash = &sim->flash;
@@ -73,7 +74,10 @@ static void flash_now(Sim *sim) {
             flash->image_count = images;
         }
         *her = next;
-        run_a_step(sim, her);
+        run_a_step(sim);
+        if (done % 2 == 0) { /* or the water would forget where she began */
+            splash(sim, her);
+        }
     }
     her->vel = had_mps;
     if (done == 0) {
@@ -113,7 +117,7 @@ static bool meets_somebody(const Sim *sim, const Entity *her) {
 }
 
 /* her limbs, her sword and her clothes come along */
-static void run_a_step(Sim *sim, const Entity *her) {
+static void run_a_step(Sim *sim) {
     const EntitySurroundings around = { &sim->terrain, &sim->colliders };
     const SwordSurroundings near = { &sim->terrain, &sim->colliders, &sim->bodies,
                                      blade_edge_blunt(&sim->edge) };
@@ -124,6 +128,9 @@ static void run_a_step(Sim *sim, const Entity *her) {
     hero_gait_step(&sim->gait, &motion, &around, RUN_DT_S);
     hero_sword_hold(&sim->sword, &sim->gait.body, &near, RUN_DT_S);
     hero_cloth_step(&sim->outfit, &sim->gait.body, &sim->wind, &sim->terrain, RUN_DT_S);
+}
+
+static void splash(Sim *sim, const Entity *her) {
     if (sim_water_round(sim, her).level_m - her->pos.z > SPLASHES_FROM_M) {
         hero_swim_mark(&sim->swim, SWIM_STEP, (Vec2){ her->pos.x, her->pos.y }, 1);
     }

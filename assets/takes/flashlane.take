@@ -7,10 +7,10 @@ rain 5
 wind 0.9 0.2
 lens 46
 lead 2
-length 5
+length 3
 
 pace 1.35
-start 14 1.9
+start 14.4 1.9
 go 6 1.95
 go 2.6 1.55
 go -4 0.2
@@ -18,4 +18,3 @@ go -4 0.2
 eye 0  8.2 -5.0 1.4  8.5 1.9 1.05
 
 key 0.8 flash 0.1 0 1.9
-key 2.6 flash 0.1 -4 0.2
