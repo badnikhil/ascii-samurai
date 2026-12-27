@@ -15,7 +15,7 @@ uniform float uFlock; // so many petals are drawn for each one that flies; the l
 const vec3 FLOCK_M = vec3(2.6, 2.6, 1.8);
 const float STIRRED_WIDE = 0.13; // of FLOCK_M
 const float RAFT_M = 0.42; // petals that float lie so far round the one that is reckoned
-const float LEAST_PX = 11.0; // smaller letters are dust
+const float LEAST_TALL = 0.0102; // of the height of the picture: smaller letters are dust
 
 void main() {
     vec2 corner = vec2(gl_VertexID & 1, gl_VertexID >> 1) * 2.0 - 1.0;
@@ -62,7 +62,7 @@ void main() {
     // the letter fills half of its cell. One right before the lens would hide the picture
     vHalf = side;
     // in the air it takes the whole sun, on the ground it lies among others and blades: so one sees which fly
-    float tall = max(aNormal.w * 0.127 * 2.0, LEAST_PX * px) * mix(1.0, 1.2, free) * left * smoothstep(0.0, 0.14, aNormal.w); // a leaf that is left out shrinks
+    float tall = max(aNormal.w * 0.127 * 2.0, LEAST_TALL * screen.y * px) * mix(1.0, 1.2, free) * left * smoothstep(0.0, 0.14, aNormal.w); // a leaf that is left out shrinks
     if (is_petal) tall *= mix(1.7, 1.0, free); // on the ground a few lie together
     tall *= 1.0 + 0.5 * floats;
     tall *= smoothstep(0.28, 0.45, off_m / max(length(her.xyz - eye.xyz), 1.0));
