@@ -1,4 +1,4 @@
-/* scene firelane: the lane with its lanterns but without the pine, and an iron bowl of fire beside
+/* scene firelane: the lane with its lanterns but without pine and knocker, and an iron bowl of fire beside
  * the stones. For takes that want lamps, fire, stone and mist in one picture. */
 #include "fire_stand.h"
 #include "lane_house.h"
@@ -24,7 +24,7 @@ static void dress(LookSet *set);
 
 const SceneDef scene_firelane = {
     .name = "firelane",
-    .summary = "the lane with lanterns and a bowl of fire, without the pine; for takes",
+    .summary = "the lane with lanterns and a bowl of fire, without pine and knocker; for takes",
     .setup = setup,
     .places = { { "by the pond", LANE_AT_M } },
     .dress = dress,
@@ -33,7 +33,7 @@ const SceneDef scene_firelane = {
 static void setup(Sim *sim) {
     const Vec2 at = vec2_add((Vec2)LANE_AT_M, (Vec2)BOWL_AT_M);
     const float ground_m = terrain_height(&sim->terrain, at.x, at.y);
-    scene_lane.setup(sim); /* the trunk of the pine still stops who walks there: nobody does in a take */
+    scene_lane.setup(sim); /* the trunk of the pine and the knocker still stop who walks there: nobody does in a take */
     Fire *fire = fires_add(&sim->fires, (Vec3){ at.x, at.y, ground_m + BOWL_UP_M }, BOWL_WIDE_M);
     if (fire) {
         fire->up_m = BOWL_UP_M;
@@ -45,7 +45,7 @@ static void setup(Sim *sim) {
 
 static void dress(LookSet *set) {
     const Vec2 at = BOWL_AT_M;
-    lane_dress_without_pine(set);
+    lane_dress_house_and_garden(set);
     for (int32_t i = 0; i < POSTS; i++) {
         lane_lantern_on_post(set, LANTERNS[i].foot, LANTERNS[i].arm_m);
     }

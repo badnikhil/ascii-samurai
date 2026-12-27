@@ -24,5 +24,5 @@
 extern const Vec4 LANE_STONES[]; /* the flat ones: x, y, half their length and breadth */
 extern const Vec3 LANE_PINE_M, LANE_LANTERN_M; /* their feet */
 void lane_dress(LookSet *set);
-void lane_dress_without_pine(LookSet *set);
+void lane_dress_house_and_garden(LookSet *set);
 #endif

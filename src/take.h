@@ -42,7 +42,7 @@
 #define TAKE_WAYS_MAX 32
 #define TAKE_CUES_MAX 96
 #define TAKE_EYES_MAX 16
-#define TAKE_FOCUS_MAX 8
+#define TAKE_FOCUS_MAX 16
 #define TAKE_NAME_CHARS 24
 
 typedef struct { /* a piece of her way */
