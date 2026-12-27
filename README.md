@@ -143,6 +143,8 @@ On still, mild June evenings fireflies come out over the grass, most of them nea
 | `--turn DEGREES` | with `--orbit`: go round her, degrees a second |
 | `--look-off NAME[,NAME...]` | leave out parts of the picture, to see what each does; a wrong name lists them |
 | `--film FILE` | with `--headless`: write every frame to FILE as PPM pictures, for example a pipe to ffmpeg; slow time after a hard blow is in it |
+| `--depth_of_field 0` | everything in the 3D view is sharp; else what is much nearer or farther than she is goes out of focus, as through a lens at f/1.4; also in the settings screen |
+| `--motion_blur 0` | nothing fast draws a streak in the 3D view; also in the settings screen |
 | `--hat 0` | she goes without her straw hat in the 3D view; also in the settings screen |
 | `--blow_dim 0`, `--blow_slow 0` | a hard blow does not darken the world, does not slow time; also in the settings screen |
 | `--camera_near N`, `--camera_far N`, `--blow_kick 0` | how much nearer and farther the camera goes by itself, in %; no push at a hard blow |

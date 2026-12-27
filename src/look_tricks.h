@@ -35,7 +35,9 @@
     TRICK(SOFT, "soft")       /* shadows softer the farther off the thing is that throws them */ \
     TRICK(SKIM, "skim")       /* the drops that a skipped stone throws up */                          \
     TRICK(CUT, "cut")         /* the house she is in is laid open */                                 \
-    TRICK(CORNERS, "corners") /* dark where things meet, under eaves and brims */
+    TRICK(CORNERS, "corners") /* dark where things meet, under eaves and brims */                 \
+    TRICK(LENS, "lens")       /* what is nearer or farther than she is goes out of focus */ \
+    TRICK(MOTION, "motion")   /* what is fast draws a streak */
 
 /* how much of the 3D picture a card has to do; auto: light on a slow one */
 typedef enum { DETAIL_AUTO, DETAIL_FULL, DETAIL_LIGHT } LookDetail;

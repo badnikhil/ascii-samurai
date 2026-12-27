@@ -32,7 +32,7 @@
     SHARED(LAND_CRACKED) SHARED(LAND_OPEN) SHARED(LOOK_SQUARE_M) SHARED(QUALITY_BLUR) SHARED(QUALITY_TRACED)         \
     SHARED(QUALITY_FAR) SHARED(QUALITY_SMALL) SHARED(ORBIT_HALF_VIEW) SHARED(ORBIT_FAR_M)          \
     SHARED(SKY_SHADE_DEEP_M) SHARED(SHADOW_DEEP_M) SHARED(RINGS_MAX) SHARED(RINGS_TEXELS)          \
-    SHARED(RINGS_TEXEL_M) SHARED(RINGS_M)          \
+    SHARED(RINGS_TEXEL_M) SHARED(RINGS_M) SHARED(TILE_PX)          \
     "#define STREWN_TALL 1.375\n#define COMBED_M 8.0\n"
 /* clang-format on */
 
@@ -119,6 +119,14 @@ static const char *const PROGRAMS[PROGRAM_COUNT] = {
     [PROGRAM_RAYS] = "rays",
     [PROGRAM_GLOW] = "glow",
     [PROGRAM_DEVELOP] = "develop",
+    [PROGRAM_HER_SPEED] = "her_speed",
+    [PROGRAM_MOTION_SPEED] = "motion",
+    [PROGRAM_MOTION_FASTEST] = "motion",
+    [PROGRAM_MOTION] = "motion",
+    [PROGRAM_LENS_MEASURE] = "lens",
+    [PROGRAM_LENS_NEAREST] = "lens",
+    [PROGRAM_LENS_SPREAD] = "lens",
+    [PROGRAM_LENS] = "lens",
     [PROGRAM_OVERLAY] = "overlay",
     [PROGRAM_CLIPPINGS] = "clippings",
     [PROGRAM_LEAVES] = "leaves",
@@ -158,6 +166,11 @@ static const char *const DEFINED[PROGRAM_COUNT] = {
     [PROGRAM_CORNERS_COPY] = "#define COPY\n",
     [PROGRAM_CORNERS_FIND] = "#define FIND\n",
     [PROGRAM_RAYS_TRACE] = "#define TRACE\n",
+    [PROGRAM_MOTION_SPEED] = "#define SPEED\n",
+    [PROGRAM_MOTION_FASTEST] = "#define FASTEST\n",
+    [PROGRAM_LENS_MEASURE] = "#define MEASURE\n",
+    [PROGRAM_LENS_NEAREST] = "#define NEAREST\n",
+    [PROGRAM_LENS_SPREAD] = "#define SPREAD\n",
     [PROGRAM_PLAIN_LAND] = "#define LAND LAND_PLAIN\n",
     [PROGRAM_BANK_LAND] = "#define LAND LAND_BANK\n",
     [PROGRAM_WILD_LAND] = "#define LAND LAND_WILD\n",
@@ -234,6 +247,10 @@ static bool bind_block(GLuint id, size_t frame_bytes) {
     const GLuint bones = glGetUniformBlockIndex(id, "Bones");
     if (bones != GL_INVALID_INDEX) {
         glUniformBlockBinding(id, bones, BONES_BINDING);
+    }
+    const GLuint bones_before = glGetUniformBlockIndex(id, "BonesBefore");
+    if (bones_before != GL_INVALID_INDEX) {
+        glUniformBlockBinding(id, bones_before, BONES_BEFORE_BINDING);
     }
     const GLuint block = glGetUniformBlockIndex(id, "Frame");
     if (block == GL_INVALID_INDEX) { /* a program that reads nothing of it */
