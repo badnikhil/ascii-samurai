@@ -5,11 +5,11 @@
 #include "leaves_parts.h"
 #include "noise.h"
 
-#define CURRENT_MPS 0.07f     /* in the middle of a canal */
+#define CURRENT_MPS 0.16f     /* in the middle of a canal */
 #define CANAL_FROM 4.0f       /* a pond so many times as long as broad is one */
 #define EDDY_M 1.7f           /* from raft to raft, about */
-#define TURNS_MPS 0.06f       /* round a raft */
-#define GATHERS_MPS 0.10f     /* and into it, */
+#define TURNS_MPS 0.20f       /* round a raft: a turn in some ten seconds */
+#define GATHERS_MPS 0.16f     /* and into it, */
 #define RAFT_FROM 0.52f       /* until the noise is so high, some farther in than others: */
 #define RAFT_DEEP 0.30f       /* so a raft is full and its edge is loose */
 #define CHANGES_PER_S 0.015f  /* the pattern itself */
@@ -18,8 +18,8 @@
 #define RING_BROAD_M 0.16f
 #define FISH_NEAR_M 0.10f /* under the surface: closer than this it shoves them aside */
 #define FISH_PUSHES_MPS 0.30f
-#define WADES_WIDE_M 0.85f /* her legs and skirt push the water aside so far out */
-#define WADES_PUSH 1.1f    /* against her own speed, close by her */
+#define WADES_WIDE_M 1.30f /* her legs and skirt push the water aside so far out */
+#define WADES_PUSH 1.6f    /* against her own speed, close by her */
 
 Vec2 leaf_pond_drift_mps(const Sim *sim, Vec2 at, uint32_t own) {
     const Koi *koi = &sim->koi;

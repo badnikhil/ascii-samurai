@@ -312,6 +312,7 @@ static void sow_under(Leaves *leaves, const Sim *sim, const LeafCrown *crown, in
         const LeafRest rest = leaf_rest_under(leaves->tops, sim, over, own, true);
         leaf_comes_to_rest(leaves, &leaf, &rest);
         if (leaf.state == LEAF_FLOATS) { /* and has gathered with the others */
+            leaf.age_s = LEAF_GATHERS_S;
             for (int32_t step = 0; step < DRIFTED_STEPS; step++) {
                 const Vec2 by = leaf_pond_drift_mps(sim, (Vec2){ leaf.at.x, leaf.at.y }, own);
                 leaf.at = vec3_add(leaf.at, (Vec3){ 0.5f * by.x, 0.5f * by.y, 0 });

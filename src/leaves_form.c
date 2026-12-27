@@ -65,6 +65,7 @@ void leaves_show(Leaves *leaves, const LeafSight *sight) {
         }
         LeafMark *mark = &leaves->shown[leaves->shown_count++];
         *mark = leaf_mark_at(leaf, sight->back_s);
+        mark->at.z -= leaf->state == LEAF_ON_HER ? sight->her_lower_m : 0;
         mark->normal[3] = (int8_t)((float)mark->normal[3] * fminf(left, 1));
     }
 }
@@ -99,7 +100,11 @@ LeafMark leaf_mark_at(const Leaf *leaf, float back_s) {
     mark.along[0] = (int8_t)(127 * along.x);
     mark.along[1] = (int8_t)(127 * along.y);
     mark.along[2] = (int8_t)(127 * along.z);
-    mark.along[3] = (int8_t)(mark.along[3] + (int32_t)((leaf->is_fresh ? LEAF_FREE : LEAF_STIRRED) * free));
+    float flies = (leaf->is_fresh ? LEAF_FREE : LEAF_STIRRED) * free;
+    if (leaf->state == LEAF_FLOATS) {
+        flies = lerpf(LEAF_FREE, LEAF_AFLOAT, fminf(leaf->age_s / LEAF_GATHERS_S, 1));
+    }
+    mark.along[3] = (int8_t)(mark.along[3] + (int32_t)flies);
     mark.normal[0] = (int8_t)(127 * normal.x);
     mark.normal[1] = (int8_t)(127 * normal.y);
     mark.normal[2] = (int8_t)(127 * normal.z);

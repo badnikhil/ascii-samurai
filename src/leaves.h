@@ -31,12 +31,14 @@ typedef enum { LEAF_MAPLE, LEAF_CHERRY, LEAF_BAMBOO, LEAF_PETAL, LEAF_KINDS } Le
 #define LEAF_HALF 42
 #define LEAF_FREE 20
 #define LEAF_STIRRED 10
+#define LEAF_AFLOAT 30
 typedef struct {      /* one leaf as leaves.glsl reads it */
     Vec3 at;          /* its middle, in the world */
     int8_t along[4];  /* 127 is 1: unit, from its stalk to its tip; then LEAF_HALF times
                          the half that is left of it (-1 the left one, 1 the right one, 0 both),
                          and more the freer it flies: up to LEAF_FREE fresh from a tree, up to
-                         LEAF_STIRRED when it has lain already */
+                         LEAF_STIRRED when it has lain already; afloat it goes from
+                         LEAF_FREE to LEAF_AFLOAT as others gather round it */
     int8_t normal[4]; /* unit, out of its face; then its length, mm */
     uint8_t look[4];  /* the square root of its colour; its sign */
 } LeafMark;
@@ -115,6 +117,7 @@ typedef struct {
     Vec3 origin;
     float back_s; /* the picture is that much older than the step */
     float share;  /* of them, 0..1: always the same ones; a leaf shrinks before it is left out */
+    float her_lower_m; /* the picture has her so far under where the simulation does */
 } LeafSight;
 /* fills `shown` with those in the air that are in the picture */
 void leaves_show(Leaves *leaves, const LeafSight *sight);

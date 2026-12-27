@@ -81,7 +81,7 @@ void leaves_step(Leaves *leaves, const Sim *sim) {
         leaf->age_s += SIM_DT_S;
         bool stays = true;
         if (leaf->state == LEAF_ON_HER) {
-            leaf_rides(leaves, leaf, &seats);
+            leaf_rides(leaf, &seats);
         } else if (leaf->state == LEAF_FLOATS) {
             leaf->heading_rad += 0.15f * leaf->turns_radps * SIM_DT_S;
             stays = ++afloat <= LEAVES_AFLOAT_MAX && float_on(leaves, leaf, sim);

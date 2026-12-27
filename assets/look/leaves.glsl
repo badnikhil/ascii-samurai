@@ -14,6 +14,7 @@ flat out float vBold; // how much thicker its letter is drawn: a petal is one bo
 uniform float uFlock; // so many petals are drawn for each one that flies; the last one may be small
 const vec3 FLOCK_M = vec3(2.6, 2.6, 1.8);
 const float STIRRED_WIDE = 0.13; // of FLOCK_M
+const float RAFT_M = 0.42; // petals that float lie so far round the one that is reckoned
 const float LEAST_PX = 11.0; // smaller letters are dust
 
 void main() {
@@ -21,25 +22,26 @@ void main() {
     vec3 pos = aAt - origin.xyz, along = normalize(aAlong.xyz), normal = normalize(aNormal.xyz);
     bool is_petal = aLook.b > aLook.g; // of all leaves only they are pink
     float kept = round(aAlong.w * 127.0), side = kept < -11.0 ? -1.0 : kept > 31.0 ? 1.0 : 0.0; // as leaves.h packs it
-    float flies = kept - side * float(LEAF_HALF), free = clamp(flies / float(LEAF_STIRRED), 0.0, 1.0);
+    float flies = kept - side * float(LEAF_HALF), floats = max(flies - float(LEAF_FREE), 0.0) / float(LEAF_AFLOAT - LEAF_FREE), free = floats > 0.0 ? 0.0 : clamp(flies / float(LEAF_STIRRED), 0.0, 1.0);
     float follows = 1.0;
     int nth = gl_InstanceID % int(ceil(uFlock));
     if (nth > 0) { // others that fly with it: each somewhere round it, tumbling its own way; they are gone before it lands
         uvec4 look = uvec4(aLook * 255.0 + 0.5); // the colour is as good as a name: its place in the list changes
         uint own = hash_u(hash_u(look.r | look.g << 8 | look.b << 16 | look.a << 24) + uint(nth)), more = hash_u(own);
-        follows = is_petal ? smoothstep(0.4, 1.0, free) * min(uFlock - float(nth), 1.0) : 0.0;
+        follows = is_petal ? max(smoothstep(0.4, 1.0, free), floats) * min(uFlock - float(nth), 1.0) : 0.0;
         // those that she or a whirl has stirred up stay close together, or nobody would see the way the air goes
         float wide = mix(STIRRED_WIDE, 1.0, clamp((flies - float(LEAF_STIRRED)) / float(LEAF_FREE - LEAF_STIRRED), 0.0, 1.0));
         float drifts = screen.w * mix(0.5, 1.1, chance(own, 0u)) + 6.28 * chance(own, 8u);
-        pos += wide * FLOCK_M * (vec3(chance(own, 16u), chance(own, 24u), chance(more, 0u)) - vec3(0.5, 0.5, 0.2)) + 0.12 * vec3(sin(drifts), cos(1.3 * drifts), 0.4 * sin(2.0 * drifts));
+        if (floats > 0.0) pos.xy += RAFT_M * sqrt(chance(own, 16u)) * vec2(cos(6.28 * chance(own, 24u)), sin(6.28 * chance(own, 24u)));
+        else pos += wide * FLOCK_M * (vec3(chance(own, 16u), chance(own, 24u), chance(more, 0u)) - vec3(0.5, 0.5, 0.2)) + 0.12 * vec3(sin(drifts), cos(1.3 * drifts), 0.4 * sin(2.0 * drifts));
         float turn = 6.28 * chance(more, 8u), roll = screen.w * mix(4.0, 9.0, chance(more, 16u)) + 6.28 * chance(more, 24u);
         mat2 round_ = mat2(cos(turn), sin(turn), -sin(turn), cos(turn));
         along.xy = round_ * along.xy;
         normal.xy = round_ * normal.xy;
-        normal = normal * cos(roll) + cross(along, normal) * sin(roll);
+        if (floats == 0.0) normal = normal * cos(roll) + cross(along, normal) * sin(roll);
     }
     gl_Position = to_screen * vec4(pos, 1.0);
-    vAt = vec2(0.0); vColour = vec3(0.0); vGlyph = 0.0; vHalf = 0.0; vBold = is_petal ? 0.20 : 0.0;
+    vAt = vec2(0.0); vColour = vec3(0.0); vGlyph = 0.0; vHalf = 0.0; vBold = is_petal ? mix(0.20, 0.08, floats) : 0.0;
     // when time is short fewer lie there; those that go shrink first
     float left = 1.0 - 8.0 * max(unit(hash_u(floatBitsToUint(aAt.x) ^ floatBitsToUint(aAt.y))) - mix(0.42, 1.13, quality[QUALITY_SMALL]), 0.0);
     if (aAlong.w > 0.0) left = 1.0;
@@ -62,9 +64,10 @@ void main() {
     // in the air it takes the whole sun, on the ground it lies among others and blades: so one sees which fly
     float tall = max(aNormal.w * 0.127 * 2.0, LEAST_PX * px) * mix(1.0, 1.2, free) * left * smoothstep(0.0, 0.14, aNormal.w); // a leaf that is left out shrinks
     if (is_petal) tall *= mix(1.7, 1.0, free); // on the ground a few lie together
+    tall *= 1.0 + 0.5 * floats;
     tall *= smoothstep(0.28, 0.45, off_m / max(length(her.xyz - eye.xyz), 1.0));
     vAt = vec2(corner.x, -corner.y) * 0.5 + 0.5;
-    vGlyph = floor(aLook.w * 255.0 + 0.5);
+    vGlyph = nth == 0 ? floor(aLook.w * 255.0 + 0.5) : float(int[](10, 67, 6, 86, 5, 16, 32, 24)[gl_InstanceID & 7]); // * c & v % 0 @ 8
 
     vec3 to_eye = -way / off_m;
     if (dot(normal, to_eye) < 0.0) normal = -normal; // the side one sees
@@ -81,7 +84,7 @@ void main() {
         colour = mix(mix(vec3(luminance(colour)), colour, 0.35), colour, day);
         light = hour;
         // in the air one sees them by night too; those that lie show the shadows on the ground
-        if (is_petal) light = mix(hour, among_petals(hour), max(free, 0.35)) * mix(1.0 + 3.0 * free, 1.0, day);
+        if (is_petal) light = mix(hour, among_petals(hour), max(max(free, 0.35), floats)) * mix(1.0 + 3.0 * free, 1.0, day);
         // a petal in the air flares as it crosses the light of a lamp
         vec3 lamps = (is_petal && free > 0.0 ? mix(lamp_light(at, out_), 2.5 * lamp_through(at), free) : lamp_light(at, out_)) + fly_lit(at);
         lamps *= mix(0.35, 1.0, open);
@@ -100,6 +103,7 @@ void main() {
     // she stays the brightest, and a leaf is no ember: from here on the glow takes red and gold for a flame
     vec2 most = is_petal ? mix(vec2(0.70, 0.27), vec2(0.85, mix(0.50, 0.95, flares)), free) : vec2(0.50, 0.27); // by day, and when the lamps are lit
     vColour *= min(1.0, mix(most.x, most.y, smoothstep(0.0, 0.10, shade_rgb.w)) / max(luminance(vColour), 1e-3));
+    if (floats > 0.0) vColour *= mix(1.0, mix(0.30, 1.15, unit(hash_u(floatBitsToUint(aLook.r + aLook.g) + uint(nth) * 7919u))), floats); // or a raft would be one pale plate
 
     pos += (across * corner.x * 0.25 + along * corner.y * 0.5) * tall;
     gl_Position = to_screen * vec4(pos, 1.0);
