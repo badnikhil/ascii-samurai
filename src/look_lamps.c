@@ -232,6 +232,9 @@ static Vec4 state_of(const LookLamps *lamps, const LookSet *set, int32_t i,
     if (lamp->kind == LAMP_SLIDES) {
         return (Vec4){ -moment->door_open_m / SLIDES_FROM_M, 0, SLIDES_FROM_M, lit };
     }
+    if (lamp->kind == LAMP_FIRE) { /* how high it burns is in its strength */
+        return (Vec4){ 0, 0, 0, 1 };
+    }
     if (lamp->kind == LAMP_HEARTH) {
         /* behind a shut door it is no lamp for those outside: it would choose signs there by day */
         const float shows = shape_smooth(0, FIRE_SHOWS_M, moment->door_open_m);
@@ -366,15 +369,15 @@ static void shine(LampLight *light, const LookLamps *lamps, const LookSet *set,
     const uint32_t own = hash2_u32(i, 0, moment->seed);
     float flicker = look_lamp_flicker(moment->time_s, own);
     light->steady = at.w * moment->dusk;
-    if (set->lamp[i].kind == LAMP_HEARTH) {
+    light->is_hearth = set->lamp[i].kind == LAMP_HEARTH;
+    if (light->is_hearth || set->lamp[i].kind == LAMP_FIRE) {
         light->at = vec3_add(light->at, fire_leaps(moment->time_s, own));
         light->steady = at.w * fmaxf(moment->dusk, FIRE_BY_DAY);
         flicker = 1 + FIRE_FLICKERS * (flicker - 1);
     }
     light->now = light->steady * state.w * flicker;
-    light->steady *= set->lamp[i].kind == LAMP_HEARTH ? state.w : 1;
+    light->steady *= light->is_hearth ? state.w : 1;
     light->door_near_m = 0;
-    light->is_hearth = set->lamp[i].kind == LAMP_HEARTH;
     light->is_in_room = set->lamp[i].kind == LAMP_IN_ROOM || light->is_hearth;
     if (set->lamp[i].kind == LAMP_DOOR) {
         look_through_door(light, &set->lamp[i], from);

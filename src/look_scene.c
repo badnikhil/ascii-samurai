@@ -415,7 +415,8 @@ static void collect_village(LookScene *look, const Village *village) {
 static void collect_lamps(LookScene *look, const LookFrom *from) {
     const Sim *sim = from->sim;
     const float alpha = from->alpha;
-    const int32_t fixed = sim->village.is_there ? look->set.lamp_count : look->lamps_of_set;
+    const int32_t fixed = look_fires_collect(
+        look, from, sim->village.is_there ? look->set.lamp_count : look->lamps_of_set);
     look_river_lanterns_collect(look, &sim->lanterns, fixed, alpha);
     const LampMoment moment = { .sky = sim_sky(sim),
                                 .wind = &sim->wind,

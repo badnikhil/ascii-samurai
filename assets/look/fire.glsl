@@ -1,0 +1,82 @@
+// What flies from a fire or a blade, as fire_step.glsl left it. Colours are multiplied already: with alpha 0 they are light.
+#ifdef VERTEX
+layout(location = 0) in vec4 aAt;
+layout(location = 1) in vec4 aGoes;
+uniform vec4 uFire[FIRES_SHOWN], uFireIs[FIRES_SHOWN];
+uniform float uBack; // the picture is so long before the last step
+out vec2 vOff;       // -1 .. 1 to the right and up
+flat out vec4 vColour;
+flat out float vGlyph; // below 0: a soft puff
+flat out vec3 vToFire; // of smoke: which way its fire lies, right, up and towards the eye; 0: it is light itself
+const vec2 CORNER[6] = vec2[](vec2(-1, -1), vec2(1, -1), vec2(1, 1), vec2(-1, -1), vec2(1, 1), vec2(-1, 1));
+vec3 flame_colour(float heat) { // yellow-white, orange, dark red
+    return mix(mix(vec3(0.75, 0.07, 0.01), vec3(1.9, 0.55, 0.06), smoothstep(0.05, 0.45, heat)), vec3(2.3, 1.45, 0.50), smoothstep(0.45, 0.95, heat));
+}
+void main() {
+    int id = gl_InstanceID, f = id & (FIRES_SHOWN - 1);
+    uint own = hash_u(uint(id));
+    float mine = unit(own), left = aAt.w, px_m = length(aAt.xyz - eye.xyz) / screen.z;
+    vec3 at = aAt.xyz - aGoes.xyz * uBack;
+    vec4 fire = uFire[f], is = uFireIs[f];
+    vec2 half_m; // of the sign
+    vec3 along = right.xyz, over = up.xyz;
+    vToFire = vec3(0.0);
+    vGlyph = -1.0;
+    vColour = vec4(0.0);
+    if (left <= 0.0 || mine > mix(0.35, 1.0, quality[QUALITY_SMALL])) { gl_Position = vec4(0.0, 0.0, 2.0, 1.0); return; }
+    if (id >= FIRE_SMOKE + FIRE_FLAME) { // embers and sparks: streaks along their way
+        bool is_spark = id >= FIRE_SMOKE + FIRE_FLAME + FIRE_EMBER, is_splinter = is_spark && aGoes.w > 0.5;
+        vec3 way = aGoes.xyz - fwd.xyz * dot(aGoes.xyz, fwd.xyz);
+        float mps = length(way);
+        if (mps > 0.05) { along = way / mps; over = cross(along, fwd.xyz); }
+        float thick = max(is_spark ? 0.009 : 0.014, (is_spark ? 1.6 : 2.4) * px_m);
+        half_m = vec2(max(mps / 90.0, thick), thick);
+        vGlyph = is_spark || mps > 0.6 ? 13.0 : 10.0; // - *
+        float glows = left * (0.75 + 0.25 * sin(screen.w * 23.0 + 60.0 * mine));
+        vColour = vec4(flame_colour(is_spark ? left : 0.75 * left) * (is_spark ? 2.6 : 2.0) * glows, 0.0);
+        if (is_splinter) { half_m = vec2(0.030, 0.012); vColour = vec4(vec3(0.95, 0.66, 0.36) * world_left(), 1.0) * min(3.0 * left, 1.0); }
+    } else if (id >= FIRE_SMOKE) {
+        bool is_puff = (id >> 5 & 7) == 0;
+        float tall = (0.22 + 2.2 * fire.w) * sqrt(is.x), h = clamp((at.z - fire.z) / tall, 0.0, 1.0);
+        vec3 colour = flame_colour(left * (1.0 - 0.35 * h));
+        if (is_puff) {
+            half_m = vec2(0.10, 0.16) * tall * mix(1.0, 0.6, h);
+            vColour = vec4(colour * 0.075, 0.0);
+        } else {
+            float size = max(0.030 + 0.022 * tall, 6.5 * px_m) * mix(1.1, 0.8, h);
+            half_m = vec2(0.6, 1.0) * size;
+            vColour = vec4(colour * mix(0.45, 1.25, unit(hash_u(own))), 0.85); // one sign covers the next, or they would add up to paint
+            vGlyph = one_of(left > 0.62 ? FOUR(3, 6, 32, 5) : left > 0.3 ? FOUR(8, 9, 4, 83) : FOUR(62, 7, 94, 1), own >> 3); // # & @ % then ( ) $ s then ^ ' ~ !
+        }
+    } else {
+        bool is_puff = (id >> 5 & 15) == 0;
+        float old = 1.0 - left, wide = 0.05 + 0.10 * old;
+        vec3 way = fire.xyz + vec3(0.0, 0.0, 0.3) - at;
+        float far2 = dot(way, way);
+        vec3 lit = vec3(0.92, 0.98, 1.10) * luminance(lit_rgb.rgb) * mix(0.35, 0.8, lit_rgb.w) + WARM * 2.2 * is.x * (0.85 + 0.15 * sin(screen.w * 13.0 + float(f))) / (far2 + 0.35);
+        float thick = smoothstep(0.0, 0.12, old) * left * sqrt(left);
+        half_m = is_puff ? vec2(0.22 + 0.55 * old) * min(0.35 + 1.6 * fire.w, 1.0) : vec2(0.6, 1.0) * max(wide, 6.0 * px_m) * 0.7;
+        vColour = vec4(mix(vec3(0.42, 0.42, 0.45), vec3(0.75), is.y) * lit * world_left(), 1.0) * thick * (is_puff ? 0.13 : 0.34);
+        if (!is_puff) vGlyph = one_of(FOUR(94, 8, 9, 83), own >> 3); // ~ ( ) s
+        vToFire = vec3(dot(way, right.xyz), dot(way, up.xyz), -dot(way, fwd.xyz)) / sqrt(far2);
+    }
+    vOff = CORNER[gl_VertexID % 6];
+    gl_Position = to_screen * vec4(at + along * half_m.x * vOff.x + over * half_m.y * vOff.y, 1.0);
+}
+#else
+in vec2 vOff;
+flat in vec4 vColour;
+flat in float vGlyph;
+flat in vec3 vToFire;
+out vec4 outColour;
+void main() {
+    float ink = ink_at(max(vGlyph, 0.0), vec2(vOff.x, -vOff.y) * 0.5 + 0.5), round_ = max(1.0 - dot(vOff, vOff), 0.0);
+    vec3 colour = vColour.rgb;
+    if (vGlyph < 0.0) { // a ball of smoke is bright on the side of the fire
+        ink = round_ * round_;
+        colour *= 1.0 + 0.9 * dot(vec3(vOff, sqrt(round_)), vToFire);
+    }
+    if (ink < 0.01) discard;
+    outColour = vec4(colour, vColour.a) * ink;
+}
+#endif

@@ -4,6 +4,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "glr_fire.h"
 #include "glr_frame.h"
 #include "glr_lamps.h"
 #include "glr_rings.h"
@@ -32,7 +33,8 @@
     SHARED(LAND_CRACKED) SHARED(LAND_OPEN) SHARED(LOOK_SQUARE_M) SHARED(QUALITY_BLUR) SHARED(QUALITY_TRACED)         \
     SHARED(QUALITY_FAR) SHARED(QUALITY_SMALL) SHARED(ORBIT_HALF_VIEW) SHARED(ORBIT_FAR_M)          \
     SHARED(SKY_SHADE_DEEP_M) SHARED(SHADOW_DEEP_M) SHARED(RINGS_MAX) SHARED(RINGS_TEXELS)          \
-    SHARED(RINGS_TEXEL_M) SHARED(RINGS_M)          \
+    SHARED(RINGS_TEXEL_M) SHARED(RINGS_M) SHARED(FIRES_SHOWN) SHARED(FIRE_BURSTS)                 \
+    SHARED(FIRE_SMOKE) SHARED(FIRE_FLAME) SHARED(FIRE_EMBER) SHARED(FIRE_SPARK)                    \
     "#define STREWN_TALL 1.375\n#define COMBED_M 8.0\n"
 /* clang-format on */
 
@@ -136,6 +138,8 @@ static const char *const PROGRAMS[PROGRAM_COUNT] = {
     [PROGRAM_DEER] = "deer",
     [PROGRAM_DEER_SHADOW] = "deer",
     [PROGRAM_SKIM] = "skim",
+    [PROGRAM_FIRE_STEP] = "fire_step",
+    [PROGRAM_FIRE] = "fire",
 };
 /* clang-format on */
 
@@ -195,7 +199,8 @@ bool glr_programs_init(const char *defined, size_t frame_bytes) {
 }
 
 static bool is_program_ready(ProgramId id, size_t frame_bytes) {
-    if (!program[id] || (id == PROGRAM_LETTER_LAMPS && !glr_lamps_keep_letters(program[id]))) {
+    if (!program[id] || (id == PROGRAM_LETTER_LAMPS && !glr_lamps_keep_letters(program[id])) ||
+        (id == PROGRAM_FIRE_STEP && !glr_fire_keeps(program[id]))) {
         fprintf(stderr, "look: the shader %s does not work\n", PROGRAMS[id]);
         return false;
     }
