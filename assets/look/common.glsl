@@ -16,7 +16,7 @@ layout(std140) uniform Frame {
     vec4 wind;          // node 0 from the origin; the mean wind
     vec4 screen;        // width, height, pixels per metre at 1 m, seconds
     vec4 spheres[LOOK_SPHERES];
-    ivec4 counts;       // spheres, bits of the tricks that are off, -, 1 where people keep the ground
+    ivec4 counts;       // spheres, bits of the tricks that are off, 0 to 31 and 32 to 63, 1 where people keep the ground
     vec4 gusts;         // the way the wind blows; bin 0 along it, from the origin; bins to a metre
     vec4 over_mean[LOOK_GUST_BINS / 4]; // the wind on lines across that way, against its mean
     vec4 wave;          // of the wind in the grass: how far along in the air the origin is, metres; how far from her any sphere darkens the ground; lean, rad
@@ -71,7 +71,7 @@ uniform sampler2D uSkyShade; // sky_shade.glsl
 
 const int FILL = 0, LETTERS = 1, LIGHTS = 2, GRASS = 3, SHADOW = 4, CONTACT = 5, RIM = 6, GLOW = 7;
 const int OUTLINE = 8, SEEDS = 9, BLOW = 10, TOE = 11, CLOUDS = 12, AIR = 13, TREES = 14, SKY = 15, RAYS = 17, RINGS = 18, GRADE = 21, SKYSHADE = 22, SOFT = 26; // as in look_tricks.h
-bool has(int trick) { return (counts.y & (1 << trick)) == 0; }
+bool has(int trick) { return ((trick < 32 ? counts.y : counts.z) & (1 << (trick & 31))) == 0; }
 
 uint hash_u(uint x) {
     x ^= x >> 16; x *= 0x7feb352du; x ^= x >> 15; x *= 0x846ca68bu; return x ^ (x >> 16);

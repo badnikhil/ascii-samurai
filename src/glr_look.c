@@ -79,7 +79,7 @@ static void draw_her_under(const LookScene *look);
 static GlrPeople people_of(const LookScene *look);
 static void draw_people(const LookScene *look, ProgramId id, LookPass pass);
 static void develop(const LookScene *look, const GlrLayer *text, GlrTarget target);
-static bool is_off(const LookScene *look, uint32_t trick);
+static bool is_off(const LookScene *look, uint64_t trick);
 
 bool glr_look_init(const GlrLookConfig *config) {
     memset(&L, 0, sizeof L);
@@ -495,6 +495,6 @@ static void develop(const LookScene *look, const GlrLayer *text, GlrTarget targe
     glr_overlay_draw(text, target, L.width, L.height);
 }
 
-static bool is_off(const LookScene *look, uint32_t trick) {
+static bool is_off(const LookScene *look, uint64_t trick) {
     return (look->tricks_off & trick) != 0;
 }

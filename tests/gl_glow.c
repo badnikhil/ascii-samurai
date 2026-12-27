@@ -44,7 +44,7 @@ static uint8_t dark[2][FB_W * FB_H * 3], lit[2][FB_W * FB_H * 3];
 
 static bool studio_setup(Studio *fixture);
 static void studio_teardown(Studio *fixture);
-static bool take(Studio *studio, uint32_t tricks_off, uint8_t *out_px);
+static bool take(Studio *studio, uint64_t tricks_off, uint8_t *out_px);
 static Spot place_of(const Studio *studio, Vec3 from_origin);
 static Spot middle_of(Spot near, float (*light_at)(int32_t x, int32_t y));
 static float sign_at(int32_t x, int32_t y);
@@ -134,7 +134,7 @@ static void studio_teardown(Studio *fixture) {
     scene_shutdown(&fixture->scene);
 }
 
-static bool take(Studio *studio, uint32_t tricks_off, uint8_t *out_px) {
+static bool take(Studio *studio, uint64_t tricks_off, uint8_t *out_px) {
     studio->look.tricks_off = tricks_off;
     glr_draw(&studio->picture);
     FILE *file = tmpfile();
