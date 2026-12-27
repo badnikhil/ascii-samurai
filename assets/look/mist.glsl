@@ -1,6 +1,6 @@
 // Mist: air that scatters the light of the sun, the moon and the lamps to the eye. glr_mist.c draws it in three programs:
 // MARCH, small: along each line of sight, how much light the mist adds (rgb) and how much it leaves of what is behind (a);
-// EVEN_OUT, as small: each texel the mean of 4 by 4 of the first, so it lies on the corner in their middle; then over the picture, in letters.
+// EVEN_OUT, as small: each texel the mean of 4 by 4 of the first, so it lies on the corner in their middle; then over the picture: as light on the signs there, and as signs of its own where it is thick.
 #ifdef VERTEX
 void main() { gl_Position = vec4((gl_VertexID & 1) * 4 - 1, (gl_VertexID & 2) * 2 - 1, 0.0, 1.0); }
 #else
@@ -12,11 +12,13 @@ vec3 way_through(vec2 px) { // from the eye through that pixel, 1 m long
     return normalize(fwd.xyz + right.xyz * off.x + up.xyz * off.y);
 }
 
+const float REACH_M = 45.0; // no mist farther from the eye
+
 #ifdef MARCH
 layout(location = 1) out float outFar; // how far off is what is seen there
 uniform float uSteps; // at most
 const float STEPS_A_METRE = 1.0, STEPS_LEAST = 8.0;
-const float TOP_M = 7.0, REACH_M = 45.0; // no mist higher over her feet, or farther from the eye
+const float TOP_M = 7.0; // no mist higher over her feet
 // all by eye
 const float THIN = 0.030, THIN_TALL_M = 2.6;    // of the light lost in a metre near the ground; it thins with height
 const float DENSE = 0.45, DENSE_TALL_M = 0.60;  // the same in hollows and over water
@@ -131,7 +133,9 @@ void main() {
 }
 #else
 uniform sampler2D uHerForm;
-const float WIDE = 6.0;    // of its letters
+// Its characters lie on upright nets that stand in the land one behind the other, so far apart; they drift with the air.
+const float NETS_M = 3.0, SIGN_M = 0.036, BEFORE_M = 9.0; // no net is seen that stands farther than this before what is behind it
+const int NETS = 3;
 const float ON_HER = 0.3; // so much of it lies over her, but all of it at her feet
 vec4 mist_before(float here_m, vec2 px) { // what lies between the eye and something so far off
     vec2 at = px * uSmall / screen.xy - 1.0, part = fract(at);
@@ -147,11 +151,31 @@ vec4 mist_before(float here_m, vec2 px) { // what lies between the eye and somet
     return mist / weights;
 }
 
+// The k-th net before something that lies deep_m along the way the camera looks. size_m: how wide a sign is. How much ink is there
+float sign_of_net(int k, vec2 px, float deep_m, float size_m, float thick) {
+    vec3 stands = eye.xyz + mod(origin.xyz, 8.0 * LOOK_SEED_BOX_M) - vec3(air.xy, 0.0);
+    float from_m = dot(stands, fwd.xyz), net = floor((from_m + deep_m) / NETS_M) - float(k), far_m = net * NETS_M - from_m;
+    if (far_m < 0.8) return 0.0;
+    vec2 cell_px = vec2(size_m, 1.9 * size_m) * screen.z / far_m;
+    vec2 begins = 0.5 * screen.xy - vec2(dot(stands, right.xyz), dot(stands, up.xyz)) * screen.z / far_m;
+    vec2 cell = floor((px - begins) / cell_px), middle = begins + (cell + 0.5) * cell_px;
+    uint own = hash_at(ivec2(cell), 77u + uint(int(net) & 1023));
+    float is_there = smoothstep(0.0, 0.1, 0.10 + 0.45 * thick - chance(own, 0u)); // a few alone, or they would be a wall
+    if (is_there <= 0.0) return 0.0;
+    vec2 in_ = (px - middle) / cell_px * vec2(1.0, -1.0) + 0.5;
+    float near = smoothstep(BEFORE_M, 0.6 * BEFORE_M, deep_m - far_m) * smoothstep(0.8, 2.5, far_m);
+    return ink_at(one_of(FOUR(14, 26, 94, 13), own >> 8), in_) * near * is_there * (0.4 + 0.6 * chance(own, 16u)); // . : ~ -
+}
 void main() {
-    vec2 px = gl_FragCoord.xy, cell = letter_cell(WIDE);
+    vec2 px = gl_FragCoord.xy;
     float here_m = seen_m(uDepth, px);
-    vec4 mist = mist_before(here_m, cell_middle(px, cell));
-    mist.rgb = in_letters(mist.rgb, LETTERS_MIST, px, cell);
+    // What stands in it keeps its own signs, and the mist lies on them as light.
+    vec4 mist = mist_before(here_m, px);
+    float thick = smoothstep(0.10, 0.60, 1.0 - mist.a), deep_m = min(here_m, REACH_M) * dot(way_through(px), fwd.xyz);
+    if (thick > 0.0 && !is_somebody(uHerForm, uDepth, px)) {
+        float size_m = SIGN_M * exp2(max(round(log2(eye.w / 9.0)), 0.0)); // from far off they must still be read
+        for (int k = 0; k < NETS; k++) mist.rgb *= 1.0 + 1.6 * sign_of_net(k, px, deep_m, size_m, thick) * thick;
+    }
     if (is_somebody(uHerForm, uDepth, px)) {
         float up_m = eye.z + here_m * way_through(px).z - her.z;
         mist = mix(vec4(0.0, 0.0, 0.0, 1.0), mist, mix(1.0, ON_HER, smoothstep(0.1, 0.8, up_m)));
