@@ -8,7 +8,7 @@ layout(location = 1) in vec3 aAboveRight;
 layout(location = 2) in vec3 aBelowLeft;
 layout(location = 3) in vec3 aBelowRight;
 layout(location = 4) in uvec2 aCount; // letters across and down at the usual distance
-layout(location = 5) in uvec3 aKind;  // stuff, glow, 1 + the lamp behind it
+layout(location = 5) in uvec4 aKind;  // stuff, glow, 1 + the lamp behind it; w: how far a tear is open
 layout(location = 6) in uint aSeed;
 layout(location = 7) in vec4 aAbovePart; // of a face that was cut: where its corners are now, two each,
 layout(location = 8) in vec4 aBelowPart; // 0..1 across and down; the letters stay where they were
@@ -18,7 +18,7 @@ out vec3 vPos;
 out vec2 vAt; // metres across and down
 flat out vec3 vAcross, vDown, vNormal;
 flat out vec2 vSize, vCount;
-flat out float vGlow;
+flat out float vGlow, vTorn;
 flat out int vStuff;
 flat out uint vSeed;
 out vec2 vSides; // how far in from its left and its right end, metres
@@ -43,6 +43,7 @@ void main() {
     vCount = vec2(aCount);
     vStuff = int(aKind.x);
     vGlow = float(aKind.y) / 255.0 * (aKind.z == 0u ? 1.0 : lamp_state[aKind.z - 1u].w);
+    vTorn = float(aKind.w) / 255.0;
     vSeed = aSeed;
     vSides = vec2(in_from(at, corner[0], corner[2], vAcross), in_from(at, corner[1], corner[3], -vAcross));
     vPos = at + uFrom;
@@ -62,7 +63,7 @@ in vec3 vPos;
 in vec2 vAt;
 flat in vec3 vAcross, vDown, vNormal;
 flat in vec2 vSize, vCount;
-flat in float vGlow;
+flat in float vGlow, vTorn;
 flat in int vStuff;
 flat in uint vSeed;
 in vec2 vSides;
@@ -166,7 +167,7 @@ vec3 paper_on_ribs(vec2 dx_m, vec2 dy_m, vec3 stage) {
     if (vStuff != TORN) return seen;
     // a tear runs up from the lower edge, in rags; a few ribs still cross it
     float along = floor(q.x / 2.0), beside = abs((q.x / cells.x) - mix(0.25, 0.75, unit(vSeed)));
-    float rag = 0.95 - 3.2 * beside + 0.25 * (unit(hash_at(ivec2(along, 7), vSeed)) - 0.5);
+    float rag = 1.1 * vTorn - 0.15 - 3.2 * beside + 0.25 * (unit(hash_at(ivec2(along, 7), vSeed)) - 0.5);
     bool is_hole = 1.0 - (cell.y + 0.5) / cells.y < rag;
     return is_hole ? NIGHT_BODY + (is_rib ? BEAM_IS * stage * 0.6 * ink : vec3(0.0)) : seen;
 }
@@ -272,7 +273,7 @@ void main() {
     }
     // closed: the thing itself, dark, light above and darker at its sides
     vec3 body = letter.colour * stage * mix(0.042, 0.022, lit_rgb.w) * mix(0.55, 1.0, abs(normal.z));
-    if (vStuff == FRESH) body = letter.colour * stage * 0.20;
+    if (vStuff == FRESH) body = letter.colour * stage * 0.55;
     if (vStuff == FISH) body = letter.colour * stage * 0.10; // pale: it is told from the grass by its form
     outColour = vec4(mix(max(body, NIGHT_BODY), seen, ink) * world_left(), 1.0);
 }

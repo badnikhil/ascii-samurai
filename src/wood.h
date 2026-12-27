@@ -54,7 +54,7 @@ typedef struct {
     Timber timber;
     bool is_parted; /* the last blow went through it */
     bool has_flame; /* the lantern of a post, */
-    bool is_snuffed; /* until it hits the ground */
+    int32_t torn_steps; /* until it hits the ground: 0, then since when */
     Vec3 edges[WOOD_EDGES_MAX]; /* places along its long edges, between the corners */
     int32_t edge_count;
 

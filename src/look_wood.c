@@ -5,8 +5,9 @@
 #include "physics_constants.h"
 #include "rotation.h"
 
-#define CUT_STEPS 24.0f /* so long after the blade the line of the cut is seen */
-#define CUT_LETTER 0.6f /* of the size of the arc's */
+#define TEARS_STEPS 4 /* so long a tear opens */
+#define CUT_STEPS 36.0f /* so long after the blade the line of the cut is seen */
+#define CUT_LETTER 1.0f /* of the size of the arc's */
 #define CUT_OUT_M 0.075f /* towards the eye: before the face of a post, and the paper on a board */
 #define THROWS_FROM_NS 9.0f /* kg m/s, as WoodKnock.hard */
 #define THROWS_MOST_NS 30.0f
@@ -24,6 +25,9 @@ static const char CUT_SIGNS[] = "=#=%", DOT_SIGNS[] = ":;,'";
 
 static void add_piece(VillageLook *look, const WoodPiece *piece, Vec3 from, float alpha);
 static void add_cut(LookScene *look, const Wood *wood, const WoodBlow *blow, float alpha);
+static void add_cut_edge(LookScene *look, const Wood *wood, const WoodPiece *piece, float light);
+static void add_cut_line(LookScene *look, Vec3 from, Vec3 to, float light);
+static Vec3 corner_of(const Wood *wood, const WoodPiece *piece, const FacePart *face, int32_t k);
 static void throw_up(LookScene *look, const WoodKnock *knock, uint32_t seed, float alpha);
 static uint8_t lamp_of(const VillageLook *look, int32_t prop);
 static void move_lamp(VillageLook *look, int32_t lamp, int32_t first_part);
@@ -51,6 +55,10 @@ static void add_piece(VillageLook *look, const WoodPiece *piece, Vec3 from, floa
         FacePart *part = &look->parts[look->part_count++];
         *part = piece->faces[i];
         part->face.lamp = lamp;
+        if (part->face.stuff == FACE_TORN) {
+            const int32_t open = piece->torn_steps < TEARS_STEPS ? piece->torn_steps : TEARS_STEPS;
+            part->face.solid = (uint8_t)(open * UINT8_MAX / TEARS_STEPS);
+        }
         for (int32_t k = 0; k < 4; k++) {
             const Vec3 stands = vec3_add(at, body_axes_vector(&axes, part->face.corner[k]));
             const Vec3 off = rotation_apply(piece->tilts, vec3_sub(stands, foot));
@@ -102,31 +110,63 @@ void look_wood_add_blow(LookScene *look, const Wood *wood, float alpha) {
     }
 }
 
-/* The cut grows with the blade: a pale line of letters on the wood. Later it is the edge of what
- * still stands, and goes out. */
+/* The cut grows with the blade: a pale line of letters on the wood. Once it is through they stand
+ * round the cut face of each half, so that one sees them slide apart, and go out. */
 static void add_cut(LookScene *look, const Wood *wood, const WoodBlow *blow, float alpha) {
-    const float age = (float)blow->steps + alpha, light = 1 - age / CUT_STEPS;
+    const float light = 1 - ((float)blow->steps + alpha) / CUT_STEPS;
     if (blow->line_count < 2 || !blow->stays || light <= 0) {
         return;
     }
-    const float high_m = CUT_LETTER * letter_height(look);
-    const Vec3 to_eye_side = vec3_sub(look->camera.eye, vec3_add(wood->origin, blow->line[0]));
-    const Vec3 out = vec3_scale(vec3_norm(to_eye_side), CUT_OUT_M);
-    for (int32_t i = 0; i + 1 < blow->line_count; i++) {
-        const Vec3 from = vec3_add(vec3_add(wood->origin, out), blow->line[i]);
-        const Vec3 way = vec3_sub(blow->line[i + 1], blow->line[i]);
-        const int32_t count = 1 + (int32_t)(vec3_len(way) / (LETTER_BROAD * high_m));
-        for (int32_t k = 0; k < count; k++) {
-            const Vec3 on = vec3_add(from, vec3_scale(way, ((float)k + 0.5f) / (float)count));
-            const Vec3 to_eye = vec3_sub(look->camera.eye, on);
-            const Vec3 over = vec3_norm(vec3_cross(to_eye, way));
-            add_letter(look, (BlowLetter){ .pos = on,
-                                           .along = vec3_scale(way, 0.5f / (float)count),
-                                           .over = vec3_scale(over, 0.5f * high_m),
-                                           .light = light,
-                                           .white = BLOW_FRESH,
-                                           .glyph = sign_of(CUT_SIGNS, hash2_u32(i, k, 7)) });
+    const bool is_through = blow->is_over && blow->count > 0;
+    for (int32_t i = 0; i + 1 < blow->line_count && !is_through; i++) {
+        add_cut_line(look, vec3_add(wood->origin, blow->line[i]),
+                     vec3_add(wood->origin, blow->line[i + 1]), light);
+    }
+    const int32_t prop = wood->pieces[blow->piece].prop;
+    for (int32_t i = 0; i < wood_count(wood) && is_through; i++) {
+        if (wood->pieces[i].prop == prop && wood->pieces[i].is_parted) {
+            add_cut_edge(look, wood, &wood->pieces[i], light);
         }
+    }
+}
+
+static void add_cut_edge(LookScene *look, const Wood *wood, const WoodPiece *piece, float light) {
+    static const int32_t ROUND[4] = { 0, 1, 3, 2 }; /* the corners of a face, one after the other */
+    for (int32_t k = 0; k < piece->face_count * 4; k++) {
+        const FacePart *face = &piece->faces[k / 4];
+        if (face->face.stuff != FACE_FRESH) {
+            continue;
+        }
+        const Vec3 from = corner_of(wood, piece, face, ROUND[k % 4]);
+        const Vec3 to = corner_of(wood, piece, face, ROUND[(k + 1) % 4]);
+        const Vec3 middle = vec3_lerp(corner_of(wood, piece, face, 0),
+                                      corner_of(wood, piece, face, 3), 0.5f);
+        const Vec3 out = vec3_sub(vec3_lerp(from, to, 0.5f), middle);
+        if (vec3_dot(out, vec3_sub(look->camera.eye, middle)) > 0) { /* not through the wood */
+            add_cut_line(look, from, to, light);
+        }
+    }
+}
+
+static Vec3 corner_of(const Wood *wood, const WoodPiece *piece, const FacePart *face, int32_t k) {
+    return vec3_add(wood->origin, wood_from_piece(piece, face_part_corner(face, k)));
+}
+
+static void add_cut_line(LookScene *look, Vec3 from, Vec3 to, float light) {
+    const float high_m = CUT_LETTER * letter_height(look);
+    const Vec3 out = vec3_scale(vec3_norm(vec3_sub(look->camera.eye, from)), CUT_OUT_M);
+    const Vec3 way = vec3_sub(to, from);
+    const int32_t count = 1 + (int32_t)(vec3_len(way) / (LETTER_BROAD * high_m));
+    for (int32_t k = 0; k < count; k++) {
+        const float share = ((float)k + 0.5f) / (float)count;
+        const Vec3 on = vec3_add(vec3_add(from, out), vec3_scale(way, share));
+        const Vec3 over = vec3_norm(vec3_cross(vec3_sub(look->camera.eye, on), way));
+        add_letter(look, (BlowLetter){ .pos = on,
+                                       .along = vec3_scale(way, 0.5f / (float)count),
+                                       .over = vec3_scale(over, 0.5f * high_m),
+                                       .light = light,
+                                       .white = BLOW_FRESH,
+                                       .glyph = sign_of(CUT_SIGNS, hash2_u32(k, count, 7)) });
     }
 }
 

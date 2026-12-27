@@ -61,7 +61,7 @@ static const SwordKey LOW_RETURN[] = {
 };
 /* both hands on the hilt so low at her right, her left arm would go through her belly */
 static const SwordKey LOW_FINISH[] = {
-    { 0,    { -62, 0.58f, -28,    0,   -6, 0.06f, 0.08f, 0.45f,   1, 0, 1,        1, 0 } },
+    { 0,    { -62, 0.58f, -28,    0,   -6, 0.12f, 0.08f, 0.45f,   1, 0, 1,        0, 0 } },
 };
 static const SwordKey SHAKE_OFF[] = {
     { 0,    { 12, 0.50f, 46,     -6,  -10, 0.02f, 0.05f, 0.34f,   1, 0, 1,        0, 0 } },

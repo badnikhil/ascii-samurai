@@ -372,7 +372,7 @@ static void hold_turning(Falling *of, Touch *touch) {
                            (other ? vec3_dot(about, spin_of(other, about)) : 0);
     const Vec3 was = touch->stilled;
     const Vec3 asks = vec3_sub(was, vec3_scale(spin, 1 / per_turn));
-    const float lever_m = piece->is_snuffed ? PRESSED_DENT_M : DENT_M;
+    const float lever_m = piece->torn_steps > 0 ? PRESSED_DENT_M : DENT_M;
     const float most = lever_m * touch->pushed_ns, long_asks = vec3_len(asks);
     touch->stilled = long_asks > most ? vec3_scale(asks, most / long_asks) : asks;
     const Vec3 by = vec3_sub(touch->stilled, was);
@@ -428,6 +428,7 @@ static Vec3 far_end_of(const Wood *wood, const WoodPiece *piece, Vec3 at, const 
 static void end(Falling *of, Wood *wood, const WoodAround *around) {
     WoodPiece *piece = of->piece;
     piece->quiet_steps++;
+    piece->torn_steps += piece->torn_steps > 0;
     const bool was_heard = piece->quiet_steps <= THUD_AGAIN_STEPS;
     const float least_ns = fmaxf(was_heard ? piece->told_ns : 0, THUD_LEAST_NS);
     if (of->met_ns > least_ns) {
@@ -436,8 +437,8 @@ static void end(Falling *of, Wood *wood, const WoodAround *around) {
                                       .at_m = at,
                                       .to_m = far_end_of(wood, piece, at, around->terrain),
                                       .hard = of->met_ns });
-        if (piece->has_flame && !piece->is_snuffed && !of->met_wood) {
-            piece->is_snuffed = true;
+        if (piece->has_flame && piece->torn_steps == 0 && !of->met_wood) {
+            piece->torn_steps = 1;
             wood_lantern_tear(piece);
         }
         piece->quiet_steps = 0;

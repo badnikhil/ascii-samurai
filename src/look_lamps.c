@@ -61,8 +61,11 @@
 #define HAZE_WHEN_DRY 0.04f
 #define HALO_FADE_M 0.8f    /* and its halo: shorter, or four in a tight row would all be dim */
 #define OUT_IS_FAR_M 100.0f /* a lamp that is out stands behind all that burn, */
-#define GOES_BACK_AT 0.05f   /* and goes there when so little of its light is left */
+#define GOES_BACK_AT 0.01f   /* and goes there when so little of its light is left */
 #define LAMPLIGHT_HALF 0.5f /* so much of it, near one lamp, is half of the brightest place */
+/* Close to a lamp the ground is as bright as it gets long before the flame is whole (lamp_seen in
+ * lamps.glsl): so many times over, by eye. */
+#define LIGHT_IN_PLENTY 4.0f
 #define FADE_M 1.5f         /* a lamp loses its shadow, or its light, over so much distance */
 
 typedef struct {
@@ -84,6 +87,7 @@ static void keep_places(LampLight *lights, int32_t places, const Near *near, int
 static float fade(const Near *near, int32_t count, int32_t places, int32_t lamp, float over_m);
 static void shine(LampLight *light, const LookLamps *lamps, const LookSet *set,
                   const LampMoment *moment);
+static float light_for(float lit);
 static void look_through_door(LampLight *light, const LookLamp *lamp, Vec3 set_at);
 
 LampMark look_lamps_mark(const LookSet *set) {
@@ -400,13 +404,24 @@ static void shine(LampLight *light, const LookLamps *lamps, const LookSet *set,
         light->steady = at.w * fmaxf(moment->dusk, FIRE_BY_DAY);
         flicker = 1 + FIRE_FLICKERS * (flicker - 1);
     }
-    light->now = light->steady * state.w * flicker;
+    const float lit = light_for(state.w);
+    const bool falls = vec3_len(set->lamp[i].moved_m) > 0;
+    /* its flicker is in its state already, and so in its paper */
+    light->now = light->steady * lit * (falls ? 1 : flicker);
+    light->steady *= falls ? fminf(lit, 1) : 1; /* it goes out for good */
     light->steady *= light->is_hearth ? state.w : 1;
     light->door_near_m = 0;
     light->is_in_room = set->lamp[i].kind == LAMP_IN_ROOM || light->is_hearth;
     if (set->lamp[i].kind == LAMP_DOOR) {
         look_through_door(light, &set->lamp[i], from);
     }
+}
+
+/* How strong a lamp has to be for the ground to look as bright as its paper, which is `lit` of what
+ * it is when the lamp burns. */
+static float light_for(float lit) {
+    const float most = 1 - expf(-LIGHT_IN_PLENTY);
+    return lit < 1 ? -logf(1 - fmaxf(lit, 0) * most) / LIGHT_IN_PLENTY : lit;
 }
 
 static void look_through_door(LampLight *light, const LookLamp *lamp, Vec3 set_at) {

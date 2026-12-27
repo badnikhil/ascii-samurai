@@ -71,13 +71,12 @@ static const SwordKey LEFT_CUT_KEYS[] = {
     { 0.24f, { [SWORD_SINK] = 0.10f, [SWORD_SPLIT] = 0.35f, BOTH_HANDS } }, /* loads */
     { 0.50f,
       { [SWORD_SINK] = 0.12f, [SWORD_SPLIT] = 0.50f, [SWORD_RIGHT] = 1, [SWORD_LEFT] = 0.6f,
-        [SWORD_LEFT_MOUTH] = 0.4f, [SWORD_SHEATH_TURN] = 0.4f } },
+        [SWORD_LEFT_MOUTH] = 0.4f } },
     { 0.64f,
       { [SWORD_SINK] = 0.16f, [SWORD_SPLIT] = 0.50f, [SWORD_RIGHT] = 1, [SWORD_LEFT] = 0.4f,
-        [SWORD_LEFT_MOUTH] = 0.6f, [SWORD_SHEATH_TURN] = 0.6f } },
+        [SWORD_LEFT_MOUTH] = 0.6f } },
     { 0.90f,
-      { [SWORD_SINK] = 0.08f, [SWORD_SPLIT] = 0.45f, [SWORD_RIGHT] = 1, [SWORD_LEFT_MOUTH] = 1,
-        [SWORD_SHEATH_TURN] = 1 } },
+      { [SWORD_SINK] = 0.08f, [SWORD_SPLIT] = 0.45f, [SWORD_RIGHT] = 1, [SWORD_LEFT_MOUTH] = 1 } },
 };
 static const SwordKey PARRY_KEYS[] = {
     { 0, { [SWORD_SINK] = 0.05f, [SWORD_SPLIT] = 0.40f, BOTH_HANDS } },

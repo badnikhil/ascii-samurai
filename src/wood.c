@@ -464,7 +464,7 @@ bool wood_has_flame(const Wood *wood, int32_t prop) {
     bool any = false;
     for (int32_t i = 0; i < wood_count(wood); i++) {
         any = any || (wood->pieces[i].prop == prop && wood->pieces[i].has_flame &&
-                      !wood->pieces[i].is_snuffed);
+                      wood->pieces[i].torn_steps == 0);
     }
     return any;
 }

@@ -38,7 +38,7 @@ static const float CUT_FROM[SWORD_CHANNELS] = {
     [SWORD_ARM] = 0.10f,  [SWORD_REACH] = 0.10f,
     [SWORD_BLADE] = 0.16f, [SWORD_CHEST] = 0.06f,
     /* a hand lets go only when the blade is through */
-    [SWORD_LEFT] = 0.70f, [SWORD_LEFT_MOUTH] = 0.70f, [SWORD_SHEATH_TURN] = 0.70f
+    [SWORD_LEFT] = 0.70f, [SWORD_LEFT_MOUTH] = 0.70f
 };
 static const float CUT_TO[SWORD_CHANNELS] = { 0.95f, 0.95f, 1.0f, 0.62f, 0.80f, 0.8f, 0.8f,
                                               0.8f,  1,     1,    1,     1,     1 };

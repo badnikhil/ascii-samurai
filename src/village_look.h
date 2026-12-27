@@ -48,7 +48,7 @@ typedef struct {         /* as the shader reads it */
                             lay flat as they were built, and keep those letters when they fall */
     uint8_t lamp; /* 1 + the lamp behind the paper, which goes dark with it; 0: none */
     uint8_t solid; /* the faces of one board or beam have one number; 0: a mere sheet, or
-                      SOLID_CORD */
+                      SOLID_CORD; in the picture of FACE_TORN: how far it is open */
     uint32_t seed;
 } VillageFace;
 
