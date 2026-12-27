@@ -82,15 +82,13 @@ void glr_bounce_draw(const LookScene *look) {
     if ((look->tricks_off & LOOK_BOUNCE) && (look->tricks_off & LOOK_SKYLIGHT)) {
         return;
     }
-    /* PERF: when time is short the grid is filled in one picture and the rays are sent in the next */
-    const bool is_short = quality_first_half(look->quality.of[QUALITY_BLUR]) <= 0;
     glr_unit_activate(UNIT_LIGHT_GRID);
     glBindTexture(GL_TEXTURE_3D, B.grid);
-    if (!is_short || !B.is_filled) {
-        fill_grid(look);
-    }
-    if (!is_short || B.is_filled) {
+    /* PERF: in turns: the light is a mean of many pictures anyway */
+    if (B.is_filled) {
         send_rays();
+    } else {
+        fill_grid(look);
     }
     B.is_filled = !B.is_filled;
 }
