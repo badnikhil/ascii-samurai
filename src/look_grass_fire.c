@@ -184,6 +184,9 @@ static void place_spots(LookScene *scene, const Sim *sim, const OnThings *things
             if (flame) { /* else its last flames end where they stood */
                 const Vec3 foot = vec3_sub(flame->foot_m, scene->origin);
                 look->spot_at[i] = (Vec4){ foot.x, foot.y, foot.z, flame->long_m };
+            } else if (fire->hisses > 0) { /* and what the rain put out steams for a while */
+                const float cools = (float)look->spot[i].rests_steps / (RESTS_STEPS + STEAMS_STEPS);
+                look->spot_at[i].w = -fmaxf(1 - cools, 0);
             }
             continue;
         }
