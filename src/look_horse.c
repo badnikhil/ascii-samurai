@@ -4,14 +4,22 @@
 #include "look_blow_flying.h"
 #include "look_blow_letters.h"
 #include "look_things.h"
+#include "physics_constants.h"
 
 #define SEEN_M 160.0f
 #define PRINT_HALF_M 0.075f
 #define PRINT_OVER_M 0.012f
 #define PRINTS_LAST_S 90.0f
 #define GRASS_HIDES_M 0.06f
+#define LEGS_SHOW_FROM_MPS 2.5f
+#define LEGS_SHOW_MPS 5.0f
 #define DUST_LASTS_S 1.6f
 #define DUST_FROM_HARD 0.3f
+#define CLODS_FROM_HARD 0.45f /* a canter; a trot throws none */
+#define CLODS_COME_S 0.035f
+#define CLODS_LAST_S 1.2f
+#define CLODS_MOST 60
+#define CLODS_LIE_M 0.02f
 #define DROP_PUSH 2.2f
 #define WAKE_PUSH 0.11f
 
@@ -23,6 +31,8 @@ void look_horse_collect(LookScene *look, const LookFrom *from) {
     out->is_seen = horse->is_there && !(look->tricks_off & LOOK_HORSE) &&
                    vec3_len(vec3_sub(at, look->about)) < SEEN_M;
     out->carries_her = out->is_seen && ride_carries(&sim->ride);
+    out->at = vec3_sub(at, look->origin);
+    out->shows_legs = out->is_seen ? smoothf(LEGS_SHOW_FROM_MPS, LEGS_SHOW_MPS, horse->walker.speed_mps) : 0;
     if (!out->is_seen) {
         return;
     }
@@ -70,6 +80,37 @@ static void add_print(LookScene *look, const HorseTrack *track, float left) {
                                    .glyph = (float)('U' - ' ') }); /* open behind, as a hoof is */
 }
 
+/* A hoof that comes down hard digs in, and throws earth and torn grass up behind it. */
+static void add_clods(LookScene *look, const HorseTrack *track, uint32_t seed, float age_s) {
+    const Vec2 back = { -cosf(track->heading_rad), -sinf(track->heading_rad) };
+    if (age_s < CLODS_COME_S) { /* they are still under the hoof */
+        return;
+    }
+    const float hard = (track->hard - CLODS_FROM_HARD) / (1 - CLODS_FROM_HARD);
+    for (int32_t i = 0; i < (int32_t)(CLODS_MOST * hard); i++) {
+        const bool is_turf = track->grass_m > GRASS_HIDES_M && hash_unit(i, 1, seed) < 0.55f;
+        const float up_mps = hard * lerpf(1.0f, 4.2f, hash_unit(i, 2, seed));
+        const float back_mps = hard * lerpf(-1.5f, 2.0f, hash_unit(i, 3, seed));
+        const float aside_mps = hard * lerpf(-0.9f, 0.9f, hash_unit(i, 4, seed));
+        const float s = fminf(age_s, 2 * up_mps / GRAVITY_MPS2); /* then it lies */
+        Vec3 pos = { track->at.x + s * (back_mps * back.x - aside_mps * back.y),
+                     track->at.y + s * (back_mps * back.y + aside_mps * back.x), 0 };
+        pos.z = terrain_height(look->terrain, pos.x, pos.y) + CLODS_LIE_M +
+                s * (up_mps - 0.5f * GRAVITY_MPS2 * s);
+        const float turned = TAU_F * (hash_unit(i, 5, seed) + 2.5f * s);
+        const Vec3 along = vec3_add(vec3_scale(look->camera.right, cosf(turned)),
+                                    vec3_scale(look->camera.up, sinf(turned)));
+        const Vec3 over = vec3_norm(vec3_cross(vec3_sub(look->camera.eye, pos), along));
+        const float half_m = lerpf(0.016f, 0.050f, hash_unit(i, 6, seed));
+        add_letter(look, (BlowLetter){ .pos = pos,
+                                       .along = vec3_scale(along, half_m),
+                                       .over = vec3_scale(over, half_m),
+                                       .light = 1 - age_s / CLODS_LAST_S,
+                                       .white = is_turf ? BLOW_TURF : BLOW_SOIL,
+                                       .glyph = sign_of(is_turf ? "/,\\'" : "o*%.", hash2_u32(i, 7, seed)) });
+    }
+}
+
 void look_horse_letters(LookScene *look, const Sim *sim) {
     const HorseTracks *tracks = &sim->tracks;
     if (!look->horse.is_seen) {
@@ -81,6 +122,9 @@ void look_horse_letters(LookScene *look, const Sim *sim) {
         const float age_s = (float)(sim_step_count(sim) - track->step) * SIM_DT_S;
         const bool is_soft = track->ground == FOOTING_SOIL || track->ground == FOOTING_SAND ||
                              track->ground == FOOTING_WET_SAND;
+        if (is_soft && track->hard > CLODS_FROM_HARD && age_s < CLODS_LAST_S) {
+            add_clods(look, track, hash_u32((uint32_t)nth), age_s);
+        }
         if (!is_soft || track->grass_m > GRASS_HIDES_M) {
             continue;
         }

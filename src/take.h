@@ -35,6 +35,8 @@
  *   look WHEN X Y Z                           ahead WHEN
  *   eye SECOND X Y Z  X Y Z                   the camera, and the point it looks at; it goes softly
  *                                             from one eye to the next and rests before and after
+ *   beside                                  the eyes and what they look at count from her and go
+ *                                             along with her, over the ground where she is
  *   focus SECOND METRES                       so far from the camera all is sharp; it goes softly
  *                                             from one to the next. Without it she is sharp
  *   zoom SECOND DEGREES                       instead of lens: it goes softly too */
@@ -99,7 +101,7 @@ typedef struct {
     int32_t picture_w, picture_h, seed, day;
     float hour, rain_mm_h, lead_s, length_s, lens_deg;
     Vec2 wind_mps, start_m, off_place_m;
-    bool has_place, has_snow, has_own_weather, is_dry, is_sharp, is_clear, shows_through, has_mist;
+    bool has_place, has_snow, has_own_weather, is_dry, is_sharp, is_clear, shows_through, has_mist, goes_beside;
     PlaceKind place;
     float snow_mm_h, snow_c, over_dew_c;
     TakeWay ways[TAKE_WAYS_MAX];
@@ -108,6 +110,10 @@ typedef struct {
     TakeSetting focus_m[TAKE_SETTINGS_MAX], zoom_deg[TAKE_SETTINGS_MAX];
     int32_t way_count, cue_count, eye_count, focus_count, zoom_count;
 } Take;
+
+typedef struct { /* so high, and how fast it changes, 1/s */
+    float at, rate;
+} HeightGlide;
 
 typedef struct { /* zeroed: before take_begin */
     Vec2 from_m;     /* the scene's first place: all of the take counts from there */
@@ -118,6 +124,7 @@ typedef struct { /* zeroed: before take_begin */
     float goes_s;           /* above 0: she vanishes in so many seconds */
     uint64_t tricks_off;    /* left out of the picture now */
     float petal_from_s, petal_s; /* it falls towards the lens so long; 0: none does */
+    HeightGlide ground_m; /* under her, for a camera beside her */
     bool looks;      /* at the place of a cue */
     Vec3 looks_at_m; /* metres in the world */
 } TakeRun;

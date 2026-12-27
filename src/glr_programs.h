@@ -86,6 +86,7 @@ typedef enum {
     PROGRAM_KOI,
     PROGRAM_FIREFLIES,
     PROGRAM_BLOW,
+    PROGRAM_BLOW_STILL, /* for the motion blur: earth and grass that fly draw no streak */
     PROGRAM_BAMBOO,
     PROGRAM_TREE_BODY, /* near ones, with ragged rims */
     PROGRAM_TREE_FAR,

@@ -7,8 +7,9 @@ layout(location = 2) in vec3 aOver;
 layout(location = 3) in vec3 aLook; // how much of it is left, how white, the glyph
 out vec2 vAt;
 flat out vec3 vColour;
-flat out float vGlyph, vLeft;
+flat out float vGlyph, vLeft, vKind;
 void main() {
+    vKind = aLook.y;
     const vec2 CORNER[6] = vec2[](vec2(-1, -1), vec2(1, -1), vec2(1, 1), vec2(-1, -1), vec2(1, 1), vec2(-1, 1));
     vec2 corner = CORNER[gl_VertexID % 6];
     // whichever way she cuts, the letters are never seen from behind
@@ -18,7 +19,10 @@ void main() {
     vLeft = min(1.0, 2.0 * aLook.x);
     vColour = mix(vec3(1.05, 1.40, 1.90), vec3(2.8, 3.4, 4.1), min(aLook.y, 1.0)) * mix(0.6, 1.0, aLook.x);
     if (aLook.y > 1.5) vColour = aLook.y > 2.5 ? vec3(0.95, 0.66, 0.36) : mix(vec3(1.6, 0.45, 0.10), vec3(3.0, 2.2, 1.2), aLook.x); // a splinter; a spark cools
-    if (aLook.y > 12.5) { // earth and chips of wood that a landing throws up
+    if (aLook.y > 13.95) { // torn grass
+        vColour = mix(vec3(0.10, 0.17, 0.03), vec3(0.34, 0.46, 0.10), unit(hash_u(uint(gl_InstanceID)))) * (lit_rgb.rgb + sky.rgb) * world_left();
+        vLeft = min(1.0, 2.0 * aLook.x);
+    } else if (aLook.y > 12.5) { // earth and chips of wood that a landing throws up
         vColour = mix(vec3(0.17, 0.11, 0.06), vec3(0.40, 0.28, 0.15), fract(aLook.y)) * (lit_rgb.rgb + sky.rgb) * world_left();
         vLeft = min(1.0, 2.0 * aLook.x);
     } else if (aLook.y > 11.5) { // wood that is being cut
@@ -56,7 +60,14 @@ void main() {
 #else
 in vec2 vAt;
 flat in vec3 vColour;
-flat in float vGlyph, vLeft;
+flat in float vGlyph, vLeft, vKind;
+#ifdef STILL
+out vec4 outWay; // as in her_speed.glsl
+void main() {
+    if (vKind < 12.95 || ink_at(vGlyph, vAt) * vLeft < 0.2) discard;
+    outWay = vec4(0.0, 0.0, gl_FragCoord.w, 1.0);
+}
+#else
 out vec4 outColour;
 void main() {
     if (vGlyph < -1.5) {
@@ -73,4 +84,5 @@ void main() {
     if (ink < 0.02) discard;
     outColour = vec4(vColour, ink);
 }
+#endif
 #endif

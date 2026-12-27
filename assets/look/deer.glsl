@@ -11,7 +11,7 @@ layout(location = 5) in uint aPipe;
 layout(location = 6) in float aYoung;
 const int POINTS = 5, SLOTS = 6; // of PipeWay
 #ifdef HORSE
-const int PIPES = 54, HERD = 1; // HORSE_PIPES
+const int PIPES = 83, HERD = 1; // HORSE_PIPES
 #else
 const int PIPES = 18, HERD = 8; // DEER_PIPES and DEER_MAX
 #endif
@@ -70,11 +70,10 @@ const int SOCK = 4; // vPart of its left hind leg
 const int MANE = 5, SADDLE_CLOTH = 6, LACQUER = 7, STRAP = 8;
 float band(float at, float from, float to) { return smoothstep(from - 0.006, from + 0.006, at) * smoothstep(to + 0.006, to - 0.006, at); }
 // how far a place of its head is from the middle of its eye; the eye ends at EYE_ENDS
-const float EYE_ENDS = 0.135;
+const float EYE_ENDS = 0.112;
 float off_eye(vec2 place) { return length(vec2((place.y - 0.345) * 2.6, (place.x - 0.735) * 0.75)); }
-const float HAIR_WIDE = 0.40, HAIR_TALL = 0.80; // a hair: its cell over its height; its height over that of her letters
-const vec3 SHINES = vec3(0.34, 0.25, 0.19); // the gleam of the coat, as a part of the light on it; by eye
-bool is_hair() { return vCoat <= MANE; }
+const float HAIR_WIDE = 0.48, HAIR_TALL = 1.25; // a hair: its cell over its height; its height over that of her letters
+const vec3 SHINES = vec3(0.10, 0.08, 0.065); // the gleam of the coat, as a part of the light on it; by eye
 // near the whorl the hair is turned by so much, radians, and less and less around it
 vec2 turned_about(vec2 on, vec2 whorl, float wide_m, float turn) {
     vec2 off = on - whorl;
@@ -99,8 +98,9 @@ vec2 among_hairs(vec3 weave) {
 float gleam(vec3 normal, vec3 lies, vec3 to_eye) {
     vec3 between = normalize(to_light.xyz + to_eye);
     float along = dot(lies, between);
-    return pow(max(1.0 - along * along, 0.0), 14.0) * pow(max(dot(normal, between), 0.0), 9.0);
+    return pow(max(1.0 - along * along, 0.0), 6.0) * pow(max(dot(normal, between), 0.0), 4.0);
 }
+bool is_hair() { return vCoat <= MANE && !(vCoat == HEAD && off_eye(vPlace) < EYE_ENDS); }
 // rgb: its colour; a: how much its signs stand out. A dark bay with black legs, mane and tail, a blaze and one white sock
 vec4 coat(vec2 place, vec3 weave, float wide_m) {
     vec3 bay = linear(vec3(100, 62, 43)), pale = linear(vec3(132, 96, 68)), dark = linear(vec3(48, 31, 24));
@@ -122,8 +122,8 @@ vec4 coat(vec2 place, vec3 weave, float wide_m) {
         float eye_ = off_eye(place);
         if (eye_ > EYE_ENDS) return vec4(colour, 1.0);
         if (wide_m <= 0.0) return vec4(vec3(0.003), 1.0); // black between its signs: a dark lid, a brown ring, the pupil, a glint
-        if (length(vec2((along - 0.325) * 2.6, up - 0.775)) < 0.034) return vec4(vec3(2.4), 1.0);
-        return vec4(eye_ > 0.105 ? dark * 0.6 : eye_ > 0.040 ? linear(vec3(74, 44, 26)) : vec3(0.02), 1.0);
+        if (length(vec2((along - 0.325) * 2.6, up - 0.775)) < 0.030) return vec4(vec3(1.6), 1.0);
+        return vec4(eye_ > 0.105 ? vec3(0.0004) : vec3(0.0015, 0.0010, 0.0007), 1.0);
     }
     if (vCoat == LEG) {
         vec3 colour = mix(bay, black, smoothstep(0.30, 0.47, along));
@@ -205,11 +205,15 @@ vec3 light_of(vec3 pos, vec3 normal) {
     vec3 breath = mix(vec3(0.30, 0.33, 0.42), vec3(0.30, 0.31, 0.34), lit_rgb.w) * (0.35 + 0.65 * max(normal.z, 0.0));
     // like her it is never only a shape against the light: a part of the sky is over the left shoulder of whoever looks
     float key = max(dot(normal, normalize(up.xyz * 0.9 - right.xyz * 0.6 - fwd.xyz * 0.7)), 0.0);
+#ifdef HORSE
+    return stage_of(pos + normal * 0.02, normal) * (1.35 + 0.55 * key) + breath * (0.7 + 1.7 * key) + 0.20 * shade_rgb.rgb;
+#else
     return stage_of(pos + normal * 0.02, normal) * (1.05 + 1.15 * key) + breath * (0.7 + 1.7 * key);
+#endif
 }
-struct Sheet { vec3 colour; float ink; vec3 light; };
-// lies: this place where the signs are counted; lies_x, lies_y: how it changes from pixel to pixel
-Sheet signs(float tall_m, vec2 lies, vec2 lies_x, vec2 lies_y, vec3 normal, vec3 shine) {
+struct Sheet { vec3 colour; float ink; };
+// lies: this place where the signs are counted; lies_x, lies_y: how it changes from pixel to pixel; here: the light on it
+Sheet signs(float tall_m, vec2 lies, vec2 lies_x, vec2 lies_y, vec3 normal, vec3 here, vec3 shine) {
     vec2 per = vec2(cols_of(vWeave, tall_m), 1.0 / tall_m);
 #ifdef HORSE
     if (is_hair()) per.x = 1.0 / (HAIR_WIDE * tall_m);
@@ -224,7 +228,11 @@ Sheet signs(float tall_m, vec2 lies, vec2 lies_x, vec2 lies_y, vec3 normal, vec3
     vec3 way = normalize(normal + dFdx(normal) * off.x + dFdy(normal) * off.y);
     vec3 weave = vWeave + vec3(to_middle / per, 0.0);
     vec2 place = clamp(vPlace + dFdx(vPlace) * off.x + dFdy(vPlace) * off.y, 0.0, 1.0);
+#ifdef HORSE
+    vec3 light = is_hair() ? here : light_of(pos, way); // the edge of a shadow goes through the hairs, or it would be ragged
+#else
     vec3 light = light_of(pos, way);
+#endif
     vec4 fur = coat(place, weave, vWeave.z / per.x);
     float bright = clamp(luminance(light) * 0.9, 0.0, 1.0);
     vec2 at = (q - cell - 0.5) / vec2(1.0, 1.08) + 0.5;
@@ -234,7 +242,7 @@ Sheet signs(float tall_m, vec2 lies, vec2 lies_x, vec2 lies_y, vec3 normal, vec3
         fur.rgb = fur.rgb * mix(0.62, 1.25, own) + shine * mix(0.4, 1.6, own * own);
     }
 #endif
-    return Sheet(fur.rgb * light, glyph_ink(fur_glyph(cell, luminance(fur.rgb) > 0.42, place), at, dx, dy, 0.50 + 0.50 * bright), light);
+    return Sheet(fur.rgb * light, glyph_ink(fur_glyph(cell, luminance(fur.rgb) > 0.42, place), at, dx, dy, 0.50 + 0.50 * bright));
 }
 void main() {
     if (uMirror <= 0.0 && is_under_water(vPos)) discard;
@@ -265,29 +273,29 @@ void main() {
     if (vCoat == HEAD && off_eye(vPlace) < EYE_ENDS) tall_m *= 0.4; // small ones, or three would fill it
     else if (is_hair()) tall_m *= HAIR_TALL;
 #endif
-    Sheet sheet = signs(next < 1.0 ? tall_m : tall_m / FINER, lies, lies_x, lies_y, normal, shine);
+    vec3 light = light_of(vPos, normal);
+    Sheet sheet = signs(next < 1.0 ? tall_m : tall_m / FINER, lies, lies_x, lies_y, normal, light, shine);
     if (next > 0.0 && next < 1.0) { // both only while one size gives way to the other
-        Sheet finer = signs(tall_m / FINER, lies, lies_x, lies_y, normal, shine);
-        sheet = Sheet(mix(sheet.colour, finer.colour, next), mix(sheet.ink, finer.ink, next), sheet.light);
+        Sheet finer = signs(tall_m / FINER, lies, lies_x, lies_y, normal, light, shine);
+        sheet = Sheet(mix(sheet.colour, finer.colour, next), mix(sheet.ink, finer.ink, next));
     }
-    vec3 own = coat(vPlace, vWeave, 0.0).rgb, light;
-#ifdef HORSE
-    if (is_hair()) light = sheet.light; // PERF: a hair is so small that the light in its middle does for what is between
-    else
-#endif
-    light = light_of(vPos, normal);
+    vec3 own = coat(vPlace, vWeave, 0.0).rgb;
     float facing = clamp(dot(normal, to_eye), 0.0, 1.0);
     float between = mix(0.24, 0.52, smoothstep(0.30, 0.60, luminance(own))), sign_ = 1.75;
 #ifdef HORSE
-    if (is_hair()) { between = 0.55; sign_ = 1.55; } // short hair lies close: between it one sees hair, not a dark ground
-    own += 0.6 * shine;
+    if (is_hair()) { between = 0.60; sign_ = 1.85; } // a third of the light of its signs, as in letters.glsl
+    own += 0.3 * shine;
 #endif
     vec3 seen = has(FILL) ? own * light * between : vec3(0.0);
     if (has(LETTERS)) seen = mix(seen, sheet.colour * sign_, sheet.ink);
     seen *= mix(0.58, 1.0, smoothstep(0.05, 0.45, facing)); // round, and dark towards its edge
     // the edge towards the light behind the left shoulder of whoever looks, like hers
     vec3 side = normalize(up.xyz - right.xyz * 0.6);
-    if (has(RIM)) seen += own * light * 1.1 * smoothstep(0.55, 0.15, facing) * smoothstep(0.35, 0.8, dot(normal, side));
+    float rim = 1.1;
+#ifdef HORSE
+    if (is_hair()) rim = 0.35; // hair is dull
+#endif
+    if (has(RIM)) seen += own * light * rim * smoothstep(0.55, 0.15, facing) * smoothstep(0.35, 0.8, dot(normal, side));
     outColour = vec4(seen * in_water() * world_left(), 1.0);
 }
 #endif

@@ -18,14 +18,14 @@ uniform sampler2D uHerForm;
 uniform sampler2DMS uDepth;
 uniform vec4 uScreenBefore[4]; // to_screen of the picture before
 uniform vec3 uMovedOrigin;     // from the origin then to that of now
-out vec4 outStreak; // right and up, pixels; 1 / how far off, 1 / m
+out vec4 outStreak; // right and up, pixels; 1 / how far off, 1 / m; 1: no streak of anything is drawn over it
 const vec2 FAST_MPS = vec2(2.2, 4.0); // across the picture: slower than the first (she walks, the camera with her) all stays sharp
-const float BEFORE_IT_M = 1.2;
+const float BEFORE_IT_M = 8.0;
 void main() {
     ivec2 at = ivec2(gl_FragCoord.xy);
     float per_m = nearness(uDepth, at, 0), deep_m = 1.0 / max(per_m, 1e-3);
     vec2 way;
-    vec3 its_way = texelFetch(uHerWay, at, 0).xyz;
+    vec4 its_way = texelFetch(uHerWay, at, 0);
     // the horse, and the blades of grass close before it: as streaks they made its legs look like glass
     bool is_horse = its_way.z > 0.0 && per_m > 0.98 * its_way.z && 1.0 / its_way.z - deep_m < BEFORE_IT_M;
     if (is_horse || is_somebody(uHerForm, uDepth, gl_FragCoord.xy)) {
@@ -39,7 +39,7 @@ void main() {
     vec2 streak = way * uShutter.x;
     float px = length(streak), mps = px * uShutter.y * deep_m / screen.z;
     streak *= smoothstep(FAST_MPS.x, FAST_MPS.y, mps) * min(1.0, uShutter.z / max(px, 1e-3));
-    outStreak = vec4(streak, per_m, 0.0);
+    outStreak = vec4(streak, per_m, is_horse ? 1.0 : its_way.w);
 }
 
 #elif defined FASTEST
@@ -74,6 +74,7 @@ Streak streak_at(vec2 px, bool is_light_seen) {
     vec4 here = texelFetch(uStreaks, at, 0);
     vec2 fastest = textureLod(uFastest, px / screen.xy, 0.0).xy;
     vec3 light = texelFetch(uSharp, at, 0).rgb;
+    if (here.w > 0.0) return Streak(light, vec2(0.0), false);
     float own_px = 0.5 * length(here.xy);
     bool is_moving = own_px > 0.5;
     float shown_px = LETTERS_FROM.x * screen.y / 1080.0; // PERF: a shorter one changes nothing

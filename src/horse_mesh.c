@@ -1,9 +1,11 @@
 #include "horse_mesh.h"
 
+#include "hash.h"
 #include "horse_pose.h"
 
-#define VERTICES_MOST 8000
+#define VERTICES_MOST 9000
 #define INDICES_MOST (6 * VERTICES_MOST)
+#define HAIR_SALT 0x7a11u
 #define BREATH_WIDER 0.035f /* of the flanks */
 
 /* 0..1 along the pipe; half the breadth and half the depth, of the withers' height. Measures of a pony of
@@ -21,6 +23,7 @@ static const PipeRelief TRUNK_RELIEF[] = {
     { 0.18f, 0.12f, 0.08f, 0.14f, 0.05f },  /* croup */
     { 0.31f, 0.30f, 0.04f, 0.09f, 0.05f },  /* point of the hip */
     { 0.37f, 0.45f, 0.06f, 0.18f, -0.12f }, /* the hollow of the flank */
+    { 0.12f, 1.00f, 0.10f, 0.32f, -0.04f }, /* between its thighs */
     { 0.35f, 1.00f, 0.10f, 0.28f, -0.12f }, /* its belly is drawn up there */
     { 0.755f, 0.50f, 0.03f, 0.26f, -0.08f }, /* behind the shoulder */
     { 0.86f, 0.40f, 0.05f, 0.20f, 0.09f },  /* shoulder blade */
@@ -81,11 +84,11 @@ static const float EAR[][3] = {
     { 1.00f, 0.003f, 0.003f },
 };
 static const float STRAND[][3] = {
-    { 0.00f, 0.014f, 0.018f }, { 0.25f, 0.026f, 0.028f }, { 0.60f, 0.034f, 0.026f },
-    { 1.00f, 0.022f, 0.008f },
+    { 0.00f, 0.010f, 0.012f }, { 0.25f, 0.015f, 0.014f }, { 0.60f, 0.017f, 0.010f },
+    { 1.00f, 0.007f, 0.004f },
 };
 static const float MANE_LOCK[][3] = {
-    { 0.00f, 0.026f, 0.010f }, { 0.50f, 0.028f, 0.010f }, { 1.00f, 0.014f, 0.003f },
+    { 0.00f, 0.020f, 0.010f }, { 0.50f, 0.018f, 0.007f }, { 1.00f, 0.007f, 0.003f },
 };
 static const float BLANKET[][3] = {
     { 0.00f, 0.170f, 0.217f }, { 0.50f, 0.181f, 0.233f }, { 1.00f, 0.177f, 0.240f },
@@ -104,7 +107,7 @@ static const float STIRRUP[][3] = {
 typedef struct {
     PipeSink sink;
     HorsePose pose;
-    Vec3 reins; /* where they end */
+    Vec3 reins[2]; /* where they end */
     float flanks;
 } Shaping;
 
@@ -133,7 +136,9 @@ void horse_pipes(const Horse *horse, Vec3 origin, float alpha, PipeWay out[HORSE
                    .pose = horse_pose_at(&horse->gait, alpha),
                    .flanks = horse_flanks(&horse->gait) *
                              (1 + horse->gait.out_of_breath) }; /* and deeper after a gallop */
-    to.reins = vec3_lerp(horse->reins_prev, horse->reins, alpha);
+    for (int32_t i = 0; i < 2; i++) {
+        to.reins[i] = vec3_lerp(horse->reins_prev[i], horse->reins[i], alpha);
+    }
     shape_all(&to);
 }
 
@@ -254,13 +259,13 @@ static void add_ears(Shaping *to) {
 /* Strands from its left to its right, of unequal length; each runs along the chains of the tail that
  * it lies between (horse_pose.c). */
 static void add_tail(Shaping *to) {
-    static const float LONG[HORSE_STRANDS] = { 0.74f, 0.90f, 0.82f, 0.97f, 1, 0.88f, 0.95f, 0.80f, 0.70f };
     const Vec3 dock = to->pose.at[HORSE_DOCK], left = to->pose.trunk.left, fwd = to->pose.trunk.fwd;
     for (int32_t i = 0; i < HORSE_STRANDS; i++) {
         const float lies = (float)i / (HORSE_STRANDS - 1) * (HORSE_TAIL_CHAINS - 1);
         const int32_t chain = lies < HORSE_TAIL_CHAINS - 1 ? (int32_t)lies : HORSE_TAIL_CHAINS - 2;
-        const float aside_m = lerpf(0.030f, -0.030f, (float)i / (HORSE_STRANDS - 1)) * H;
-        const float behind_m = (i % 2 ? 0.028f : 0) * H;
+        const float long_ = lerpf(0.70f, 1.05f, hash_unit(i, 1, HAIR_SALT));
+        const float aside = lerpf(1, -1, (float)i / (HORSE_STRANDS - 1));
+        const float behind = 1.6f * hash_unit(i, 2, HAIR_SALT) - 0.6f;
         Pipe pipe = { .points = { dock },
                       .count = 1 + HORSE_TAIL_NODES,
                       .side = left,
@@ -268,14 +273,15 @@ static void add_tail(Shaping *to) {
                       .long_m = 0.70f * H,
                       PIPE_SIZES(STRAND),
                       .size_m = H,
-                      .cols = 6,
+                      .cols = 5,
                       .rows = 11,
                       .stuff = HORSE_HAIR };
         for (int32_t k = 0; k < HORSE_TAIL_NODES; k++) {
             const Vec3 bone = vec3_lerp(to->pose.at[horse_tail_joint(chain, k)],
                                         to->pose.at[horse_tail_joint(chain + 1, k)], lies - (float)chain);
-            const Vec3 off = vec3_sub(vec3_scale(left, aside_m), vec3_scale(fwd, behind_m));
-            pipe.points[k + 1] = vec3_add(vec3_lerp(dock, bone, LONG[i]), off);
+            const float opens_m = lerpf(0.022f, 0.050f, (float)k / (HORSE_TAIL_NODES - 1)) * H;
+            const Vec3 off = vec3_sub(vec3_scale(left, aside * opens_m), vec3_scale(fwd, behind * opens_m));
+            pipe.points[k + 1] = vec3_add(vec3_lerp(dock, bone, long_), off);
         }
         pipe_add(&to->sink, &pipe);
     }
@@ -288,8 +294,9 @@ static void add_mane(Shaping *to) {
     for (int32_t i = 0; i < HORSE_LOCKS; i++) {
         const Vec3 root = horse_lock_root(&to->pose, i), tip = at[HORSE_MANE + i];
         /* up over the crest first, then down */
-        const Vec3 aside = vec3_scale(to->pose.trunk.left, -1);
-        const Vec3 out = vec3_add(vec3_scale(aside, 0.03f * H), vec3_scale(crest, 0.02f * H));
+        const Vec3 aside = vec3_scale(to->pose.trunk.left, horse_lock_is_left(i) ? 1.0f : -1.0f);
+        const float up = 0.02f + 0.03f * hash_unit(i, 3, HAIR_SALT);
+        const Vec3 out = vec3_add(vec3_scale(aside, 0.03f * H), vec3_scale(crest, up * H));
         const Vec3 over = i ? vec3_add(vec3_lerp(root, tip, 0.42f), out)
                             : vec3_lerp(root, tip, 0.5f);
         const Vec3 broad = i ? line : vec3_norm(vec3_cross(to->pose.brow, vec3_sub(tip, root)));
@@ -300,7 +307,7 @@ static void add_mane(Shaping *to) {
                                      .long_m = 0.23f * H,
                                      PIPE_SIZES(MANE_LOCK),
                                      .size_m = H,
-                                     .cols = 5,
+                                     .cols = 4,
                                      .rows = 7,
                                      .stuff = HORSE_HAIR });
     }
@@ -390,9 +397,9 @@ static void add_reins(Shaping *to) {
             vec3_add(vec3_sub(pose->at[HORSE_NOSE], vec3_scale(nose, 0.085f * H)),
                      vec3_add(vec3_scale(side, out * 0.046f * H), vec3_scale(pose->brow, -0.018f * H)));
         const Vec3 beside = horse_on_trunk(pose, (Vec3){ 0.42f, out * 0.145f, 0.99f });
-        Vec3 middle = vec3_lerp(vec3_lerp(mouth, to->reins, 0.5f), beside, 0.45f);
+        Vec3 middle = vec3_lerp(vec3_lerp(mouth, to->reins[i], 0.5f), beside, 0.45f);
         middle.z -= 0.02f * H; /* it sags a little */
-        pipe_add(&to->sink, &(Pipe){ .points = { mouth, middle, to->reins },
+        pipe_add(&to->sink, &(Pipe){ .points = { mouth, middle, to->reins[i] },
                                      .count = 3,
                                      .side = pose->trunk.left,
                                      .upper = pose->trunk.up,

@@ -47,6 +47,7 @@ layout(std140) uniform Frame {
     vec4 wetness;       // by the rain, 0..1: her cloth; her hat and steel; in the open: cloth, wood and thatch; steel, stone and tile
     vec4 strike;        // lightning: where it comes out of the clouds, from the origin; w: how much they shine there, 0..1
     mat4 to_last;       // to the screen as it was in the picture before
+    vec4 horse;         // the middle of its trunk over the ground, from the origin; w: 0..1, how far the grass before its legs gives way
 };
 float by_bolt() { return smoothstep(0.35, 1.0, strike.w); } // 0..1: a bolt is the light, not only a glow in the clouds
 uniform sampler2D uClouds;  // look_clouds.h

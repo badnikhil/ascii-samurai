@@ -158,7 +158,11 @@ void sim_ride_body(Sim *sim) {
     ride_pose(ride, horse, &sim->gait.stance, &sim->gait, SIM_DT_S);
     sim->sword.left_busy = ride_holds(ride);
     if (ride->state == RIDE_SITS) {
-        horse->reins = vec3_lerp(sim->gait.body.joint[JOINT_WRIST], sim->gait.body.joint[JOINT_HAND], 0.55f);
+        const Vec3 *joint = sim->gait.body.joint;
+        for (int32_t i = 0; i < 2; i++) { /* with the sword in her right hand the left one has both */
+            const int32_t side = move == MOVE_SHEATHED ? i : SIDE_LEFT;
+            horse->reins[i] = vec3_lerp(joint[JOINT_WRIST + side], joint[JOINT_HAND + side], 0.55f);
+        }
     }
 }
 

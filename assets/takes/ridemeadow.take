@@ -1,4 +1,5 @@
-# She gallops across the open meadow in the evening sun, the camera beside her at the same speed.
+# She gallops across the open meadow in the evening sun, the camera beside her: first close to the
+# head of the horse, then back until all of it is seen.
 scene horse
 picture 1080 1920
 seed 7
@@ -23,5 +24,8 @@ go 50 -140
 key -19.608 run 0.1 0 0
 key -17.308 run 0.1 0 0
 key -6.508 run 0.1 0 0
-eye -27.1  41.9  105.7 -2.05   50  105.7 -2.60
-eye  32.9  41.9 -278.3  3.95   50 -278.3  3.40
+without -28 lens
+beside
+eye 0    -3.2 -1.00 1.60   0 -1.00 1.30
+eye 1.0  -3.2 -1.00 1.60   0 -1.00 1.30
+eye 3.0  -8.8 -0.20 3.00   0 -0.20 1.05

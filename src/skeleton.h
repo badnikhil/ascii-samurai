@@ -74,6 +74,7 @@ typedef struct { /* what a hand does on the thing it reached; the joints end in 
     Vec3 palm;   /* unit: out of it, square to the fingers or nearly */
     float cups;  /* 0 the fingers lie flat .. 1 bent round something */
     float share; /* 0 it hangs loose .. 1 as said */
+    float shuts; /* 0..1: into a fist round something thin */
 } HandShape;
 
 typedef struct {
@@ -130,7 +131,7 @@ typedef struct {
     Vec3 pole;           /* the side her elbow bends to */
     float share;         /* 0 the arm stays as it is .. 1 it is there */
     Vec3 palm;           /* as HandShape; 0: the hand stays loose */
-    float cups;
+    float cups, shuts;
 } ArmGoal;
 /* Moves her arm from where it is towards the goal: round the shoulder, which goes first and gives a
  * little to an arm that stretches; the hand turns last. What is out of reach it points at. */

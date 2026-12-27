@@ -140,6 +140,10 @@ static bool parse_header(Take *take, const Words *words) {
         take->is_sharp = true;
         return true;
     }
+    if (is(words, "beside")) {
+        take->goes_beside = true;
+        return words->count == 1;
+    }
     if (is(words, "clear")) {
         take->is_clear = true;
         return true;

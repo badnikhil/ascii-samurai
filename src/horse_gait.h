@@ -21,7 +21,7 @@ typedef enum { HORSE_WALK, HORSE_TROT, HORSE_CANTER, HORSE_GALLOP, HORSE_PACES }
 
 #define HORSE_TAIL_CHAINS 3 /* of hair, side by side from its left to its right */
 #define HORSE_TAIL_NODES 4  /* of each; the first is the end of the bone */
-#define HORSE_LOCKS 25 /* of the mane; the first hangs over its brow, the others to its right */
+#define HORSE_LOCKS 41 /* of the mane; the first hangs over its brow */
 typedef enum {
     HORSE_DOCK, /* where the tail begins */
     HORSE_CROUP,
@@ -101,6 +101,8 @@ void horse_gait_stand(HorseGait *gait, const HorseMotion *motion, const EntitySu
 void horse_gait_step(HorseGait *gait, const HorseMotion *motion, const HorseBearing *bearing,
                      const EntitySurroundings *around, float dt_s);
 HorsePose horse_pose_at(const HorseGait *gait, float alpha); /* between the last two steps */
+/* -1..1, cantering and galloping: 1 stretched out over the fore legs that carry, -1 gathered */
+float horse_stretched(const HorseGait *gait);
 float horse_flanks(const HorseGait *gait); /* 0..1: how wide they are now */
 uint32_t horse_gait_hash(uint32_t hash, const HorseGait *gait);
 
@@ -108,6 +110,10 @@ typedef struct { /* m/s: where each pace is at home */
     float slowest_mps, usual_mps, fastest_mps;
 } HorseSpeeds;
 extern const HorseSpeeds HORSE_SPEEDS[HORSE_PACES];
+/* short ones that fall to its left; the others, long, to its right */
+static inline bool horse_lock_is_left(int32_t lock) {
+    return lock % 3 == 0 && lock > 0;
+}
 float horse_stride_hz(HorsePace pace, float speed_mps);
 
 static inline int32_t horse_leg_joint(int32_t hoof, LegJoint joint) {

@@ -62,7 +62,7 @@ typedef struct {
     int32_t calls; /* so many times it has neighed */
     int32_t snorts;
     HorseGait gait;
-    Vec3 reins, reins_prev; /* their ends: in her hand, or over the saddle */
+    Vec3 reins[2], reins_prev[2]; /* the ends of the left and the right one: in her hands, or over the saddle */
     bool was_down[HOOF_COUNT]; /* its hooves, in the step before */
     BodyId balls[HORSE_BALLS];
 } Horse;
