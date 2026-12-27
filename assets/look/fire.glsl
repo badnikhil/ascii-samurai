@@ -55,12 +55,15 @@ void main() {
     } else {
         bool is_puff = (id >> 5 & 15) == 0;
         float old = 1.0 - left, wide = 0.05 + 0.10 * old;
+        // Far off small signs and puffs would run together to paint: there it is fewer and larger signs.
+        float is_far = 1.0 - smoothstep(130.0, 260.0, 1.0 / px_m);
+        if (!is_puff && unit(hash_u(own ^ 5u)) < 0.80 * is_far) { gl_Position = vec4(0.0, 0.0, 2.0, 1.0); return; }
         vec3 way = fire.xyz + vec3(0.0, 0.0, 0.3) - at;
         float far2 = dot(way, way);
         vec3 lit = vec3(0.92, 0.98, 1.10) * luminance(lit_rgb.rgb) * mix(0.35, 0.8, lit_rgb.w) + WARM * 2.2 * is.x * (0.85 + 0.15 * sin(screen.w * 13.0 + float(f))) / (far2 + 0.35);
         float thick = smoothstep(0.0, 0.12, old) * left * sqrt(left);
-        half_m = is_puff ? vec2(0.22 + 0.55 * old) * min(0.35 + 1.6 * fire.w, 1.0) : vec2(0.6, 1.0) * max(wide, 6.0 * px_m) * (is.z > 0.0 ? 0.4 : 0.7);
-        vColour = vec4(mix(vec3(0.42, 0.42, 0.45), vec3(0.75), is.y) * lit * world_left(), 1.0) * thick * (is_puff ? 0.13 : is.z > 0.0 ? 0.20 : 0.34);
+        half_m = is_puff ? vec2(0.22 + 0.55 * old) * min(0.35 + 1.6 * fire.w, 1.0) : vec2(0.6, 1.0) * max(wide, mix(6.0, 13.0, is_far) * px_m) * (is.z > 0.0 ? 0.4 : 0.7);
+        vColour = vec4(mix(vec3(0.42, 0.42, 0.45), vec3(0.75), is.y) * lit * world_left(), 1.0) * thick * (is_puff ? 0.13 * (1.0 - is_far) : is.z > 0.0 ? 0.20 : mix(0.34, 1.10, is_far));
         if (!is_puff) vGlyph = one_of(FOUR(94, 8, 9, 83), own >> 3); // ~ ( ) s
         vToFire = vec3(dot(way, right.xyz), dot(way, up.xyz), -dot(way, fwd.xyz)) / sqrt(far2);
     }

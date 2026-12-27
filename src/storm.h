@@ -29,6 +29,7 @@ typedef struct { /* zeroed but for the rng: none yet */
     Rng rng;
     Strike strikes[STRIKES_KEPT];
     uint32_t count; /* so many so far: the last is strikes[(count - 1) % STRIKES_KEPT] */
+    bool waits_for_orders;      /* none comes by itself */
     float bolt_in_s, glow_in_s; /* until the next one that comes down, that stays in the clouds */
     int32_t scorched_tree;      /* struck last, or STRIKE_NO_TREE */
     float scorched_s;           /* since then */
@@ -46,6 +47,8 @@ void storm_init(Storm *storm, uint32_t seed);
 void storm_step(Storm *storm, const StormAround *around, float dt_s);
 /* one comes down now, to the highest thing round there */
 void storm_strike(Storm *storm, const StormAround *around, Vec2 near_m);
+/* one stays inside the clouds over there */
+void storm_glow(Storm *storm, Vec2 at_m);
 /* the last one; NULL: none so far */
 const Strike *storm_last(const Storm *storm);
 /* the thunder from that place of a strike reaches an ear so far off in this step */

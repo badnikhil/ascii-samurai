@@ -58,6 +58,7 @@ void take_begin(const Take *take, TakeRun *run, Scene *scene) {
         scene_hold_rain(scene, take->rain_mm_h);
     }
     clock_set_time_scale(&sim->clock, 0);
+    sim->storm.waits_for_orders = true;
     scene->orbit.tripod = scene->orbit.tripod_prev = tripod_at(take, run, sim, -take->lead_s);
 }
 
@@ -83,7 +84,7 @@ static Vec2 her_place(const TakeRun *run, const Sim *sim) {
 bool take_leads_her(const Take *take) {
     bool leads = take->way_count > 0;
     for (int32_t i = 0; i < take->cue_count; i++) {
-        leads |= take->cues[i].what == TAKE_KEY;
+        leads |= take->cues[i].what == TAKE_KEY || take->cues[i].what == TAKE_STRIKE;
     }
     return leads;
 }
@@ -187,6 +188,7 @@ static void give_cues(const Take *take, TakeRun *run, Scene *scene, float at_s) 
             };
             break;
         case TAKE_STRIKE: sim_storm_strike(&scene->sim, at); break;
+        case TAKE_GLOW: storm_glow(&scene->sim.storm, at); break;
         case TAKE_AHEAD: run->looks = false; break;
         case TAKE_GONE: run->goes_s = fmaxf(cue->at_m.x, SIM_DT_S); break;
         case TAKE_FILL: begin_to_fill(run, &scene->sim.snow, cue->at_m.x); break;

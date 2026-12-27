@@ -22,6 +22,8 @@
  *   gone WHEN S      within S seconds the glare of the sun takes her: a dark shape, then nothing
  *   key WHEN NAME S X Y                       she aims there, the key is held S
  *   strike WHEN X Y                           lightning, to the highest thing near there
+ *   glow WHEN X Y                             lightning that stays inside the clouds over there;
+ *                                             none of either comes in a take unless it is ordered
  *   look WHEN X Y Z                           ahead WHEN
  *   eye SECOND X Y Z  X Y Z                   the camera, and the point it looks at; it goes softly
  *                                             from one eye to the next and rests before and after
@@ -54,6 +56,7 @@ typedef enum {
     TAKE_LOOK,
     TAKE_AHEAD,
     TAKE_STRIKE,
+    TAKE_GLOW,
     TAKE_FILL,
     TAKE_GONE,
     TAKE_KEY
@@ -110,7 +113,7 @@ MUST_CHECK bool take_parse_line(Take *take, const char *line);
 
 /* She stands at the start, turned to her way, under the held sky. Before the first take_step. */
 void take_begin(const Take *take, TakeRun *run, Scene *scene);
-/* it has a way for her or holds a key; else the scene's own script may lead her */
+/* it has a way for her, holds a key or orders lightning; else the scene's own script may lead her */
 bool take_leads_her(const Take *take);
 /* what happens in the step that ends at_s after the first picture (below 0 in the lead), and the
  * keys she is moved by in it, for scene_step */

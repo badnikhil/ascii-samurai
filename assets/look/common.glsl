@@ -48,6 +48,7 @@ layout(std140) uniform Frame {
     vec4 strike;        // lightning: where it comes out of the clouds, from the origin; w: how much they shine there, 0..1
     mat4 to_last;       // to the screen as it was in the picture before
 };
+float by_bolt() { return smoothstep(0.35, 1.0, strike.w); } // 0..1: a bolt is the light, not only a glow in the clouds
 uniform sampler2D uClouds;  // look_clouds.h
 layout(std140) uniform Bones { vec4 bones[2 * 4 * (FORMS_MAX + 1)]; }; // FormBones in hero_form.h: for each part x, y, z and where from, twice
 vec3 turned(vec3 v, uint part, float share) {
@@ -167,7 +168,10 @@ vec3 light_on(vec3 pos, vec3 normal, float open) {
 }
 
 vec3 lamp_light(vec3 pos, vec3 normal); // lamps.glsl
-vec3 flat_sky(), bounced(vec3 pos), sky_as_flat(vec3 normal, float from_sky); // seen.glsl
+// seen.glsl; one by one, or some cards refuse them
+vec3 flat_sky();
+vec3 bounced(vec3 pos);
+vec3 sky_as_flat(vec3 normal, float from_sky);
 // 1 on the shore of the pond, less in the water
 float pond_at(vec2 xy) {
     if (pond.z <= 0.0) return 9.0;

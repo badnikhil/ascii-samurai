@@ -37,7 +37,7 @@ void storm_step(Storm *storm, const StormAround *around, float dt_s) {
         storm->strikes[i].age_s += dt_s;
     }
     storm->scorched_s += dt_s;
-    if (around->regime != REGIME_STORM) {
+    if (around->regime != REGIME_STORM || storm->waits_for_orders) {
         return;
     }
     storm->bolt_in_s -= dt_s;
@@ -47,7 +47,7 @@ void storm_step(Storm *storm, const StormAround *around, float dt_s) {
         storm_strike(storm, around, any_place(storm, around->centre_m));
     } else if (storm->glow_in_s <= 0) {
         storm->glow_in_s = rng_range(&storm->rng, GLOW_LEAST_S, GLOW_MOST_S);
-        add_strike(storm, any_place(storm, around->centre_m))->is_in_cloud = true;
+        storm_glow(storm, any_place(storm, around->centre_m));
     }
 }
 
@@ -58,6 +58,10 @@ void storm_strike(Storm *storm, const StormAround *around, Vec2 near_m) {
         storm->scorched_tree = strike->tree;
         storm->scorched_s = 0;
     }
+}
+
+void storm_glow(Storm *storm, Vec2 at_m) {
+    add_strike(storm, at_m)->is_in_cloud = true;
 }
 
 const Strike *storm_last(const Storm *storm) {

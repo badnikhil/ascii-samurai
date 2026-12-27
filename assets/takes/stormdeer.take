@@ -1,0 +1,17 @@
+# The herd in the storm: a bolt comes down behind it and behind her, and when the thunder is there the deer run.
+scene deer
+picture 1080 1920
+seed 7
+time 200 20.6
+rain 12
+wind -4 1.0
+lens 36
+lead 2
+length 6
+
+focus 0 13
+eye 0  -4 -7 2.4   7 9 1.6
+
+start 7.7 11.7
+strike 1.0  150 210
+glow 4.4  500 700

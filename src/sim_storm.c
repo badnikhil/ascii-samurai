@@ -5,7 +5,7 @@
 #include "grass_shock.h"
 #include "tree_form.h"
 
-#define TREE_BURNS_WIDE_M 0.30f
+#define TREE_BURNS_WIDE_M 0.50f
 #define BURNS_AT 0.55f /* of its height: where the bolt has split it */
 #define FRIGHTENS_WITHIN_M 900.0f
 /* TASTE: as hard as the blow of a sword (shock.h) from beside her; from far off a shiver */
