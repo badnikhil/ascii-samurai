@@ -170,6 +170,7 @@ void main() {
     gl_Position = corner.y > 0.5 ? tip : foot;
     gl_Position.xy += side * vAt.x * 2.0 / screen.xy * gl_Position.w;
 
+    if (gl_VertexID % 4 < 2) return; // PERF: what is flat comes from the last corner of each of the two triangles
     vec3 colour = mix(ground.rgb, luminance(ground.rgb) * GOLDEN, GOLD);
     colour *= mix(0.80, 1.20, unit(hash_u(clump ^ 9u)));
     // few in the light, most in the shade of the others
