@@ -29,7 +29,7 @@
 #define TURN_RADPS 2.5f
 #define TURN_LADEN_RADPS 1.0f
 #define TURN_AFRAID_RADPS 7.0f
-#define TURN_AFRAID_LADEN_RADPS 3.2f
+#define TURN_AFRAID_LADEN_RADPS 2.6f
 #define FLEES_MPS2 4.0f /* the push of feet that run for it */
 #define TURNS_FROM_MPS 0.03f /* the first steps of the slowest, before they have turned, are 0.08 */
 #define TURN_EASE_S 0.25f
@@ -47,6 +47,7 @@
 #define CLIMBS_MPS 0.7f
 #define SPREAD 0.03f /* of the stature, from one to the next */
 #define HEAD_TURN_MAX_RAD (PI_F / 3)
+#define LOOKS_BACK_RAD 1.2f /* the shoulders come round with the head */
 
 static void sleep_or_wake(Villagers *all, Villager *v, const VillagersAround *around);
 static void put_in_place(Villagers *all, Villager *v, const VillagersAround *around);
@@ -455,9 +456,9 @@ static void turn(const Villagers *all, Villager *v, const VillagersAround *aroun
         fears        ? to_fire
         : sees_other ? villager_way_to(v, all->all[v->looks_at - 1].body.pos) : way;
     const bool heeds = v->does == VILLAGER_BACKS_OFF || v->answer_s >= 0 || v->bow.depth > 0;
+    const bool runs = fears && v->fright.runs_s > 0;
     float heading = v->heading_rad;
     if (fears) {
-        const bool runs = v->fright.runs && v->fright.startles_s <= 0;
         const Vec2 ahead = runs && vec2_len(v->fright.way) > 0 ? v->fright.way : to_fire.to;
         heading = v->day.sit > 0 ? heading : atan2f(ahead.y, ahead.x);
     } else if (heeds && v->day.sit <= 0) {
@@ -479,7 +480,13 @@ static void turn(const Villagers *all, Villager *v, const VillagersAround *aroun
     const float off = remainderf(atan2f(look.to.y, look.to.x) - v->heading_rad, TAU_F);
     const bool sees = fears || sees_other || (her->is_there && way.m < NOTICE_M);
     const bool follows = (sees && fabsf(off) < 0.6f * PI_F) || (heeds && !sees_other);
-    const float goal = follows ? clampf(off, -HEAD_TURN_MAX_RAD, HEAD_TURN_MAX_RAD) : v->look_rad;
+    float goal = follows ? clampf(off, -HEAD_TURN_MAX_RAD, HEAD_TURN_MAX_RAD) : v->look_rad;
+    if (runs) { /* where he runs, and his head is there first */
+        const float left_to_turn = remainderf(heading - v->heading_rad, TAU_F);
+        goal = villager_looks_back(v)
+                   ? copysignf(LOOKS_BACK_RAD, off)
+                   : clampf(left_to_turn, -HEAD_TURN_MAX_RAD, HEAD_TURN_MAX_RAD);
+    }
     v->facing_rad = v->heading_rad + looked + (goal - looked) * fminf(dt_s / HEAD_TURN_S, 1);
 }
 

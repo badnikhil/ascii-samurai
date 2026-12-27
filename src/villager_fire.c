@@ -7,7 +7,7 @@
 
 #define NOTICES_M 14.0f
 #define MINDS_M 17.0f
-#define SAFE_M 6.5f
+#define SAFE_M 9.0f
 #define SAFE_SPREAD_M 2.0f /* from one to the next */
 #define STOPS_LATER_M 0.7f /* one who runs goes so much farther */
 #define STARTLES_LEAST_S 0.35f
@@ -18,7 +18,11 @@
 #define BODY_M 0.25f
 #define KNEE_M 0.5f
 #define RUNS_LEAST_MPS 1.6f /* the old hobble as fast as they can */
-#define LADEN_RUNS_MPS 2.0f /* with a pole on the shoulder */
+#define FEAR_HURRIES 1.2f   /* of the pace they run at on other days */
+#define SIDEWAYS_SHARE 0.35f /* of it, until he has turned to where he runs */
+#define RUNS_LEAN 0.16f     /* tangent, forward */
+#define LOOKS_BACK_AFTER_S 1.4f /* once, over his shoulder */
+#define LOOKS_BACK_FOR_S 0.7f
 #define FLINCHES_MPS 1.1f   /* back from it */
 
 /* watching: now and then his weight goes over to the other foot, and some point */
@@ -34,7 +38,7 @@
 #define LOWERS_S 0.45f
 #define POINTS_IN_S 0.35f
 #define BEFORE_FACE_M 0.27f
-#define HANDS_APART_M 0.12f
+#define HANDS_APART_M 0.10f
 #define RECOILS_RAD 0.20f
 #define CROUCHES_M 0.07f
 
@@ -60,6 +64,8 @@ void villager_mind_fire(Villager *v, const VillagersAround *around) {
     }
     fright->startles_s = fmaxf(fright->startles_s - dt_s, 0);
     fright->minds_s = fright->sees ? CALMS_S : fmaxf(fright->minds_s - dt_s, 0);
+    const bool is_off = fright->runs && fright->startles_s <= 0;
+    fright->runs_s = is_off ? fright->runs_s + dt_s : 0;
     const bool watches = fright->minds_s > 0 && fright->startles_s <= 0 && !fright->runs;
     fright->watches_s = watches ? fright->watches_s + dt_s : 0;
     const bool points = villager_any(v, 13) < POINT_SHARE && fright->watches_s > POINTS_AFTER_S &&
@@ -105,10 +111,10 @@ Vec2 villager_from_fire(const Villager *v) {
         return vec2_scale(off, FLINCHES_MPS);
     }
     if (fright->runs) {
-        const float mps = v->tool == TOOL_POLE
-                              ? LADEN_RUNS_MPS
-                              : fmaxf(VILLAGER_PEOPLE[v->kind].run_mps, RUNS_LEAST_MPS);
-        return vec2_scale(fright->way, mps);
+        const float mps = fmaxf(FEAR_HURRIES * VILLAGER_PEOPLE[v->kind].run_mps, RUNS_LEAST_MPS);
+        const float ahead = fright->way.x * cosf(v->heading_rad) +
+                            fright->way.y * sinf(v->heading_rad);
+        return vec2_scale(fright->way, mps * lerpf(SIDEWAYS_SHARE, 1, fmaxf(ahead, 0)));
     }
     const float turns = fright->watches_s / SHIFTS_EVERY_S + villager_any(v, 14);
     const bool shifts = (turns - floorf(turns)) * SHIFTS_EVERY_S < SHIFTS_FOR_S;
@@ -120,6 +126,14 @@ Vec2 villager_from_fire(const Villager *v) {
 void villager_fire_stance(const Villager *v, HeroStance *stance) {
     stance->bow_rad -= RECOILS_RAD * v->fright.shields;
     stance->sink_m += CROUCHES_M * v->fright.shields;
+    if (v->fright.runs) {
+        stance->lean += RUNS_LEAN * v->gait.run;
+    }
+}
+
+bool villager_looks_back(const Villager *v) {
+    const float since_s = v->fright.runs_s - LOOKS_BACK_AFTER_S;
+    return since_s > 0 && since_s < LOOKS_BACK_FOR_S;
 }
 
 /* The left one is free whatever he carries, but for a broom. */
@@ -138,7 +152,7 @@ void villager_fire_arms(Villager *v) {
         const Vec3 before = vec3_add(body->joint[JOINT_HEAD], vec3_scale(to_fire, BEFORE_FACE_M));
         const Vec3 wrist = body->joint[joint_of(JOINT_WRIST, side)];
         villager_arm_to(v, side, vec3_lerp(wrist, vec3_add(before, aside), fright->shields),
-                        vec3_add(vec3_scale(to_fire, 0.4f), (Vec3){ 0, 0, 1 }));
+                        vec3_add(vec3_scale(left, -side_sign(side)), (Vec3){ 0, 0, 0.6f }));
     }
     if (fright->points > 0) {
         const Vec3 shoulder = body->joint[joint_of(JOINT_SHOULDER, SIDE_LEFT)];
