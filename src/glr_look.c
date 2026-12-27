@@ -18,6 +18,7 @@
 #include "glr_lens.h"
 #include "glr_life.h"
 #include "glr_mesh.h"
+#include "glr_mist.h"
 #include "glr_motion.h"
 #include "glr_overlay.h"
 #include "glr_people.h"
@@ -148,6 +149,7 @@ void glr_look_shutdown(void) {
         glr_sky_shutdown, glr_through_shutdown, glr_fall_shutdown, glr_deer_shutdown,
         glr_corners_shutdown,
         glr_lens_shutdown, glr_motion_shutdown,
+        glr_mist_shutdown,
     };
     for (size_t i = 0; i < sizeof ENDS / sizeof ENDS[0]; i++) {
         ENDS[i]();
@@ -159,7 +161,8 @@ static bool targets_init(void) {
     return glr_frame_shadow_targets(L.shadow_fbo) && samples_target_init() &&
            picture_target_init() &&
            glr_glow_init(FIRST_UNIT + UNIT_GLOW, L.width, L.height) &&
-           glr_rays_init(L.width, L.height) && glr_rings_init() && glr_sky_shade_init() &&
+           glr_rays_init(L.width, L.height) && glr_mist_init(L.width, L.height) &&
+           glr_rings_init() && glr_sky_shade_init() &&
            glr_corners_init(L.width, L.height) &&
            glr_sky_init(FIRST_UNIT + UNIT_GLOW, L.width, L.height) && her_target_init() &&
            glr_through_init() && glr_lens_init(L.width, L.height) &&
@@ -306,12 +309,9 @@ static void draw_tree_shadows(const LookScene *look, LookPass pass, int32_t map)
 }
 
 static void draw_lamp_shadows(const LookScene *look) {
-    const LampMesh set = { L.set.mesh_vao,
-                           L.set.indices,
-                           &look->set.mesh,
-                           vec3_sub(look->set.at, look->origin),
-                           0,
-                           look->set.mesh.index_count };
+    const LampMesh set = { L.set.mesh_vao,  L.set.indices,
+                           &look->set.mesh, vec3_sub(look->set.at, look->origin),
+                           0,               look->set.mesh.index_count };
     int32_t near_count, far_count; /* the coarse ones are fine enough for a shadow */
     forms_indices(false, &near_count);
     forms_indices(true, &far_count);
@@ -476,7 +476,6 @@ static void draw_people(const LookScene *look, ProgramId id, LookPass pass) {
 }
 
 static void develop(const LookScene *look, const GlrLayer *text, GlrTarget target) {
-    const bool has_rays = glr_rays_has_mirror(look) && !is_off(look, LOOK_RAYS);
     glBindFramebuffer(GL_READ_FRAMEBUFFER, L.samples_fbo);
     glBindFramebuffer(GL_DRAW_FRAMEBUFFER, L.picture_fbo);
     glBlitFramebuffer(0, 0, L.width, L.height, 0, 0, L.width, L.height, GL_COLOR_BUFFER_BIT,
@@ -485,9 +484,10 @@ static void develop(const LookScene *look, const GlrLayer *text, GlrTarget targe
     const GlrPeople people = people_of(look);
     glr_through_draw(look, &people);
     glBindVertexArray(L.empty_vao);
-    if (has_rays) {
+    if (glr_rays_has_mirror(look) && !is_off(look, LOOK_RAYS)) {
         glr_rays_draw(look->quality.of[QUALITY_TRACED], L.samples_colour);
     }
+    glr_mist_draw(look, L.picture_fbo);
     glr_program_use(PROGRAM_GLOW, PASS_PICTURE);
     glr_glow_draw(glr_program(PROGRAM_GLOW));
     const bool has_lens = glr_lens_is_used(look), has_motion = glr_motion_begin(look);

@@ -96,6 +96,9 @@ typedef enum {
     PROGRAM_CORNERS,
     PROGRAM_RAYS_TRACE, /* these two: glr_rays.c */
     PROGRAM_RAYS,
+    PROGRAM_MIST_MARCH, /* these three: glr_mist.c */
+    PROGRAM_MIST_SMOOTH,
+    PROGRAM_MIST,
     PROGRAM_GLOW,
     PROGRAM_DEVELOP,
     PROGRAM_HER_SPEED, /* these four: glr_motion.c */

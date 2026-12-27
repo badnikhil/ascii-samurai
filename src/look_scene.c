@@ -40,6 +40,10 @@ static const Vec2 MOON_HANGS = { 0.068f, -0.075f };
 #define THING_LETTERS 60000
 #define LAMPS_SEEN_IN_AIR_M 60.0f
 #define LAMPS_HALF_AS_BRIGHT 8.0f
+#define MIST_GONE_C 2.5f    /* so far from its dew point the air is clear */
+#define SUN_DRIES_C 5.0f    /* a sun overhead counts for so much; by eye: clear 2 h after dawn */
+#define MIST_CALM_MPS 2.5f
+#define MIST_BLOWN_MPS 5.0f
 #define TIME_AGAIN_S 36000 /* of play: then the waves jump once; a float knows it to 4 ms */
 #define BLINK_EVERY_S 5.5f
 #define BLINK_S 0.55f
@@ -57,6 +61,7 @@ typedef struct {
 } Living;
 
 static float lamps_round_about(const LookScene *look);
+static float mist_in(const Atmosphere *air, float sun_z);
 static void collect_shock(LookScene *look, const Sim *sim);
 static void place_her(LookScene *look, const LookFrom *from);
 static void collect_her(LookScene *look, const LookFrom *from);
@@ -186,11 +191,20 @@ void look_scene_collect(LookScene *look, const LookFrom *from) {
     look->bamboo_snow = &sim->bamboo_snow;
     look->her_mps = sim_hero_motion(sim).vel;
     look->air_c = sim_atmosphere(sim)->temp_c;
+    look->mist = mist_in(sim_atmosphere(sim), sim_sky(sim)->sun_dir.z);
     look_life_collect(&look->life, sim, look->origin, from->alpha);
     look->air_m = look_wind_air_at(&sim->wind, look->back_s);
     look->heaven = look_sky_at(sim, look->back_s);
     look->heaven.lit_below = lamps_round_about(look);
     look->clouds = look_clouds_thrown(look->heaven.clouds, look->light.to_light);
+}
+
+/* Mist hangs in calm air near its dew point; the sun on the ground dries it from below. */
+static float mist_in(const Atmosphere *air, float sun_z) {
+    const float dry_c = air->temp_c - air->dew_point_c +
+                        SUN_DRIES_C * fmaxf(sun_z, 0) * (1 - air->cloud_cover);
+    const float calm = 1 - smoothf(MIST_CALM_MPS, MIST_BLOWN_MPS, vec2_len(air->wind_mean_mps));
+    return calm * (1 - smoothf(0, MIST_GONE_C, dry_c));
 }
 
 /* 0..1: how much light the lamps near what the camera looks at throw up into thick air */

@@ -37,7 +37,8 @@
     TRICK(CUT, "cut")         /* the house she is in is laid open */                                 \
     TRICK(CORNERS, "corners") /* dark where things meet, under eaves and brims */                 \
     TRICK(LENS, "lens")       /* what is nearer or farther than she is goes out of focus */ \
-    TRICK(MOTION, "motion")   /* what is fast draws a streak */
+    TRICK(MOTION, "motion")   /* what is fast draws a streak */ \
+    TRICK(MIST, "mist")       /* in damp calm air: over water, in hollows, round lamps */
 
 /* how much of the 3D picture a card has to do; auto: light on a slow one */
 typedef enum { DETAIL_AUTO, DETAIL_FULL, DETAIL_LIGHT } LookDetail;
