@@ -24,6 +24,7 @@
 #define CREEPS_M 0.05f
 #define CREEPS_UNTIL_S 0.15f /* before the point is fastest */
 #define PALM_M (0.5f * HAND_M)
+#define CLEARS_HER_M 0.26f /* the left palm, low, before the middle of her: skirt and sash */
 
 typedef struct {
     SwordMoveId id;
@@ -120,6 +121,7 @@ static bool learn(const Lesson *lesson, SwordMoment *out);
 static SwordMoment moment_of(const Clip *clip, const ClipFrame *frame, float ahead_rad);
 static void mirror(SwordMoment *moment);
 static void creep_back(SwordHold *hold, float before_s);
+static void keep_off_her(SwordHold *hold);
 
 SwordLessons *hero_sword_learn(void) {
     SwordLessons *lessons = malloc(sizeof *lessons);
@@ -213,6 +215,7 @@ static bool learn(const Lesson *lesson, SwordMoment *out) {
         if (lesson->id != MOVE_HIGH_PARRY) {
             creep_back(&out[i].hold, lesson->pace.meets_s - time_s);
         }
+        keep_off_her(&out[i].hold);
         out[i].hold.base.z += lesson->id == MOVE_HIGH_PARRY ? PARRY_HIGHER_M : 0;
         if (lesson->is_mirrored) {
             mirror(&out[i]);
@@ -259,6 +262,14 @@ static void creep_back(SwordHold *hold, float before_s) {
     const float share = back * (1 - taken);
     hold->axes = axes_turned(&hold->axes, (Vec3){ 0, -CREEPS_RAD * share, 0 });
     hold->base = vec3_add(hold->base, (Vec3){ -CREEPS_M * share, 0, 0 });
+}
+
+/* He wore no wide skirt: at the end of his cut the hilt is at his hip, and her left hand would
+ * be in the cloth. She holds it farther out and higher. */
+static void keep_off_her(SwordHold *hold) {
+    const Vec3 left = vec3_sub(hold->base, vec3_scale(hold->axes.fwd, LEFT_GRIP_M));
+    const float inside_m = fmaxf(CLEARS_HER_M - left.x, 0) * shape_smooth(-0.2f, -0.4f, left.z);
+    hold->base = vec3_add(hold->base, (Vec3){ inside_m, 0, inside_m });
 }
 
 /* left for right; her right hand stays the one by the guard */

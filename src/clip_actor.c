@@ -6,6 +6,9 @@
 
 #define REACHES 0.995f /* a limb is never quite straight */
 #define REACH_ROUNDS 6
+/* The recorded back bends at one joint, hers would fold there and her sash go into the skirt: she
+ * bends more in her hips, by this share of the difference. */
+#define HIPS_BEND 0.7f
 #define STANDS_UNDER_M 0.03f
 #define SINKS_MOST_M 0.15f
 
@@ -135,10 +138,11 @@ static float heading_of(const ClipFrame *frame) {
 static void pose_trunk(const ClipFrame *seen, const BodyBuild *build, Skeleton *body) {
     const Vec3 *at = seen->at;
     const Vec3 hips = vec3_lerp(at[CLIP_HIP], at[CLIP_HIP + 1], 0.5f);
-    const Vec3 loin = vec3_norm(vec3_sub(at[CLIP_WAIST], hips));
-    body->pelvis = body_axes_from(vec3_sub(at[CLIP_HIP], at[CLIP_HIP + 1]), loin);
     body->chest = body_axes_from(vec3_sub(at[CLIP_SHOULDER], at[CLIP_SHOULDER + 1]),
                                  vec3_sub(at[CLIP_NECK], at[CLIP_WAIST]));
+    const Vec3 lower = vec3_norm(vec3_sub(at[CLIP_WAIST], hips));
+    const Vec3 loin = vec3_norm(vec3_lerp(lower, body->chest.up, HIPS_BEND));
+    body->pelvis = body_axes_from(vec3_sub(at[CLIP_HIP], at[CLIP_HIP + 1]), loin);
     body->head = body_axes_from(seen->head_left, seen->head_up);
     Vec3 *joint = body->joint;
     joint[JOINT_PELVIS] = hips;

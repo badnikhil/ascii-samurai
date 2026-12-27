@@ -40,6 +40,10 @@ static const float HIPS[][4] = {
 #define SASH_OFF_HIPS_M 0.022f
 /* how far off the sword it is laid, and how far it is moved at most */
 static const Vec2 CLOTH_OFF_SWORD_M = { DRAPE_OFF_SWORD_M, DRAPE_OFF_SWORD_MOST_M };
+/* From her hip joints to the mouth of the sheath. One that she carries in her hand does not lie on
+ * the cloth: it would press the whole skirt out of the sash. */
+#define SWORD_WORN_M 0.28f
+#define SWORD_CARRIED_M 0.31f
 
 static float pleat_out[SKIRT_COLS]; /* -1..1: how far each column stands out */
 static float soft_out[SKIRT_COLS];
@@ -119,8 +123,11 @@ void hero_hakama_put(FormFitting *fit, const Drape *drape) {
     skirt_surface(drape, smooth);
     pleat_skirt(smooth, points);
     turn_in_hem(smooth, points);
+    const Vec3 mouth = vec3_sub(drape->katana->worn.at, drape->pose->joint[JOINT_PELVIS]);
+    const float worn = shape_smooth(SWORD_CARRIED_M, SWORD_WORN_M, vec3_len(mouth));
     hero_katana_lay_by(drape->katana, hero_katana_under(&drape->pose->axes[TURNS_WITH_PELVIS]),
-                       CLOTH_OFF_SWORD_M, points, SKIRT_COLS * SKIRT_ALL_ROWS);
+                       vec2_scale(CLOTH_OFF_SWORD_M, worn), points + SKIRT_COLS,
+                       SKIRT_COLS * (SKIRT_ALL_ROWS - 1)); /* the first row is in her sash */
     form_put_points(fit, points);
 }
 

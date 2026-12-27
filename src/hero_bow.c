@@ -9,7 +9,7 @@
 #define PALM_FROM 0.18f
 #define PALM_TO 0.62f
 #define ON_THIGH_M 0.095f
-#define LIES_BY 0.45f /* of the way down: there her palms lie on her thighs */
+#define LIES_BY 0.65f /* of the way down: there her palms lie on her thighs */
 
 void hero_bow_begin(HeroBow *bow) {
     bow->hold_s = (1 - bow->depth) * DOWN_S + BELOW_S;
