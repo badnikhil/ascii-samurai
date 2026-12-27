@@ -98,8 +98,10 @@ void villager_day_decide(Villagers *all, Villager *v, const VillagersAround *aro
     day->runs = day->shelters ||
                 (day->duty == DUTY_PLAY && villager_any(v, 200 + day->round) < 0.75f);
     day->greet_s = fmaxf(day->greet_s - around->dt_s, 0);
-    if (day->sit > 0 && villagers_miss(around, spot_at(around, day->spot)->needs_prop)) {
-        day->sit = fmaxf(day->sit - around->dt_s / SIT_S, 0); /* nothing holds him any more */
+    /* he gets up when he backs away from her sword, or when his seat is gone */
+    if (v->does == VILLAGER_BACKS_OFF ||
+        villagers_miss(around, spot_at(around, day->spot)->needs_prop)) {
+        day->sit = fmaxf(day->sit - around->dt_s / SIT_S, 0);
     }
     if (v->does >= VILLAGER_BACKS_OFF || v->answer_s >= 0 || v->bow.depth > 0) {
         return; /* the sword, his balance and manners come first */
