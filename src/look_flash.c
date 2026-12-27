@@ -11,7 +11,9 @@
 #define FIRST_LASTS_S 0.18f
 #define LAST_LASTS_S 0.36f
 #define DRAGGED_M 0.45f /* while it goes out an image is drawn after her */
-#define IMAGE_LETTER 0.9f /* its letters against those of a blow */
+/* its letters: finer than those of a blow, as hers are, and from afar still to be seen */
+#define IMAGE_LETTER_M 0.03f
+#define IMAGE_LETTER 0.3f
 #define IMAGE_COLS 80
 #define IMAGE_ROWS 56
 #define FAR_BEHIND_M 0.18f
@@ -23,7 +25,7 @@
 #define RING_SIGNS 56
 #define RING_S 0.42f
 #define RING_FAR_M 1.25f
-#define MOTES 150
+#define MOTES 240
 #define MOTE_S 0.75f
 #define SALT 0xf1a5u
 
@@ -42,7 +44,7 @@ typedef struct { /* the net of letters that she is drawn in: from the origin of 
     ImageCell cells[IMAGE_ROWS][IMAGE_COLS];
 } ImageNet;
 
-static void make_images(LookScene *look, const Sim *sim);
+static void make_next_image(LookScene *look, const Sim *sim);
 static void make_image(LookScene *look, const HeroFigure *her, int32_t nth);
 static bool is_outline(const ImageNet *net, int32_t col, int32_t row);
 static void add_triangle(ImageNet *net, const MeshVertex *a, const MeshVertex *b,
@@ -69,7 +71,10 @@ void look_flash_add(LookScene *look, const Sim *sim) {
     }
     if (look->flash.made != flash->count) {
         look->flash.made = flash->count;
-        make_images(look, sim);
+        look->flash.images_made = look->flash.letter_count = 0;
+    }
+    if (look->flash.images_made < flash->image_count) {
+        make_next_image(look, sim);
     }
     const float age_s = look->flash.to.w;
     add_images(look, flash, age_s);
@@ -81,25 +86,24 @@ void look_flash_add(LookScene *look, const Sim *sim) {
 
 /* ---- she, as she was there ---- */
 
-static void make_images(LookScene *look, const Sim *sim) {
-    const int32_t count = sim->flash.image_count;
-    const Vec3 way = vec3_sub(sim->flash.to, sim->flash.from);
-    const bool goes_away = vec3_dot(way, look->camera.fwd) > 0;
-    look->flash.letter_count = 0;
-    for (int32_t nth = 0; nth < count; nth++) { /* the farthest first: the others hide it */
-        const int32_t i = goes_away ? count - 1 - nth : nth;
-        const FlashImage *image = &sim->flash.image[i];
-        const HeroFigure her = { &image->gait,  &image->outfit, &sim->sword,
-                                 &sim->sit, &sim->thrown, sim->hero_has_hat };
-        mesh_clear(&look->flash.body);
-        hero_mesh_add(&look->flash.body, &her, look->origin, 1, NULL, NULL);
-        make_image(look, &her, i);
-    }
+/* PERF: 1 ms each, so one in a picture. The farthest first: the others hide it. */
+static void make_next_image(LookScene *look, const Sim *sim) {
+    const FlashStep *flash = &sim->flash;
+    const Vec3 way = vec3_sub(flash->to, flash->from);
+    const int32_t nth = look->flash.images_made++;
+    const int32_t i =
+        vec3_dot(way, look->camera.fwd) > 0 ? flash->image_count - 1 - nth : nth;
+    const FlashImage *image = &flash->image[i];
+    const HeroFigure her = { &image->gait, &image->outfit, &image->sword,
+                             &sim->sit,    &sim->thrown,   sim->hero_has_hat };
+    mesh_clear(&look->flash.body);
+    hero_mesh_add(&look->flash.body, &her, look->origin, 1, NULL, NULL);
+    make_image(look, &her, i);
 }
 
 /* Her surface is sorted into a net of letters that faces the eye; in each the nearest counts. */
 static void make_image(LookScene *look, const HeroFigure *her, int32_t nth) {
-    ImageNet net = { .high_m = IMAGE_LETTER * letter_height(look),
+    ImageNet net = { .high_m = IMAGE_LETTER_M + IMAGE_LETTER * letter_height(look),
                      .middle = vec3_sub(her->gait->body.joint[JOINT_PELVIS], look->origin) };
     net.to_eye = vec3_norm(vec3_sub(vec3_sub(look->camera.eye, look->origin), net.middle));
     net.right = vec3_norm(vec3_cross((Vec3){ 0, 0, 1 }, net.to_eye));
@@ -249,7 +253,8 @@ static void add_ring(LookScene *look, Vec3 at, float age_s) {
             const float turn = TAU_F * (float)k / RING_SIGNS;
             const Vec3 out = { cosf(turn), sinf(turn), 0 };
             Vec3 pos = vec3_add(at, vec3_scale(out, far_m));
-            pos.z = terrain_height(look->terrain, pos.x, pos.y) + 0.15f;
+            pos.z = terrain_height(look->terrain, pos.x, pos.y) + 0.15f +
+                    snow_depth_m(look->snow, look->terrain, (Vec2){ pos.x, pos.y });
             pos.z = fmaxf(pos.z, at.z + 0.02f); /* a floor or a step she stands on */
             const float along_m = 0.6f * TAU_F * far_m / RING_SIGNS;
             add_letter(look, (BlowLetter){ .pos = pos,
@@ -265,7 +270,7 @@ static void add_ring(LookScene *look, Vec3 at, float age_s) {
 /* Sparks of the same light that her way throws up: they go after her, rise and fall. */
 static void add_motes(LookScene *look, const FlashStep *flash, float age_s) {
     const Vec3 way = vec3_norm(vec3_sub(flash->to, flash->from));
-    const float high_m = 0.8f * letter_height(look);
+    const float high_m = 1.1f * letter_height(look);
     for (int32_t i = 0; i < MOTES; i++) {
         const float lasts_s = MOTE_S * (0.35f + 0.65f * hash_unit(i, 5, flash->count));
         const float left = 1 - age_s / lasts_s;
@@ -284,7 +289,7 @@ static void add_motes(LookScene *look, const FlashStep *flash, float age_s) {
                                                            0.5f * LETTER_BROAD * high_m),
                                        .over = vec3_scale(look->camera.up, 0.5f * high_m),
                                        .light = left,
-                                       .white = left,
+                                       .white = BLOW_IMAGE + 1,
                                        .glyph = sign_of(MOTE_SIGNS, hash2_u32(i, 11, SALT)) });
     }
 }

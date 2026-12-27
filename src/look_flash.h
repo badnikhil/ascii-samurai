@@ -16,7 +16,7 @@ struct Sim;
 typedef struct {
     SolidMesh body; /* owned: room to put one image of her together */
     uint32_t made;  /* FlashStep.count of the letters */
-    int32_t letter_count;
+    int32_t images_made, letter_count;
     BlowLetter letters[FLASH_LETTERS]; /* of the images, places in the world */
     uint8_t image[FLASH_LETTERS];      /* and which one each belongs to */
     Vec4 from, to;                     /* for the shaders: see flash_from in common.glsl */

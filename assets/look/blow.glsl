@@ -26,7 +26,7 @@ void main() {
         vColour = (0.8 * lit_rgb.rgb + 0.8 * sky.rgb + 0.5 * horizon.rgb + vec3(0.03, 0.04, 0.05)) * world_left();
         vLeft = 0.9;
     } else if (aLook.y > 3.5) { // dust: it has no light of its own
-        vColour = mix(vec3(0.52, 0.44, 0.36), 0.9 * lit_rgb.rgb + 0.4 * sky.rgb, step(0.001, snow_lies.z)) * world_left(); // or snow
+        vColour = mix(vec3(0.52, 0.44, 0.36), 1.6 * lit_rgb.rgb + 0.8 * sky.rgb, step(0.001, snow_lies.z)) * world_left(); // or snow
         vLeft = 0.6 * aLook.x;
     }
     gl_Position = to_screen * vec4(aPos + along * corner.x + aOver * corner.y, 1.0);

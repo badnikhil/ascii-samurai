@@ -5,7 +5,10 @@
 #include "villager_day.h"
 
 #define RUNS_MPS HERO_SPRINT_MPS /* the stride of the way that nobody sees */
-#define STEP_M (RUNS_MPS * SIM_DT_S)
+/* PERF: her clothes take 0.16 ms a step. Two steps of the simulation in one, 0.217 m, is the most
+ * that entity_go_around can be sure of: less than her radius */
+#define RUN_DT_S (2 * SIM_DT_S)
+#define STEP_M (RUNS_MPS * RUN_DT_S)
 #define FREE_SHARE 0.9f /* of a step: with less of it something holds her */
 #define STEEPEST 0.62f  /* as in hero.c: more is a wall, or a drop */
 #define DEEPEST_M 0.9f
@@ -60,12 +63,12 @@ static void flash_now(Sim *sim) {
         Entity next = *her;
         next.vel = (Vec3){ RUNS_MPS * way.x, RUNS_MPS * way.y, 0 };
         next.climb_mps = RUNS_MPS;
-        entity_step(&next, &(EntitySurroundings){ &sim->terrain, &sim->colliders }, SIM_DT_S);
+        entity_step(&next, &(EntitySurroundings){ &sim->terrain, &sim->colliders }, RUN_DT_S);
         if (!is_free(sim, her, &next, way)) {
             break;
         }
         if ((float)done * STEP_M >= (float)images * image_m) {
-            flash->image[images++] = (FlashImage){ sim->gait, sim->outfit };
+            flash->image[images++] = (FlashImage){ sim->gait, sim->outfit, sim->sword };
             flash->image_count = images;
         }
         *her = next;
@@ -117,9 +120,9 @@ static void run_a_step(Sim *sim, const Entity *her) {
     motion.accel_mps2 = motion.strives = (Vec2){ 0, 0 };
     motion.facing_rad = motion.heading_rad;
     motion.turn_radps = 0;
-    hero_gait_step(&sim->gait, &motion, &around, SIM_DT_S);
-    hero_sword_hold(&sim->sword, &sim->gait.body, &near, SIM_DT_S);
-    hero_cloth_step(&sim->outfit, &sim->gait.body, &sim->wind, &sim->terrain, SIM_DT_S);
+    hero_gait_step(&sim->gait, &motion, &around, RUN_DT_S);
+    hero_sword_hold(&sim->sword, &sim->gait.body, &near, RUN_DT_S);
+    hero_cloth_step(&sim->outfit, &sim->gait.body, &sim->wind, &sim->terrain, RUN_DT_S);
     if (sim_water_round(sim, her).level_m - her->pos.z > SPLASHES_FROM_M) {
         hero_swim_mark(&sim->swim, SWIM_STEP, (Vec2){ her->pos.x, her->pos.y }, 1);
     }

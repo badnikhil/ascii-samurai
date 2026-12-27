@@ -17,7 +17,7 @@
  * steel is too narrow to stir what lies a metre under it. */
 #define CUT_FROM_MPS 13.0f
 #define CUT_RUNS_MPS 2.8f
-#define FLASH_WHIRLS 6
+#define FLASH_WHIRLS 8
 #define FLASH_DRAGS_MPS 3.5f
 /* a whirl of the gusts: it begins where leaves lie */
 #define WHIRL_FROM_MPS 5.0f
@@ -125,7 +125,7 @@ static void follow_her_flash(Leaves *leaves, const FlashStep *flash) {
         const float share = ((float)i + 0.5f) / FLASH_WHIRLS;
         leaf_whirl_add(leaves, &(LeafWhirl){ .at = vec3_lerp(flash->from, flash->to, share),
                                              .goes_mps = vec3_scale(way, FLASH_DRAGS_MPS * per_m),
-                                             .wide_m = 0.6f,
+                                             .wide_m = 0.9f,
                                              .high_m = 2.2f,
                                              .turns_mps = i % 2 == 0 ? 4 : -4,
                                              .lifts_mps = 5.5f,

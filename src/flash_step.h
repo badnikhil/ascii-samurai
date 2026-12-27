@@ -7,6 +7,7 @@
 #include "fight_tale.h"
 #include "hero_cloth.h"
 #include "hero_gait.h"
+#include "hero_sword.h"
 
 #define FLASH_IMAGES 3
 #define FLASH_GATHERS 3    /* steps from the key until she goes */
@@ -15,6 +16,7 @@
 typedef struct { /* she, somewhere on her way */
     HeroGait gait;
     HeroCloth outfit;
+    HeroSword sword;
 } FlashImage;
 
 typedef struct {
