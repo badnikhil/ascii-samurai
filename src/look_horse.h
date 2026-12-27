@@ -11,7 +11,7 @@ struct Sim;
 typedef struct {
     SolidMesh form; /* owned; the card has it once */
     PipeWay pipes[HORSE_PIPES];
-    bool is_seen;
+    bool is_seen, carries_her;
     uint32_t step; /* of the last picture */
 } LookHorse;
 

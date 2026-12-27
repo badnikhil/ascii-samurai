@@ -22,6 +22,7 @@ void look_horse_collect(LookScene *look, const LookFrom *from) {
     const Vec3 at = entity_at(&horse->body, from->alpha);
     out->is_seen = horse->is_there && !(look->tricks_off & LOOK_HORSE) &&
                    vec3_len(vec3_sub(at, look->about)) < SEEN_M;
+    out->carries_her = out->is_seen && ride_carries(&sim->ride);
     if (!out->is_seen) {
         return;
     }

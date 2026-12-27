@@ -1,6 +1,7 @@
 #include "sim_horse.h"
 
 #include "footing.h"
+#include "hero_sword_hold.h"
 
 #define KEYS_WALK 0.75f /* of her walk, on her way to its side */
 #define COMES_NEAR_M 0.5f
@@ -122,6 +123,10 @@ void sim_ride_body(Sim *sim) {
     if (!ride_carries(ride) || !ride_step(ride, horse, &sim->gait.body, SIM_DT_S)) {
         return;
     }
+    if (sim->sword.move == MOVE_DRAW_CUT) { /* it would go through the neck of the horse */
+        hero_sword_begin(&sim->sword, MOVE_FALLING_CUT, 0);
+    }
+    ride->cuts = hero_sword_in_cut(&sim->sword);
     ride_pose(ride, horse, &sim->gait.stance, &sim->gait, SIM_DT_S);
     sim->sword.left_busy = ride_holds(ride);
     if (ride->state == RIDE_SITS) {

@@ -240,7 +240,7 @@ static void put_tail(HorseGait *gait, const HorseMotion *motion, const HorseGoin
     const float h = HORSE_WITHERS_M;
     Vec3 *to = gait->pose.at;
     const float fast = clampf(going->speed_mps / 8, 0, 1);
-    const Vec3 along = pointing(going, PI_F - gait->tail.at, lerpf(-0.75f, 0.10f, fast));
+    const Vec3 along = pointing(going, PI_F - gait->tail.at, lerpf(-0.75f, -0.15f, fast));
     to[HORSE_TAIL] = vec3_add(to[HORSE_DOCK], vec3_scale(along, DOCK * h));
     for (int32_t i = 1; i < HORSE_TAIL_NODES; i++) {
         const int32_t joint = HORSE_TAIL + i;

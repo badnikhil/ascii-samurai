@@ -9,6 +9,7 @@
 #define BESIDE_AHEAD_M 0.20f /* of the middle of its trunk */
 #define BESIDE_LEFT_M 0.64f
 #define BESIDE_FACES_RAD (-1.40f) /* against its heading: she looks at the saddle */
+#define CUTS_ASIDE_RAD (-0.95f)
 #define BACK_RAD 2.0f /* keys that point farther round than this ask it to slow down */
 #define SLOWS_EVERY_S 0.7f
 #define STANDS_MPS 0.35f
@@ -105,7 +106,8 @@ Input ride_steer(Ride *ride, Horse *horse, const Input *in, float dt_s) {
         rein->pace = 0;
         return left;
     }
-    if (in->pressed[ACT_RUN] && rein->pace < HORSE_PACES) {
+    /* not while the keys point back: then it slows down or turns about */
+    if (in->pressed[ACT_RUN] && rein->pace < HORSE_PACES && ride->back_s == 0) {
         rein->pace++;
     }
     if (vec2_len(in->move) < KEY_LEAST) { /* it goes on as it goes */
@@ -231,6 +233,9 @@ static Seat seat_in_the_saddle(Ride *ride, const Horse *horse, const HeroStance 
     spring_step(&ride->rises_m.at, &ride->rises_m.rate, gallops ? GALLOP_RISES_M : posts, trots ? 24 : 8,
                 dt_s);
     spring_step(&ride->back_m.at, &ride->back_m.rate, gallops ? 0.10f : 0, 5, dt_s);
+    /* a cut goes down beside the horse, not over its neck */
+    spring_step(&ride->aside_rad.at, &ride->aside_rad.rate, ride->cuts ? CUTS_ASIDE_RAD : 0, 11, dt_s);
+    const float turned = heading + ride->aside_rad.at + stance->chest_rad;
     const float pitch = asinf(clampf(pose->trunk.fwd.z, -1, 1));
     const float roll = asinf(clampf(pose->trunk.left.z, -1, 1));
     /* her hips go with its back, her shoulders stay */
@@ -244,8 +249,8 @@ static Seat seat_in_the_saddle(Ride *ride, const Horse *horse, const HeroStance 
     const float looks = heading + clampf(remainderf(horse->rein.way_rad - heading, TAU_F), -0.8f, 0.8f);
     Seat seat = { .pelvis = on_horse(pose, (Vec3){ 0.108f - ride->back_m.at, 0,
                                                    SEAT_Z + ride->rises_m.at }),
-                  .hips = body_axes(UP(hips_lean, 1), heading + 0.4f * stance->chest_rad, 0),
-                  .chest = body_axes(UP(chest_lean, 0.6f), heading + stance->chest_rad, 0),
+                  .hips = body_axes(UP(hips_lean, 1), lerpf(heading, turned, 0.4f), 0),
+                  .chest = body_axes(UP(chest_lean, 0.6f), turned, 0),
                   .head = body_axes(UP(0.25f * chest_lean, 0.2f), looks, 0) };
 #undef UP
     for (int32_t side = 0; side < SIDE_COUNT; side++) {
@@ -373,6 +378,7 @@ uint32_t ride_hash(uint32_t hash, const Ride *ride) {
         return hash;
     }
     const float parts[] = { (float)ride->state, ride->climbs_s,  ride->back_s,
-                            ride->lean.at,      ride->rises_m.at, ride->back_m.at };
+                            ride->lean.at,      ride->rises_m.at, ride->back_m.at,
+                            ride->aside_rad.at };
     return fnv1a_bytes(hash, parts, sizeof parts);
 }

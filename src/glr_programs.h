@@ -141,6 +141,7 @@ typedef enum {
     PROGRAM_HANGING,
     PROGRAM_HORSE,
     PROGRAM_HORSE_SHADOW,
+    PROGRAM_HORSE_STILL, /* for the motion blur: where it is seen */
     PROGRAM_COUNT
 } ProgramId;
 

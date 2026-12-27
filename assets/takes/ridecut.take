@@ -1,0 +1,32 @@
+# At a gallop over the meadow she draws and cuts beside the horse; the camera goes along ahead of her.
+scene horse
+picture 1080 1920
+seed 7
+time 172 16.6
+wind 1.6 0.5
+lens 34
+lead 22
+length 5.5
+dry
+clear
+
+pace 1.2
+start 0.2 6.3
+key -21.9 interact 0.1 0 0
+stop 0.2 6.3 6.0
+go -8 11
+go -12 28
+go -4 42
+go 5 36
+go 8.6 22
+go 8.6 -50
+
+key -13.5 run 0.1 0 0
+key -13 run 0.1 0 0
+key -5 run 0.1 0 0
+# so slow a start and so late a stop that between them it goes as fast as the horse
+eye -12   3.6 65.3 0.9    8.9 70.5 -0.2
+eye 18    3.6 -119.0 0.9   8.9 -113.8 -0.2
+key 1.2 attack 0.1 0 0
+key 2.2 attack 0.1 0 0
+key 3.2 attack 0.1 0 0

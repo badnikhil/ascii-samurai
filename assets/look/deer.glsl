@@ -51,6 +51,9 @@ void main() {
 }
 #elif defined DEPTH_ONLY
 void main() {} // its depth is all: for the shadow maps
+#elif defined STILL
+out vec4 outWay; // as in her_speed.glsl: it draws no streak, however fast it goes
+void main() { outWay = vec4(0.0, 0.0, gl_FragCoord.w, 0.0); }
 #else
 in vec3 vPos, vNormal, vWeave;
 in vec2 vPlace;
@@ -66,7 +69,7 @@ const int MANE = 5, SADDLE_CLOTH = 6, LACQUER = 7, STRAP = 8;
 float band(float at, float from, float to) { return smoothstep(from - 0.006, from + 0.006, at) * smoothstep(to + 0.006, to - 0.006, at); }
 // rgb: its colour; a: how much its signs stand out. A bay with black legs, mane and tail, and a star
 vec4 coat(vec2 place, vec3 weave, float wide_m) {
-    vec3 bay = linear(vec3(146, 80, 42)), pale = linear(vec3(178, 118, 70)), dark = linear(vec3(62, 36, 24));
+    vec3 bay = linear(vec3(124, 66, 38)), pale = linear(vec3(158, 104, 64)), dark = linear(vec3(50, 30, 22));
     vec3 black = linear(vec3(46, 38, 38)), rope = linear(vec3(196, 52, 34)), white = linear(vec3(158, 148, 132));
     float up = place.x, along = place.y;
     if (vCoat == TRUNK) {

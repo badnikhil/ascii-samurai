@@ -8,6 +8,8 @@ static MeshBuffers buffers;
 static GLuint pipes_buffer;
 static bool has_form; /* the card has it, and the programs know their block */
 
+static void draw_with(const LookScene *look, ProgramId id, LookPass pass);
+
 void glr_horse_init(void) {
     glr_mesh_init(&buffers);
     glGenBuffers(1, &pipes_buffer);
@@ -28,8 +30,8 @@ void glr_horse_upload(const LookScene *look) {
     if (!has_form) {
         has_form = true;
         glr_mesh_upload(&buffers, &horse->form);
-        static const ProgramId ITS[] = { PROGRAM_HORSE, PROGRAM_HORSE_SHADOW };
-        for (int32_t i = 0; i < 2; i++) {
+        static const ProgramId ITS[] = { PROGRAM_HORSE, PROGRAM_HORSE_SHADOW, PROGRAM_HORSE_STILL };
+        for (int32_t i = 0; i < 3; i++) {
             const GLuint id = glr_program(ITS[i]);
             glUniformBlockBinding(id, glGetUniformBlockIndex(id, "Pipes"), PIPES_BINDING);
         }
@@ -40,11 +42,19 @@ void glr_horse_upload(const LookScene *look) {
 }
 
 void glr_horse_draw(const LookScene *look, LookPass pass) {
+    const bool is_shadow = pass == PASS_SHADOW_NEAR || pass == PASS_SHADOW_FAR;
+    draw_with(look, is_shadow ? PROGRAM_HORSE_SHADOW : PROGRAM_HORSE, pass);
+}
+
+void glr_horse_draw_still(const LookScene *look) {
+    draw_with(look, PROGRAM_HORSE_STILL, PASS_PICTURE);
+}
+
+static void draw_with(const LookScene *look, ProgramId id, LookPass pass) {
     if (!look->horse.is_seen) {
         return;
     }
-    const bool is_shadow = pass == PASS_SHADOW_NEAR || pass == PASS_SHADOW_FAR;
-    glr_program_use(is_shadow ? PROGRAM_HORSE_SHADOW : PROGRAM_HORSE, pass);
+    glr_program_use(id, pass);
     glBindVertexArray(buffers.mesh_vao);
     glDrawElements(GL_TRIANGLES, look->horse.form.index_count, GL_UNSIGNED_INT, NULL);
 }

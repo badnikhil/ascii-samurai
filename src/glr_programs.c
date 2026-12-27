@@ -169,6 +169,7 @@ static const char *const PROGRAMS[PROGRAM_COUNT] = {
     [PROGRAM_HANGING] = "hanging",
     [PROGRAM_HORSE] = "deer",
     [PROGRAM_HORSE_SHADOW] = "deer",
+    [PROGRAM_HORSE_STILL] = "deer",
 };
 /* clang-format on */
 
@@ -184,6 +185,7 @@ static const char *const DEFINED[PROGRAM_COUNT] = {
     [PROGRAM_DEER_SHADOW] = "#define DEPTH_ONLY\n",
     [PROGRAM_HORSE] = "#define HORSE\n",
     [PROGRAM_HORSE_SHADOW] = "#define HORSE\n#define DEPTH_ONLY\n",
+    [PROGRAM_HORSE_STILL] = "#define HORSE\n#define STILL\n",
     [PROGRAM_HER_UNDER_WHOLE] = "#define WHOLE\n",
     [PROGRAM_HER_WHOLE] = "#define WHOLE\n",
     [PROGRAM_HER_THROUGH] = "#define THROUGH\n",
