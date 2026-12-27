@@ -18,11 +18,15 @@ void main() {
     vLeft = min(1.0, 2.0 * aLook.x);
     vColour = mix(vec3(1.05, 1.40, 1.90), vec3(2.8, 3.4, 4.1), min(aLook.y, 1.0)) * mix(0.6, 1.0, aLook.x);
     if (aLook.y > 1.5) vColour = aLook.y > 2.5 ? vec3(0.95, 0.66, 0.36) : mix(vec3(1.6, 0.45, 0.10), vec3(3.0, 2.2, 1.2), aLook.x); // a splinter; a spark cools
-    if (aLook.y > 4.5) { // a drop of water has the light of the hour
+    if (aLook.y > 5.5) { // the light of her eyes
+        float edge = aLook.y - 6.0;
+        vColour = vGlyph < 0.0 ? mix(vec3(0.004, 0.05, 0.16), vec3(0.10, 0.75, 1.50), edge * edge * edge) : mix(vec3(0.10, 0.60, 1.10), vec3(0.75, 2.10, 2.90), edge);
+        vLeft = aLook.x;
+    } else if (aLook.y > 4.5) { // a drop of water has the light of the hour
         vColour = (0.8 * lit_rgb.rgb + 0.8 * sky.rgb + 0.5 * horizon.rgb + vec3(0.03, 0.04, 0.05)) * world_left();
         vLeft = 0.9;
     } else if (aLook.y > 3.5) { // dust: it has no light of its own
-        vColour = vec3(0.52, 0.44, 0.36) * world_left();
+        vColour = mix(vec3(0.52, 0.44, 0.36), 0.9 * lit_rgb.rgb + 0.4 * sky.rgb, step(0.001, snow_lies.z)) * world_left(); // or snow
         vLeft = 0.6 * aLook.x;
     }
     gl_Position = to_screen * vec4(aPos + along * corner.x + aOver * corner.y, 1.0);
@@ -34,6 +38,10 @@ flat in vec3 vColour;
 flat in float vGlyph, vLeft;
 out vec4 outColour;
 void main() {
+    if (vGlyph < -1.5) {
+        outColour = vec4(vColour, 0.80 * vLeft);
+        return;
+    }
     if (vGlyph < 0.0) { // the glow; a glow belongs to the dark
         vec2 off = vAt * 2.0 - 1.0;
         float soft = max(1.0 - dot(off, off), 0.0);

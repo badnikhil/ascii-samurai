@@ -274,8 +274,10 @@ static void swing_on(LookLamps *lamps, const LookSet *set, const LampMoment *mom
 static Vec2 air_at(const LookSet *set, int32_t i, const LampMoment *moment) {
     const Vec4 at = set->lamps[i];
     const float up_m = fmaxf(set->at.z + at.z - moment->her.z, 1);
-    return vec2_scale(wind_at_ref(moment->wind, set->at.x + at.x, set->at.y + at.y),
-                      UNDER_EAVES * wind_height_factor(up_m, YARD_ROUGHNESS_M));
+    const Vec2 there = { set->at.x + at.x, set->at.y + at.y };
+    const Vec2 gust = moment->shock ? shock_wind(moment->shock, there) : (Vec2){ 0, 0 };
+    return vec2_add(gust, vec2_scale(wind_at_ref(moment->wind, there.x, there.y),
+                                     UNDER_EAVES * wind_height_factor(up_m, YARD_ROUGHNESS_M)));
 }
 
 /* a picture may lie between two steps */

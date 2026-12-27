@@ -85,6 +85,7 @@ void falling(bool is_streak, bool is_far) {
     float down = part * HIGH_M;
     vec3 speed = vec3(uRain.yz * (is_streak ? 0.9 : 1.15), -1.0) * fast;
     vec3 pos = vec3(uTile.xy + start * uTile.z + speed.xy / fast * (down - 0.6 * HIGH_M), uRain.w + HIGH_M - down);
+    pos = knocked_aside(pos);
     vec2 under = top_at(pos.xy);
     if (pos.z < under.x || is_before_room(pos)) return;
     if (is_far && draw() > smoothstep(1.0, 1.4, dot(pos - eye.xyz, fwd.xyz) / dot(her.xyz - eye.xyz, fwd.xyz))) return;

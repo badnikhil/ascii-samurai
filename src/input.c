@@ -42,6 +42,7 @@ static const ActionRow ACTIONS[ACT_COUNT] = {
     [ACT_CROUCH] = { "crouch", { KEY_C, KEY_PAD_LSHOULDER } },
     [ACT_SIT] = { "sit", { KEY_X, KEY_PAD_LSTICK } },
     [ACT_BOW] = { "bow", { KEY_B } },
+    [ACT_FLASH] = { "flash", { KEY_G } },
     [ACT_PAUSE] = { "pause", { KEY_ESCAPE, KEY_PAD_START } },
     [ACT_VIEW] = { "view", { KEY_V, KEY_PAD_BACK } },
     [ACT_ZOOM] = { "zoom", { KEY_Z, KEY_PAD_RSTICK } },

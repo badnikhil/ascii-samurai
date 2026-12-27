@@ -23,6 +23,8 @@
 #define WADE_LEAN 0.16f       /* TASTE: into water up to her breast, as she goes */
 #define FALL_CARRIES_MPS 0.7f /* what comes down has to run away under her: assumed */
 #define WAKES_UNDER_M 0.05f
+#define FLASH_SINK_M 0.15f
+#define FLASH_LEAN 0.35f
 
 static float grass_before(const Grass *grass, const Entity *hero);
 static float load_on(const FallWater *water, const Entity *hero);
@@ -33,7 +35,6 @@ static void duel_goes_on(Sim *sim);
 static void exchange_goes_on(Sim *sim);
 static void fight_moved_her(Sim *sim, Vec3 feet, float cloth_s);
 static void stand_gait_still(Sim *sim);
-static HeroWater water_round(const Sim *sim, const FallWater *water, const Entity *hero);
 static void feet_splash(Sim *sim, const bool *stood);
 
 void sim_set_hero(Sim *sim, int32_t entity) {
@@ -84,9 +85,8 @@ void sim_place_hero(Sim *sim, Vec2 at_m) {
                          sim->bodies.radius_m[sim->hero_body] + BODIES_TOUCH_M);
     }
     Vec3 feet = { at_m.x, at_m.y, terrain_height(&sim->terrain, at_m.x, at_m.y) };
-    const FallWater fall = sim_fall_water(sim);
     const Entity there = { .pos = feet };
-    feet.z = fmaxf(feet.z, water_round(sim, &fall, &there).level_m - SWIM_DRAFT_M);
+    feet.z = fmaxf(feet.z, sim_water_round(sim, &there).level_m - SWIM_DRAFT_M);
     entity_place(&sim->world.ents[sim->hero_entity], feet);
     sim->world.ents[sim->hero_entity].grounded = true;
     hero_stand_still(&sim->hero);
@@ -136,7 +136,6 @@ Entity sim_hero_apply_input(Sim *sim, const Input *in, const SurfaceQuery *surfa
     }
     Entity *hero = &sim->world.ents[sim->hero_entity];
     const float grass_m = sim_stands_on_terrain(sim, hero) ? grass_before(&sim->grass, hero) : 0;
-    const FallWater water = sim_fall_water(sim);
     const Swordswoman she = { &sim->hero, &sim->sword, hero };
     const EntitySurroundings around = { &sim->terrain, &sim->colliders };
     Input hers = hero_keep_distance(&she, &around, in);
@@ -148,7 +147,7 @@ Entity sim_hero_apply_input(Sim *sim, const Input *in, const SurfaceQuery *surfa
             hero_sword_wait(&sim->sword, 0); /* the last step comes to its end first */
         }
     }
-    const HeroWater round = water_round(sim, &water, hero);
+    const HeroWater round = sim_water_round(sim, hero);
     /* where there is a map there is water to swim in; elsewhere she stops breast-deep, as ever */
     hero->wade_depth_m = sim->biomes.biome ? INFINITY : hero->wade_depth_m;
     const bool floats = hero_swim_begin(&sim->swim, &round, hero);
@@ -207,6 +206,8 @@ void sim_hero_body_step(Sim *sim, const FallWater *water) {
         sim->gait.stance.bow_rad = hero_bow_rad(&sim->bow, HER_BOW_RAD);
         bow_under(&sim->gait.stance, load_on(water, &sim->world.ents[sim->hero_entity]));
         knocker_hand_stance(&sim->knocker_hand, &sim->gait.stance);
+        sim->gait.stance.sink_m += FLASH_SINK_M * flash_crouch(&sim->flash);
+        sim->gait.stance.lean += FLASH_LEAN * flash_crouch(&sim->flash);
         const Entity *hero = &sim->world.ents[sim->hero_entity];
         const float speed_mps = hypotf(hero->vel.x, hero->vel.y);
         const float wades = clampf(sim->swim.water.level_m - hero->pos.z, 0, 1);
@@ -259,7 +260,8 @@ static float grass_before(const Grass *grass, const Entity *hero) {
     return ground_sample_u8(grass->length_cm, taps) * GRASS_M_PER_CM * covered * (1 - lying);
 }
 
-static HeroWater water_round(const Sim *sim, const FallWater *water, const Entity *hero) {
+HeroWater sim_water_round(const Sim *sim, const Entity *hero) {
+    const FallWater fall = sim_fall_water(sim), *water = &fall;
     const Vec2 at = { hero->pos.x, hero->pos.y };
     const float bed_m = terrain_height(&sim->terrain, at.x, at.y) -
                         river_pool_deeper_m(&sim->river_pool, &sim->terrain, at);
@@ -318,7 +320,8 @@ static void shock_goes_on(Sim *sim) {
                           shock->is_on ? shock->at : katana_tip(&sim->thrown.pose),
                           { -sim->sit.to_thrower.x, -sim->sit.to_thrower.y },
                           held_s,
-                          1 };
+                          1,
+                          { 0, 0 } };
         grass_feel_shock(&sim->grass, shock, SIM_DT_S);
     } else {
         *shock = (Shock){ 0 };
@@ -374,8 +377,7 @@ static void stand_gait_still(Sim *sim) {
     const HeroMotion motion = sim_hero_motion(sim);
     hero_gait_stand(&sim->gait, &motion, &(EntitySurroundings){ &sim->terrain, &sim->colliders });
     const Entity *hero = &sim->world.ents[sim->hero_entity];
-    const FallWater fall = sim_fall_water(sim);
-    const HeroWater round = water_round(sim, &fall, hero);
+    const HeroWater round = sim_water_round(sim, hero);
     if (hero->pos.z > round.bed_m && hero->pos.z < round.level_m) { /* put into the deep */
         sim->swim = (HeroSwim){ .water = round, .floats = true, .share = 1 };
         hero_swim_pose(&sim->gait.body, &sim->swim, motion.heading_rad, hero->pos.z);

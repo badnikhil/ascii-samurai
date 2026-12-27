@@ -87,6 +87,7 @@ bool look_scene_init(LookScene *look) {
         !look_bamboo_init(&look->bamboo) || !look_trees_init(&look->trees) ||
         !look_deer_init(&look->deer) ||
         !mesh_init(&look->hero, HERO_VERTICES, HERO_INDICES, HERO_LETTERS) ||
+        !mesh_init(&look->flash.body, HERO_VERTICES, HERO_INDICES, HERO_LETTERS) ||
         !hero_shown_init(&look->shown, HERO_VERTICES) ||
         !mesh_init(&look->folk, FOLK_VERTICES, FOLK_INDICES, 1) ||
         !look_skim_init(&look->skim) ||
@@ -121,6 +122,7 @@ void look_scene_shutdown(LookScene *look) {
     look_deer_shutdown(&look->deer);
     look_reeds_free(&look->reeds);
     mesh_shutdown(&look->hero);
+    mesh_shutdown(&look->flash.body);
     mesh_shutdown(&look->folk);
     hero_shown_shutdown(&look->shown);
     look_skim_shutdown(&look->skim);
@@ -172,6 +174,7 @@ void look_scene_collect(LookScene *look, const LookFrom *from) {
                                 sim->ground.calendar_day };
     look_clippings_collect(&look->clippings, &sim->clippings, &moment);
     collect_shock(look, sim);
+    look_flash_light(look, sim);
     look->swimmer = (Vec4){ look->has_her ? sim->swim.share : 0,
                             look->her.z + sim->swim.wet_m - look->origin.z,
                             look->has_her ? hero_swim_wetness(&sim->swim) : 0, sim->hero_gone };
@@ -254,6 +257,9 @@ static void collect_her(LookScene *look, const LookFrom *from) {
                              pose.axes[TURNS_WITH_PELVIS],
                              { 0, 0, 0 } };
     const VertexRange moving = { look->bones.moving_first, look->bones.moving_end };
+    if (look->flash.made != sim->flash.count) { /* she is not led there from where she was */
+        look->shown.count = 0;
+    }
     hero_shown_glide(&look->shown, &look->hero, moving, &hips, picture_time_s(from));
     /* the forms on her bones lie there from the first picture on */
     mesh_motion(&look->hero, is_new ? 0 : moving.first,
@@ -366,7 +372,7 @@ static void collect_villagers(LookScene *look, const LookFrom *from) {
 /* above 1: wide open and lit, while she uses her power */
 static float her_eyes_open(const Sim *sim, float time_s) {
     const float open = sim->sit.sits ? sim->sit.eyes_open : eyes_open_at(time_s);
-    const float lit = sim->duel.runs ? sim->duel.tale.eyes : 0;
+    const float lit = sim->duel.runs ? sim->duel.tale.eyes : flash_crouch(&sim->flash);
     return fmaxf(open, lit) + EYES_LIT * lit;
 }
 
@@ -419,6 +425,7 @@ static void collect_lamps(LookScene *look, const LookFrom *from) {
     look_river_lanterns_collect(look, &sim->lanterns, fixed, alpha);
     const LampMoment moment = { .sky = sim_sky(sim),
                                 .wind = &sim->wind,
+                                .shock = &sim->shock,
                                 .orders = &sim->lamp_orders,
                                 .now_s = sim_time_s(sim) - (double)look->back_s,
                                 .calendar_day = clock_calendar_day(sim_clock(sim)),

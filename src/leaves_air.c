@@ -17,6 +17,8 @@
  * steel is too narrow to stir what lies a metre under it. */
 #define CUT_FROM_MPS 13.0f
 #define CUT_RUNS_MPS 2.8f
+#define FLASH_WHIRLS 6
+#define FLASH_DRAGS_MPS 3.5f
 /* a whirl of the gusts: it begins where leaves lie */
 #define WHIRL_FROM_MPS 5.0f
 #define WHIRL_PER_S 0.3f /* at WHIRL_FROM_MPS, more by the cube, but no more than ... */
@@ -30,6 +32,7 @@
 #define TWIN_Y_M (-23.0f)
 
 static void begin_whirls(Leaves *leaves, const Sim *sim);
+static void follow_her_flash(Leaves *leaves, const FlashStep *flash);
 
 void leaf_whirl_add(Leaves *leaves, const LeafWhirl *whirl) {
     if (leaves->whirl_count < LEAF_WHIRLS_MAX) {
@@ -50,6 +53,9 @@ void leaf_whirls_step(Leaves *leaves, const Sim *sim) {
     begin_whirls(leaves, sim);
     if (sim->hero_entity == SIM_NO_HERO) {
         return;
+    }
+    if (flash_is_now(&sim->flash)) {
+        follow_her_flash(leaves, &sim->flash);
     }
     const Entity *her = &sim->world.ents[sim->hero_entity];
     const float mps = vec2_len((Vec2){ her->vel.x, her->vel.y });
@@ -107,6 +113,24 @@ void leaf_whirls_step(Leaves *leaves, const Sim *sim) {
                                              .high_m = 1.3f,
                                              .lifts_mps = 2.6f,
                                              .lasts_s = 0.40f,
+                                             .is_hers = true });
+    }
+}
+
+/* the air falls in behind her: whirls all along her way that rise and run after her */
+static void follow_her_flash(Leaves *leaves, const FlashStep *flash) {
+    const Vec3 way = vec3_sub(flash->to, flash->from);
+    const float per_m = 1 / fmaxf(vec3_len(way), 0.1f);
+    for (int32_t i = 0; i < FLASH_WHIRLS; i++) {
+        const float share = ((float)i + 0.5f) / FLASH_WHIRLS;
+        leaf_whirl_add(leaves, &(LeafWhirl){ .at = vec3_lerp(flash->from, flash->to, share),
+                                             .goes_mps = vec3_scale(way, FLASH_DRAGS_MPS * per_m),
+                                             .wide_m = 0.6f,
+                                             .high_m = 2.2f,
+                                             .turns_mps = i % 2 == 0 ? 4 : -4,
+                                             .lifts_mps = 5.5f,
+                                             .spreads_mps = 1.5f,
+                                             .lasts_s = 0.7f,
                                              .is_hers = true });
     }
 }

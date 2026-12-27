@@ -102,6 +102,7 @@ void main() {
     vec3 world = pos + mod(origin.xyz, 1024.0);
     pos += swirl(world, screen.w) * mix(1.0, 0.6, wet);
     pos.xy += (wind_at(pos.xy) - wind.zw) * 0.22; // a gust takes all of them along
+    pos = knocked_aside(pos);
     float ground = height_at(pos.xy);
     if (pos.z < ground || edge < 0.0) return;
     if (pos.z < ground + 3.0 && shelter_at(pos.xy).x < 0.35) return; // under a roof

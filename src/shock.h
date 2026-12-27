@@ -24,6 +24,7 @@ typedef struct {
     Vec2 along; /* unit: the way the blow went; near by the air goes that way too */
     float age_s;
     float hard; /* 1 as hard as a blade that was stopped dead */
+    Vec2 runs;  /* it goes out from the whole way from `at` to there, not from one point; or 0 */
 } Shock;
 
 /* 0..1: how strong it still is */
@@ -31,9 +32,17 @@ static inline float shock_left(const Shock *shock) {
     return shock->is_on ? shock->hard * expf(-shock->age_s / SHOCK_FADES_S) : 0;
 }
 
+/* from the nearest point that it goes out from */
+static inline Vec2 shock_off(const Shock *shock, Vec2 at) {
+    const Vec2 off = { at.x - shock->at.x, at.y - shock->at.y };
+    const float long_sq = fmaxf(vec2_dot(shock->runs, shock->runs), 1e-6f);
+    const float share = clampf(vec2_dot(off, shock->runs) / long_sq, 0, 1);
+    return vec2_sub(off, vec2_scale(shock->runs, share));
+}
+
 /* the wind that it adds there, over the ground and away from its middle */
 static inline Vec2 shock_wind(const Shock *shock, Vec2 at) {
-    const Vec2 off = { at.x - shock->at.x, at.y - shock->at.y };
+    const Vec2 off = shock_off(shock, at);
     const float runs_m = SHOCK_MPS * shock->age_s + 0.15f, far_sq = vec2_dot(off, off);
     /* PERF: most of the grass lies before the ring or behind it; e^-9 is a breath of 1 mm/s */
     const float before_m = runs_m + SHOCK_FELT * SHOCK_FRONT_M + SHOCK_SPARE_M;

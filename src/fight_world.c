@@ -19,6 +19,7 @@
 #define TEARS_J 600.0f
 #define WAVE_KEEPS_PER_S 1.8f /* of what others lose: 1 / SHOCK_FADES_S */
 #define DUST_RINGS 3
+#define GUST_HARD 2.2f
 
 static Vec3 ground_under(const Terrain *terrain, Vec3 at) {
     return (Vec3){ at.x, at.y, terrain_height(terrain, at.x, at.y) };
@@ -118,8 +119,10 @@ static void ring_goes_on(FightWorld *world, const WorldParts *parts, float dt_s)
     for (int32_t i = 0; i < DUST_RINGS; i++) {
         for (int32_t k = 0; was_m <= FAR_M[i] && FAR_M[i] < is_m && k < 3 + 2 * i; k++) {
             const float turn = TAU_F * ((float)k + 0.4f * (float)i) / (float)(3 + 2 * i);
-            const Vec3 at = { ring->at.x + FAR_M[i] * cosf(turn),
-                              ring->at.y + FAR_M[i] * sinf(turn), ring->at.z };
+            const float on = 0.5f - 0.5f * cosf(turn); /* the way it runs from */
+            const Vec3 at = { ring->at.x + ring->runs.x * on + FAR_M[i] * cosf(turn),
+                              ring->at.y + ring->runs.y * on + FAR_M[i] * sinf(turn),
+                              ring->at.z };
             raise_dust(world, parts->terrain, at, 0.55f * shock_left(ring));
         }
     }
@@ -153,6 +156,13 @@ void fight_world_step(FightWorld *world, const WorldParts *parts, const TaleSign
     case SIGN_WAVE:
         begin_ring(world, parts->terrain, sign->at, sign->hard);
         world->carries = true;
+        break;
+    case SIGN_GUST:
+        begin_ring(world, parts->terrain, sign->at, GUST_HARD * sign->hard);
+        world->ring.runs = (Vec2){ sign->to.x - sign->at.x, sign->to.y - sign->at.y };
+        world->ring.along = vec2_norm(world->ring.runs);
+        raise_dust(world, parts->terrain, sign->at, sign->hard);
+        raise_dust(world, parts->terrain, sign->to, sign->hard);
         break;
     case SIGN_STREAK:
         if (vec3_len(vec3_sub(sign->to, sign->at)) > 0.01f) {
