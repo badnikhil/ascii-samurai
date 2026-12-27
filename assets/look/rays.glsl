@@ -168,7 +168,7 @@ void main() {
     // over the water it runs far (with 12 steps there her eyes are missed, with 8 from high up the stone lantern)
     float most = mix(14.0, 10.0, smoothstep(0.57, 0.67, -way.z));
     int steps = int((m.kind == WET ? 0.6 : 1.0) * mix(6.0, most, quality[QUALITY_TRACED]) + 0.5) + (pond.z > 20.0 ? 8 : 0);
-    vec3 met = met_by(m.at + vec3(0.0, 0.0, 0.02), normalize(ray), 0.7 + 0.3 * fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))), steps);
+    vec3 met = met_by(m.at + vec3(0.0, 0.0, 0.02), normalize(ray), 0.7 + (pond.z > 20.0 ? 0.0 : 0.3) * fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))), steps);
     float shown = met.z * gives;
     if (shown <= 0.0 && (m.kind == WET || dot(ring, ring) < 0.000025)) shown = -0.5; // it mirrors, but only the sky and the moon
     outColour = vec4(met.z > 0.0 ? met.xy - vUv : vec2(0.0), shown, streaks_at(m.at, m.kind == WET ? 1.0 : 0.0) * m.strong * mix(0.4, 1.0, m.bare));
@@ -213,7 +213,8 @@ void main() {
     vec2 middle = (vec2(texel) + 0.5) / uFoundPx, hit = middle + found.xy + (vUv - middle) * vec2(1.0, -1.0), px = 1.0 / screen.xy;
     bool is_wet = m.kind == WET;
     vec3 image = vec3(0.0);
-    if (found.z > 0.0 && is_wet) for (int i = 0; i < 4; i++) image += 0.25 * picture_at(hit + px * vec2(float(i & 1) * 4.0 - 2.0, float(i) * 12.0 - 18.0));
+    if (found.z > 0.0 && pond.z > 20.0) for (int i = 0; i < 4; i++) image += 0.25 * picture_at(hit + px * vec2(float(i & 1) * 6.0 - 3.0, float(i) * 7.0 - 10.5)); // a canal draws it out
+    else if (found.z > 0.0 && is_wet) for (int i = 0; i < 4; i++) image += 0.25 * picture_at(hit + px * vec2(float(i & 1) * 4.0 - 2.0, float(i) * 12.0 - 18.0));
     else if (found.z > 0.0) image = picture_at(hit);
     // The sign belongs to its place on the water and never changes; light runs through the signs.
     vec2 cell_m = (is_wet ? vec2(0.050, 0.125) : vec2(0.046, 0.086)) * exp2(max(ceil(log2(px_m / 0.0100)), 0.0));

@@ -32,27 +32,33 @@
 typedef struct { /* a row of trees: its line, where it begins, and how it leans to the water */
     Vec2 from_m;
     float apart_m, leans_m, crown_from_m;
+    float size; /* 1: an old tree */
     int32_t count;
     bool goes_north; /* across the canal, behind its end; the others go east */
 } Row;
 static const Row ROWS[] = {
     /* over the path and the water */
-    { { -36.5f, 3.95f }, 6.6f, -1.3f, 2.5f, 12, false },
-    { { -37.0f, 8.4f }, 6.9f, -0.5f, 2.5f, 11, false },
-    { { -36.0f, -4.3f }, 6.8f, 1.2f, 2.5f, 11, false },
+    { { -36.5f, 3.95f }, 6.6f, -1.3f, 2.5f, 1, 12, false },
+    { { -37.0f, 8.4f }, 6.9f, -0.5f, 2.5f, 1, 11, false },
+    { { -36.0f, -4.3f }, 6.8f, 1.2f, 2.5f, 1, 11, false },
     /* behind them */
-    { { -37.0f, -10.5f }, 7.4f, 0, 2.2f, 11, false },
-    { { -37.0f, 15.0f }, 7.8f, 0, 2.2f, 10, false },
-    /* round it all, down to the ground: they hide where the lawn ends */
-    { { -40.0f, 22.5f }, 5.6f, 0, 1.2f, 15, false },
-    { { -40.0f, -18.0f }, 5.6f, 0, 1.2f, 15, false },
-    { { -43.0f, -15.0f }, 5.2f, 0, 1.2f, 8, true },
-    { { 43.0f, -15.0f }, 5.2f, 0, 1.2f, 8, true },
+    { { -37.0f, -10.5f }, 7.4f, 0, 2.2f, 1, 11, false },
+    { { -37.0f, 15.0f }, 7.8f, 0, 2.2f, 1, 10, false },
+    /* round it all; and low bushes, which hide where the lawn ends */
+    { { -40.0f, 22.5f }, 8.0f, 0, 1.6f, 1, 11, false },
+    { { -40.0f, -18.0f }, 8.0f, 0, 1.6f, 1, 11, false },
+    { { -43.0f, -15.0f }, 5.2f, 0, 1.6f, 1, 8, true },
+    { { 43.0f, -15.0f }, 5.2f, 0, 1.6f, 1, 8, true },
+    { { -31.0f, 19.0f }, 2.5f, 0, 0, 0.36f, 25, false },
+    { { -31.0f, -14.5f }, 2.5f, 0, 0, 0.36f, 25, false },
+    { { -31.0f, -14.0f }, 2.5f, 0, 0, 0.36f, 14, true },
+    { { 31.0f, -14.0f }, 2.5f, 0, 0, 0.36f, 14, true },
 };
 #define WEEPING_FROM_ROW 3 /* they would hang into the path */
 #define WEEPING_TO_ROW 4
 #define WEEPING_EVERY 3
 
+#define LAMP_STRENGTH 4.0f /* it reaches up into the crowns */
 #define LANTERNS 13
 static const Vec2 LANTERNS_M[LANTERNS] = { { -26.6f, 7.5f },  { -20.6f, 4.35f }, { -14.8f, 7.5f },
                                            { -10.7f, 4.45f }, { -5.9f, 7.55f },
@@ -126,9 +132,9 @@ static void plant(Sim *sim, Vec2 middle) {
             const TreeKind kind = r >= WEEPING_FROM_ROW && r <= WEEPING_TO_ROW && i % WEEPING_EVERY == 1 ? TREE_WEEPING : TREE_CHERRY;
             const float old = hash_unit(2, 0, seed);
             const Tree tree = { .foot = { at.x, at.y, terrain_height(&sim->terrain, at.x, at.y) },
-                                .height_m = lerpf(6.2f, 7.6f, old),
-                                .trunk_m = lerpf(0.21f, 0.30f, old),
-                                .crown_m = lerpf(3.7f, 4.5f, old),
+                                .height_m = ROWS[r].size * lerpf(6.2f, 7.6f, old),
+                                .trunk_m = ROWS[r].size * lerpf(0.21f, 0.30f, old),
+                                .crown_m = ROWS[r].size * lerpf(3.7f, 4.5f, old),
                                 .crown_base_m = ROWS[r].crown_from_m + 0.4f * hash_unit(3, 0, seed),
                                 .seed = seed,
                                 .kind = kind,
@@ -198,6 +204,7 @@ static void dress(LookSet *set) {
     dress_shore(set);
     for (int32_t i = 0; i < LANTERNS; i++) {
         garden_stone_lantern(set, (Vec3){ LANTERNS_M[i].x, LANTERNS_M[i].y, 0 });
+        set->lamps[set->lamp_count - 1].w = LAMP_STRENGTH;
     }
 }
 
@@ -218,8 +225,8 @@ static void dress_beam(LookSet *set, float x_m, float up_m, Vec2 half_m, const S
 
 static void dress_bridge(LookSet *set) {
     static const SetWeave PLANKS = { "==-=", SET_WOOD, { 0.080f, 0.105f }, 1.5f, 0.25f };
-    static const SetWeave RED = { "=-==", SET_RED, { 0.070f, 0.080f }, 1.3f, 0.15f };
-    static const SetWeave POST = { "|lH|", SET_RED, { 0.055f, 0.090f }, 1.3f, 0.15f };
+    static const SetWeave RED = { "=-==", SET_RED, { 0.070f, 0.080f }, 2.6f, 0.15f };
+    static const SetWeave POST = { "|lH|", SET_RED, { 0.055f, 0.090f }, 2.6f, 0.15f };
     dress_beam(set, 0, -0.05f, (Vec2){ BRIDGE_HALF_M, 0.05f }, &PLANKS);
     for (int32_t side = -1; side <= 1; side += 2) {
         const float x = (float)side * (BRIDGE_HALF_M + 0.05f);

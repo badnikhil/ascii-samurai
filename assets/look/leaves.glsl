@@ -11,16 +11,35 @@ flat out vec3 vColour;
 flat out float vGlyph;
 flat out float vHalf;
 flat out float vFilled; // so bright is the leaf round its letter: a petal is pale all over
+uniform int uFlock; // so many petals are drawn for each one that flies
+const vec3 FLOCK_M = vec3(2.6, 2.6, 1.8);
 const float LEAST_PX = 11.0; // smaller letters are dust
 
 void main() {
     vec2 corner = vec2(gl_VertexID & 1, gl_VertexID >> 1) * 2.0 - 1.0;
     vec3 pos = aAt - origin.xyz, along = normalize(aAlong.xyz), normal = normalize(aNormal.xyz);
+    bool is_petal = aLook.b > aLook.g; // of all leaves only they are pink
+    float follows = 1.0;
+    int nth = gl_InstanceID % uFlock;
+    if (nth > 0) { // others that fly with it: each somewhere round it, tumbling its own way; they are gone before it lands
+        uvec4 look = uvec4(aLook * 255.0 + 0.5); // the colour is as good as a name: its place in the list changes
+        uint own = hash_u(look.r | look.g << 8 | look.b << 16 | look.a << 24) + uint(nth), more = hash_u(own);
+        own = hash_u(more);
+        follows = is_petal ? clamp((round(aAlong.w * 127.0) - 8.0) / 12.0, 0.0, 1.0) : 0.0; // LEAF_FREE
+        float drifts = screen.w * mix(0.5, 1.1, chance(own, 0u)) + 6.28 * chance(own, 8u);
+        pos += FLOCK_M * (vec3(chance(own, 16u), chance(own, 24u), chance(more, 0u)) - vec3(0.5, 0.5, 0.2)) + 0.12 * vec3(sin(drifts), cos(1.3 * drifts), 0.4 * sin(2.0 * drifts));
+        float turn = 6.28 * chance(more, 8u), roll = screen.w * mix(4.0, 9.0, chance(more, 16u)) + 6.28 * chance(more, 24u);
+        mat2 round_ = mat2(cos(turn), sin(turn), -sin(turn), cos(turn));
+        along.xy = round_ * along.xy;
+        normal.xy = round_ * normal.xy;
+        normal = normal * cos(roll) + cross(along, normal) * sin(roll);
+    }
     gl_Position = to_screen * vec4(pos, 1.0);
-    vAt = vec2(0.0); vColour = vec3(0.0); vGlyph = 0.0; vHalf = 0.0; vFilled = aLook.b > aLook.g ? 0.78 : 0.12;
+    vAt = vec2(0.0); vColour = vec3(0.0); vGlyph = 0.0; vHalf = 0.0; vFilled = is_petal ? 0.78 : 0.12;
     // when time is short fewer lie there; those that go shrink first
     float left = 1.0 - 8.0 * max(unit(hash_u(floatBitsToUint(aAt.x) ^ floatBitsToUint(aAt.y))) - mix(0.55, 1.13, quality[QUALITY_SMALL]), 0.0);
     if (aAlong.w > 0.0) left = 1.0;
+    left *= follows;
     if (left <= 0.0 || any(greaterThan(abs(gl_Position.xy), vec2(1.04 * gl_Position.w)))) { // most of them: no light for these
         gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
         return;
@@ -36,7 +55,6 @@ void main() {
     float off_m = length(way), px = off_m / screen.z;
     // the letter fills half of its cell. One right before the lens would hide the picture
     float kept = round(aAlong.w * 127.0);
-    bool is_petal = aLook.b > aLook.g; // of all leaves only they are pink
     vHalf = kept < -11.0 ? -1.0 : kept > 31.0 ? 1.0 : 0.0; // LEAF_HALF, LEAF_FREE
     float free = clamp((kept - vHalf * 42.0) / 20.0, 0.0, 1.0);
     // in the air it takes the whole sun, on the ground it lies among others and blades: so one sees which fly
@@ -64,14 +82,14 @@ void main() {
         light += lamps;
     }
     // through the leaf comes its own colour twice, warmer; off its face a little of the light itself
-    float through = sun < 0.0 ? to_light.w * lit_rgb.w : 0.0;
+    float through = is_petal ? 0.0 : sun < 0.0 ? to_light.w * lit_rgb.w : 0.0;
     colour = mix(colour, colour * colour * vec3(1.5, 1.25, 0.7) + 0.35 * colour, through);
     float gleam = sun > 0.0 ? pow(max(dot(reflect(-to_light.xyz, normal), to_eye), 0.0), 12.0) * to_light.w * lit_rgb.w : 0.0;
     vColour = light * (colour * 1.15 + 0.22 * gleam) + 0.10 * colour * shade_rgb.rgb;
     float in_sun = smoothstep(0.3, 0.9, luminance(light) / max(luminance(lit_rgb.rgb), 1e-3)) * to_light.w * lit_rgb.w;
     vColour *= mix(0.72, mix(0.90, 1.40, in_sun), free); // brighter in the air only where the sun strikes it
     // she stays the brightest, and a leaf is no ember: from here on the glow takes red and gold for a flame
-    vColour *= min(1.0, mix(is_petal ? 0.70 : 0.50, 0.27, smoothstep(0.0, 0.10, shade_rgb.w)) / max(luminance(vColour), 1e-3));
+    vColour *= min(1.0, mix(is_petal ? mix(0.70, 1.0, free) : 0.50, 0.27, smoothstep(0.0, 0.10, shade_rgb.w)) / max(luminance(vColour), 1e-3));
 
     pos += (across * corner.x * 0.25 + along * corner.y * 0.5) * tall;
     gl_Position = to_screen * vec4(pos, 1.0);

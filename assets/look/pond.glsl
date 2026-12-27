@@ -54,6 +54,10 @@ void main() {
         body = puddle_body() * (0.8 + 0.4 * wave) + streak * 0.22;
         sign_ = body * 1.6 + heaven * mix(0.6, 8.0, turned) + streak * mix(0.7, 2.6, turned);
     }
+    // the sky by Fresnel's law, as on still water of the land: much where the eye skims over it
+    vec3 skims = is_puddle ? vec3(0.0) : sky_colour(from) * (0.02 + 0.98 * pow(1.0 - from.z, 5.0)) * (1.0 - 0.8 * bank);
+    body += 0.8 * skims;
+    sign_ += (0.6 + 1.6 * crest) * skims;
     // a lamp on the far bank lies as a broken streak on the swell
     if (!is_puddle) sign_ += lamp_gleam(vec3(centre, vPos.z), normalize(vec3(0.0, 0.12 * (wave - 0.5), 1.0)), 60.0) * 1.1;
 

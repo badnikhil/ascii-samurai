@@ -19,11 +19,11 @@
 #define LEAVES_FLYING_MAX 14000
 /* the shares of it: fresh from a tree, hopping over the ground, afloat; the rest is for whirls and
  * for what she kicks up */
-#define LEAVES_FRESH_MAX 6000
+#define LEAVES_FRESH_MAX 8000
 #define LEAVES_HOP_MAX 900
 #define LEAVES_WHIRLED_MAX 9000 /* so many in all, and a gust takes up no more */
 #define LEAVES_AFLOAT_MAX 5000
-#define LEAVES_LYING_MAX 65536 /* one more takes the place of another */
+#define LEAVES_LYING_MAX 98304 /* one more takes the place of another */
 #define LEAF_WHIRLS_MAX 24
 
 typedef enum { LEAF_MAPLE, LEAF_CHERRY, LEAF_BAMBOO, LEAF_PETAL, LEAF_KINDS } LeafKind;

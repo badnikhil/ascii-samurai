@@ -345,7 +345,7 @@ float sun_behind(vec3 pos) {
 vec3 among_petals(vec3 stage) {
     float bright = luminance(stage);
     float warm = smoothstep(0.0, 0.5, (stage.r - stage.b) / max(bright, 1e-4));
-    return mix(vec3(1.12, 0.93, 0.97), stage / max(bright, 1e-4), mix(0.12, mix(0.55, 0.25, smoothstep(0.1, 0.5, to_sun.z)), warm)) * mix(bright, luminance(lit_rgb.rgb), 0.30);
+    return mix(vec3(1.12, 0.93, 0.97), stage / max(bright, 1e-4), mix(0.12, mix(0.36, 0.25, smoothstep(0.1, 0.5, to_sun.z)), warm)) * mix(bright, luminance(lit_rgb.rgb), 0.30);
 }
 // The top of each cloud of a crown has the sky, its lower rim hardly any light: `up` goes from -1 to 1 over it.
 float crown_light(float faces, float open) { return mix(0.38, 1.35, smoothstep(0.18, 0.88, faces)) * mix(0.80, 1.15, open); }

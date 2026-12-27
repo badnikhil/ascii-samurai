@@ -10,14 +10,15 @@
 #define EDDY_M 1.9f           /* from raft to raft, about */
 #define TURNS_MPS 0.06f       /* round a raft */
 #define GATHERS_MPS 0.07f     /* and into it, */
-#define RAFT_FROM 0.55f       /* until the noise is so high: that is its edge */
+#define RAFT_FROM 0.50f       /* until the noise is so high, some farther in than others: */
+#define RAFT_DEEP 0.22f       /* so a raft is full and its edge is loose */
 #define CHANGES_PER_S 0.015f  /* the pattern itself */
 #define RING_PUSHES_MPS 0.35f /* a ring that runs out from a mouth */
 #define RING_BROAD_M 0.16f
 #define FISH_NEAR_M 0.10f     /* under the surface: closer than this it shoves them aside */
 #define FISH_PUSHES_MPS 0.30f
 
-Vec2 leaf_pond_drift_mps(const Sim *sim, Vec2 at) {
+Vec2 leaf_pond_drift_mps(const Sim *sim, Vec2 at, uint32_t own) {
     const Koi *koi = &sim->koi;
     const KoiPond *pond = &koi->pond;
     if (pond->half_m.x <= 0) {
@@ -35,7 +36,8 @@ Vec2 leaf_pond_drift_mps(const Sim *sim, Vec2 at) {
     const float here = noise2(on.x, on.y, 17);
     const Vec2 up = { (noise2(on.x + bit, on.y, 17) - here) / bit,
                       (noise2(on.x, on.y + bit, 17) - here) / bit };
-    const float gathers = GATHERS_MPS * smoothf(RAFT_FROM + 0.02f, RAFT_FROM - 0.05f, here);
+    const float place = RAFT_FROM + RAFT_DEEP * unit_from_u32(own);
+    const float gathers = GATHERS_MPS * smoothf(place + 0.02f, place - 0.05f, here);
     goes = vec2_add(goes, vec2_scale(up, gathers));
     goes = vec2_add(goes, (Vec2){ -TURNS_MPS * up.y, TURNS_MPS * up.x });
     for (int32_t i = 0; i < KOI_RINGS; i++) {

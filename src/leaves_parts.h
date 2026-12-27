@@ -38,8 +38,8 @@ Vec3 leaf_wind_mps(const Sim *sim, Vec3 at, float ground_m);
 Vec3 leaf_stirred_mps(const Leaves *leaves, const Sim *sim, Vec3 at);
 
 /* leaves_afloat.c */
-/* how the surface of a pond carries what floats at `at`, m/s */
-Vec2 leaf_pond_drift_mps(const Sim *sim, Vec2 at);
+/* how the surface of a pond carries the leaf `own` that floats at `at`, m/s */
+Vec2 leaf_pond_drift_mps(const Sim *sim, Vec2 at, uint32_t own);
 
 /* leaves_trees.c: where they come from, and how many by the day of the year */
 typedef struct {
