@@ -16,10 +16,16 @@
 #define HAKAMA_LOWER_M 0.025f     /* TASTE: walking as recorded, but on softer knees */
 #define BREATH_S 3.6f
 #define BREATH_LEAN 0.04f     /* TASTE: the breast comes up with every breath, */
-#define BREATH_LIFTS_M 0.016f /* and the shoulders with it */
+#define BREATH_LIFTS_M 0.024f /* and the shoulders with it, */
+#define BREATH_OPENS 0.12f    /* which go back a little */
 #define GLANCE_RAD 0.44f      /* TASTE: standing, she looks from one side to the other */
-#define GLANCE_S 7.0f
+#define GLANCE_S 5.8f
 #define GLANCE_ON_GUARD 0.3f /* of it: she keeps him in sight */
+/* and the way she looks her head is not still: it goes on a little, and the chin up and down */
+#define LOOKS_ON_RAD 0.22f
+#define LOOKS_ON_S 2.7f
+#define CHIN_LIFTS 0.12f /* tangent */
+#define CHIN_S 4.3f
 #define BREAST_FOLLOWS 0.22f /* of the glance, so much later: */
 #define BREAST_LATER_S 0.35f
 /* Her weight goes over to one leg: that hip comes up, her shoulders tilt the other way, and her
@@ -72,6 +78,7 @@ static const ArmSwing RUN_ARM = { -0.30f, 0.66f, 1.35f, 0.35f, 0.26f, 0.42f };
 static float go_by_recorded(const HeroGait *gait, WalkMoment *swing);
 static float breath(const HeroGait *gait);
 static float glance_rad(const HeroGait *gait, float lives_s);
+static float wanders(const HeroGait *gait, float every_s);
 static float vault_m(const BodyBuild *build, float step_m);
 static float bounce_m(float step_phase, Stride stride);
 static void pose_leg(HeroGait *gait, int32_t side);
@@ -127,8 +134,9 @@ void hero_pose_trunk(HeroGait *gait, Vec3 at, Stride stride) {
                             gait->heading_rad + chest_yaw, chest_roll);
 
     Vec3 head_up = { lean.x * HEAD_LEAN_SHARE + bow.x, lean.y * HEAD_LEAN_SHARE + bow.y, 1 };
-    const float looks = gait->heading_rad + gait->look_rad + glance_rad(gait, gait->lives_s);
-    const float back = tanf(gait->look_up_rad);
+    const float looks = gait->heading_rad + gait->look_rad + glance_rad(gait, gait->lives_s) +
+                        LOOKS_ON_RAD * wanders(gait, LOOKS_ON_S);
+    const float back = tanf(gait->look_up_rad) + CHIN_LIFTS * wanders(gait, CHIN_S);
     head_up.x -= back * cosf(looks);
     head_up.y -= back * sinf(looks);
     body->head = body_axes(head_up, looks, 0);
@@ -179,6 +187,16 @@ static float glance_rad(const HeroGait *gait, float lives_s) {
     }
     const float to_left = shape_smooth(-0.35f, 0.35f, sinf(TAU_F * lives_s / GLANCE_S));
     return GLANCE_RAD * (to_left - 0.5f) * gait->settled *
+           lerpf(1, GLANCE_ON_GUARD, gait->stance.steady);
+}
+
+/* -1 .. 1 to and fro, no two times alike; still while she walks, less so on guard */
+static float wanders(const HeroGait *gait, float every_s) {
+    if (!gait->walk) {
+        return 0;
+    }
+    const float turn = TAU_F * gait->lives_s / every_s;
+    return sinf(turn + 1.3f * sinf(0.37f * turn)) * gait->settled *
            lerpf(1, GLANCE_ON_GUARD, gait->stance.steady);
 }
 
@@ -272,7 +290,8 @@ static void pose_arm(HeroGait *gait, int32_t side) {
     arm_ways(gait, side, gait->phase - HAND_LAGS, &then, &was);
     const Vec3 fingers = vec3_norm(vec3_sub(was, vec3_scale(chest->up, HAND_DROOPS)));
     const float up_m = build->shoulder_over_neck_m + BREATH_LIFTS_M * breath(gait);
-    const Vec3 out = { 0, side_sign(side) * build->half_shoulders_m, up_m };
+    const float back_m = BREATH_OPENS * breath(gait) * build->half_shoulders_m;
+    const Vec3 out = { -back_m, side_sign(side) * build->half_shoulders_m, up_m };
     Vec3 shoulder = vec3_add(body->joint[JOINT_NECK], body_axes_vector(chest, out));
     Vec3 elbow = vec3_add(shoulder, vec3_scale(upper, build->upper_arm_m));
     Vec3 wrist = vec3_add(elbow, vec3_scale(fore, build->forearm_m));
