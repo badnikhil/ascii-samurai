@@ -4,7 +4,7 @@
 //     vec3 shown = in_letters(smooth_light(cell_middle(px, cell)), LETTERS_DISC, px, cell);
 const int LETTERS_IN_SET = 10;
 const int LETTERS_DISC = 0, LETTERS_MIST = 1, LETTERS_GLOW = 2, LETTERS_STREAK = 3;
-const int LETTER_SETS[40] = int[](14, 26, 26, 11, 88, 88, 79, 79, 16, 32,  // . : : + x x o o 0 @
+const int LETTER_SETS[40] = int[](14, 26, 11, 88, 56, 56, 47, 47, 16, 32,  // . : + x X X O O 0 @
                                   14, 13, 26, 94, 94, 29, 29, 11, 88, 3,   // . - : ~ ~ = = + x #
                                   14, 14, 26, 26, 11, 11, 11, 10, 10, 10,  // . . : : + + + * * *
                                   14, 13, 13, 13, 13, 29, 29, 29, 29, 3);  // . - - - - = = = = #
@@ -23,10 +23,13 @@ float letter_ink(float level, int set, vec2 off, vec2 cell) {
     return mix(two.x, two.y, smoothstep(0.75, 1.0, fract(place))); // near the border both are half there: it never jumps
 }
 float letter_level(vec3 light) { return pow(luminance(light), 0.38); }
-// The paper of a cell has one colour, nearly black; the ink has the more of the light, so that all stays about as bright.
+// The paper of a cell has one colour, a third of its light; the ink has the rest, so that a cell is about as bright as what
+// it stands for. Dense characters need less of it.
+const float PAPER_LIGHT = 0.33;
 vec3 inked(vec3 light, float ink) {
-    float most = max(max(light.r, light.g), max(light.b, 1e-4));
-    return light * mix(0.06, clamp(1.0 / most, 1.0, 3.2), ink); // no brighter than white, or its colour is lost
+    float most = max(max(light.r, light.g), max(light.b, 1e-4)), covers = mix(0.10, 0.45, letter_level(light));
+    float gain = (1.0 - PAPER_LIGHT * (1.0 - covers)) / covers;
+    return light * mix(PAPER_LIGHT, clamp(1.0 / most, 1.0, gain), ink); // no brighter than white, or its colour is lost
 }
 vec3 in_letters(vec3 light, int set, vec2 px, vec2 cell) {
     vec2 middle = cell_middle(px, cell);

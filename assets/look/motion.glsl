@@ -84,9 +84,9 @@ Streak streak_at(vec2 px) {
         float over = before_it * step(away, its_px) / max(its_px, 1.0);
         float share = over + (1.0 - before_it) * step(away, own_px) / max(own_px, 1.0);
         sum += vec4(texelFetch(uSharp, from, 0).rgb, 1.0) * share;
-        passing += over;
+        passing += over * step(0.75, before_it); // not she over herself
     }
-    return Streak(sum.rgb / sum.a, is_moving ? own : fastest * smoothstep(0.1, 0.5, passing / sum.a), is_moving);
+    return Streak(sum.rgb / sum.a, is_moving ? own : fastest * smoothstep(0.02, 0.10, passing / sum.a), is_moving);
 }
 void main() {
     vec2 px = vUv * screen.xy, cell = vec2(letter_cell(WIDE).x), middle = cell_middle(px, cell);
