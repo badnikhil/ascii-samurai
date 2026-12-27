@@ -10,9 +10,7 @@
 #include "glr_shadow.h"
 
 #define RGB_BYTES 3
-/* Timer queries. More than there are pictures under way (two or three): with only two the answer was
- * never there yet when the card was the slower one, and the governor went on with an old time. */
-#define QUERY_FRAMES 5
+#define QUERY_FRAMES 5 /* timer queries: more than there are pictures under way (two or three) */
 #define NAME_CHARS 128
 #define SHORT_NAME_CHARS 24
 #define NS_PER_MS 1e-6f
@@ -43,8 +41,7 @@ static struct {
     int32_t win_w, win_h, layer_count;
     LayerSlot layer[GLR_MAX_LAYERS];
     GLuint vao, fbo, fbo_tex, air_tex, query[QUERY_FRAMES];
-    int32_t query_index;
-    bool query_ready[QUERY_FRAMES];
+    int32_t query_next, query_read; /* counted on; what lies between them is under way */
     float gpu_ms;
     Pass glyph_pass;
     bool has_look;
@@ -191,6 +188,17 @@ const char *glr_gl_version(void) {
 }
 
 float glr_gpu_ms(void) {
+    while (R.query_read < R.query_next) {
+        const GLuint query = R.query[R.query_read % QUERY_FRAMES];
+        GLuint64 is_in = 0, ns = 0;
+        glGetQueryObjectui64v(query, GL_QUERY_RESULT_AVAILABLE, &is_in);
+        if (!is_in) { /* never waited for */
+            break;
+        }
+        glGetQueryObjectui64v(query, GL_QUERY_RESULT, &ns);
+        R.gpu_ms = (float)ns * NS_PER_MS;
+        R.query_read++;
+    }
     return R.gpu_ms;
 }
 
@@ -449,25 +457,16 @@ static void draw_look(const GlrFrame *frame) {
     glBindVertexArray(R.vao);
 }
 
-/* reads the older query only if its result is in, so a slow GPU never stalls the CPU here */
 static void timer_begin(void) {
-    int32_t q = R.query_index;
-    if (R.query_ready[q]) {
-        GLuint64 available = 0;
-        glGetQueryObjectui64v(R.query[q], GL_QUERY_RESULT_AVAILABLE, &available);
-        if (available) {
-            GLuint64 ns;
-            glGetQueryObjectui64v(R.query[q], GL_QUERY_RESULT, &ns);
-            R.gpu_ms = (float)ns * NS_PER_MS;
-        }
+    if (R.query_next - R.query_read == QUERY_FRAMES) { /* the card is that far behind: unread */
+        R.query_read++;
     }
-    glBeginQuery(GL_TIME_ELAPSED, R.query[q]);
+    glBeginQuery(GL_TIME_ELAPSED, R.query[R.query_next % QUERY_FRAMES]);
 }
 
 static void timer_end(void) {
     glEndQuery(GL_TIME_ELAPSED);
-    R.query_ready[R.query_index] = true;
-    R.query_index = (R.query_index + 1) % QUERY_FRAMES;
+    R.query_next++;
 }
 
 static void layer_upload(const LayerSlot *slot, const GlrLayer *layer, int32_t index) {

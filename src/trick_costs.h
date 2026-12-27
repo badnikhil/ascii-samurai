@@ -10,7 +10,7 @@
 
 /* the rows that are off in that picture of the run */
 uint64_t trick_costs_off(int32_t picture);
-/* after it; card_ms is that of the picture before the last one, as glr_gpu_ms has it */
+/* after it, when the card has done it */
 void trick_costs_note(int32_t picture, float card_ms, float processor_ms);
 void trick_costs_print(void); /* a median of all rounds for each row */
 #endif
