@@ -108,7 +108,7 @@ vec2 on_picture(vec4 at) { return at.xy / at.w * 0.5 + 0.5; }
 // where in the picture the ray meets something; z: how sure that is, 0..1
 vec3 met_by(vec3 from, vec3 ray, float jitter, int steps) {
     vec4 start = to_screen * vec4(from, 1.0), going = to_screen * vec4(ray, 0.0);
-    float reach = min(REACH_M, 2.6 * ORBIT_HALF_VIEW * start.w), was_m = 0.0;
+    float reach = mix(min(REACH_M, 2.6 * ORBIT_HALF_VIEW * start.w), 60.0, pond.z > 20.0 ? smoothstep(-0.45, -0.25, fwd.z) : 0.0), was_m = 0.0; // along a canal one sees far
     for (int i = 0; i < steps; i++) {
         float along = reach * pow((float(i) + jitter) / float(steps), 1.4);
         vec4 at = start + going * along;
@@ -167,7 +167,7 @@ void main() {
     // PERF: wet earth shows no more than where a light is; and seen from high up a ray soon meets what stands there, while
     // over the water it runs far (with 12 steps there her eyes are missed, with 8 from high up the stone lantern)
     float most = mix(14.0, 10.0, smoothstep(0.57, 0.67, -way.z));
-    int steps = int((m.kind == WET ? 0.6 : 1.0) * mix(6.0, most, quality[QUALITY_TRACED]) + 0.5);
+    int steps = int((m.kind == WET ? 0.6 : 1.0) * mix(6.0, most, quality[QUALITY_TRACED]) + 0.5) + (pond.z > 20.0 ? 8 : 0);
     vec3 met = met_by(m.at + vec3(0.0, 0.0, 0.02), normalize(ray), 0.7 + 0.3 * fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))), steps);
     float shown = met.z * gives;
     if (shown <= 0.0 && (m.kind == WET || dot(ring, ring) < 0.000025)) shown = -0.5; // it mirrors, but only the sky and the moon

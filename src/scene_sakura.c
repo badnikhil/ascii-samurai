@@ -23,27 +23,42 @@
 #define BRIDGE_STEPS 22 /* so low each that she walks over it as over a slope */
 #define BLOOM_DAY 97
 #define MORNING_S (8.6 * 3600)
-#define AFTERNOON_S (17.2 * 3600)
+#define AFTERNOON_S (17.7 * 3600)
 #define NIGHT_S (20.5 * 3600)
 #define BREEZE_MPS { 3.2f, 1.2f }
 #define GUST_FROM_M 12.0f
 #define LAWN_CM 9
 
 typedef struct { /* a row of trees: its line, where it begins, and how it leans to the water */
-    float y_m, from_x_m, apart_m, leans_m;
+    Vec2 from_m;
+    float apart_m, leans_m, crown_from_m;
     int32_t count;
+    bool goes_north; /* across the canal, behind its end; the others go east */
 } Row;
-static const Row ROWS[] = { { 3.95f, -31.0f, 6.6f, -1.3f, 10 },
-                            { 8.4f, -34.0f, 6.9f, -0.5f, 10 },
-                            { -4.3f, -33.0f, 6.8f, 1.2f, 10 },
-                            { -10.5f, -30.0f, 7.4f, 0, 9 },
-                            { 14.5f, -30.0f, 7.8f, 0, 8 } };
-#define WEEPING_EVERY 5 /* the third of so many in a row */
+static const Row ROWS[] = {
+    /* over the path and the water */
+    { { -36.5f, 3.95f }, 6.6f, -1.3f, 2.5f, 12, false },
+    { { -37.0f, 8.4f }, 6.9f, -0.5f, 2.5f, 11, false },
+    { { -36.0f, -4.3f }, 6.8f, 1.2f, 2.5f, 11, false },
+    /* behind them */
+    { { -37.0f, -10.5f }, 7.4f, 0, 2.2f, 11, false },
+    { { -37.0f, 15.0f }, 7.8f, 0, 2.2f, 10, false },
+    /* round it all, down to the ground: they hide where the lawn ends */
+    { { -40.0f, 22.5f }, 5.6f, 0, 1.2f, 15, false },
+    { { -40.0f, -18.0f }, 5.6f, 0, 1.2f, 15, false },
+    { { -43.0f, -15.0f }, 5.2f, 0, 1.2f, 8, true },
+    { { 43.0f, -15.0f }, 5.2f, 0, 1.2f, 8, true },
+};
+#define WEEPING_FROM_ROW 3 /* they would hang into the path */
+#define WEEPING_TO_ROW 4
+#define WEEPING_EVERY 3
 
-#define LANTERNS 7
-static const Vec2 LANTERNS_M[LANTERNS] = { { -20.6f, 4.35f }, { -10.7f, 4.45f }, { -5.9f, 7.55f },
+#define LANTERNS 13
+static const Vec2 LANTERNS_M[LANTERNS] = { { -26.6f, 7.5f },  { -20.6f, 4.35f }, { -14.8f, 7.5f },
+                                           { -10.7f, 4.45f }, { -5.9f, 7.55f },
                                            { 1.6f, 4.35f },   { 8.4f, 7.5f },    { 15.0f, 4.35f },
-                                           { -7.2f, -4.4f } };
+                                           { 21.5f, 7.5f },   { -7.2f, -4.4f },
+                                           { 4.5f, -4.4f },   { 17.5f, -4.4f },  { -19.0f, -4.4f } };
 
 static void setup(Sim *sim);
 static void plant(Sim *sim, Vec2 middle);
@@ -103,20 +118,24 @@ static void plant(Sim *sim, Vec2 middle) {
     for (size_t r = 0; r < sizeof ROWS / sizeof ROWS[0]; r++) {
         for (int32_t i = 0; i < ROWS[r].count; i++) {
             const uint32_t seed = hash2_u32(i, (int32_t)r, 77);
-            const Vec2 at = { middle.x + ROWS[r].from_x_m +
-                                  ROWS[r].apart_m * ((float)i + 0.4f * (hash_unit(0, 0, seed) - 0.5f)),
-                              middle.y + ROWS[r].y_m + 0.6f * (hash_unit(1, 0, seed) - 0.5f) };
-            const TreeKind kind = i % WEEPING_EVERY == 2 ? TREE_WEEPING : TREE_CHERRY;
+            const float along_m = ROWS[r].apart_m * ((float)i + 0.4f * (hash_unit(0, 0, seed) - 0.5f));
+            const float aside_m = 0.6f * (hash_unit(1, 0, seed) - 0.5f);
+            const Vec2 off = vec2_add(ROWS[r].from_m, ROWS[r].goes_north ? (Vec2){ aside_m, along_m }
+                                                                         : (Vec2){ along_m, aside_m });
+            const Vec2 at = vec2_add(middle, off);
+            const TreeKind kind = r >= WEEPING_FROM_ROW && r <= WEEPING_TO_ROW && i % WEEPING_EVERY == 1 ? TREE_WEEPING : TREE_CHERRY;
             const float old = hash_unit(2, 0, seed);
             const Tree tree = { .foot = { at.x, at.y, terrain_height(&sim->terrain, at.x, at.y) },
                                 .height_m = lerpf(6.2f, 7.6f, old),
                                 .trunk_m = lerpf(0.21f, 0.30f, old),
                                 .crown_m = lerpf(3.7f, 4.5f, old),
-                                .crown_base_m = lerpf(2.3f, 2.8f, hash_unit(3, 0, seed)),
+                                .crown_base_m = ROWS[r].crown_from_m + 0.4f * hash_unit(3, 0, seed),
                                 .seed = seed,
                                 .kind = kind,
                                 .leans_m = { 0, ROWS[r].leans_m * lerpf(0.6f, 1.4f, hash_unit(4, 0, seed)) } };
-            if (fabsf(at.x - middle.x - BRIDGE_X_M) > BRIDGE_HALF_M + 0.8f) {
+            const bool in_the_way = fabsf(off.x - BRIDGE_X_M) < BRIDGE_HALF_M + 0.8f &&
+                                    fabsf(off.y) < PATH_Y_M;
+            if (!in_the_way && fabsf(off.y) > CANAL_HALF_M + 0.6f) {
                 trees_add(&sim->trees, &tree);
             }
         }
@@ -137,7 +156,7 @@ static void sow(Sim *sim, Vec2 middle) {
         const float winds_m = 0.18f * sinf(0.7f * at.x) + 0.1f * sinf(1.9f * at.x + 1);
         const bool on_path = fabsf(at.y - PATH_Y_M - winds_m) < PATH_HALF_M;
         const bool to_bridge = fabsf(at.x - BRIDGE_X_M) < 0.9f && at.y > CANAL_HALF_M && at.y < PATH_Y_M;
-        if (on_path || to_bridge) {
+        if (on_path || to_bridge || fabsf(at.y) < CANAL_HALF_M + 0.3f) {
             grass_make_bare(grass, cell);
             continue;
         }

@@ -300,8 +300,10 @@ static void take_up(Leaves *leaves, const Sim *sim) {
             const Vec3 mps = leaf_whirl_mps(whirl, at);
             const uint32_t own = hash2_u32(floor_to_i32(at.x * 512), floor_to_i32(at.y * 512), 5);
             const bool is_wet = puddles_wetness_at(&sim->puddles, (Vec2){ at.x, at.y }) > WET_FROM;
+            /* half of the petals cling to the ground */
+            const bool is_stuck = leaves->lying_kind[i] == LEAF_PETAL && (own & 1);
             const float holds =
-                HOLDS_MPS * (1 + 2.4f * unit_from_u32(own)) * (is_wet ? WET_HOLDS : 1);
+                HOLDS_MPS * (1 + 2.4f * unit_from_u32(own)) * (is_wet || is_stuck ? WET_HOLDS : 1);
             const Vec2 wind = sim->wind.mean_mps;
             if (vec3_len(mps) > holds &&
                 (whirl->is_hers || !leaf_is_sheltered(leaves->tops, sim, at, wind))) {

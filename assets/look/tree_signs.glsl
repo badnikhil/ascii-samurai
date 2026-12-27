@@ -18,7 +18,7 @@ const float LETTER = 0.055; // from column to column of the bark, metres
 // Needles are stiff and tremble a little; leaves turn on their stalks and are carried to and fro.
 const float TURNS[7] = float[](0.10, 0.16, 0.42, 0.36, 0.36, 0.30, 0.30), CARRIED_M[7] = float[](0.006, 0.012, 0.022, 0.020, 0.030, 0.014, 0.030);
 const int BLOSSOM = 5; // FOLIAGE_BLOSSOM: from here on flowers
-const float MOST_BLOSSOM = 0.62, MOST_NIGHT = 0.70, MOST_DAY = 0.42; // the luminance that no needle passes, or it outshines her
+const float MOST_BLOSSOM = 0.80, MOST_NIGHT = 0.70, MOST_DAY = 0.42; // the luminance that no needle passes, or it outshines her
 
 void main() {
     const vec2 CORNER[4] = vec2[](vec2(-1, -1), vec2(1, -1), vec2(1, 1), vec2(-1, 1));
@@ -68,10 +68,10 @@ void main() {
         shade = sky_on(ball.z) * crown_light(aTo.w, aColour.w);
         bool is_blossom = int(aOwn.z) >= BLOSSOM;
         if (is_blossom) { // white and pink petals, here and there the deep pink of a bud or a heart
-            vec3 petal = mix(aColour.rgb * vec3(1.0, 0.74, 0.86), vec3(1.0, 0.90, 0.93), any);
+            vec3 petal = mix(aColour.rgb * vec3(1.0, 0.72, 0.84), vec3(1.0, 0.83, 0.89), any);
             if (unit(hash_u(aSeed ^ 91u)) > 0.90) petal = vec3(0.92, 0.26, 0.44);
-            colour = petal * aSign.z * mix(0.55, 1.1, aColour.w);
-            shade = max(mix(0.45, 1.0, shade), 1.5 * sun_behind(pos)); // thin petals: the sun behind them comes through
+            colour = petal * aSign.z * mix(0.85, 1.35, aColour.w);
+            shade = max(mix(0.62, 1.0, shade), 1.5 * sun_behind(pos)); // thin petals: the sun behind them comes through
         } else if (int(aOwn.z) >= 2 && aTo.w > 0.45 && unit(hash_u(aSeed ^ 77u)) > 0.91) { colour *= vec3(1.5, 1.25, 0.5); shade *= 1.6; } // single leaves with the light in them
         tall *= mix(0.66, 1.0, unit(hash_u(aSeed ^ 31u)));
         vOver = 1.0 - smoothstep(0.58, 0.76, length(aOn.xy) + length(aOn.zw) / aAt.w);
@@ -89,7 +89,7 @@ void main() {
         vColour = snow_light(stage_there(pos, normal, aColour.w), 1.0, normal) * mix(0.55, 1.05, any) * mix(0.6, 1.0, shade);
     // What stands far on this side of her is dark: it frames the picture and does not cover it.
     float from_eye = length(eye.xyz - aAt.xyz) / eye.w;
-    vColour *= mix(0.16, 1.0, smoothstep(0.50, 0.85, from_eye));
+    vColour *= mix(uWood < 0.5 && int(aOwn.z) >= BLOSSOM ? 0.75 : 0.16, 1.0, smoothstep(0.50, 0.85, from_eye));
     vUnder = aColour.rgb * 0.012 + vec3(0.0009, 0.0010, 0.0018);
     vGlyph = glyph;
     vAt = corner * vec2(0.5, -0.5) + 0.5;

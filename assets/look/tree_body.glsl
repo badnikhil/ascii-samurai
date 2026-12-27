@@ -56,7 +56,7 @@ void main() {
     vPxPerM = screen.z / max(length(eye.xyz - aAt.xyz), 0.5);
     vec3 stage = uPass == 0 ? stage_there(pos, normal, aColour.w) : vec3(0.0);
     if (vFilled > 0.0) stage = among_petals(stage);
-    if (uPass == 0) vLight = stage * mix(0.55, 1.1, aColour.w) * (uWood > 0.5 ? 1.0 : sky_on(vOn.z) * crown_light(aTo.w, aColour.w)) * mix(0.16, 1.0, smoothstep(0.50, 0.85, length(eye.xyz - aAt.xyz) / eye.w)); // as in tree_signs.glsl
+    if (uPass == 0) vLight = stage * mix(0.55, 1.1, aColour.w) * (uWood > 0.5 ? 1.0 : mix(sky_on(vOn.z) * crown_light(aTo.w, aColour.w), 1.0, 0.5 * vFilled)) * mix(vFilled > 0.0 ? 0.75 : 0.16, 1.0, smoothstep(0.50, 0.85, length(eye.xyz - aAt.xyz) / eye.w)); // as in tree_signs.glsl
 }
 #else
 in vec3 vOn;
@@ -82,7 +82,7 @@ const float CELL_M[2] = float[](0.088, 0.070), TURN[2] = float[](0.42, -0.55);
 
 void main() {
     vec3 dark = vec3(0.0009, 0.0010, 0.0018); // as deep water: nothing is blacker
-    vec3 seen = dark + vColour * vLight * (uWood > 0.5 ? 0.05 : 0.010) + vFilled * vec3(0.62, 0.30, 0.42) * vLight * 0.55;
+    vec3 seen = dark + vColour * vLight * (uWood > 0.5 ? 0.05 : 0.010) + vFilled * vec3(0.80, 0.36, 0.49) * vLight * 0.95;
     float whole = 1.0;
     for (int net = 0; net < 2 && uWood < 0.5; net++) {
         float c = cos(TURN[net]), s = sin(TURN[net]), cell_m = CELL_M[net];
