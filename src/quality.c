@@ -8,12 +8,12 @@
 
 #define BUSY 0.97f /* of the budget, by a slow picture: from here on it saves */
 #define ROOM 0.86f /* below this it spends again; between the two nothing changes */
-#define SPREADS 2.5f /* so far over the mean lies about one picture in fifty */
-#define MEAN_S 0.10f
+#define SPREADS 2.0f /* so far over the mean lies about one picture in fifty */
+#define MEAN_S 0.06f
 #define SPREAD_S 0.50f
 #define SPIKE 1.5f         /* budgets: a single picture counts for no more */
-#define SAVES_PER_S 15.0f  /* groups, for each budget that the work is over */
-#define SAVES_MOST 6.0f    /* groups a second: one fades in a sixth of a second */
+#define SAVES_PER_S 30.0f  /* groups, for each budget that the work is over */
+#define SAVES_MOST 8.0f    /* groups a second: one fades in an eighth of a second */
 #define SAVES_LEAST 0.5f   /* and when it is hardly over: slow pictures would go on for seconds */
 #define SPENDS_PER_S 0.25f /* so slowly that nobody sees it */
 #define CALM_S 1.5f        /* and only after so long with room, */
@@ -72,10 +72,12 @@ void quality_watch(Quality *q, float work_ms, float budget_ms, float elapsed_s) 
 
 static void note_work(Quality *q, float work_ms, float dt) {
     if (q->mean_ms <= 0) {
-        q->mean_ms = work_ms;
+        q->mean_ms = q->last_ms = work_ms;
     }
     q->mean_ms = lerpf(work_ms, q->mean_ms, expf(-dt / MEAN_S));
-    q->spread_ms = lerpf(fabsf(work_ms - q->mean_ms), q->spread_ms, expf(-dt / SPREAD_S));
+    /* from one to the next: when all of them get slower that is no spread */
+    q->spread_ms = lerpf(fabsf(work_ms - q->last_ms), q->spread_ms, expf(-dt / SPREAD_S));
+    q->last_ms = work_ms;
     q->work_ms = q->mean_ms + SPREADS * q->spread_ms;
 }
 

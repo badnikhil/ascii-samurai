@@ -26,7 +26,7 @@ TEST(what_is_seen_least_goes_first_and_comes_back_last) {
         work(&q, picture < 6 * 144 ? 10 : 4, PICTURE_S);
         for (int i = 0; i < QUALITY_GROUPS; i++) {
             CHECK(q.of[i] >= 0 && q.of[i] <= 1);
-            CHECK(fabsf(q.of[i] - was.of[i]) < 0.05f); /* no leap from one picture to the next */
+            CHECK(fabsf(q.of[i] - was.of[i]) < 0.07f); /* no leap from one picture to the next */
         }
         CHECK(q.of[QUALITY_SMALL] == 1 || q.of[QUALITY_FAR] == 0);
         CHECK(q.of[QUALITY_FAR] == 1 || q.of[QUALITY_BLUR] == 0);

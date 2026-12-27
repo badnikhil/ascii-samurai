@@ -23,7 +23,8 @@ typedef struct {
     float of[QUALITY_GROUPS]; /* 0..1: what the effects read */
     float saved;              /* 0: nothing, QUALITY_GROUPS: all groups are at 0 */
     float work_ms;            /* what one of the slow pictures takes: mean_ms and some spread_ms */
-    float mean_ms, spread_ms; /* smoothed; the second: how far pictures lie from the first */
+    float mean_ms, spread_ms; /* smoothed; the second: how far each lies from the one before */
+    float last_ms;
     float calm_s;             /* so long there has been room */
     float patience_s;         /* and so long there must be before a group comes back */
     float spent;              /* groups, since it saved last */
