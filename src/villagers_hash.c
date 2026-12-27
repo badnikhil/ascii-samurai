@@ -28,6 +28,10 @@ uint32_t villagers_hash(const Villagers *all) {
                                 v->day.greet_s, v->day.stuck_s, v->day.gap_m,
                                 v->day.hand,    v->day.cover,
                                 v->day.speaks };
+        if (v->day.found_gone || v->day.gone_s > 0) {
+            hash = fnv1a_bytes(hash, &v->day.found_gone, sizeof v->day.found_gone);
+            hash = fnv1a_bytes(hash, &v->day.gone_s, sizeof v->day.gone_s);
+        }
         hash = fnv1a_bytes(hash, day, sizeof day);
         hash = fnv1a_bytes(hash, hours, sizeof hours);
         hash = fnv1a_bytes(hash, whole, sizeof whole);

@@ -69,6 +69,7 @@ static bool samples_target_init(void);
 static bool picture_target_init(void);
 static void buffers_init(void);
 static void upload(const LookScene *look);
+static void make_picture(const LookScene *look, const GlrLayer *text, GlrTarget target);
 static void draw_sky_shade(const LookScene *look);
 static void draw_shadows(const LookScene *look);
 static void draw_what_stands(const LookScene *look, LookPass pass);
@@ -111,6 +112,18 @@ void glr_look_draw(const LookScene *look, const GlrLayer *text, GlrTarget target
     upload(look);
     glr_rings_step(look);
     glr_fire_step(look);
+    /* The light of the sky is made out of the picture before. The very first one has none before
+     * it, and its ground would be brown: it is drawn again until that light is there. */
+    while (glr_bounce_waits(look)) {
+        make_picture(look, text, target);
+        glr_textures_bind();
+        upload(look); /* now this picture is the one before */
+    }
+    make_picture(look, text, target);
+    glClearColor(0, 0, 0, 1); /* what is beside the flat views */
+}
+
+static void make_picture(const LookScene *look, const GlrLayer *text, GlrTarget target) {
     glBindVertexArray(L.empty_vao);
     glEnable(GL_DEPTH_TEST);
     glDepthFunc(GL_LEQUAL);
@@ -121,7 +134,6 @@ void glr_look_draw(const LookScene *look, const GlrLayer *text, GlrTarget target
     draw_picture(look);
     glDisable(GL_DEPTH_TEST);
     develop(look, text, target);
-    glClearColor(0, 0, 0, 1); /* what is beside the flat views */
 }
 
 void glr_look_shutdown(void) {

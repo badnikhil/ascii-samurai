@@ -31,10 +31,11 @@
 #define HOUSE_STEP_UP_M 0.21f
 #define HOUSE_STEP_DEEP_M 0.36f
 #define HOUSE_STEP_HALF_M 0.62f
-#define VILLAGE_PROPS_MAX 16
+#define VILLAGE_PROPS_MAX 256 /* mostly the panels of fences */
 #define VILLAGE_POSTS_MAX 8
 #define VILLAGE_POST_UP_M 2.35f
 #define VILLAGE_POST_HALF_M 0.05f
+#define VILLAGE_POST_ARM_M 0.50f /* from the post out to where its lantern hangs */
 #define VILLAGE_FENCES_MAX (VILLAGE_PLOTS_MAX * 5)
 #define VILLAGE_SQUARE_M 6.5f /* so far round the middle nothing is built but the well */
 #define VILLAGE_REACH_M 48.0f /* everything of it lies within */
@@ -91,6 +92,7 @@ typedef struct {
 typedef struct { /* a paper lantern on the arm of a post */
     Vec2 foot_m;
     float arm_rad; /* the way of the arm, from east to north */
+    int32_t prop;  /* the same post as one of Village.props */
 } LanternPost;
 
 typedef enum {
@@ -112,12 +114,14 @@ typedef struct { /* a small still thing: a row of VILLAGE_PROPS in village_props
     float turn_rad; /* against what it stands by */
     float free_m;   /* no house, plot or rack comes nearer; at 0 they only do not stand on it */
     bool is_seat;   /* two villagers can sit on it, looking out at its front (-y) */
-    float wood;     /* a blade cuts it: so much of what is solid is wood, 0..1; 0: it stops the
-                       blade. Its shape is closed boards and beams (add_board, add_beam), and what
-                       stands fast goes at least WOOD_FAST_M into the ground (wood.h) */
+    Timber timber;  /* a blade cuts it; all 0: it stops the blade. Its shape is closed boards and
+                       beams (add_board, add_beam, add_round_beam), and what stands fast goes at
+                       least WOOD_FAST_M into the ground (wood.h) */
 } VillageProp;
-extern const VillageProp VILLAGE_PROPS[];
+extern const VillageProp VILLAGE_PROPS[]; /* one of each, where its row says */
 extern const int32_t VILLAGE_PROP_COUNT;
+/* many of each, where the fences and the lanterns are */
+extern const VillageProp VILLAGE_FENCE_PANEL, VILLAGE_LANTERN_POST;
 
 typedef struct {
     const VillageProp *what;
@@ -143,7 +147,7 @@ typedef struct {
     int32_t prop_count;
     bool has_torii;
     Plot torii;                              /* the way goes through along y */
-    LanternPost posts[VILLAGE_POSTS_MAX]; /* none but where a scene has set them up */
+    LanternPost posts[VILLAGE_POSTS_MAX]; /* village_posts.h */
     int32_t post_count;
     Hanging hangings[VILLAGE_HANGINGS_MAX];
     int32_t hanging_count;
@@ -161,6 +165,8 @@ void village_add_colliders(Village *village, const Terrain *terrain, Colliders *
 /* fences on all sides of a plot, with a gap on side `gate`: 0 front, then on to the left as seen
  * from above */
 void village_fence_in(Village *village, const Plot *plot, int32_t gate);
+/* one more thing of the table; NULL when there is no room. It is not solid yet. */
+PlacedProp *village_add_prop(Village *village, const VillageProp *what, const Plot *plot);
 /* no grass under the houses, on the square and between the vegetables */
 void village_clear_grass(const Village *village, Grass *grass);
 

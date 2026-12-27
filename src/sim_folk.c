@@ -15,6 +15,7 @@ VillagersAround sim_folk_around(Sim *sim) {
         .walk = sim->walk,
         .ways = &sim->ways,
         .village = &sim->village,
+        .props_cut = sim->wood.props_cut,
         .calendar_day = clock_calendar_day(&sim->clock),
         .rain_mm_h = sim->rain.rate_mm_h,
         .sun_z = sim->sky.sun_dir.z,

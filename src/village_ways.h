@@ -31,6 +31,7 @@ typedef struct {
     float seat_m;      /* its height in the world */
     bool is_dry;       /* a roof is over it */
     Vec2 in_m;
+    int32_t needs_prop; /* 1 + the one of Village.props that it is of no use without; 0: none */
 } VillageSpot;
 
 typedef struct {

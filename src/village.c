@@ -62,6 +62,7 @@ static float free_place(const Site *site, float out_m, Vec2 *out_at);
 static void add_torii(Site *site);
 static void add_racks(Site *site, Keep keep);
 static void add_plots(Site *site);
+static void add_fence_panels(Village *village);
 static float yard_deep(const House *house);
 static Plot lot_of(const House *house);
 static bool is_free(const Site *site, const Plot *plot, Keep keep);
@@ -104,6 +105,16 @@ void village_make(Village *village, MappedLand land, uint32_t seed) {
         add_racks(&site, (Keep){ 0.4f, 0.9f, 1.6f });
     }
     add_plots(&site);
+    add_fence_panels(village);
+}
+
+PlacedProp *village_add_prop(Village *village, const VillageProp *what, const Plot *plot) {
+    if (village->prop_count == VILLAGE_PROPS_MAX) {
+        return NULL;
+    }
+    PlacedProp *prop = &village->props[village->prop_count++];
+    *prop = (PlacedProp){ .what = what, .plot = *plot };
+    return prop;
 }
 
 /* the paths near the middle, each once for every place that it leads to */
@@ -295,7 +306,7 @@ static void add_props(Site *site) {
         const VillageProp *what = &VILLAGE_PROPS[i];
         Plot plot = { .half_m = what->half_m, .turn_rad = what->turn_rad };
         if (find_prop_place(site, what, &plot)) {
-            village->props[village->prop_count++] = (PlacedProp){ .what = what, .plot = plot };
+            village_add_prop(village, what, &plot);
         }
     }
 }
@@ -432,6 +443,23 @@ static void add_plots(Site *site) {
                 village_fence_in(village, &plot, side == 2 ? 0 : side ? 3 : 1);
                 break;
             }
+        }
+    }
+}
+
+/* A fence stands in pieces of about a metre, each with a post of its own: that is how much of it a
+ * blow can take away. */
+static void add_fence_panels(Village *village) {
+    for (int32_t i = 0; i < village->fence_count; i++) {
+        const Vec2 from = village->fences[i].from_m, to = village->fences[i].to_m;
+        const Vec2 along = vec2_sub(to, from);
+        const VillageProp *what = &VILLAGE_FENCE_PANEL;
+        const int32_t count = (int32_t)ceilf(vec2_len(along) / (2 * what->half_m.x));
+        for (int32_t k = 0; k < count; k++) {
+            const Plot plot = { vec2_lerp(from, to, ((float)k + 0.5f) / (float)count),
+                                { 0.5f * vec2_len(along) / (float)count, what->half_m.y },
+                                atan2f(along.y, along.x) };
+            village_add_prop(village, what, &plot);
         }
     }
 }

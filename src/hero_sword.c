@@ -35,7 +35,10 @@
 /* From the ground up: in a cut each part of her starts and ends its turn after the one below it, as
  * shares of the cut's time. */
 static const float CUT_FROM[SWORD_CHANNELS] = {
-    [SWORD_ARM] = 0.10f, [SWORD_REACH] = 0.10f, [SWORD_BLADE] = 0.16f, [SWORD_CHEST] = 0.06f
+    [SWORD_ARM] = 0.10f,  [SWORD_REACH] = 0.10f,
+    [SWORD_BLADE] = 0.16f, [SWORD_CHEST] = 0.06f,
+    /* a hand lets go only when the blade is through */
+    [SWORD_LEFT] = 0.70f, [SWORD_LEFT_MOUTH] = 0.70f
 };
 static const float CUT_TO[SWORD_CHANNELS] = { 0.95f, 0.95f, 1.0f, 0.62f, 0.80f, 0.8f, 0.8f,
                                               0.8f,  1,     1,    1,     1,     1 };
@@ -233,7 +236,8 @@ static SwordMoveId wished(const HeroSword *sword, bool running) {
         const float rising_s = hero_sword_turn_s(sword, MOVE_RISING_CUT);
         return falling_s <= rising_s ? MOVE_FALLING_CUT : MOVE_RISING_CUT;
     }
-    if (sword->move == MOVE_GUARD && sword->next_learnt != MOVE_SHEATHED) {
+    const bool waits = sword->move == MOVE_GUARD || sword->move == MOVE_LOW_FINISH;
+    if (waits && sword->next_learnt != MOVE_SHEATHED) {
         return sword->next_learnt;
     }
     return still_out ? MOVE_FALLING_CUT : now->next;
@@ -285,8 +289,13 @@ static bool may_break_off(const HeroSword *sword) {
 /* what comes by itself */
 static SwordMoveId after(const HeroSword *sword, bool running) {
     const SwordMove *move = hero_sword_move(sword, sword->move);
-    const bool holds = sword->holds_end && sword->steps_in && move->cut_key > 0;
-    const bool ends = sword->blow_is_over || (sword->time_s >= move->over_s && !holds);
+    const bool finishes = move->cut_key > 0 || sword->move == MOVE_LOW_FINISH;
+    const bool holds = sword->holds_end && sword->steps_in && finishes;
+    if (holds && move->waits_in && !sword->blow_is_over && sword->time_s >= move->over_s) {
+        return move->waits_in;
+    }
+    const bool walks_on = sword->move == MOVE_LOW_FINISH && !sword->steps_in;
+    const bool ends = sword->blow_is_over || walks_on || (sword->time_s >= move->over_s && !holds);
     const SwordMoveId then = ends ? move->then : sword->move;
     if (then == MOVE_GUARD || then == MOVE_CARRY) {
         return running ? MOVE_CARRY : MOVE_GUARD;

@@ -191,10 +191,11 @@ static void add_home(const Survey *s, int32_t i) {
     const float edge = parts.steps_from_m.y, x = house_doorway(house).x;
     const float foot = edge - HOUSE_STEP_DEEP_M * (float)parts.step_count - 0.55f;
     const float inward = house->door ? -1 : 1; /* from the door along the front */
-    VillageSpot spot = { SPOT_HOME, plot_to_world(walls, (Vec2){ x, foot }),
-                         out_rad,   0,
-                         i,         0,
-                         false,     plot_to_world(walls, (Vec2){ x, wall + BEHIND_DOOR_M }) };
+    VillageSpot spot = { .kind = SPOT_HOME,
+                         .at_m = plot_to_world(walls, (Vec2){ x, foot }),
+                         .heading_rad = out_rad,
+                         .of = i,
+                         .in_m = plot_to_world(walls, (Vec2){ x, wall + BEHIND_DOOR_M }) };
     add_spot(s, spot, spot.at_m);
     spot.kind = SPOT_YARD;
     for (int32_t k = 0; k < 3; k++) {
@@ -232,14 +233,13 @@ static void add_side_eaves(const Survey *s, int32_t i, const HouseParts *parts) 
             continue;
         }
         const float x = side * (walls->half_m.x + UNDER_EAVES_M);
-        const VillageSpot spot = { SPOT_EAVES,
-                                   plot_to_world(walls, (Vec2){ x, y }),
-                                   remainderf(walls->turn_rad + (side > 0 ? 0 : PI_F), TAU_F),
-                                   0,
-                                   i,
-                                   0,
-                                   true,
-                                   walls->at_m };
+        const float out_rad = walls->turn_rad + (side > 0 ? 0 : PI_F);
+        const VillageSpot spot = { .kind = SPOT_EAVES,
+                                   .at_m = plot_to_world(walls, (Vec2){ x, y }),
+                                   .heading_rad = remainderf(out_rad, TAU_F),
+                                   .of = i,
+                                   .is_dry = true,
+                                   .in_m = walls->at_m };
         add_spot(s, spot, plot_to_world(walls, (Vec2){ side * (walls->half_m.x + 1.1f), y }));
     }
 }
@@ -259,7 +259,9 @@ static void add_plot(const Survey *s, int32_t i) {
     for (int32_t k = 0; k < 3; k++) {
         const Vec2 at =
             plot_to_world(plot, (Vec2){ 0.55f * (float)(k - 1) * plot->half_m.x, 0 });
-        const VillageSpot spot = { SPOT_PLOT, at, plot->turn_rad, 0, i, 0, false, at };
+        const VillageSpot spot = {
+            .kind = SPOT_PLOT, .at_m = at, .heading_rad = plot->turn_rad, .of = i, .in_m = at
+        };
         add_spot(s, spot, at);
     }
 }
@@ -274,14 +276,13 @@ static void add_seats_and_well(const Survey *s) {
         const Plot *seat = &prop->plot;
         const float x = i & 1 ? 0.42f : -0.42f, edge = -seat->half_m.y;
         const float ground_m = terrain_height(s->land.terrain, seat->at_m.x, seat->at_m.y);
-        const VillageSpot spot = { SPOT_SEAT,
-                                   plot_to_world(seat, (Vec2){ x, edge - 0.26f }),
-                                   seat->turn_rad - 0.5f * PI_F,
-                                   0,
-                                   -1,
-                                   ground_m + prop->what->tall_m,
-                                   false,
-                                   seat->at_m };
+        const VillageSpot spot = { .kind = SPOT_SEAT,
+                                   .at_m = plot_to_world(seat, (Vec2){ x, edge - 0.26f }),
+                                   .heading_rad = seat->turn_rad - 0.5f * PI_F,
+                                   .of = -1,
+                                   .seat_m = ground_m + prop->what->tall_m,
+                                   .in_m = seat->at_m,
+                                   .needs_prop = i / 2 + 1 };
         add_spot(s, spot, plot_to_world(seat, (Vec2){ x, edge - 0.75f }));
     }
     for (int32_t k = 0, found = 0; village->has_well && k < 12 && found < WELL_PLACES; k++) {
@@ -289,11 +290,15 @@ static void add_seats_and_well(const Survey *s) {
         const Vec2 way = { cosf(turn), sinf(turn) };
         const Vec2 before = vec2_add(village->well.at_m, vec2_scale(way, 1.85f));
         const int32_t had = s->ways->spot_count;
-        add_spot(s,
-                 /* sideways: one pail of his pole before him and one behind */
-                 (VillageSpot){ SPOT_WELL, vec2_add(village->well.at_m, vec2_scale(way, 1.42f)),
-                                remainderf(turn + 0.5f * PI_F, TAU_F), 0, -1, 0, false, before },
-                 before);
+        const VillageSpot spot = {
+            .kind = SPOT_WELL,
+            .at_m = vec2_add(village->well.at_m, vec2_scale(way, 1.42f)),
+            /* sideways: one pail of his pole before him and one behind */
+            .heading_rad = remainderf(turn + 0.5f * PI_F, TAU_F),
+            .of = -1,
+            .in_m = before
+        };
+        add_spot(s, spot, before);
         found += s->ways->spot_count > had;
     }
 }
@@ -304,9 +309,12 @@ static void add_posts(const Survey *s) {
         const LanternPost *post = &s->village->posts[i];
         const Plot arm = { post->foot_m, { 0, 0 }, post->arm_rad };
         const Vec2 at = plot_to_world(&arm, (Vec2){ BEFORE_LANTERN_M, 0 });
-        const VillageSpot spot = {
-            SPOT_LANTERN, at, remainderf(post->arm_rad + PI_F, TAU_F), 0, i, 0, false, at
-        };
+        const VillageSpot spot = { .kind = SPOT_LANTERN,
+                                   .at_m = at,
+                                   .heading_rad = remainderf(post->arm_rad + PI_F, TAU_F),
+                                   .of = i,
+                                   .in_m = at,
+                                   .needs_prop = post->prop + 1 };
         add_spot(s, spot, at);
     }
 }

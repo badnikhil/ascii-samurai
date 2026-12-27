@@ -17,6 +17,7 @@ typedef struct {
     float warmth;
     bool burns, burnt;          /* now, and before that, */
     bool burnt_by_its_own_hour; /* if nobody had told it anything before */
+    bool is_knocked;            /* it went out by a fall */
 } LampOrder;
 
 typedef struct { /* zeroed: none */
@@ -28,6 +29,8 @@ typedef struct { /* zeroed: none */
  * is and does not flare again. False: there is no room for another lamp. */
 bool lamp_orders_light(LampOrders *orders, Vec2 at_m, double now_s);
 bool lamp_orders_put_out(LampOrders *orders, Vec2 at_m, double now_s);
+/* A lantern that falls: its oil flares up over the wick, gutters and goes out. */
+bool lamp_orders_knock_out(LampOrders *orders, Vec2 at_m, double now_s);
 void lamp_orders_forget(LampOrders *orders); /* all of them keep their own hours again */
 
 /* What comes near warms a lamp that is out: 0 not at all .. 1, and its wick glows, before it is lit.

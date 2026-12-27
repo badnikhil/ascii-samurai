@@ -10,9 +10,8 @@
  * that run east or north. Between two of these her side sinks in by 5 cm. */
 #define WALL_POST_M 0.25f
 #define WALL_STEP_M 0.42f
-#define FENCE_POST_M 0.10f
-#define FENCE_STEP_M 0.38f /* narrower than she is */
-#define FENCE_TALL_M 1.25f
+#define RACK_POST_M 0.10f
+#define THIN_STEP_M 0.38f /* narrower than she is */
 #define RACK_TALL_M 2.0f
 #define WELL_TALL_M 0.85f
 #define STEP_POST_M 0.19f
@@ -139,11 +138,7 @@ void village_add_colliders(Village *village, const Terrain *t, Colliders *collid
         add_house(&village->houses[i], colliders);
         add_parts(&village->houses[i], t, colliders);
     }
-    const Shape fence = shape_post((Vec3){ 0, 0, 0 }, FENCE_POST_M, FENCE_TALL_M);
-    for (int32_t i = 0; i < village->fence_count; i++) {
-        add_line(village->fences[i].from_m, village->fences[i].to_m, &fence, t, colliders);
-    }
-    const Shape pole = shape_post((Vec3){ 0, 0, 0 }, FENCE_POST_M, RACK_TALL_M);
+    const Shape pole = shape_post((Vec3){ 0, 0, 0 }, RACK_POST_M, RACK_TALL_M);
     for (int32_t i = 0; i < village->rack_count; i++) {
         const Plot *rack = &village->racks[i];
         add_line(plot_to_world(rack, (Vec2){ -rack->half_m.x, 0 }),
@@ -180,11 +175,12 @@ static void add_prop(PlacedProp *prop, const Terrain *t, Colliders *colliders) {
     const Vec2 from = plot_to_world(plot, (Vec2){ -end, 0 });
     const Vec2 to = plot_to_world(plot, (Vec2){ end, 0 });
     prop->first_collider = colliders->id_end;
-    if (prop->what->wood > 0) {
-        const SurfaceProps surface = surface_of_boards(prop->what->wood);
+    if (prop->what->timber.share > 0) {
+        const SurfaceProps surface = surface_of_timber(&prop->what->timber);
         const int32_t steps = (int32_t)ceilf(end / plot->half_m.y);
         for (int32_t i = 0; i <= steps; i++) {
-            add_post(vec2_lerp(from, to, (float)i / (float)steps), &post, &surface, t, colliders);
+            const float share = steps ? (float)i / (float)steps : 0;
+            add_post(vec2_lerp(from, to, share), &post, &surface, t, colliders);
         }
     } else {
         add_line(from, to, &post, t, colliders);
@@ -343,7 +339,7 @@ static void add_close_row(const Plot *plot, const Vec2 ends[2], Shape post,
 /* thin posts from the first point to the last with it, each on the ground where it stands */
 static void add_line(Vec2 from, Vec2 to, const Shape *like, const Terrain *t,
                      Colliders *colliders) {
-    const int32_t steps = (int32_t)ceilf(vec2_len(vec2_sub(to, from)) / FENCE_STEP_M);
+    const int32_t steps = (int32_t)ceilf(vec2_len(vec2_sub(to, from)) / THIN_STEP_M);
     for (int32_t i = 0; i <= steps; i++) {
         add_post(steps ? vec2_lerp(from, to, (float)i / (float)steps) : from, like,
                  &SURFACE_HARD_SOIL, t, colliders);

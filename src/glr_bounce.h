@@ -18,4 +18,6 @@ bool glr_bounce_init(int32_t width, int32_t height);
 void glr_bounce_shutdown(void);
 /* from UNIT_PICTURE and UNIT_DEPTH; uses UNIT_GLOW, and leaves its own target and view */
 void glr_bounce_draw(const LookScene *look);
+/* some of the light round her is not known yet: only before the first picture is shown */
+bool glr_bounce_waits(const LookScene *look);
 #endif

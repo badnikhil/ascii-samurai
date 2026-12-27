@@ -81,6 +81,8 @@ typedef struct { /* villager_day.c */
     float cover;              /* 0 on her back .. 1 over her head: the basket, in the rain */
     float speaks;             /* 0 .. 1: he has the word, and his hand is in it */
     float greet_s;            /* until he bows again to her when she passes */
+    float gone_s;             /* so long he has looked at what he came for and found cut down */
+    int32_t found_gone;       /* as VillageSpot.needs_prop: he does not go there again */
     float stuck_s, gap_m;     /* so long no nearer than that to where he goes */
     bool shelters, runs;
     bool cape; /* of straw: he works on in the rain */
@@ -156,6 +158,7 @@ typedef struct { /* borrowed for a step */
     HerSigns her;
     const VillageWays *ways;
     const Village *village;
+    const bool *props_cut; /* for each of Village.props: a blade has cut it down; NULL: none */
     double calendar_day;
     const HeroWalk *walk; /* recorded, or NULL: they walk by formulas */
     float rain_mm_h;
@@ -164,6 +167,10 @@ typedef struct { /* borrowed for a step */
     double now_s;      /* on their clock */
     float dt_s;
 } VillagersAround;
+
+static inline bool villagers_miss(const VillagersAround *around, int32_t needs_prop) {
+    return needs_prop > 0 && around->props_cut && around->props_cut[needs_prop - 1];
+}
 
 void villagers_init(Villagers *v, uint32_t seed);
 /* False when there are VILLAGERS_MAX already or the pool is full. He walks his path; whoever is to
