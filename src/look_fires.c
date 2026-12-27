@@ -8,6 +8,7 @@
 #define LAMP_UP 1.1f         /* of the same: so high over the embers */
 #define LAMP_LEAST_UP_M 0.18f
 #define FED_BURSTS_S 0.6f
+#define LEAST_BURNS 0.02f /* below it no flame is left to be seen */
 #define SEEN_M 50.0f /* PERF: one farther off is only a lamp */
 
 int32_t look_fires_collect(LookScene *look, const LookFrom *from, int32_t lamps) {
@@ -30,13 +31,15 @@ int32_t look_fires_collect(LookScene *look, const LookFrom *from, int32_t lamps)
         if (vec3_len(vec3_sub(fire->at, look->about)) > SEEN_M) {
             continue;
         }
-        look_fires_add(fires, (LookFire){
-                                  .at = vec3_sub(fire->at, look->origin),
-                                  .wide_m = fire->wide_m,
-                                  .burns = fire->burns,
-                                  .steams = fire->hisses,
-                                  .bursts = (float)fire->fed_steps * SIM_DT_S < FED_BURSTS_S,
-                              });
+        if (fire->burns > LEAST_BURNS) {
+            look_fires_add(fires, (LookFire){
+                                      .at = vec3_sub(fire->at, look->origin),
+                                      .wide_m = fire->wide_m,
+                                      .burns = fire->burns,
+                                      .steams = fire->hisses,
+                                      .bursts = (float)fire->fed_steps * SIM_DT_S < FED_BURSTS_S,
+                                  });
+        }
         if (fire->up_m > 0) {
             fire_stand_add(&stands, vec3_sub(fire->at, look->origin), fire->wide_m, fire->up_m);
         }

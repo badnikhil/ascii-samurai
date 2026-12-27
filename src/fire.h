@@ -20,6 +20,8 @@ typedef struct {
     float burns;  /* 0 out .. 1 as high as it can; a new log flares above that */
     float hisses; /* 0..1: rain that turns to steam on it now */
     bool is_kept;      /* somebody lays on what it burns */
+    bool is_for_night; /* lit at dusk, put out in the morning (fires_tend) */
+    bool is_out;
     int32_t fed_steps; /* since the last log fell into it: that throws embers up */
 } Fire;
 
@@ -31,6 +33,8 @@ typedef struct { /* zeroed: none */
 /* Burning from now on, under the open sky. NULL: there are FIRES_MAX already. */
 Fire *fires_add(Fires *fires, Vec3 at, float wide_m);
 void fire_feed(Fire *fire); /* one log */
+/* Lights and puts out those for the night. at_once: the clock has jumped, nobody saw it happen. */
+void fires_tend(Fires *fires, float sun_z, bool at_once);
 void fires_step(Fires *fires, float rain_mm_h, float dt_s);
 uint32_t fires_hash(uint32_t hash, const Fires *fires); /* without any: `hash` itself */
 #endif

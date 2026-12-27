@@ -275,6 +275,7 @@ void sim_step(Sim *sim, const Input *in) {
     bamboo_snow_step(&sim->bamboo_snow, &sim->bamboo, &sim->snow,
                      clock_calendar_dt_s(&sim->clock) / (float)CLOCK_HOUR_S, SIM_DT_S);
     /* 12 fire */
+    fires_tend(&sim->fires, sim->sky.sun_dir.z, false);
     fires_step(&sim->fires, sim->rain.rate_mm_h, SIM_DT_S);
     /* 13 objects */
     sim_skim_step(sim);
@@ -287,6 +288,7 @@ void sim_step(Sim *sim, const Input *in) {
 void sim_set_calendar(Sim *sim, int32_t day_of_year, double day_s) {
     clock_set_calendar(&sim->clock, day_of_year, day_s);
     settle_weather(sim);
+    fires_tend(&sim->fires, sim->sky.sun_dir.z, true);
 }
 
 void sim_set_rain_pct(Sim *sim, int32_t rain_pct) {
