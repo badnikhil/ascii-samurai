@@ -68,7 +68,7 @@ void main() {
         } else {
             vNear = near;
             if (unit(hash_u(own ^ 5u)) < (of_grass ? 0.25 : 0.72) * vNear) { gl_Position = vec4(0.0, 0.0, 2.0, 1.0); return; }
-            float most_m = mix(0.042, 0.066, smoothstep(8.0, 60.0, float(uSpots))); // the more places burn the fewer signs has each: then larger ones
+            float most_m = mix(0.058, 0.066, smoothstep(8.0, 60.0, float(uSpots))); // the more places burn the fewer signs has each: then larger ones
             float size = max(of_grass ? min(0.012 + 0.030 * tall, most_m) : 0.030 + 0.022 * tall, (of_grass ? 3.5 : 6.5) * px_m) * mix(1.1, 0.8, h);
             half_m = vec2(0.6, 1.0) * size;
             vColour = vec4(colour * mix(0.45, 1.25, unit(hash_u(own))) * (of_grass ? 0.6 : 1.0), 0.85); // one sign covers the next, or they would add up to paint

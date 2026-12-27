@@ -30,17 +30,19 @@
 #define COOLS_S 4.0f       /* what is no longer warmed */
 #define BURNS_LEAST_S 2.5f /* the shortest turf; */
 #define BURNS_S_PER_M 6.0f /* tall grass longer */
-#define FLARES_UP_S 0.5f
+#define GROWS_S 1.4f /* small tongues first, slowly, then its flames shoot up */
 /* Its blades go up in tall flames; stalks and litter then burn on low, and still light what is
  * beside them. In shares of that time: */
-#define TALL_UNTIL 0.20f
+#define TALL_UNTIL 0.25f
 #define LOW_FROM 0.50f
 #define LOW 0.18f
 #define DIES_FROM 0.80f
 #define BLACK_AT 0.10f    /* the blades char at once, */
 #define GONE_AT 0.25f     /* and soon only stubble is left of them, */
 #define STUBBLE_CM 4.0f   /* too short to catch fire again: LEAST_FUEL_M */
-#define WARMS_FROM 0.15f /* flames of this height warm as well as any */
+#define FRONT_CELLS 18.0f /* with so many it burns as a front does; fewer have lower flames, */
+#define ALONE 0.35f       /* down to so much of its height */
+#define WARMS_FROM 0.02f /* flames of this height warm as well as any: the front keeps its pace */
 #define GLOWS_S 11.0f
 
 /* sparks that fly ahead of it and set the grass on fire where they come down */
@@ -55,8 +57,8 @@
 #define BYRAM_POWER 0.46f
 #define GRASS_KJ_PER_KG 18000
 #define GRASS_KG_PER_M3 0.5f /* half a kilogram on each square metre of tall grass */
-#define OIL_S 0.8f
-#define OIL_RISES_S 0.3f
+#define OIL_S 1.3f
+#define OIL_RISES_S 0.6f
 #define OIL_FLAME_M 1.0f
 /* The heat of flames goes with how much of the view they fill; the last as measured on her: */
 #define FELT_WITHIN_M 6.0f
@@ -97,6 +99,7 @@ static void catch_fire(GrassFire *fire, GroundCell cell, float fuel_m, float oil
 static void burn(GrassFire *fire, const GrassFireAround *around, GroundCell cell);
 static void blacken(GrassFire *fire, Grass *grass, GroundCell cell, float share);
 static void throw_spark(GrassFire *fire, const GrassFireAround *around, GroundCell from);
+static float oil_burns(const GrassFireCell *cell);
 static int32_t tuft_of(const Grass *grass, GroundCell cell, int32_t nth);
 static float fuel_m_at(const Grass *grass, GroundCell cell);
 static float readiness(const GrassFireAround *around, GroundCell cell, float fuel_m);
@@ -306,7 +309,7 @@ static void warm(GrassFire *fire, GroundCell cell, float per_s) {
 float grass_fire_flame_m(const GrassFireCell *cell, Vec2 wind_mps) {
     const float head_mps = STILL_MPS + PER_WIND * vec2_len(wind_mps);
     const float kw_per_m = GRASS_KJ_PER_KG * GRASS_KG_PER_M3 * cell->fuel_m * head_mps;
-    return cell->flames * (BYRAM_M * powf(kw_per_m, BYRAM_POWER) + OIL_FLAME_M * cell->oil);
+    return cell->grown * BYRAM_M * powf(kw_per_m, BYRAM_POWER) + OIL_FLAME_M * oil_burns(cell);
 }
 
 float grass_fire_felt(float seen_m2, float far_m) {
@@ -400,19 +403,25 @@ static void burn(GrassFire *fire, const GrassFireAround *around, GroundCell at) 
     const float share = cell->burns_s / (BURNS_LEAST_S + BURNS_S_PER_M * cell->fuel_m);
     const float dry = 1 - fire->soaked;
     const float high = lerpf(LOW, 1, smoothf(LOW_FROM, TALL_UNTIL, share));
-    cell->flames = high * fminf(cell->burns_s / FLARES_UP_S, 1) * smoothf(1, DIES_FROM, share) *
-                   dry * dry;
+    const float joined = clampf(sqrtf((float)fire->burning / FRONT_CELLS), ALONE, 1);
+    cell->grown = joined * high * smoothf(0, GROWS_S, cell->burns_s) *
+                  smoothf(1, DIES_FROM, share) * dry * dry;
     cell->oil = fmaxf(cell->oil - TICK_S / OIL_S, 0);
-    cell->flames = fmaxf(cell->flames, fminf(cell->burns_s / OIL_RISES_S, 1) * sqrtf(cell->oil));
-    const bool is_drowned = fire->soaked > 0 && cell->burns_s > FLARES_UP_S &&
+    cell->flames = fmaxf(cell->grown, oil_burns(cell));
+    const bool is_drowned = fire->soaked > 0 && cell->burns_s > GROWS_S &&
                             dry * dry < OUT_BELOW;
     if (share >= 1 || is_drowned) {
-        cell->burns_s = cell->flames = cell->heat = 0;
+        cell->burns_s = cell->grown = cell->flames = cell->heat = 0;
         return;
     }
     cell->glows = fmaxf(cell->glows, cell->flames);
     blacken(fire, around->grass, at, share);
     throw_spark(fire, around, at);
+}
+
+/* 0 .. 1 */
+static float oil_burns(const GrassFireCell *cell) {
+    return smoothf(0, OIL_RISES_S, cell->burns_s) * sqrtf(cell->oil);
 }
 
 /* Its blades burn down from their tips while the flames are tall. */

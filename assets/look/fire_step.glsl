@@ -14,7 +14,7 @@ uniform float uSpotSteams;
 uniform vec4 uSpotIs[GRASS_SPOTS / 2]; // two in each: how much it burns, how far from its middle flames stand
 vec2 spot_is(int spot) { return (spot & 1) == 0 ? uSpotIs[spot >> 1].xy : uSpotIs[spot >> 1].zw; }
 uniform int uSpots;
-const float FLAMES_OF_SPOT = 3500.0, SMOKE_OF_SPOT = 1000.0, EMBERS_OF_SPOT = 40.0; // so many places each may fill: a small fire is as dense as a large one
+const float FLAMES_OF_SPOT = 2000.0, SMOKE_OF_SPOT = 1000.0, EMBERS_OF_SPOT = 40.0; // so many places each may fill: a small fire is as dense as a large one
 uniform int uNewFrom; // from 0 on: only the fires from that one on burn, the others and the sparks wait
 const int SMOKES = 0, FLAMES = 1, EMBERS = 2, SPARKS = 3;
 const float DT = 1.0 / 60.0, G = 9.81, TAU = 6.2831853;
@@ -136,7 +136,7 @@ void main() {
             vec2 sways = tall * h * (0.10 * vec2(sin(wave + 1.9 * k), cos(0.8 * wave + 2.7 * k)) + 0.05 * vec2(sin(2.3 * wave + k), sin(2.7 * wave - k)));
             vec2 axis = fire.xy + stands * (1.0 - 0.75 * smoothstep(0.0, 0.8, h)) + lean * (at.z - fire.z) + sways;
             // each keeps its own place beside the axis, or a tongue would be a rope of signs
-            if (of_grass) axis += (vec2(unit(hash_u(own ^ 1u)), unit(hash_u(own ^ 2u))) - 0.5) * mix(0.22, 0.07, h) + 0.5 * sways;
+            if (of_grass) axis += (vec2(unit(hash_u(own ^ 1u)), unit(hash_u(own ^ 2u))) - 0.5) * mix(0.20, 0.05, h) + 1.3 * sways; // straight ones look like sand that is poured
             goes = vec3(mix(goes.xy, (axis - at.xy) * mix(1.5, 7.0, h) + lean * up, 0.22), up);
             at += goes * DT;
             left -= DT * up / (1.05 * tall);

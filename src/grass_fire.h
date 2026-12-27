@@ -32,7 +32,8 @@ typedef struct {
     float heat;    /* 0 .. 1: then it catches */
     float burns_s; /* since it caught; 0: it does not burn */
     float fuel_m;  /* how high its grass stood then, times the share of the ground it covered */
-    float flames;  /* 0 .. 1 */
+    float grown;   /* 0 .. 1: the flames of its grass, against the tallest of such grass */
+    float flames;  /* 0 .. 1: how much it burns, with the oil on it */
     float oil;     /* 1 .. 0: what was splashed on it burns off, at once and high */
     float glows;   /* 0 .. 1: embers on the ground, for some seconds after the flames too */
 } GrassFireCell;
