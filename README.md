@@ -258,6 +258,9 @@ and `assets/look/village.glsl` writes the letters on them. The flat views show i
 
 A small still thing (the bench, the cart, a bucket) is one row of the table in `src/village_props.c` and one function for
 its shape beside it. From the row it is placed, drawn, solid and kept free of trees; nothing else has to be edited.
+With `wood` in its row her blade cuts it (`src/wood.h`): the signboard beside the torii and the bench. `src/wood_split.c`
+parts its boards and beams by the plane the edge went through, `src/wood_fall.c` lets the pieces fall, tumble and lie.
+To see it: `./play village`, walk up to the signboard with W, J; or `./game --take signboard`.
 
 ### What the ground looks like
 

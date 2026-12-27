@@ -2,6 +2,7 @@
  * the well, and the torii over the way to the shrine; small things are in village_props.c */
 #include <math.h>
 
+#include "hash.h"
 #include "village_faces.h"
 
 #define ROW_M 0.78f /* from one row of vegetables to the next */
@@ -48,8 +49,9 @@ void yard_add_faces(VillageLook *look, const Village *village, const Terrain *te
         add_well(&site);
     }
     for (int32_t i = 0; i < village->prop_count; i++) {
-        stand_at(&site, village->props[i].plot);
-        village->props[i].what->add_faces(&site);
+        look->prop_faces[i] = look->face_count - look->cut_count;
+        prop_add_faces(look, &village->props[i], terrain);
+        look->prop_faces[i + 1] = look->face_count - look->cut_count;
     }
     if (village->has_torii) {
         stand_at(&site, village->torii);
@@ -60,6 +62,16 @@ void yard_add_faces(VillageLook *look, const Village *village, const Terrain *te
         stand_at(&site, (Plot){ post->foot_m, { 0, 0 }, post->arm_rad });
         add_lantern_post(&site);
     }
+}
+
+void prop_add_faces(VillageLook *look, const PlacedProp *prop, const Terrain *terrain) {
+    const Vec2 at_cm = vec2_scale(prop->plot.at_m, 100);
+    Site3 site = { .look = look,
+                   .terrain = terrain,
+                   .seed = hash2_u32((int32_t)at_cm.x, (int32_t)at_cm.y, 0x7072u),
+                   .first_face = look->face_count };
+    stand_at(&site, prop->plot);
+    prop->what->add_faces(&site);
 }
 
 /* heights are from the ground under its middle on */

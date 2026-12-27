@@ -295,7 +295,7 @@ static void add_props(Site *site) {
         const VillageProp *what = &VILLAGE_PROPS[i];
         Plot plot = { .half_m = what->half_m, .turn_rad = what->turn_rad };
         if (find_prop_place(site, what, &plot)) {
-            village->props[village->prop_count++] = (PlacedProp){ what, plot };
+            village->props[village->prop_count++] = (PlacedProp){ .what = what, .plot = plot };
         }
     }
 }

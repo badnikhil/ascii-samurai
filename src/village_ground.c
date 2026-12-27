@@ -27,7 +27,7 @@
 #define BARE_ROUND_WAY_M 1.1f
 
 static void add_house(const House *house, Colliders *colliders);
-static void add_prop(const PlacedProp *prop, const Terrain *t, Colliders *colliders);
+static void add_prop(PlacedProp *prop, const Terrain *t, Colliders *colliders);
 static void add_torii(const Plot *torii, const Terrain *t, Colliders *colliders);
 static void add_parts(const House *house, const Terrain *t, Colliders *colliders);
 static void add_row(Vec2 from, Vec2 to, Shape post,
@@ -35,6 +35,8 @@ static void add_row(Vec2 from, Vec2 to, Shape post,
 static void add_close_row(const Plot *plot, const Vec2 ends[2], Shape post,
                     const SurfaceProps *surface, Colliders *colliders);
 static void add_line(Vec2 from, Vec2 to, const Shape *like, const Terrain *t, Colliders *colliders);
+static void add_post(Vec2 at, const Shape *like, const SurfaceProps *surface, const Terrain *t,
+                     Colliders *colliders);
 static void add_fence(Village *village, const Plot *plot, Vec2 from, Vec2 to);
 static bool is_bare(const Village *village, Vec2 at);
 
@@ -169,13 +171,25 @@ void village_add_colliders(Village *village, const Terrain *t, Colliders *collid
     village->end_collider = colliders->id_end;
 }
 
-/* posts in a row, as thick as it is wide; one post when it is as long as wide */
-static void add_prop(const PlacedProp *prop, const Terrain *t, Colliders *colliders) {
+/* Posts in a row, as thick as it is wide; one post when it is as long as wide. Of wood they stand
+ * side by side: a blade finds no gap. */
+static void add_prop(PlacedProp *prop, const Terrain *t, Colliders *colliders) {
     const Plot *plot = &prop->plot;
     const Shape post = shape_post((Vec3){ 0, 0, 0 }, plot->half_m.y, prop->what->tall_m);
     const float end = plot->half_m.x - plot->half_m.y;
-    add_line(plot_to_world(plot, (Vec2){ -end, 0 }), plot_to_world(plot, (Vec2){ end, 0 }), &post,
-             t, colliders);
+    const Vec2 from = plot_to_world(plot, (Vec2){ -end, 0 });
+    const Vec2 to = plot_to_world(plot, (Vec2){ end, 0 });
+    prop->first_collider = colliders->id_end;
+    if (prop->what->wood > 0) {
+        const SurfaceProps surface = surface_of_boards(prop->what->wood);
+        const int32_t steps = (int32_t)ceilf(end / plot->half_m.y);
+        for (int32_t i = 0; i <= steps; i++) {
+            add_post(vec2_lerp(from, to, (float)i / (float)steps), &post, &surface, t, colliders);
+        }
+    } else {
+        add_line(from, to, &post, t, colliders);
+    }
+    prop->end_collider = colliders->id_end;
 }
 
 static void add_torii(const Plot *torii, const Terrain *t, Colliders *colliders) {
@@ -331,13 +345,19 @@ static void add_line(Vec2 from, Vec2 to, const Shape *like, const Terrain *t,
                      Colliders *colliders) {
     const int32_t steps = (int32_t)ceilf(vec2_len(vec2_sub(to, from)) / FENCE_STEP_M);
     for (int32_t i = 0; i <= steps; i++) {
-        Shape post = *like;
-        post.at = steps ? vec2_lerp(from, to, (float)i / (float)steps) : from;
-        const float ground_m = terrain_height(t, post.at.x, post.at.y);
-        post.z0 = ground_m - INTO_GROUND_M;
-        post.z1 = ground_m + like->z1;
-        colliders_add_prop(colliders, &post, &SURFACE_HARD_SOIL);
+        add_post(steps ? vec2_lerp(from, to, (float)i / (float)steps) : from, like,
+                 &SURFACE_HARD_SOIL, t, colliders);
     }
+}
+
+static void add_post(Vec2 at, const Shape *like, const SurfaceProps *surface, const Terrain *t,
+                     Colliders *colliders) {
+    const float ground_m = terrain_height(t, at.x, at.y);
+    Shape post = *like;
+    post.at = at;
+    post.z0 = ground_m - INTO_GROUND_M;
+    post.z1 = ground_m + like->z1;
+    colliders_add_prop(colliders, &post, surface);
 }
 
 void village_clear_grass(const Village *village, Grass *grass) {

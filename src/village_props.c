@@ -34,7 +34,8 @@ const VillageProp VILLAGE_PROPS[] = {
       .tall_m = 0.44f,
       .place = NEAR_THE_WELL,
       .free_m = 1.0f,
-      .is_seat = true },
+      .is_seat = true,
+      .wood = 0.14f },
     { .name = "cart",
       .add_faces = add_cart,
       .half_m = { 1.25f, 0.48f },
@@ -47,7 +48,8 @@ const VillageProp VILLAGE_PROPS[] = {
       .tall_m = 1.75f,
       .place = BY_THE_GATE,
       .at_m = { -1.7f, -1.9f },
-      .turn_rad = 0.35f },
+      .turn_rad = 0.35f,
+      .wood = 0.33f },
 };
 const int32_t VILLAGE_PROP_COUNT = sizeof VILLAGE_PROPS / sizeof VILLAGE_PROPS[0];
 _Static_assert(sizeof VILLAGE_PROPS / sizeof VILLAGE_PROPS[0] <= VILLAGE_PROPS_MAX,
@@ -78,12 +80,16 @@ static void add_bucket(Site3 *site) {
 static void add_bench(Site3 *site) {
     const Vec2 half = site->plot.half_m;
     const float up = 0.42f; /* solid up to 2 cm over it, see its row */
-    add_box(site, (Vec3){ -half.x, -half.y, up - 0.06f }, (Vec3){ half.x, half.y, up },
-            FACE_BOARDS);
+    add_board(site,
+              (Vec3[4]){ { -half.x, half.y, up },
+                         { half.x, half.y, up },
+                         { -half.x, -half.y, up },
+                         { half.x, -half.y, up } },
+              0.06f, FACE_BOARDS);
     for (int32_t i = 0; i < 4; i++) {
         const float x = (i & 1 ? 1.0f : -1.0f) * (half.x - 0.14f);
         const float y = (i & 2 ? 1.0f : -1.0f) * (half.y - 0.05f);
-        add_beam(site, (Vec3){ x, y, up - 0.05f }, (Vec3){ x, y, ground_at(site, x, y) - 0.1f },
+        add_beam(site, (Vec3){ x, y, up - 0.05f }, (Vec3){ x, y, ground_at(site, x, y) - 0.01f },
                  0.035f, FACE_WOOD);
     }
 }
@@ -129,16 +135,22 @@ static void add_signboard(Site3 *site) {
     const float half = 0.55f, low = 0.75f, top = 1.45f, ridge = 1.80f, eave = 1.55f, out = 0.26f;
     for (int32_t s = -1; s <= 1; s += 2) {
         const float x = (float)s * half;
-        add_beam(site, (Vec3){ x, 0, ground_at(site, x, 0) - 0.2f }, (Vec3){ x, 0, ridge }, 0.045f,
+        add_beam(site, (Vec3){ x, 0, ground_at(site, x, 0) - 0.3f }, (Vec3){ x, 0, ridge }, 0.045f,
                  FACE_WOOD);
-        add_face(site,
-                 (Vec3[4]){ { -half - 0.15f, 0, ridge },
-                            { half + 0.15f, 0, ridge },
-                            { -half - 0.15f, (float)s * out, eave },
-                            { half + 0.15f, (float)s * out, eave } },
-                 FACE_BOARDS);
+        const float left = (float)s * (half + 0.15f); /* as seen from that side */
+        add_board(site,
+                  (Vec3[4]){ { left, 0, ridge },
+                             { -left, 0, ridge },
+                             { left, (float)s * out, eave },
+                             { -left, (float)s * out, eave } },
+                  0.02f, FACE_BOARDS);
     }
-    add_box(site, (Vec3){ -half, -0.02f, low }, (Vec3){ half, 0.02f, top }, FACE_BOARDS);
+    add_board(site,
+              (Vec3[4]){ { -half, -0.02f, top },
+                         { half, -0.02f, top },
+                         { -half, -0.02f, low },
+                         { half, -0.02f, low } },
+              0.04f, FACE_BOARDS);
     /* paper with the crest of the village, hung head down: upright its three leaves make a skull */
     const float left = -0.32f, right = 0.32f, front = -0.04f;
     const float foot = low + 0.06f, head = top - 0.06f;

@@ -27,12 +27,14 @@
 #include "sword_sounds.h"
 #include "thunder.h"
 #include "whet_sounds.h"
+#include "wood_sounds.h"
 
 typedef struct {
     Footsteps steps;
     SwordSounds sword;
     StoneSounds stones;
     BambooSounds bamboo;
+    WoodSounds wood;
     SkimSounds skim;
     BanditSounds bandits;
     DeerSounds deer;

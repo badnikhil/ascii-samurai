@@ -1,7 +1,7 @@
 // The village: flat faces of wood, thatch, paper and stone. A letter belongs to its place on its face; on every
 // face they are counted so that whole ones fit. Farther away one letter stands where four stood.
 const int DARK = 0, TIMBER = 1, BOARDS = 2, THATCH = 3, THATCH_END = 4, BUNDLE = 5, PLASTER = 6, PAPER = 7, DOOR = 8;
-const int TILE = 9, BLOCK = 10, SOIL = 11, LEAF = 12, FISH = 13, RED = 14, CANE = 15, WHITE = 16, LOGS = 17, STEP = 18, ON_RIBS = 19; // as FaceStuff
+const int TILE = 9, BLOCK = 10, SOIL = 11, LEAF = 12, FISH = 13, RED = 14, CANE = 15, WHITE = 16, LOGS = 17, STEP = 18, ON_RIBS = 19, FRESH = 20; // as FaceStuff
 #ifdef VERTEX
 layout(location = 0) in vec3 aAboveLeft;
 layout(location = 1) in vec3 aAboveRight;
@@ -10,6 +10,8 @@ layout(location = 3) in vec3 aBelowRight;
 layout(location = 4) in uvec2 aCount; // letters across and down at the usual distance
 layout(location = 5) in uvec3 aKind;  // stuff, glow, 1 + the lamp behind it
 layout(location = 6) in uint aSeed;
+layout(location = 7) in vec4 aAbovePart; // of a face that was cut: where its corners are now, two each,
+layout(location = 8) in vec4 aBelowPart; // 0..1 across and down; the letters stay where they were
 uniform vec3 uFrom; // the middle of the village
 uniform int uPass;  // 0 the picture, 1 + n shadow map n
 out vec3 vPos;
@@ -34,7 +36,8 @@ void main() {
     vDown = normalize(down);
     vNormal = normalize(cross(vDown, vAcross));
     vec3 left = dot(above, above) > dot(below, below) ? corner[0] : corner[2]; // the end of the longer edge
-    vec3 at = corner[WHICH[gl_VertexID % 6]];
+    vec2 part[4] = vec2[](aAbovePart.xy, aAbovePart.zw, aBelowPart.xy, aBelowPart.zw), share = part[WHICH[gl_VertexID % 6]];
+    vec3 at = mix(mix(corner[0], corner[1], share.x), mix(corner[2], corner[3], share.x), share.y);
     vAt = vec2(dot(at - left, vAcross), dot(at - corner[0], vDown));
     vSize = vec2(max(length(above), length(below)), length(down));
     vCount = vec2(aCount);
@@ -67,6 +70,7 @@ uniform int uPass;
 out vec4 outColour;
 // the materials of the house in the lane (MADE_OF in things.glsl), so that all houses are of one country
 const vec3 WOOD_IS = vec3(0.50, 0.33, 0.20), BEAM_IS = vec3(0.24, 0.17, 0.14), PLASTER_IS = vec3(0.86, 0.82, 0.74), TILE_IS = vec3(0.24, 0.30, 0.46);
+const vec3 FRESH_IS = vec3(0.95, 0.76, 0.48); // wood that was cut just now
 const vec3 STRAW_IS = vec3(0.78, 0.54, 0.19), STONE_IS = vec3(0.42, 0.43, 0.48), RED_IS = vec3(0.62, 0.07, 0.05), BAMBOO_IS = vec3(0.42, 0.53, 0.14);
 const vec3 SHOJI_IS = vec3(0.92, 0.88, 0.76), SHOJI_DARK = vec3(0.95, 0.27, 0.045), SHOJI_HOT = vec3(1.60, 0.92, 0.38); // by day; lit from behind
 const vec3 NIGHT_BODY = vec3(0.0009, 0.0010, 0.0018);
@@ -112,6 +116,7 @@ Letter letter_of(vec2 cell, vec2 count, vec2 at_m, uint seed) {
     if (vStuff == PLASTER) return Letter(eight_of(LIME, seed), PLASTER_IS, 0.75 * uneven);
     if (vStuff == TILE) return vSize.y - at_m.y < 0.17 ? Letter(16.0, TILE_IS, 1.5) : Letter(53.0, TILE_IS, uneven); // 0 at the eaves, U
     if (vStuff == BLOCK) return is_edge && abs(vNormal.z) > 0.7 ? Letter(29.0, STONE_IS, 1.5) : Letter(eight_of(WORN, seed), STONE_IS, mix(0.45, 1.0, other * other));
+    if (vStuff == FRESH) return Letter(eight_of(BEAMS, seed), FRESH_IS, 2.0 * uneven);
     if (vStuff == SOIL) return Letter(eight_of(CLODS, seed), vec3(0.46, 0.27, 0.14), mix(0.45, 1.0, other));
     if (vStuff == LOGS) return Letter(one_of(LOG_ENDS, seed), WOOD_IS, 1.2 * uneven);
     if (vStuff == RED) return Letter(is_long ? 29.0 : (seed & 3u) == 0u ? 40.0 : 92.0, RED_IS, 1.35 * uneven);
@@ -261,6 +266,7 @@ void main() {
     }
     // closed: the thing itself, dark, light above and darker at its sides
     vec3 body = letter.colour * stage * mix(0.042, 0.022, lit_rgb.w) * mix(0.55, 1.0, abs(normal.z));
+    if (vStuff == FRESH) body = letter.colour * stage * 0.20;
     if (vStuff == FISH) body = letter.colour * stage * 0.10; // pale: it is told from the grass by its form
     outColour = vec4(mix(max(body, NIGHT_BODY), seen, ink) * world_left(), 1.0);
 }

@@ -10,6 +10,8 @@ typedef struct Site3 { /* where something is built, and out of what its letters 
     Plot plot;    /* x and y of all places are along its axes */
     float base_m; /* z = 0, metres in the world */
     uint32_t seed;
+    int32_t first_face;    /* the letters of a face go by its number from there on */
+    uint8_t solid, solids; /* the board or beam that is being built, 0: none; the last one */
 } Site3;
 
 /* corners: above left, above right, below left, below right, as seen from outside */
@@ -18,6 +20,8 @@ void add_face(Site3 *site, const Vec3 corners[4], FaceStuff stuff);
 VillageFace *add_face_lit(Site3 *site, const Vec3 corners[4], FaceStuff stuff, float glow);
 /* four sides and the top, between any two opposite corners */
 void add_box(Site3 *site, Vec3 a_corner, Vec3 b_corner, FaceStuff stuff);
+/* a board closed on all six sides: its broad face, and how thick it is behind that */
+void add_board(Site3 *site, const Vec3 corners[4], float thick_m, FaceStuff stuff);
 /* a square beam between two points, with its ends */
 void add_beam(Site3 *site, Vec3 from, Vec3 to, float half_m, FaceStuff stuff);
 /* a round post of eight sides that gets thinner upwards */
@@ -29,7 +33,11 @@ float ground_at(const Site3 *site, float x, float y);
 /* the next number by chance, 0..1, the same for the same site every time */
 float any_of(Site3 *site);
 
+/* how many letters it takes, from its corners and its stuff */
+void face_count_letters(VillageFace *face);
+
 /* one kind of thing each */
+void prop_add_faces(VillageLook *look, const PlacedProp *prop, const Terrain *terrain);
 void house_add_faces(VillageLook *look, const House *house, const Terrain *terrain);
 void yard_add_faces(VillageLook *look, const Village *village, const Terrain *terrain);
 #endif

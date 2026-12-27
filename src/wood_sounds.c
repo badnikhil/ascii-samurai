@@ -1,0 +1,48 @@
+#include "wood_sounds.h"
+
+#include "hash.h"
+#include "struck.h"
+
+#define CUT_TABLE_J 50.0f
+#define THUD_TABLE_NS 12.0f /* half of a signboard that comes down */
+
+/* All levels TASTE: no measurements were found. Dry wood on soil: the soil takes the blow, dull and
+ * short, and the board itself knocks. */
+/* clang-format off */
+static const StruckSound
+    CRACK = {   0, 0.010f,  0, 0.000f, 0.008f, 74, { 1500, 8000, 48000 } }, /* the fibres */
+    CHOP  = { 310, 0.045f, 68, 0.001f, 0.025f, 66, {  300, 2600, 48000 } }, /* the board */
+    SOIL  = {  85, 0.070f, 68, 0.003f, 0.050f, 66, {  100,  800, 48000 } },
+    KNOCK = { 240, 0.050f, 64, 0.001f, 0.015f, 60, {  250, 2200, 48000 } };
+/* clang-format on */
+
+static void add(WoodSounds *sounds, const StruckSound *sound, const WoodKnock *knock,
+                float hardness, const Ears *ears, SoundStep *out);
+
+void wood_sounds_init(WoodSounds *sounds, const Sim *sim) {
+    *sounds = (WoodSounds){ .heard = sim->wood.knocked };
+    rng_seed(&sounds->rng, hash_u32(sim_seed(sim) + 8));
+}
+
+void wood_sounds_hear(WoodSounds *sounds, const Sim *sim, const Ears *ears, SoundStep *out) {
+    const Wood *wood = &sim->wood;
+    if (wood->knocked - sounds->heard > WOOD_KNOCKS) {
+        sounds->heard = wood->knocked - WOOD_KNOCKS;
+    }
+    for (; sounds->heard != wood->knocked; sounds->heard++) {
+        const WoodKnock *knock = &wood->knocks[sounds->heard % WOOD_KNOCKS];
+        const bool is_cut = knock->kind == WOOD_CUT;
+        const float hardness = knock->hard / (is_cut ? CUT_TABLE_J : THUD_TABLE_NS);
+        add(sounds, is_cut ? &CRACK : &SOIL, knock, hardness, ears, out);
+        add(sounds, is_cut ? &CHOP : &KNOCK, knock, hardness, ears, out);
+    }
+}
+
+static void add(WoodSounds *sounds, const StruckSound *sound, const WoodKnock *knock,
+                float hardness, const Ears *ears, SoundStep *out) {
+    SoundStrike *strike = sound_step_add(out);
+    if (strike) {
+        *strike = struck(&sounds->rng, sound, fminf(hardness, 4));
+        ears_place(ears, knock->at_m, strike);
+    }
+}

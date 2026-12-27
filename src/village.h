@@ -112,6 +112,9 @@ typedef struct { /* a small still thing: a row of VILLAGE_PROPS in village_props
     float turn_rad; /* against what it stands by */
     float free_m;   /* no house, plot or rack comes nearer; at 0 they only do not stand on it */
     bool is_seat;   /* two villagers can sit on it, looking out at its front (-y) */
+    float wood;     /* a blade cuts it: so much of what is solid is wood, 0..1; 0: it stops the
+                       blade. Its shape is closed boards and beams (add_board, add_beam), and what
+                       stands fast goes at least WOOD_FAST_M into the ground (wood.h) */
 } VillageProp;
 extern const VillageProp VILLAGE_PROPS[];
 extern const int32_t VILLAGE_PROP_COUNT;
@@ -119,6 +122,7 @@ extern const int32_t VILLAGE_PROP_COUNT;
 typedef struct {
     const VillageProp *what;
     Plot plot;
+    ColliderId first_collider, end_collider;
 } PlacedProp;
 
 typedef struct {
