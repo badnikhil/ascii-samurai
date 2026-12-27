@@ -10,7 +10,6 @@
 #define FROM_WAY_M 1.35f  /* from the middle of the path to the foot; the lantern hangs nearer */
 #define KEEPS_OFF_M 1.15f /* from the middle of any path */
 #define FREE_M 0.55f
-#define ARM_M 0.50f /* as add_lantern_post in village_yard.c */
 
 static bool may_stand(const Village *village, MappedLand land, const Colliders *colliders, Vec2 at);
 static float way_gap_m(const Biomes *map, Vec2 at);
@@ -37,20 +36,34 @@ void village_posts_place(Village *village, MappedLand land, Colliders *colliders
                 if (far_m > least_m && far_m < best_m && (is_inside || !by_gate) &&
                     may_stand(village, land, colliders, at)) {
                     best_m = far_m;
-                    best = (LanternPost){ at, atan2f(-out.y, -out.x) };
+                    best = (LanternPost){ .foot_m = at, .arm_rad = atan2f(-out.y, -out.x) };
                 }
             }
         }
         if (best_m >= TO_MIDDLE_M) {
             return;
         }
-        village->posts[village->post_count++] = best;
-        const Vec2 foot = best.foot_m;
-        const Shape pole =
-            shape_post((Vec3){ foot.x, foot.y, terrain_height(land.terrain, foot.x, foot.y) },
-                       VILLAGE_POST_HALF_M, VILLAGE_POST_UP_M);
-        colliders_add(colliders, &pole, &SURFACE_WOOD);
+        village_post_stand(village, best, land.terrain, colliders);
     }
+}
+
+void village_post_stand(Village *village, LanternPost post, const Terrain *terrain,
+                        Colliders *colliders) {
+    const VillageProp *what = &VILLAGE_LANTERN_POST;
+    const Vec2 foot = post.foot_m;
+    PlacedProp *prop = village->post_count < VILLAGE_POSTS_MAX
+                           ? village_add_prop(village, what, &(Plot){ foot, what->half_m, post.arm_rad })
+                           : NULL;
+    if (!prop) {
+        return;
+    }
+    const Shape pole = shape_post((Vec3){ foot.x, foot.y, terrain_height(terrain, foot.x, foot.y) },
+                                  VILLAGE_POST_HALF_M, VILLAGE_POST_UP_M);
+    const SurfaceProps wood = surface_of_timber(&what->timber);
+    prop->first_collider = colliders_add(colliders, &pole, &wood);
+    prop->end_collider = prop->first_collider + 1;
+    post.prop = (int32_t)(prop - village->props);
+    village->posts[village->post_count++] = post;
 }
 
 static bool may_stand(const Village *village, MappedLand land, const Colliders *colliders, Vec2 at) {
@@ -90,5 +103,5 @@ static float way_gap_m(const Biomes *map, Vec2 at) {
 
 Vec2 village_post_lamp_m(const LanternPost *post) {
     const Plot arm = { post->foot_m, { 0, 0 }, post->arm_rad };
-    return plot_to_world(&arm, (Vec2){ ARM_M, 0 });
+    return plot_to_world(&arm, (Vec2){ VILLAGE_POST_ARM_M, 0 });
 }

@@ -1,5 +1,5 @@
-/* How a piece of wood falls: one stiff body whose corners meet the ground, solid things, her, and
- * the pieces that do not move; and whose sides meet the corners of those. */
+/* How a piece of wood falls: one stiff body whose corners meet the ground, solid things, her and the
+ * other pieces; and whose sides meet the corners of those. */
 #include <math.h>
 
 #include "bodies.h"
@@ -33,13 +33,22 @@
 typedef struct { /* what a piece can meet in this step, from Wood.origin */
     Shape shapes[SHAPES_MAX];
     int32_t shape_count;
-    const WoodPiece *pieces[WOOD_PIECES_MAX];
+    WoodPiece *pieces[WOOD_PIECES_MAX];
     int32_t piece_count;
 } Near;
 
+typedef struct {
+    Vec3 at, normal; /* the way the piece is pushed */
+    float depth_m;
+    const SurfaceProps *on;
+    WoodPiece *other; /* it falls too and gives way; NULL: what is met stands or lies */
+} Meeting;
+
 typedef struct { /* a corner on something */
     Vec3 arm;         /* from the middle of the piece */
-    Vec3 normal;      /* the way the piece is pushed */
+    Vec3 normal;      /* as in Meeting */
+    WoodPiece *other; /* as in Meeting, */
+    Vec3 other_arm;   /* and from its middle */
     float per_ns;     /* how much an impulse along the normal changes the speed there, 1/kg */
     float leaves_mps; /* so fast it shall part */
     float pushed_ns;
@@ -57,8 +66,8 @@ typedef struct {
     bool met_wood;
 } Falling;
 
-static void find_near(const Wood *wood, const WoodPiece *piece, const WoodAround *around,
-                      Near *near);
+static void find_near(Wood *wood, const WoodPiece *piece, const WoodAround *around, Near *near);
+static bool stands(const WoodPiece *piece);
 static bool is_a_block(const Wood *wood, ColliderId id);
 static void short_step(Falling *of, const Wood *wood, const WoodAround *around, const Near *near,
                        float dt_s);
@@ -66,11 +75,11 @@ static void touch_ground(Falling *of, const Wood *wood, const Terrain *terrain, 
 static void touch_shapes(Falling *of, const Near *near, float dt_s);
 static void touch_pieces(Falling *of, const Near *near, float dt_s);
 static float depth_in(const WoodPiece *piece, Vec3 at, Vec3 *out_normal);
-static void add_touch(Falling *of, Vec3 at, Vec3 normal, float depth_m, const SurfaceProps *on,
-                      float dt_s);
+static void add_touch(Falling *of, const Meeting *met, float dt_s);
 static void shudder(WoodPiece *piece, float dt_s);
 static void hold(Falling *of, Touch *touch);
-static void give(Falling *of, Vec3 arm, Vec3 impulse_ns);
+static void give(Falling *of, const Touch *touch, Vec3 impulse_ns);
+static void push(WoodPiece *piece, Vec3 impulse_ns, Vec3 turns);
 static Vec3 spin_of(const WoodPiece *piece, Vec3 momentum);
 static void turn(BodyAxes *axes, Vec3 by);
 static void end(Falling *of, Wood *wood, const WoodAround *around);
@@ -83,7 +92,7 @@ void wood_fall_step(Wood *wood, const WoodAround *around, float dt_s) {
         if (piece->is_fast) {
             shudder(piece, dt_s);
         }
-        if (piece->is_fast || piece->is_asleep) {
+        if (stands(piece)) {
             continue;
         }
         Near near;
@@ -107,8 +116,7 @@ static void shudder(WoodPiece *piece, float dt_s) {
     piece->tilts = vec3_add(piece->tilts, vec3_scale(piece->tilt_rate, dt_s));
 }
 
-static void find_near(const Wood *wood, const WoodPiece *piece, const WoodAround *around,
-                      Near *near) {
+static void find_near(Wood *wood, const WoodPiece *piece, const WoodAround *around, Near *near) {
     near->shape_count = near->piece_count = 0;
     const Vec2 at = { wood->origin.x + piece->at.x, wood->origin.y + piece->at.y };
     ColliderId ids[SHAPES_MAX];
@@ -129,12 +137,17 @@ static void find_near(const Wood *wood, const WoodPiece *piece, const WoodAround
         shape->z1 -= wood->origin.z;
     }
     for (int32_t i = 0; i < wood_count(wood); i++) {
-        const WoodPiece *other = &wood->pieces[i];
-        if (other != piece && (other->is_fast || other->is_asleep) &&
+        WoodPiece *other = &wood->pieces[i];
+        /* two that both fall meet once: in the turn of the later one */
+        if (other != piece && (stands(other) || other < piece) &&
             vec3_len(vec3_sub(other->at, piece->at)) < other->reach_m + piece->reach_m) {
             near->pieces[near->piece_count++] = other;
         }
     }
+}
+
+static bool stands(const WoodPiece *piece) {
+    return piece->is_fast || piece->is_asleep;
 }
 
 static bool is_a_block(const Wood *wood, ColliderId id) {
@@ -177,7 +190,7 @@ static void touch_ground(Falling *of, const Wood *wood, const Terrain *terrain, 
             terrain_sample(terrain, wood->origin.x + at.x, wood->origin.y + at.y);
         const Vec3 up = vec3_norm((Vec3){ -land.slope_x, -land.slope_y, 1 });
         const float over_m = at.z - (float)(land.height_m - (double)wood->origin.z);
-        add_touch(of, at, up, -over_m * up.z, &SURFACE_SHORT_GRASS, dt_s);
+        add_touch(of, &(Meeting){ at, up, -over_m * up.z, &SURFACE_SHORT_GRASS, NULL }, dt_s);
     }
 }
 
@@ -187,7 +200,8 @@ static void touch_shapes(Falling *of, const Near *near, float dt_s) {
             const Vec3 at = wood_from_piece(of->piece, of->piece->corners[i]);
             const ShapeGap gap = shape_gap(&near->shapes[s], at);
             if (gap.gap_m > -DEEPEST_M) {
-                add_touch(of, at, gap.normal, -gap.gap_m, &SURFACE_HARD_SOIL, dt_s);
+                add_touch(of, &(Meeting){ at, gap.normal, -gap.gap_m, &SURFACE_HARD_SOIL, NULL },
+                          dt_s);
             }
         }
     }
@@ -196,19 +210,21 @@ static void touch_shapes(Falling *of, const Near *near, float dt_s) {
 /* corners in sides, both ways. ponytail: two edges that cross pass through each other */
 static void touch_pieces(Falling *of, const Near *near, float dt_s) {
     const WoodPiece *piece = of->piece;
-    Vec3 normal;
+    Vec3 normal = { 0, 0, 1 };
     for (int32_t n = 0; n < near->piece_count; n++) {
         const WoodPiece *other = near->pieces[n];
+        Meeting met = { .on = &SURFACE_WOOD, .other = stands(other) ? NULL : near->pieces[n] };
         for (int32_t i = 0; i < piece->corner_count; i++) {
-            const Vec3 at = wood_from_piece(piece, piece->corners[i]);
-            const float depth_m = depth_in(other, wood_to_piece(other, at), &normal);
-            add_touch(of, at, body_axes_vector(&other->axes, normal), depth_m, &SURFACE_WOOD, dt_s);
+            met.at = wood_from_piece(piece, piece->corners[i]);
+            met.depth_m = depth_in(other, wood_to_piece(other, met.at), &normal);
+            met.normal = body_axes_vector(&other->axes, normal);
+            add_touch(of, &met, dt_s);
         }
         for (int32_t i = 0; i < other->corner_count; i++) {
-            const Vec3 at = wood_from_piece(other, other->corners[i]);
-            const float depth_m = depth_in(piece, wood_to_piece(piece, at), &normal);
-            add_touch(of, at, vec3_scale(body_axes_vector(&piece->axes, normal), -1), depth_m,
-                      &SURFACE_WOOD, dt_s);
+            met.at = wood_from_piece(other, other->corners[i]);
+            met.depth_m = depth_in(piece, wood_to_piece(piece, met.at), &normal);
+            met.normal = vec3_scale(body_axes_vector(&piece->axes, normal), -1);
+            add_touch(of, &met, dt_s);
         }
     }
 }
@@ -242,8 +258,15 @@ static float depth_in(const WoodPiece *piece, Vec3 at, Vec3 *out_normal) {
     return deepest_m;
 }
 
-static Vec3 speed_at(const Falling *of, Vec3 arm) {
-    return vec3_add(of->piece->vel_mps, vec3_cross(of->spin, arm));
+/* against what it touches */
+static Vec3 speed_at(const Falling *of, const Touch *touch) {
+    const Vec3 speed = vec3_add(of->piece->vel_mps, vec3_cross(of->spin, touch->arm));
+    const WoodPiece *other = touch->other;
+    if (!other) {
+        return speed;
+    }
+    const Vec3 turns = vec3_cross(spin_of(other, other->momentum), touch->other_arm);
+    return vec3_sub(speed, vec3_add(other->vel_mps, turns));
 }
 
 static float per_ns_along(const WoodPiece *piece, Vec3 arm, Vec3 way) {
@@ -251,51 +274,70 @@ static float per_ns_along(const WoodPiece *piece, Vec3 arm, Vec3 way) {
     return 1 / piece->mass_kg + vec3_dot(way, vec3_cross(turns, arm));
 }
 
-static void add_touch(Falling *of, Vec3 at, Vec3 normal, float depth_m, const SurfaceProps *on,
-                      float dt_s) {
-    if (depth_m <= 0 || of->count == TOUCHES_MAX) {
+/* how much an impulse that way changes the speed of one against the other, 1/kg */
+static float per_ns_of(const Falling *of, const Touch *touch, Vec3 way) {
+    return per_ns_along(of->piece, touch->arm, way) +
+           (touch->other ? per_ns_along(touch->other, touch->other_arm, way) : 0);
+}
+
+static void add_touch(Falling *of, const Meeting *met, float dt_s) {
+    if (met->depth_m <= 0 || of->count == TOUCHES_MAX) {
         return;
     }
     Touch *touch = &of->touches[of->count++];
-    *touch = (Touch){ .arm = vec3_sub(at, of->piece->at), .normal = normal, .on = on };
-    touch->per_ns = per_ns_along(of->piece, touch->arm, normal);
-    const float comes_mps = -vec3_dot(speed_at(of, touch->arm), normal);
-    const float gives_back = fminf(on->restitution, SURFACE_WOOD.restitution);
+    *touch = (Touch){ .arm = vec3_sub(met->at, of->piece->at),
+                      .normal = met->normal,
+                      .other = met->other,
+                      .on = met->on };
+    if (met->other) {
+        touch->other_arm = vec3_sub(met->at, met->other->at);
+    }
+    touch->per_ns = per_ns_of(of, touch, met->normal);
+    const float comes_mps = -vec3_dot(speed_at(of, touch), met->normal);
+    const float gives_back = fminf(met->on->restitution, SURFACE_WOOD.restitution);
     const float bounces = comes_mps > BODIES_REST_SPEED_MPS ? gives_back * comes_mps : 0;
-    const float mends = MENDS_SHARE * fmaxf(depth_m - LETS_M, 0) / dt_s;
+    const float mends = MENDS_SHARE * fmaxf(met->depth_m - LETS_M, 0) / dt_s;
     touch->leaves_mps = fmaxf(bounces, fminf(mends, MENDS_MPS));
 }
 
 /* the push and the friction of one touch, with what the others have done by now */
 static void hold(Falling *of, Touch *touch) {
-    const Vec3 speed = speed_at(of, touch->arm), normal = touch->normal;
+    const Vec3 speed = speed_at(of, touch), normal = touch->normal;
     const float parts_mps = vec3_dot(speed, normal);
     const float wants_ns = (touch->leaves_mps - parts_mps) / touch->per_ns;
     const float before_ns = touch->pushed_ns;
     touch->pushed_ns = fmaxf(before_ns + wants_ns, 0);
-    give(of, touch->arm, vec3_scale(normal, touch->pushed_ns - before_ns));
+    give(of, touch, vec3_scale(normal, touch->pushed_ns - before_ns));
 
-    const Vec3 now = speed_at(of, touch->arm);
+    const Vec3 now = speed_at(of, touch);
     const Vec3 slides = vec3_sub(now, vec3_scale(normal, vec3_dot(now, normal)));
     const float slides_mps = vec3_len(slides);
     if (slides_mps == 0) {
         return;
     }
-    const float per_ns = per_ns_along(of->piece, touch->arm, vec3_scale(slides, 1 / slides_mps));
+    const float per_ns = per_ns_of(of, touch, vec3_scale(slides, 1 / slides_mps));
     const Vec3 was_ns = touch->held_ns;
     Vec3 held_ns = vec3_sub(was_ns, vec3_scale(slides, 1 / per_ns));
     const float friction = fminf(touch->on->friction, SURFACE_WOOD.friction);
     const float most_ns = friction * touch->pushed_ns, asks_ns = vec3_len(held_ns);
     touch->held_ns = asks_ns > most_ns ? vec3_scale(held_ns, most_ns / asks_ns) : held_ns;
-    give(of, touch->arm, vec3_sub(touch->held_ns, was_ns));
+    give(of, touch, vec3_sub(touch->held_ns, was_ns));
 }
 
-static void give(Falling *of, Vec3 arm, Vec3 impulse_ns) {
-    WoodPiece *piece = of->piece;
-    const Vec3 turns = vec3_cross(arm, impulse_ns);
+/* and the opposite to the other one */
+static void give(Falling *of, const Touch *touch, Vec3 impulse_ns) {
+    const Vec3 turns = vec3_cross(touch->arm, impulse_ns);
+    push(of->piece, impulse_ns, turns);
+    of->spin = vec3_add(of->spin, spin_of(of->piece, turns));
+    if (touch->other) {
+        const Vec3 back_ns = vec3_scale(impulse_ns, -1);
+        push(touch->other, back_ns, vec3_cross(touch->other_arm, back_ns));
+    }
+}
+
+static void push(WoodPiece *piece, Vec3 impulse_ns, Vec3 turns) {
     piece->vel_mps = vec3_add(piece->vel_mps, vec3_scale(impulse_ns, 1 / piece->mass_kg));
     piece->momentum = vec3_add(piece->momentum, turns);
-    of->spin = vec3_add(of->spin, spin_of(piece, turns));
 }
 
 static Vec3 spin_of(const WoodPiece *piece, Vec3 momentum) {

@@ -28,6 +28,8 @@
 #define GETS_ON_M 0.10f
 #define LIT_AT_S 1.5f        /* before he goes on: until then he reaches up */
 #define CALLS_S 3.0f
+#define SEES_GONE_M 2.2f /* from where he would stand: near enough to see that nothing is left */
+#define LOOKS_AT_GONE_S 3.5f
 #define INDOORS_S 7.0f /* to put something down and to take something else */
 
 static void look_at_the_sky(Villager *v, float rain_mm_h, float dt_s);
@@ -38,6 +40,7 @@ static void do_there(Villagers *all, Villager *v, const VillagersAround *around)
 static void step_door(Villager *v, const VillagersAround *around);
 static void step_basket(Villager *v, float dt_s);
 static void watch_progress(Villager *v, const VillagersAround *around);
+static bool finds_it_gone(const Villagers *all, Villager *v, const VillagersAround *around);
 static Vec2 goal_of(const Villager *v, const VillagersAround *around);
 static float before_wall_m(const Villager *v, const VillagersAround *around);
 static float gap_to(const Villager *v, Vec2 to);
@@ -66,6 +69,9 @@ void villager_day_place(const Villagers *all, Villager *v, const VillagersAround
     day->door = day->sit = 0;
     day->left_s = INDOORS_S * villager_any(v, 1);
     day->spot = day->duty == DUTY_HOME ? day->home : villager_round_spot(all, v, around);
+    if (villagers_miss(around, spot_at(around, day->spot)->needs_prop)) { /* he has heard of it */
+        day->spot = day->home;
+    }
     const VillageSpot *spot = spot_at(around, day->spot);
     day->node = spot->node;
     day->stage = spot->kind == SPOT_HOME ? DAY_INSIDE : DAY_THERE;
@@ -92,6 +98,9 @@ void villager_day_decide(Villagers *all, Villager *v, const VillagersAround *aro
     day->runs = day->shelters ||
                 (day->duty == DUTY_PLAY && villager_any(v, 200 + day->round) < 0.75f);
     day->greet_s = fmaxf(day->greet_s - around->dt_s, 0);
+    if (day->sit > 0 && villagers_miss(around, spot_at(around, day->spot)->needs_prop)) {
+        day->sit = fmaxf(day->sit - around->dt_s / SIT_S, 0); /* nothing holds him any more */
+    }
     if (v->does >= VILLAGER_BACKS_OFF || v->answer_s >= 0 || v->bow.depth > 0) {
         return; /* the sword, his balance and manners come first */
     }
@@ -130,6 +139,9 @@ void villager_day_decide(Villagers *all, Villager *v, const VillagersAround *aro
             begin_round(all, v, around);
             set_out(v, around);
         }
+    }
+    if (finds_it_gone(all, v, around)) {
+        return;
     }
     watch_progress(v, around);
     if (day->stage == DAY_THERE) {
@@ -276,6 +288,26 @@ static void step_basket(Villager *v, float dt_s) {
     day->cover = clampf(day->cover + (covers ? dt_s : -dt_s) / COVERS_S, 0, 1);
 }
 
+/* What he comes for was cut down: he stops before it, looks, and does something else. */
+static bool finds_it_gone(const Villagers *all, Villager *v, const VillagersAround *around) {
+    VillagerDay *day = &v->day;
+    const VillageSpot *spot = spot_at(around, day->spot);
+    const bool comes = day->stage == DAY_WAY || day->stage == DAY_THERE;
+    if (!comes || !villagers_miss(around, spot->needs_prop) ||
+        gap_to(v, spot->at_m) > SEES_GONE_M) {
+        day->gone_s = 0;
+        return false;
+    }
+    day->gone_s += around->dt_s;
+    if (day->gone_s > LOOKS_AT_GONE_S) {
+        day->gone_s = 0;
+        day->found_gone = spot->needs_prop;
+        begin_round(all, v, around);
+        set_out(v, around);
+    }
+    return true;
+}
+
 /* Held up for long he takes the way anew from the nearest place. */
 static void watch_progress(Villager *v, const VillagersAround *around) {
     VillagerDay *day = &v->day;
@@ -323,10 +355,15 @@ Vec2 villager_day_way(const Villager *v, const VillagersAround *around) {
 }
 
 bool villager_day_heading(const Villager *v, const VillagersAround *around, float *out_rad) {
+    const VillageSpot *spot = spot_at(around, v->day.spot);
+    if (v->day.gone_s > 0) { /* towards what is left of it */
+        const Vec2 thing = around->village->props[spot->needs_prop - 1].plot.at_m;
+        *out_rad = atan2f(thing.y - v->body.pos.y, thing.x - v->body.pos.x);
+        return true;
+    }
     if (v->day.stage != DAY_THERE) {
         return false;
     }
-    const VillageSpot *spot = spot_at(around, v->day.spot);
     *out_rad = spot->heading_rad;
     return gap_to(v, spot->at_m) < LOST_SPOT_M;
 }

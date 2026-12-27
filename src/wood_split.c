@@ -7,8 +7,8 @@
 #include "village_faces.h"
 #include "wood.h"
 
-#define CEDAR_KGM3 380.0f
-#define SOLIDS_MAX 24
+#define STRAW_KG_PER_M3 80.0f /* a bundle of it */
+#define SOLIDS_MAX 48
 #define JOINTS_M 0.025f   /* so near to each other they are nailed or glued together */
 #define BREAKS_M 0.42f   /* so far beyond the blade the rest of a board breaks along with it */
 #define ON_PLANE_M 1e-4f
@@ -38,7 +38,8 @@ static Ring clip(const Ring *ring, const Plane *plane, float side);
 static Ring section_of(const WoodPiece *from, const Plane *plane, uint8_t solid);
 static void put_in_order(Ring *ring, Vec3 out);
 static void add_ring(WoodPiece *to, const VillageFace *face, const Ring *ring);
-static void add_fresh_face(WoodPiece *to, const Ring *section, Vec3 out, uint8_t solid);
+static void add_fresh_face(WoodPiece *to, const Ring *section, Vec3 out, VillageFace face);
+static uint8_t stuff_inside(const WoodPiece *from, uint8_t solid);
 static Vec3 out_of(const VillageFace *face);
 static void add_side(WoodPiece *piece, const VillageFace *face);
 static void add_corner(WoodPiece *piece, Vec3 at);
@@ -50,7 +51,7 @@ int32_t wood_split(const WoodPiece *from, const WoodPlane *cut, WoodPiece *out, 
     int32_t made = 0;
     for (int32_t group = 0; group < count && made < max; group++) {
         WoodPiece *piece = &out[made];
-        *piece = (WoodPiece){ .at = from->at, .axes = from->axes, .wood = from->wood };
+        *piece = (WoodPiece){ .at = from->at, .axes = from->axes, .prop = from->prop, .timber = from->timber };
         for (int32_t i = 0; i < count; i++) {
             if (parts[i].group == group) {
                 add_part(piece, from, &cut->plane, &parts[i]);
@@ -148,15 +149,18 @@ static void join_parts(Part *parts, int32_t count) {
 static void add_part(WoodPiece *to, const WoodPiece *from, const Plane *plane, const Part *part) {
     const bool is_parted = part->side != 0;
     for (int32_t i = 0; i < from->face_count; i++) {
-        if (from->faces[i].face.solid == part->solid) {
+        const VillageFace *face = &from->faces[i].face;
+        const bool runs_out = face->stuff == FACE_DARK; /* the water in a bucket */
+        if (face->solid == part->solid && !runs_out) {
             const Ring whole = ring_of(&from->faces[i]);
             const Ring ring = is_parted ? clip(&whole, plane, part->side) : whole;
-            add_ring(to, &from->faces[i].face, &ring);
+            add_ring(to, face, &ring);
         }
     }
     if (is_parted && part->solid != 0) {
         const Ring section = section_of(from, plane, part->solid);
-        add_fresh_face(to, &section, vec3_scale(plane->out, -part->side), part->solid);
+        const VillageFace fresh = { .stuff = stuff_inside(from, part->solid), .solid = part->solid };
+        add_fresh_face(to, &section, vec3_scale(plane->out, -part->side), fresh);
     }
 }
 
@@ -233,17 +237,23 @@ static void put_in_order(Ring *ring, Vec3 out) {
     ring->count = count;
 }
 
+/* the share across and down a face at which face_part_corner gives this place on it */
+static Vec2 part_at(const VillageFace *face, Vec3 at) {
+    const Vec3 *c = face->corner;
+    const Vec3 above = vec3_sub(c[1], c[0]), below = vec3_sub(c[3], c[2]);
+    const Vec3 across = vec3_norm(vec3_add(above, below)), left = vec3_sub(c[2], c[0]);
+    const Vec3 down = vec3_sub(left, vec3_scale(across, vec3_dot(left, across)));
+    const float y = vec3_dot(vec3_sub(at, c[0]), down) / vec3_dot(down, down);
+    const float wide_m = lerpf(vec3_len(above), vec3_len(below), y);
+    const Vec3 from_left = vec3_sub(at, vec3_lerp(c[0], c[2], y));
+    return (Vec2){ wide_m > 0 ? vec3_dot(from_left, across) / wide_m : 0, y };
+}
+
 /* the shape as faces of four corners each; a last one of three has two in one place */
 static void add_ring(WoodPiece *to, const VillageFace *face, const Ring *ring) {
-    const Vec3 across = vec3_sub(face->corner[1], face->corner[0]);
-    const Vec3 down = vec3_sub(face->corner[2], face->corner[0]);
-    const Vec3 out = vec3_cross(across, down);
-    const float per_area2 = 1 / vec3_dot(out, out);
     Vec2 part[RING_MAX];
     for (int32_t i = 0; i < ring->count; i++) {
-        const Vec3 off = vec3_sub(ring->at[i], face->corner[0]);
-        part[i] = (Vec2){ vec3_dot(vec3_cross(off, down), out) * per_area2,
-                          vec3_dot(vec3_cross(across, off), out) * per_area2 };
+        part[i] = part_at(face, ring->at[i]);
     }
     for (int32_t i = 1; i + 1 < ring->count && to->face_count < WOOD_FACES_MAX; i += 2) {
         const Vec2 last = part[i + 2 < ring->count ? i + 2 : i + 1];
@@ -252,7 +262,7 @@ static void add_ring(WoodPiece *to, const VillageFace *face, const Ring *ring) {
     }
 }
 
-static void add_fresh_face(WoodPiece *to, const Ring *section, Vec3 out, uint8_t solid) {
+static void add_fresh_face(WoodPiece *to, const Ring *section, Vec3 out, VillageFace face) {
     const Vec3 hint = fabsf(out.z) > 0.9f ? (Vec3){ 0, 1, 0 } : (Vec3){ 0, 0, 1 };
     const Vec3 across = vec3_norm(vec3_cross(hint, out)), down = vec3_cross(across, out);
     float low_x = INFINITY, high_x = -INFINITY, low_y = INFINITY, high_y = -INFINITY;
@@ -264,8 +274,7 @@ static void add_fresh_face(WoodPiece *to, const Ring *section, Vec3 out, uint8_t
         high_y = fmaxf(high_y, y);
     }
     const Vec3 on_plane = vec3_scale(out, vec3_dot(section->at[0], out));
-    VillageFace face = { .stuff = FACE_FRESH, .solid = solid };
-    face.seed = hash2_u32(to->face_count, solid, FACE_FRESH);
+    face.seed = hash2_u32(to->face_count, face.solid, FACE_FRESH);
     for (int32_t i = 0; i < 4; i++) {
         const float x = i & 1 ? high_x : low_x, y = i & 2 ? high_y : low_y;
         face.corner[i] =
@@ -275,6 +284,15 @@ static void add_fresh_face(WoodPiece *to, const Ring *section, Vec3 out, uint8_t
     add_ring(to, &face, section);
 }
 
+static uint8_t stuff_inside(const WoodPiece *from, uint8_t solid) {
+    uint8_t stuff = FACE_FRESH;
+    for (int32_t i = 0; i < from->face_count; i++) {
+        const VillageFace *face = &from->faces[i].face;
+        stuff = face->solid == solid && face->stuff == FACE_THATCH_END ? FACE_THATCH_END : stuff;
+    }
+    return stuff;
+}
+
 /* unit */
 static Vec3 out_of(const VillageFace *face) {
     return vec3_norm(vec3_cross(vec3_sub(face->corner[2], face->corner[0]),
@@ -282,42 +300,46 @@ static Vec3 out_of(const VillageFace *face) {
 }
 
 /* The sums over all tetrahedra from the origin to a triangle of the surface: what lies outside
- * counts once for and once against. */
+ * counts once for and once against. They are of the mass, for not all of it is as heavy. */
 void wood_weigh(WoodPiece *piece) {
-    float volume_m3 = 0;
+    float mass_kg = 0;
     Vec3 middle = { 0, 0, 0 };
-    float spread[3][3] = { { 0 } }; /* of x x, x y .. z z over the volume */
+    float spread[3][3] = { { 0 } }; /* of x x, x y .. z z over the mass */
     for (int32_t i = 0; i < piece->face_count; i++) {
         if (piece->faces[i].face.solid == 0) {
             continue;
         }
         const Ring ring = ring_of(&piece->faces[i]);
         const Vec3 out = out_of(&piece->faces[i].face);
+        const float kg_per_m3 = piece->faces[i].face.stuff == FACE_THATCH_END
+                                    ? STRAW_KG_PER_M3
+                                    : piece->timber.kg_per_m3;
         for (int32_t k = 1; k < 3; k++) {
             const Vec3 a = ring.at[0], b = ring.at[k], c = ring.at[k + 1];
             const Vec3 area2 = vec3_cross(vec3_sub(b, a), vec3_sub(c, a));
-            const float part_m3 = vec3_dot(a, out) * fabsf(vec3_dot(area2, out)) / 6;
+            const float part_kg =
+                kg_per_m3 * vec3_dot(a, out) * fabsf(vec3_dot(area2, out)) / 6;
             const Vec3 sum = vec3_add(a, vec3_add(b, c));
-            volume_m3 += part_m3;
-            middle = vec3_add(middle, vec3_scale(sum, part_m3 / 4));
+            mass_kg += part_kg;
+            middle = vec3_add(middle, vec3_scale(sum, part_kg / 4));
             const float all[4][3] = { { a.x, a.y, a.z },
                                       { b.x, b.y, b.z },
                                       { c.x, c.y, c.z },
                                       { sum.x, sum.y, sum.z } };
             for (int32_t n = 0; n < 36; n++) {
                 const int32_t row = n / 4 / 3, col = n / 4 % 3;
-                spread[row][col] += part_m3 / 20 * all[n % 4][row] * all[n % 4][col];
+                spread[row][col] += part_kg / 20 * all[n % 4][row] * all[n % 4][col];
             }
         }
     }
-    piece->mass_kg = CEDAR_KGM3 * volume_m3;
+    piece->mass_kg = mass_kg;
     if (piece->mass_kg <= LEAST_KG) {
         return;
     }
-    middle = vec3_scale(middle, 1 / volume_m3);
+    middle = vec3_scale(middle, 1 / mass_kg);
     const float m[3] = { middle.x, middle.y, middle.z };
     for (int32_t n = 0; n < 9; n++) {
-        spread[n / 3][n % 3] -= volume_m3 * m[n / 3] * m[n % 3];
+        spread[n / 3][n % 3] -= mass_kg * m[n / 3] * m[n % 3];
     }
     const float round_all = spread[0][0] + spread[1][1] + spread[2][2];
     Vec3 inertia[3];
@@ -325,7 +347,6 @@ void wood_weigh(WoodPiece *piece) {
         inertia[i] = (Vec3){ (i == 0 ? round_all : 0) - spread[i][0],
                              (i == 1 ? round_all : 0) - spread[i][1],
                              (i == 2 ? round_all : 0) - spread[i][2] };
-        inertia[i] = vec3_scale(inertia[i], CEDAR_KGM3);
     }
     const float per_det = 1 / vec3_dot(inertia[0], vec3_cross(inertia[1], inertia[2]));
     for (int32_t i = 0; i < 3; i++) {

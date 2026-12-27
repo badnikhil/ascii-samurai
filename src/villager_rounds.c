@@ -65,7 +65,8 @@ int32_t villager_dry_spot(const Villagers *all, const Villager *v, const Village
         const bool serves = v->day.shelters ? spot->is_dry : spot->kind == SPOT_SEAT;
         const bool is_his = spot->of < 0 || spot->of == ways->spot[v->day.home].of;
         /* one rests at home or on the bench; in the rain one does not ask */
-        if (!serves || (!v->day.shelters && !is_his) || is_taken(all, v, i) ||
+        const bool knows_it_gone = spot->needs_prop > 0 && spot->needs_prop == v->day.found_gone;
+        if (!serves || (!v->day.shelters && !is_his) || is_taken(all, v, i) || knows_it_gone ||
             ways->next[ways->spot[v->day.home].node][spot->node] == WAYS_NOWHERE) {
             continue;
         }

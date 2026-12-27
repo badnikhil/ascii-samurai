@@ -1,5 +1,5 @@
-/* what stands between the houses: vegetables in rows, fences of bamboo, racks with fish on them,
- * the well, and the torii over the way to the shrine; small things are in village_props.c */
+/* what stands between the houses: vegetables in rows, racks with fish on them, the well, and the
+ * torii over the way to the shrine; small things, fences and lanterns are in village_props.c */
 #include <math.h>
 
 #include "hash.h"
@@ -9,8 +9,6 @@
 #define ROW_UP_M 0.17f
 #define PLANT_M 0.36f
 #define STAKE_UP_M 1.45f /* for beans */
-#define STAKE_M 0.21f    /* from one cane of a fence to the next */
-#define FENCE_UP_M 1.05f
 #define POLE_UP_M 1.85f
 #define FISH_M 0.36f
 #define SHAPED_M 1.0f /* long things follow the ground in pieces of this length */
@@ -21,24 +19,16 @@ static void stand_at(Site3 *site, Plot plot);
 static void add_plot(Site3 *site);
 static void add_row(Site3 *site, float y);
 static void add_plant(Site3 *site, float x, float y, bool is_tall);
-static void add_fence(Site3 *site, float long_m);
 static void add_rack(Site3 *site);
 static void add_fish(Site3 *site, float x, Vec2 at);
 static void add_well(Site3 *site);
 static void add_torii(Site3 *site);
-static void add_paper_lantern(Site3 *site, Vec3 hook);
-static void add_lantern_post(Site3 *site);
 
 void yard_add_faces(VillageLook *look, const Village *village, const Terrain *terrain) {
     Site3 site = { .look = look, .terrain = terrain, .seed = 0x7961u };
     for (int32_t i = 0; i < village->plot_count; i++) {
         site.plot = village->plots[i];
         add_plot(&site);
-    }
-    for (int32_t i = 0; i < village->fence_count; i++) {
-        const Vec2 from = village->fences[i].from_m, by = vec2_sub(village->fences[i].to_m, from);
-        site.plot = (Plot){ from, { 0, 0 }, atan2f(by.y, by.x) };
-        add_fence(&site, vec2_len(by));
     }
     for (int32_t i = 0; i < village->rack_count; i++) {
         site.plot = village->racks[i];
@@ -48,19 +38,14 @@ void yard_add_faces(VillageLook *look, const Village *village, const Terrain *te
         stand_at(&site, village->well);
         add_well(&site);
     }
-    for (int32_t i = 0; i < village->prop_count; i++) {
-        look->prop_faces[i] = look->face_count - look->cut_count;
-        prop_add_faces(look, &village->props[i], terrain);
-        look->prop_faces[i + 1] = look->face_count - look->cut_count;
-    }
     if (village->has_torii) {
         stand_at(&site, village->torii);
         add_torii(&site);
     }
-    for (int32_t i = 0; i < village->post_count; i++) {
-        const LanternPost *post = &village->posts[i];
-        stand_at(&site, (Plot){ post->foot_m, { 0, 0 }, post->arm_rad });
-        add_lantern_post(&site);
+    for (int32_t i = 0; i < village->prop_count; i++) {
+        look->prop_faces[i] = look->face_count - look->cut_count;
+        prop_add_faces(look, &village->props[i], terrain);
+        look->prop_faces[i + 1] = look->face_count - look->cut_count;
     }
 }
 
@@ -133,31 +118,6 @@ static void add_plant(Site3 *site, float x, float y, bool is_tall) {
         const Vec3 tip = { x + reach * cosf(a), y + reach * sinf(a),
                            ground + up + 0.15f + 0.06f * any_of(site) };
         add_leaf(site, foot, tip, 0.050f, FACE_LEAF);
-    }
-}
-
-/* posts, two rails, and canes tied to them */
-static void add_fence(Site3 *site, float long_m) {
-    const int32_t parts = (int32_t)ceilf(long_m / SHAPED_M);
-    for (int32_t i = 0; i <= parts; i++) {
-        const float x = long_m * (float)i / (float)parts,
-                    next = long_m * (float)(i + 1) / (float)parts;
-        const float ground = ground_at(site, x, 0);
-        add_pole(site, (Vec3){ x, 0, ground - 0.2f }, (Vec3){ x, 0, ground + FENCE_UP_M + 0.08f },
-                 (Vec2){ 0.055f, 0.045f }, FACE_WOOD);
-        for (int32_t rail = 0; rail < 2 && i < parts; rail++) {
-            const float up = rail ? 0.82f : 0.32f;
-            add_beam(site, (Vec3){ x, -0.045f, ground + up },
-                     (Vec3){ next, -0.045f, ground_at(site, next, 0) + up }, 0.028f, FACE_CANE);
-        }
-    }
-    const int32_t canes = (int32_t)(long_m / STAKE_M);
-    for (int32_t i = 0; i < canes; i++) {
-        const float x = ((float)i + 0.5f) * STAKE_M + 0.03f * any_of(site), y = 0.03f;
-        const float ground = ground_at(site, x, 0),
-                    up = FENCE_UP_M * (0.90f + 0.14f * any_of(site));
-        add_beam(site, (Vec3){ x, y, ground - 0.05f }, (Vec3){ x, y, ground + up }, 0.026f,
-                 FACE_CANE);
     }
 }
 
@@ -283,23 +243,18 @@ static void add_torii(Site3 *site) {
     }
 }
 
-static void add_lantern_post(Site3 *site) {
-    const float half = VILLAGE_POST_HALF_M, arm_m = 0.50f, arm_up_m = VILLAGE_POST_UP_M - 0.12f;
-    add_box(site, (Vec3){ -half, -half, -0.2f }, (Vec3){ half, half, VILLAGE_POST_UP_M },
-            FACE_WOOD);
-    add_box(site, (Vec3){ -0.12f, -0.03f, arm_up_m }, (Vec3){ arm_m + 0.08f, 0.03f, arm_up_m + 0.07f },
-            FACE_WOOD);
-    add_paper_lantern(site, (Vec3){ arm_m, 0, arm_up_m });
-}
-
-/* four sheets of paper between two boards, on a cord: over the heads of all who go through */
-static void add_paper_lantern(Site3 *site, Vec3 hook) {
+void add_paper_lantern(Site3 *site, Vec3 hook) {
     const float half = 0.17f, top = hook.z - 0.14f, low = top - 0.48f, board = half + 0.03f;
     add_beam(site, hook, (Vec3){ hook.x, hook.y, top }, 0.012f, FACE_WOOD);
-    add_box(site, (Vec3){ hook.x - board, hook.y - board, top - 0.05f },
-            (Vec3){ hook.x + board, hook.y + board, top }, FACE_WOOD);
-    add_box(site, (Vec3){ hook.x - board, hook.y - board, low - 0.05f },
-            (Vec3){ hook.x + board, hook.y + board, low }, FACE_WOOD);
+    for (int32_t i = 0; i < 2; i++) {
+        const float up = i ? low : top;
+        add_board(site,
+                  (Vec3[4]){ { hook.x - board, hook.y + board, up },
+                             { hook.x + board, hook.y + board, up },
+                             { hook.x - board, hook.y - board, up },
+                             { hook.x + board, hook.y - board, up } },
+                  0.05f, FACE_WOOD);
+    }
     for (int32_t side = 0; side < 4; side++) {
         const Vec2 out = vec2_rot((Vec2){ half, 0 }, 0.5f * PI_F * (float)side);
         const Vec2 to_right = { -out.y, out.x };

@@ -8,7 +8,7 @@
  *               capsules, which cannot tip over, so a piece has a step of its own.
  *
  * A piece is a number of boards and beams, each closed and convex, given by the faces that the
- * picture draws. All places are metres from Wood.origin: at 400 m from the corner of the world a
+ * picture draws: of four corners, flat, the upper edge and the lower one in the same direction. All places are metres from Wood.origin: at 400 m from the corner of the world a
  * float is too coarse for the way that a piece falls in a short step. */
 #ifndef WOOD_H
 #define WOOD_H
@@ -16,12 +16,14 @@
 #include "skeleton.h"
 #include "village_look.h"
 
-#define WOOD_PIECES_MAX 24 /* one more takes the place of the oldest */
-#define WOOD_FACES_MAX 96
-#define WOOD_CORNERS_MAX 64
+#define WOOD_PIECES_MAX 64 /* one more takes the place of the oldest */
+#define WOOD_FACES_MAX 400 /* a cart has 264 */
+#define WOOD_CORNERS_MAX 400
 #define WOOD_BLOCKS_MAX 64
 #define WOOD_KNOCKS 8
 #define WOOD_BLOW_PLACES 16
+#define WOOD_SWEPT_PLACES 48
+#define WOOD_BLOWS 4 /* one swing goes through so many things at once: panels of a fence */
 #define WOOD_FAST_M 0.2f /* what goes so deep into the ground is held by it */
 
 typedef struct { /* all p with dot(out, p) = off_m */
@@ -46,7 +48,8 @@ typedef struct {
     float reach_m; /* no corner is farther out */
     float mass_kg;
     Vec3 turns[3]; /* the inverse of its moments of inertia: its spin is turns * momentum */
-    float wood;    /* as VillageProp.wood */
+    int32_t prop;  /* what it is of: Village.props */
+    Timber timber;
 
     bool is_fast; /* in the ground: it never moves, it only shudders when it is struck, */
     Vec3 tilts, tilt_rate; /* so far (rad, rad/s, as in rotation.h), and only for the eye, */
@@ -79,7 +82,10 @@ typedef struct { /* for the sound and the dust */
 } WoodKnock;
 
 typedef struct { /* one blow on its way through one thing */
-    int32_t piece;               /* of Wood.pieces */
+    int32_t piece;                 /* of Wood.pieces */
+    Vec3 swept[WOOD_SWEPT_PLACES]; /* in the world: along the blade, from just before it was in it
+                                      until just after */
+    int32_t swept_count;
     Vec3 at[WOOD_BLOW_PLACES];   /* in the world: where the blade came out of it */
     Vec3 line[WOOD_BLOW_PLACES]; /* from Wood.origin: the same on the long middle of the thing */
     Vec3 across;                 /* unit, level: from there to its front or back */
@@ -96,9 +102,10 @@ typedef struct {
     Vec3 origin;
     WoodPiece pieces[WOOD_PIECES_MAX]; /* the last ones: piece n is pieces[n % WOOD_PIECES_MAX] */
     uint32_t made;
-    uint32_t props_gone; /* a bit for each prop of the village that is a piece, or several, now */
-    bool is_struck;      /* by a blade that cuts, in this step */
-    WoodBlow blow;
+    /* for each of Village.props: a blade was in it, and it is a piece now; it was cut in two */
+    bool props_gone[VILLAGE_PROPS_MAX], props_cut[VILLAGE_PROPS_MAX];
+    bool is_struck; /* by a blade that cuts, in this step */
+    WoodBlow blows[WOOD_BLOWS];
     uint32_t knocked; /* so many so far: the last is knocks[(knocked - 1) % WOOD_KNOCKS] */
     WoodKnock knocks[WOOD_KNOCKS];
 } Wood;
@@ -108,6 +115,7 @@ typedef struct {
     const Terrain *terrain;
     Colliders *colliders;
     const BladeStrike *strike; /* of this step, or NULL */
+    BladeLine blade_was, blade; /* where it was as the step began, and at its end */
     Vec3 blade_mps;            /* of its tip */
     const Vec3 *her;           /* where she stands, or NULL */
 } WoodAround;
@@ -136,11 +144,11 @@ static inline Vec3 wood_to_piece(const WoodPiece *piece, Vec3 p) {
 static inline float plane_over(const Plane *plane, Vec3 p) {
     return vec3_dot(plane->out, p) - plane->off_m;
 }
-/* corner i of what is left of a face; the faces of boards and beams are parallelograms */
+/* corner i of what is left of a face, as in village.glsl */
 static inline Vec3 face_part_corner(const FacePart *of, int32_t i) {
     const Vec3 *c = of->face.corner;
-    return vec3_add(c[0], vec3_add(vec3_scale(vec3_sub(c[1], c[0]), of->part[i].x),
-                                   vec3_scale(vec3_sub(c[2], c[0]), of->part[i].y)));
+    const float across = of->part[i].x;
+    return vec3_lerp(vec3_lerp(c[0], c[1], across), vec3_lerp(c[2], c[3], across), of->part[i].y);
 }
 
 /* for the files of this module */

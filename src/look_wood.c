@@ -19,7 +19,7 @@
 static const char CUT_SIGNS[] = "=#=%", DOT_SIGNS[] = ":;,'";
 
 static void add_piece(VillageLook *look, const WoodPiece *piece, Vec3 from, float alpha);
-static void add_cut(LookScene *look, const Wood *wood, float alpha);
+static void add_cut(LookScene *look, const Wood *wood, const WoodBlow *blow, float alpha);
 static void throw_up(LookScene *look, const WoodKnock *knock, uint32_t seed, float alpha);
 
 void look_wood_collect(VillageLook *look, const Wood *wood, float alpha) {
@@ -51,7 +51,9 @@ static void add_piece(VillageLook *look, const WoodPiece *piece, Vec3 from, floa
 }
 
 void look_wood_add_blow(LookScene *look, const Wood *wood, float alpha) {
-    add_cut(look, wood, alpha);
+    for (int32_t i = 0; i < WOOD_BLOWS; i++) {
+        add_cut(look, wood, &wood->blows[i], alpha);
+    }
     for (int32_t i = 0; i < WOOD_KNOCKS; i++) {
         const WoodKnock *knock = &wood->knocks[i];
         if (knock->kind == WOOD_THUD) {
@@ -62,8 +64,7 @@ void look_wood_add_blow(LookScene *look, const Wood *wood, float alpha) {
 
 /* The cut grows with the blade: a pale line of letters on the wood. Later it is the edge of what
  * still stands, and goes out. */
-static void add_cut(LookScene *look, const Wood *wood, float alpha) {
-    const WoodBlow *blow = &wood->blow;
+static void add_cut(LookScene *look, const Wood *wood, const WoodBlow *blow, float alpha) {
     const float age = (float)blow->steps + alpha, light = 1 - age / CUT_STEPS;
     if (blow->count < 2 || !blow->stays || light <= 0) {
         return;

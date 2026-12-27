@@ -54,7 +54,7 @@ typedef struct { /* what a blade has left of a face; its letters stay where they
     VillageFace face;
     Vec2 part[4]; /* corners in the order of the face's, 0..1 across and down it */
 } FacePart;
-#define VILLAGE_PARTS_MAX 2048
+#define VILLAGE_PARTS_MAX 8192
 
 typedef struct {
     VillageFace *faces; /* owned */
@@ -67,7 +67,7 @@ typedef struct {
     Vec4 smokes[VILLAGE_SMOKES_MAX]; /* where it leaves a roof, from `at`; w: a number of its own */
     int32_t smoke_count;
     int32_t prop_faces[VILLAGE_PROPS_MAX + 1]; /* prop i: from [i] up to [i + 1] */
-    uint32_t props_gone;                       /* a bit for each that is drawn as parts */
+    bool props_gone[VILLAGE_PROPS_MAX];        /* they are drawn as parts */
     FacePart *parts;                           /* owned: of what is cut, where it is now */
     int32_t part_count;
     uint32_t made;    /* how many villages so far */
@@ -78,7 +78,7 @@ typedef struct {
 
 /* does nothing when it knows this village; without memory (with a message) nothing is drawn */
 void village_look_collect(VillageLook *look, const Village *village, const Terrain *terrain);
-/* takes the faces of the props out whose bit is set */
-void village_look_hide_props(VillageLook *look, uint32_t props);
+/* takes the faces of those props out */
+void village_look_hide_props(VillageLook *look, const bool gone[VILLAGE_PROPS_MAX]);
 void village_look_free(VillageLook *look); /* safe on a zeroed one */
 #endif
