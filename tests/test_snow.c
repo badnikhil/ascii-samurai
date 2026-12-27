@@ -92,7 +92,7 @@ TEST_F(Yard, no_snow_falls_through_the_ridge_of_two_slopes) {
 TEST_F(Yard, a_foot_leaves_one_print_that_fills_again) {
     fixture->air.rain_rate_mm_h = 2;
     hours(fixture, 4);
-    HeroGait gait = { 0 };
+    HeroGait gait = { .build = &HER_BUILD };
     gait.foot[SIDE_LEFT].planted = true;
     gait.foot[SIDE_LEFT].sole = (Vec3){ 32, 32, 0 };
     for (int32_t i = 0; i < 10; i++) {
