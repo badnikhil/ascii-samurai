@@ -2,6 +2,7 @@
  * a wooden bridge and a stretch of shallows to ride through. A saddled horse grazes beside the way
  * and knows her already. */
 #include "grass_sow.h"
+#include "hash.h"
 #include "scene_list.h"
 #include "set_build.h"
 
@@ -16,9 +17,15 @@
 #define BRIDGE_M { 368.0f, 387.0f }
 #define BRIDGE_HALF_X_M 3.6f
 #define BRIDGE_HALF_Y_M 1.3f
-#define BRIDGE_UP_M 0.55f /* over its bank */
-#define BRIDGE_STEPS 5
+#define BRIDGE_UP_M 0.38f /* over its bank: a horse takes no higher step */
+#define BRIDGE_STEPS 4
 #define STEP_LONG_M 0.42f
+/* bamboo beside the path to cut from the saddle, on both sides: she cuts to her right */
+#define CULMS 5
+#define CULMS_FROM_X 354.0f
+#define CULMS_APART_M 5.0f
+#define CULM_ASIDE_M 1.15f
+#define CULM_HANGS_RAD 0.30f
 #define PASSES_M 24.0f /* to each side of her, showing its paces */
 #define PASSES_AHEAD_M 3.0f
 
@@ -113,11 +120,29 @@ static void dress(LookSet *set) {
     }
 }
 
+/* every other one stands north of the path */
+static void plant_bamboo(Sim *sim) {
+    bool ok = true;
+    for (int32_t i = 0; i < CULMS && ok; i++) {
+        const float side = i % 2 ? -1.0f : 1.0f, x = CULMS_FROM_X - CULMS_APART_M * (float)i;
+        BambooCulm culm = { .x_m = x,
+                            .y_m = (float)path_y((int32_t)x) + side * CULM_ASIDE_M,
+                            .height_m = 5.2f + 0.3f * (float)i,
+                            .radius_m = 0.036f,
+                            .leaf_from = 0.42f,
+                            .seed = hash_u32((uint32_t)i) };
+        culm.ground_m = terrain_height(&sim->terrain, culm.x_m, culm.y_m);
+        ok = bamboo_add(&sim->bamboo, &culm, (Vec2){ 0, side * CULM_HANGS_RAD }, &sim->colliders);
+    }
+    bamboo_settle(&sim->bamboo);
+}
+
 static void setup(Sim *sim) {
     sim_set_calendar(sim, DAY, HOUR * CLOCK_HOUR_S);
     lay_path(sim);
     grass_sow(&sim->grass, sim_land(sim));
     build_bridge(sim);
+    plant_bamboo(sim);
     wind_set_mean(&sim->wind, (Vec2){ 1.6f, 0.5f });
     horse_settle(&sim->horse, &sim->bodies, sim_land(sim), (Vec2)HOME_M, 2.6f);
     sim->horse.trust = TRUST;

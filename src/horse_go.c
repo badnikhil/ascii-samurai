@@ -84,7 +84,7 @@ static HorseWish avoid(const Horse *horse, const HorseSurroundings *around, Hors
     const float goes_mps = horse->walker.speed_mps;
     const float ahead_m = 1.6f + goes_mps * goes_mps / (2 * BRAKES_MPS2);
     const WayAhead way = { around->land.terrain, around->colliders, 0.45f, STEEPEST, DEEPEST_M,
-                           STEPS_OVER_M };
+                           STEPS_OVER_M, true, horse->body.pos.z };
     const Vec2 wants = { cosf(wish.way_rad), sinf(wish.way_rad) };
     const Vec2 clear = steer_clear(&way, horse_at(horse), wants, ahead_m);
     const Vec2 there = vec2_add(horse_at(horse), vec2_scale(clear, fminf(ahead_m, 5)));

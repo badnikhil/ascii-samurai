@@ -42,6 +42,8 @@ typedef struct { /* what it looks out for on its way; borrowed */
     float steepest;     /* rise over run it still climbs */
     float wades_m;      /* so deep it goes into water */
     float steps_over_m; /* what is no higher than this is not in its way */
+    bool goes_on_tops;  /* it goes over bridges too, from stands_m, the height where it is now */
+    float stands_m;
 } WayAhead;
 /* The wanted velocity turned to the nearest side on which the next ahead_m are free; as it was
  * when all are barred. */

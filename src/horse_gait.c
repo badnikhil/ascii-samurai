@@ -14,6 +14,7 @@
 #define REACHES 0.13f /* of the withers */
 #define STEPS_ON_M 0.45f
 #define GYRATION_M 0.55f /* of the trunk with neck, head and the roots of the legs, about its middle */
+#define CLIMBS_PER_S 14.0f /* how fast its trunk follows the ground */
 #define SETTLES_PER_S 3.4f /* far slower than any stride: it only keeps the sums from running off */
 #define NECK_SPRING_PER_S2 110.0f /* taste: about 1.7 Hz, so a canter shakes it most */
 #define NECK_DAMPS_PER_S 10.0f
@@ -251,11 +252,15 @@ static void move_trunk(HorseGait *gait, const HorseMotion *motion, const HorseGo
     const float into_curve = atanf(going->speed_mps * motion->turn_radps / GRAVITY_MPS2);
     spring_step(&gait->lean_rad.at, &gait->lean_rad.rate, -LEANS * into_curve - gait->laden_rad, 6,
                 dt_s);
-    const Vec3 half = vec3_scale(going->fwd, 0.33f * h), at = motion->pos;
+    /* a spring trails a steady way by 2 / omega, so it is told what comes so much later: else on a
+     * steep bank the horse sinks to its knees going up and leaves its legs behind going down */
+    const Vec3 at = vec3_add(motion->pos, vec3_scale(motion->vel, 2 / CLIMBS_PER_S));
+    const Vec3 half = vec3_scale(going->fwd, 0.33f * h);
+    const Vec2 croup = { at.x - half.x, at.y - half.y }, withers = { at.x + half.x, at.y + half.y };
     spring_step(&gait->croup_m.at, &gait->croup_m.rate,
-                horse_ground_m(going->around, (Vec2){ at.x - half.x, at.y - half.y }, at.z), 14, dt_s);
+                horse_ground_m(going->around, croup, at.z), CLIMBS_PER_S, dt_s);
     spring_step(&gait->withers_m.at, &gait->withers_m.rate,
-                horse_ground_m(going->around, (Vec2){ at.x + half.x, at.y + half.y }, at.z), 14, dt_s);
+                horse_ground_m(going->around, withers, at.z), CLIMBS_PER_S, dt_s);
 }
 
 static void breathe(HorseGait *gait, float dt_s) {

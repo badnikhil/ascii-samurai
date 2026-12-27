@@ -180,7 +180,8 @@ static void live_on(DeerHerd *herd, const Moment *now) {
     if (herd->is_away ? herd->calm_s < CALM_AGAIN_S : herd->pasture_s > 0) {
         return;
     }
-    const WayAhead way = { now->around->land.terrain, now->around->colliders, 0.6f, 0.4f, 0, 0.2f };
+    const WayAhead way = { now->around->land.terrain, now->around->colliders, 0.6f, 0.4f, 0, 0.2f,
+                           false, 0 };
     for (int32_t i = 0; i < 8; i++) {
         const Vec2 out = vec2_rot((Vec2){ PASTURE_M * sqrtf(rng_unit(&herd->rng)), 0 },
                                   rng_range(&herd->rng, -PI_F, PI_F));
@@ -309,7 +310,7 @@ static Vec2 middle_of(const DeerHerd *herd) {
  */
 static Vec2 choose_refuge(const Moment *now, Vec2 from_m, Vec2 feared_m) {
     const DeerSurroundings *around = now->around;
-    const WayAhead way = { around->land.terrain, NULL, 3, STEEPEST, 0, 0 };
+    const WayAhead way = { around->land.terrain, NULL, 3, STEEPEST, 0, 0, false, 0 };
     const Vec2 away = vec2_norm(vec2_sub(from_m, feared_m));
     Vec2 best_m = from_m;
     float best = -1e9f;

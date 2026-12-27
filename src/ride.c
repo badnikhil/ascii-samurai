@@ -17,7 +17,7 @@
 #define DOWN_SPEED 1.15f
 #define PELVIS_OVER_SEAT_M 0.115f
 #define POSTS_M 0.075f /* so high she rises in a trot, every second beat */
-#define GALLOP_RISES_M 0.075f
+#define GALLOP_RISES_M 0.02f
 #define LAYS_ON_HER_S 0.45f /* from how she stood to the first posture of the way up */
 #define LANDS_S 0.95f
 #define PALM_M (0.55f * HAND_M)
@@ -31,9 +31,11 @@ typedef struct {
     Vec3 left_sole, right_sole;
 } MountKey;
 #define SEAT_Z (HORSE_WITHERS_M + PELVIS_OVER_SEAT_M)
-#define STIRRUP_Z (0.530f * HORSE_WITHERS_M)
-#define IN_LEFT { 0.142f, 0.304f, STIRRUP_Z }
-#define IN_RIGHT { 0.142f, -0.304f, STIRRUP_Z }
+/* the places of horse_stirrup */
+#define IN_LEFT { HORSE_STIRRUP_AHEAD * HORSE_WITHERS_M, HORSE_STIRRUP_ASIDE * HORSE_WITHERS_M, \
+                  HORSE_STIRRUP_UP * HORSE_WITHERS_M }
+#define IN_RIGHT { HORSE_STIRRUP_AHEAD * HORSE_WITHERS_M, -HORSE_STIRRUP_ASIDE * HORSE_WITHERS_M, \
+                   HORSE_STIRRUP_UP * HORSE_WITHERS_M }
 static const MountKey WAY_UP[] = {
     { 0.00f, { 0.20f, 0.62f, 0.86f }, -1.40f, 0.05f, { 0.29f, 0.60f, 0 }, { 0.11f, 0.64f, 0 } },
     { 0.45f, { 0.20f, 0.60f, 0.86f }, -1.40f, 0.10f, { 0.29f, 0.60f, 0 }, { 0.11f, 0.64f, 0 } },
@@ -232,7 +234,7 @@ static Seat seat_in_the_saddle(Ride *ride, const Horse *horse, const HeroStance 
     const float posts = trots ? POSTS_M * (0.5f + 0.5f * cosf(TAU_F * (gait->phase - 0.22f))) : 0;
     spring_step(&ride->rises_m.at, &ride->rises_m.rate, gallops ? GALLOP_RISES_M : posts, trots ? 24 : 8,
                 dt_s);
-    spring_step(&ride->back_m.at, &ride->back_m.rate, gallops ? 0.10f : 0, 5, dt_s);
+    spring_step(&ride->back_m.at, &ride->back_m.rate, gallops ? 0.06f : 0, 5, dt_s);
     /* a cut goes down beside the horse, not over its neck */
     spring_step(&ride->aside_rad.at, &ride->aside_rad.rate, ride->cuts ? CUTS_ASIDE_RAD : 0, 11, dt_s);
     const float turned = heading + ride->aside_rad.at + stance->chest_rad;
@@ -341,7 +343,6 @@ void ride_pose(Ride *ride, const Horse *horse, const HeroStance *stance, HeroGai
     const float t = ride->climbs_s, sits = shape_smooth(2.55f, RIDE_UP_S, t);
     const Seat seat = ride->state == RIDE_SITS ? seat_in_the_saddle(ride, horse, stance, dt_s)
                                                : seat_on_the_way(ride, horse);
-    ride->mounted = shape_smooth(1.3f, 2.4f, t);
     const Skeleton stands = ride->state == RIDE_MOUNTS ? ride->stood : *body;
     put_trunk(&seat, body);
     for (int32_t side = 0; side < SIDE_COUNT; side++) {

@@ -20,12 +20,14 @@ uniform vec4 uScreenBefore[4]; // to_screen of the picture before
 uniform vec3 uMovedOrigin;     // from the origin then to that of now
 out vec4 outStreak; // right and up, pixels; 1 / how far off, 1 / m
 const vec2 FAST_MPS = vec2(2.2, 4.0); // across the picture: slower than the first (she walks, the camera with her) all stays sharp
+const float BEFORE_IT_M = 1.2;
 void main() {
     ivec2 at = ivec2(gl_FragCoord.xy);
     float per_m = nearness(uDepth, at, 0), deep_m = 1.0 / max(per_m, 1e-3);
     vec2 way;
     vec3 its_way = texelFetch(uHerWay, at, 0).xyz;
-    bool is_horse = abs(its_way.z - per_m) < 0.02 * per_m; // and no blade of grass before it
+    // the horse, and the blades of grass close before it: as streaks they made its legs look like glass
+    bool is_horse = its_way.z > 0.0 && per_m > 0.98 * its_way.z && 1.0 / its_way.z - deep_m < BEFORE_IT_M;
     if (is_horse || is_somebody(uHerForm, uDepth, gl_FragCoord.xy)) {
         way = its_way.xy;
     } else { // the land stands still: the camera alone moves it

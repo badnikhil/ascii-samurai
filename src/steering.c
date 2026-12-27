@@ -1,5 +1,7 @@
 #include "steering.h"
 
+#include "world.h"
+
 #define LOOK_STEP_M 1.5f /* the ground ahead is asked about in steps of this */
 #define TURN_ASIDE_RAD 0.35f
 #define TURNS_ASIDE 7 /* to each side: up to 140 degrees */
@@ -63,10 +65,20 @@ Vec2 steer_clear(const WayAhead *way, Vec2 at_m, Vec2 wanted_mps, float ahead_m)
     return wanted_mps;
 }
 
+/* of the land, or of a bridge that lies over it */
+static float height_on_way(const WayAhead *way, Vec2 at_m, float from_m) {
+    const float land_m = terrain_height(way->terrain, at_m.x, at_m.y);
+    if (!way->goes_on_tops) {
+        return land_m;
+    }
+    const TopQuery query = { at_m, way->radius_m, 0, from_m, from_m + way->steps_over_m };
+    return fmaxf(land_m, top_under_m(way->colliders, &query));
+}
+
 bool way_is_free(const WayAhead *way, Vec2 at_m, Vec2 along, float ahead_m) {
     const Terrain *land = way->terrain;
     const TerrainSample here = terrain_sample(land, at_m.x, at_m.y);
-    const float here_m = (float)here.height_m;
+    const float here_m = way->goes_on_tops ? way->stands_m : (float)here.height_m;
     float before_m = here_m;
     const int32_t steps = 1 + (int32_t)(ahead_m / LOOK_STEP_M);
     for (int32_t i = 1; i <= steps; i++) {
@@ -76,7 +88,7 @@ bool way_is_free(const WayAhead *way, Vec2 at_m, Vec2 along, float ahead_m) {
             there.x > land->last_x_m - way->radius_m || there.y > land->last_y_m - way->radius_m) {
             return false;
         }
-        const float height_m = terrain_height(land, there.x, there.y);
+        const float height_m = height_on_way(way, there, before_m);
         const float climbs = fabsf(height_m - before_m) / (ahead_m / (float)steps);
         if (climbs > way->steepest || height_m < land->sea_level_m - way->wades_m) {
             return false;

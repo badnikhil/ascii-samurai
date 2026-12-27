@@ -114,7 +114,10 @@ static inline int32_t horse_leg_joint(int32_t hoof, LegJoint joint) {
 /* a place on its trunk, parts of its height: ahead of the middle, to its left, up */
 Vec3 horse_on_trunk(const HorsePose *pose, Vec3 at);
 Vec3 horse_lock_root(const HorsePose *pose, int32_t lock); /* where a lock of its mane grows */
-/* the sole of a foot stands there, in the middle of the stirrup */
+/* the sole of a foot stands there, in the middle of the stirrup: high enough that her knees bend */
+#define HORSE_STIRRUP_AHEAD 0.165f
+#define HORSE_STIRRUP_ASIDE 0.225f
+#define HORSE_STIRRUP_UP 0.580f
 Vec3 horse_stirrup(const HorsePose *pose, bool is_left);
 /* the top of what a hoof steps on there: the land, or a thing no higher than a step over from_m */
 float horse_ground_m(const EntitySurroundings *around, Vec2 at, float from_m);

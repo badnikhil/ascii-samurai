@@ -21,7 +21,6 @@ typedef struct {
     /* in the saddle, eased */
     HorseEase lean, rises_m, back_m, aside_rad;
     bool cuts; /* set from outside: then she turns to the side of her sword arm */
-    float mounted; /* 0..1: how much of her posture is the saddle's; for the clothes */
     int32_t whistles; /* so many so far */
 } Ride;
 
