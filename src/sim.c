@@ -205,7 +205,7 @@ void sim_step(Sim *sim, const Input *in) {
     in = &rest;
     sim_hero_apply_throw(sim, in); /* before the new step: with the speed she really has */
     if (!sim->whetstone.has_blade) {
-        hero_sword_step(&sim->sword, in, sim->gait.running, SIM_DT_S);
+        hero_sword_step(&sim->sword, in, sim->gait.running || ride_carries(&sim->ride), SIM_DT_S);
     }
     sim_flash_step(sim, in);
     const Entity hero_before = sim_hero_apply_input(sim, in, &surface);

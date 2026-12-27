@@ -123,10 +123,11 @@ void sim_ride_body(Sim *sim) {
     if (!ride_carries(ride) || !ride_step(ride, horse, &sim->gait.body, SIM_DT_S)) {
         return;
     }
-    if (sim->sword.move == MOVE_DRAW_CUT) { /* it would go through the neck of the horse */
-        hero_sword_begin(&sim->sword, MOVE_FALLING_CUT, 0);
-    }
     ride->cuts = hero_sword_in_cut(&sim->sword);
+    const SwordMoveId move = sim->sword.move;
+    if (ride->cuts && move != MOVE_DRAW && move != MOVE_SADDLE_CUT) { /* they go through it */
+        hero_sword_begin(&sim->sword, MOVE_SADDLE_CUT, 0);
+    }
     ride_pose(ride, horse, &sim->gait.stance, &sim->gait, SIM_DT_S);
     sim->sword.left_busy = ride_holds(ride);
     if (ride->state == RIDE_SITS) {

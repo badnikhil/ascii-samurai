@@ -63,7 +63,8 @@ Vec3 horse_on_trunk(const HorsePose *pose, Vec3 at) {
 }
 
 Vec3 horse_stirrup(const HorsePose *pose, bool is_left) {
-    return horse_on_trunk(pose, (Vec3){ 0.105f, is_left ? 0.225f : -0.225f, 0.530f });
+    const float aside = is_left ? HORSE_STIRRUP_ASIDE : -HORSE_STIRRUP_ASIDE;
+    return horse_on_trunk(pose, (Vec3){ HORSE_STIRRUP_AHEAD, aside, HORSE_STIRRUP_UP });
 }
 
 /* how far ahead of its usual place the hind pair is, in withers: gathered under it above 0 */

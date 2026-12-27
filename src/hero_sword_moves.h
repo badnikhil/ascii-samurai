@@ -55,10 +55,11 @@ typedef enum {
     MOVE_SHEATHE,
     MOVE_LOW_CUT,    /* level, below her knees, from her right */
     MOVE_LOW_RETURN, /* and back, as one mows */
-    /* only when she learnt them (hero_sword_learn.h): SWORD_MOVES has nothing for them */
+    /* the next three only when she learnt them (hero_sword_learn.h): SWORD_MOVES has nothing */
     MOVE_LEFT_CUT,     /* aslant as the falling cut, from her left shoulder */
     MOVE_OVERHEAD_CUT, /* straight down */
     MOVE_HIGH_PARRY,   /* the blade high and across before her */
+    MOVE_SADDLE_CUT,   /* riding: one hand, level, out to the right of the horse */
     MOVE_COUNT
 } SwordMoveId;
 

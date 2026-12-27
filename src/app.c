@@ -35,7 +35,7 @@ static bool go_to_wanted_place(App *app);
 static void app_hear(App *app);
 static void run_take_up(App *app);
 static Vec3 microphone_at(const App *app);
-static void leave_out_water(SoundStep *heard);
+static void leave_out_water(SoundStep *heard, int32_t first_of_nature);
 static float loudness_of(const App *app);
 static void keep_to_budget(App *app, HudSample sample);
 
@@ -286,9 +286,10 @@ static void app_hear(App *app) {
                                app->args.has_take ? &microphone : NULL };
     hearing_step(&app->hearing, &from, &app->heard);
     app->heard.loudness = loudness_of(app);
+    const int32_t first_of_nature = app->heard.strike_count;
     nature_hear(&app->nature, &from, &app->heard);
     if (app->args.has_take && app->args.take.is_dry) {
-        leave_out_water(&app->heard);
+        leave_out_water(&app->heard, first_of_nature);
     }
     house_sounds_hear(&app->house_sounds, &from, &app->heard);
     sound_post(&app->sound, &app->heard); /* lost where nobody listens */
@@ -305,7 +306,7 @@ static Vec3 microphone_at(const App *app) {
                     vec3_scale(way, lerpf(MICROPHONE_TO_HER, MICROPHONE_BEHIND, 0.5f * past)));
 }
 
-static void leave_out_water(SoundStep *heard) {
+static void leave_out_water(SoundStep *heard, int32_t first_of_nature) {
     static const SoundBedKind WATER[] = { SOUND_BED_SEA,       SOUND_BED_BREAKER_1,
                                           SOUND_BED_BREAKER_2, SOUND_BED_RIVER_LOW,
                                           SOUND_BED_RIVER_HIGH, SOUND_BED_FALL_ROAR,
@@ -313,7 +314,7 @@ static void leave_out_water(SoundStep *heard) {
     for (size_t i = 0; i < sizeof WATER / sizeof WATER[0]; i++) {
         heard->bed[WATER[i]].pa = (SoundSides){ 0, 0 };
     }
-    for (int32_t i = heard->strike_count - 1; i >= 0; i--) {
+    for (int32_t i = heard->strike_count - 1; i >= first_of_nature; i--) {
         if (heard->strikes[i].is_choir) { /* its drops */
             heard->strikes[i] = heard->strikes[--heard->strike_count];
         }

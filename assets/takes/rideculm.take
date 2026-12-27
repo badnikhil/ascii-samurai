@@ -1,0 +1,37 @@
+# She comes over the bridge at a canter, cuts one bamboo beside the path and lets the horse stand.
+scene horse
+picture 1080 1920
+seed 7
+time 172 16.6
+wind 1.6 0.5
+lens 26
+lead 34.7
+length 5.4
+dry
+clear
+
+pace 1.2
+start 0.2 6.3
+key -34.608 interact 0.1 0 0
+stop 0.2 6.3 6.0
+go 7 0
+go 11 -10.5
+go 24 -9.5
+go 36 -11
+go 43 -8
+go 43 -2
+go 38 -2
+go 31 -6.4
+go 24 -8.6
+go 18 -10
+go 13 -11.2
+go 8 -12.4
+go 4 -13
+go -4 -13.2
+go -40 -13.4
+
+key -25.708 run 0.1 0 0
+key -1.708 run 0.1 0 0
+eye 0  -9.5 -14.6 0.35   4 -12.07 -0.15
+key 2.208 attack 0.1 0 0
+key 2.908 interact 0.1 0 0

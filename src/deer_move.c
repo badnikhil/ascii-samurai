@@ -57,7 +57,7 @@ static Vec2 wanted_mps(const Moment *now, const Deer *deer, int32_t self) {
                      0.8f * deer->body.radius_m,
                      STEEPEST,
                      WADES_M,
-                     STEPS_OVER_M };
+                     STEPS_OVER_M, false, 0 };
     switch (deer->mood) {
     case DEER_GRAZES: /* a few steps now and then, nose down */
         if (fmodf(deer->mood_s + (float)self * 1.7f, 6.5f) < 1.6f) {
@@ -137,7 +137,7 @@ void deer_go(const Moment *now, Deer *deer, int32_t self) {
         if (deer->mood == DEER_FLEES && goes_mps > 5) {
             /* what is low lies in its way, or only so, as frightened deer do */
             const WayAhead low = {
-                around->land.terrain, around->colliders, 0.1f, 9, 9, STEPS_OVER_M
+                around->land.terrain, around->colliders, 0.1f, 9, 9, STEPS_OVER_M, false, 0
             };
             const float ahead_m = 0.30f * goes_mps;
             const bool is_barred =
