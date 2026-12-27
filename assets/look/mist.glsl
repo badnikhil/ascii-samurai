@@ -151,30 +151,37 @@ vec4 mist_before(float here_m, vec2 px) { // what lies between the eye and somet
     return mist / weights;
 }
 
-// The k-th net before something that lies deep_m along the way the camera looks. size_m: how wide a sign is. How much ink is there
-float sign_of_net(int k, vec2 px, float deep_m, float size_m, float thick) {
+// The k-th net before something that lies deep_m along the way the camera looks. size_m: how wide a sign is; share: of the
+// cells that have one; glare: of these that are bold. How much ink is there
+float sign_of_net(int k, vec2 px, float deep_m, float size_m, float share, float glare) {
     vec3 stands = eye.xyz + mod(origin.xyz, 8.0 * LOOK_SEED_BOX_M) - vec3(air.xy, 0.0);
     float from_m = dot(stands, fwd.xyz), net = floor((from_m + deep_m) / NETS_M) - float(k), far_m = net * NETS_M - from_m;
     if (far_m < 0.8) return 0.0;
+    if (far_m < 3.5) size_m *= 0.5; // close to the eye they would be posters
     vec2 cell_px = vec2(size_m, 1.9 * size_m) * screen.z / far_m;
     vec2 begins = 0.5 * screen.xy - vec2(dot(stands, right.xyz), dot(stands, up.xyz)) * screen.z / far_m;
     vec2 cell = floor((px - begins) / cell_px), middle = begins + (cell + 0.5) * cell_px;
     uint own = hash_at(ivec2(cell), 77u + uint(int(net) & 1023));
-    float is_there = smoothstep(0.0, 0.1, 0.10 + 0.45 * thick - chance(own, 0u)); // a few alone, or they would be a wall
+    float is_there = smoothstep(0.0, 0.1, share - chance(own, 0u)); // a few alone, or they would be a wall
     if (is_there <= 0.0) return 0.0;
     vec2 in_ = (px - middle) / cell_px * vec2(1.0, -1.0) + 0.5;
     float near = smoothstep(BEFORE_M, 0.6 * BEFORE_M, deep_m - far_m) * smoothstep(0.8, 2.5, far_m);
-    return ink_at(one_of(FOUR(14, 26, 94, 13), own >> 8), in_) * near * is_there * (0.4 + 0.6 * chance(own, 16u)); // . : ~ -
+    float faint = 0.4 + 0.6 * chance(own, 16u);
+    bool is_bold = chance(own, 24u) < glare;
+    return ink_at(one_of(is_bold ? FOUR(3, 32, 24, 10) : FOUR(14, 26, 94, 13), own >> 8), in_) * near * is_there * mix(faint, 1.0, glare); // # @ 8 * or . : ~ -
 }
 void main() {
     vec2 px = gl_FragCoord.xy;
     float here_m = seen_m(uDepth, px);
     // What stands in it keeps its own signs, and the mist lies on them as light.
     vec4 mist = mist_before(here_m, px);
-    float thick = smoothstep(0.10, 0.60, 1.0 - mist.a), deep_m = min(here_m, REACH_M) * dot(way_through(px), fwd.xyz);
+    float glare = smoothstep(0.18, 0.60, luminance(mist.rgb)), thick = max(smoothstep(0.10, 0.60, 1.0 - mist.a), glare), deep_m = min(here_m, REACH_M) * dot(way_through(px), fwd.xyz);
     if (thick > 0.0 && !is_somebody(uHerForm, uDepth, px)) {
         float size_m = SIGN_M * exp2(max(round(log2(eye.w / 9.0)), 0.0)); // from far off they must still be read
-        for (int k = 0; k < NETS; k++) mist.rgb *= 1.0 + 1.6 * sign_of_net(k, px, deep_m, size_m, thick) * thick;
+        // Glaring mist would be one flat colour: there its signs are bold and close, on a paper a step darker.
+        float share = 0.10 + 0.45 * thick + 0.15 * glare, ink = 0.0;
+        for (int k = 0; k < NETS; k++) ink = max(ink, sign_of_net(k, px, deep_m, size_m, share, glare));
+        mist.rgb *= mix(1.0, mix(mix(0.90, 0.50, glare), 2.4, ink), thick);
     }
     if (is_somebody(uHerForm, uDepth, px)) {
         float up_m = eye.z + here_m * way_through(px).z - her.z;
