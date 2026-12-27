@@ -24,5 +24,5 @@ vec3 through_cloth(int stuff, vec3 colour, vec3 pos, vec3 normal, vec2 place, bo
     if (!has(BACKLIT) || thin == 0.0) return vec3(0.0);
     if (stuff == HAT && inside) colour *= 9.0; // armour_paint gives its inside a tenth
     vec3 from_sky = lit_rgb.rgb * smoothstep(0.0, 0.6, -dot(normal, to_light.xyz)) * min(2.2 * to_light.w, 1.0) * open;
-    return thin * gone_through(colour) * (from_sky + 0.8 * lamp_light(pos, -normal));
+    return thin * gone_through(colour) * (from_sky + 0.6 * min(lamp_light_still(pos, -normal), vec3(2.0))); // PERF: without what stands in its way
 }

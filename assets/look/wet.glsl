@@ -1,6 +1,7 @@
 // Water on people and things. It fills the pores: the colour goes darker and fuller. The film on it is a mirror:
 // a tight gleam towards sun, moon and lamps, and the sky where one looks along it. And it runs down in drops.
 const int WATER_ON = 29; // LOOK_WET in look_tricks.h
+const float WATER_SHARE = 0.45; // her_under.glsl keeps the share of light that is water in the number of a form
 const float RUN_WIDE_M = 0.045; // from one trickle to the next
 
 // A drop on its way down and the thin trail over it, 0..1. at_m: across, and down; much: 1 one in every column
