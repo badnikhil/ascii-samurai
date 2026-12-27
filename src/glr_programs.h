@@ -91,7 +91,8 @@ typedef enum {
     PROGRAM_SKY_SHADE,
     PROGRAM_RAYS_TRACE, /* these two: glr_rays.c */
     PROGRAM_RAYS,
-    PROGRAM_MIST_MARCH, /* these two: glr_mist.c */
+    PROGRAM_MIST_MARCH, /* these three: glr_mist.c */
+    PROGRAM_MIST_SMOOTH,
     PROGRAM_MIST,
     PROGRAM_GLOW,
     PROGRAM_DEVELOP,

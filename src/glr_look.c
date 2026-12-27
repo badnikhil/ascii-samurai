@@ -155,9 +155,9 @@ void glr_look_shutdown(void) {
 static bool targets_init(void) {
     return shadow_targets_init() && samples_target_init() && picture_target_init() &&
            glr_glow_init(FIRST_UNIT + UNIT_GLOW, L.width, L.height) &&
-           glr_rays_init(L.width, L.height) && glr_mist_init(L.width, L.height) && glr_rings_init() && glr_sky_shade_init() &&
-           glr_sky_init(FIRST_UNIT + UNIT_GLOW, L.width, L.height) && her_target_init() &&
-           glr_through_init();
+           glr_rays_init(L.width, L.height) && glr_mist_init(L.width, L.height) &&
+           glr_sky_init(FIRST_UNIT + UNIT_GLOW, L.width, L.height) && glr_rings_init() &&
+           glr_sky_shade_init() && her_target_init() && glr_through_init();
 }
 
 static bool shadow_targets_init(void) {
@@ -308,12 +308,9 @@ static void draw_shadows(const LookScene *look) {
 }
 
 static void draw_lamp_shadows(const LookScene *look) {
-    const LampMesh set = { L.set.mesh_vao,
-                           L.set.indices,
-                           &look->set.mesh,
-                           vec3_sub(look->set.at, look->origin),
-                           0,
-                           look->set.mesh.index_count };
+    const LampMesh set = { L.set.mesh_vao,  L.set.indices,
+                           &look->set.mesh, vec3_sub(look->set.at, look->origin),
+                           0,               look->set.mesh.index_count };
     int32_t near_count, far_count; /* the coarse ones are fine enough for a shadow */
     forms_indices(false, &near_count);
     forms_indices(true, &far_count);
@@ -477,7 +474,6 @@ static void draw_people(const LookScene *look, ProgramId id, LookPass pass) {
 }
 
 static void develop(const LookScene *look, const GlrLayer *text, GlrTarget target) {
-    const bool has_rays = glr_rays_has_mirror(look) && !is_off(look, LOOK_RAYS);
     glBindFramebuffer(GL_READ_FRAMEBUFFER, L.samples_fbo);
     glBindFramebuffer(GL_DRAW_FRAMEBUFFER, L.picture_fbo);
     glBlitFramebuffer(0, 0, L.width, L.height, 0, 0, L.width, L.height, GL_COLOR_BUFFER_BIT,
@@ -485,7 +481,7 @@ static void develop(const LookScene *look, const GlrLayer *text, GlrTarget targe
     const GlrPeople people = people_of(look);
     glr_through_draw(look, &people);
     glBindVertexArray(L.empty_vao);
-    if (has_rays) {
+    if (glr_rays_has_mirror(look) && !is_off(look, LOOK_RAYS)) {
         glr_rays_draw(look->quality.of[QUALITY_TRACED], L.samples_colour);
     }
     glr_mist_draw(look, L.picture_fbo);

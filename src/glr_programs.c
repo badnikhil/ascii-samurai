@@ -115,6 +115,7 @@ static const char *const PROGRAMS[PROGRAM_COUNT] = {
     [PROGRAM_RAYS_TRACE] = "rays",
     [PROGRAM_RAYS] = "rays",
     [PROGRAM_MIST_MARCH] = "mist",
+    [PROGRAM_MIST_SMOOTH] = "mist",
     [PROGRAM_MIST] = "mist",
     [PROGRAM_GLOW] = "glow",
     [PROGRAM_DEVELOP] = "develop",
@@ -157,6 +158,7 @@ static const char *const DEFINED[PROGRAM_COUNT] = {
     [PROGRAM_RAYS_TRACE] = "#define TRACE\n",
     [PROGRAM_MIST_MARCH] = "#define MARCH\n#undef LAMP_TAPS_PER_PIXEL\n"
                            "#define LAMP_TAPS_PER_PIXEL 1\n",
+    [PROGRAM_MIST_SMOOTH] = "#define EVEN_OUT\n",
     [PROGRAM_PLAIN_LAND] = "#define LAND LAND_PLAIN\n",
     [PROGRAM_BANK_LAND] = "#define LAND LAND_BANK\n",
     [PROGRAM_WILD_LAND] = "#define LAND LAND_WILD\n",

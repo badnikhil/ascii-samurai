@@ -39,7 +39,7 @@ vec3 lit_air() {
         float seen = (atan((deep_m - along) / far_m) + atan(along / far_m)) / far_m;
         sum += lamp_now[i].w * halo * seen * edge * edge * smoothstep(-0.8, -0.1, deep_m - along); // none in front of what hides it
     }
-    return WARM * vec3(1.1, 0.85, 0.75) * sum * lamp_ground.w * (1.0 - air.z) * AIR_SHINES * mix(1.0, 0.4, lit_rgb.w); // daylight outshines it, and mist has the lamps in it already (mist.glsl)
+    return WARM * vec3(1.1, 0.85, 0.75) * sum * lamp_ground.w * AIR_SHINES * mix(1.0, 0.4, lit_rgb.w); // daylight outshines it
 }
 // Only what shines itself or throws the sun back. Paper with a flame behind it is no brighter than a lit stone, but
 // it is redder: it glows from a lower edge. She does not, her white silk would burn out; what flies before her does.
