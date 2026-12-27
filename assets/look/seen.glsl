@@ -9,3 +9,14 @@ bool is_somebody(sampler2D form, sampler2DMS depth, vec2 px) {
     vec4 there = texelFetch(form, ivec2(px), 0);
     return there.w > 0.5 && seen_m(depth, px) > there.z - 0.25;
 }
+// The light that lit things near by throw onto a place, and that of the sky (bounce.glsl), in the measure of stage_of. It was worked out in the
+// picture before for what was seen there.
+uniform sampler2D uBounce;
+vec3 bounced(vec3 pos) {
+    vec4 there = to_last * vec4(pos, 1.0);
+    return has(BOUNCE) || has(SKYLIGHT) ? textureLod(uBounce, there.xy / there.w * 0.5 + 0.5, 0.0).rgb : vec3(0.0);
+}
+// What stage_mixed() and from_west() hold of the light of the sky: it goes where bounced() brings the true one.
+vec3 sky_as_flat(vec3 normal, float from_sky) {
+    return has(SKYLIGHT) ? mix(mix(shade_rgb.rgb, lit_rgb.rgb, max(lit_rgb.w, sky.w)), shade_rgb.rgb, to_light.w) * from_sky + from_west(normal) : vec3(0.0);
+}

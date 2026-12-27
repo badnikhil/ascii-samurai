@@ -45,6 +45,8 @@ typedef enum {
     UNIT_SKY,
     UNIT_RINGS,
     UNIT_YARDS,
+    UNIT_BOUNCE, /* these two: glr_bounce.c */
+    UNIT_LIGHT_GRID,
     UNIT_COUNT,
     UNIT_LAMPS = UNIT_COUNT,   /* glr_lamps.c has it and the one after it */
     UNIT_FALL = UNIT_LAMPS + 2 /* glr_fall.c these two */
@@ -91,6 +93,9 @@ typedef enum {
     PROGRAM_SKY_SHADE,
     PROGRAM_RAYS_TRACE, /* these two: glr_rays.c */
     PROGRAM_RAYS,
+    PROGRAM_BOUNCE_GRID, /* these three: glr_bounce.c */
+    PROGRAM_BOUNCE_GATHER,
+    PROGRAM_BOUNCE_SMOOTH,
     PROGRAM_GLOW,
     PROGRAM_DEVELOP,
     PROGRAM_OVERLAY,

@@ -4,6 +4,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "glr_bounce.h"
 #include "glr_frame.h"
 #include "glr_lamps.h"
 #include "glr_rings.h"
@@ -32,7 +33,8 @@
     SHARED(LAND_CRACKED) SHARED(LAND_OPEN) SHARED(LOOK_SQUARE_M) SHARED(QUALITY_BLUR) SHARED(QUALITY_TRACED)         \
     SHARED(QUALITY_FAR) SHARED(QUALITY_SMALL) SHARED(ORBIT_HALF_VIEW) SHARED(ORBIT_FAR_M)          \
     SHARED(SKY_SHADE_DEEP_M) SHARED(SHADOW_DEEP_M) SHARED(RINGS_MAX) SHARED(RINGS_TEXELS)          \
-    SHARED(RINGS_TEXEL_M) SHARED(RINGS_M)          \
+    SHARED(RINGS_TEXEL_M) SHARED(RINGS_M) SHARED(BOUNCE_CELLS) SHARED(BOUNCE_LAYERS)               \
+    SHARED(BOUNCE_CELL_M)                                                                          \
     "#define STREWN_TALL 1.375\n#define COMBED_M 8.0\n"
 /* clang-format on */
 
@@ -70,6 +72,8 @@ static const char *const SAMPLERS[UNIT_COUNT] = {
     [UNIT_SKY] = "uSky",
     [UNIT_RINGS] = "uWaves",
     [UNIT_YARDS] = "uYards",
+    [UNIT_BOUNCE] = "uBounce",
+    [UNIT_LIGHT_GRID] = "uLightGrid",
 };
 /* clang-format on */
 /* clang-format off */
@@ -114,6 +118,9 @@ static const char *const PROGRAMS[PROGRAM_COUNT] = {
     [PROGRAM_SKY_SHADE] = "sky_shade",
     [PROGRAM_RAYS_TRACE] = "rays",
     [PROGRAM_RAYS] = "rays",
+    [PROGRAM_BOUNCE_GRID] = "bounce",
+    [PROGRAM_BOUNCE_GATHER] = "bounce",
+    [PROGRAM_BOUNCE_SMOOTH] = "bounce",
     [PROGRAM_GLOW] = "glow",
     [PROGRAM_DEVELOP] = "develop",
     [PROGRAM_OVERLAY] = "overlay",
@@ -153,6 +160,9 @@ static const char *const DEFINED[PROGRAM_COUNT] = {
     [PROGRAM_HER_THROUGH] = "#define THROUGH\n",
     [PROGRAM_BAMBOO_CUT] = "#define CUT\n",
     [PROGRAM_RAYS_TRACE] = "#define TRACE\n",
+    [PROGRAM_BOUNCE_GRID] = "#define GRID\n",
+    [PROGRAM_BOUNCE_GATHER] = "#define GATHER\n",
+    [PROGRAM_BOUNCE_SMOOTH] = "#define SMOOTHED\n",
     [PROGRAM_PLAIN_LAND] = "#define LAND LAND_PLAIN\n",
     [PROGRAM_BANK_LAND] = "#define LAND LAND_BANK\n",
     [PROGRAM_WILD_LAND] = "#define LAND LAND_WILD\n",

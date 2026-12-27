@@ -36,6 +36,7 @@ typedef struct { /* common.glsl: Frame; vec4s and mat4s only, so C lays it out a
     Vec4 dims, brights;
     Vec4 moon;
     Vec4 yards;
+    Mat4 to_last;
 } FrameBlock;
 
 static GLuint buffer;
@@ -47,9 +48,14 @@ static struct { /* the far shadow map as it was drawn last */
     bool is_due;
 } far;
 static Mat4 near_shadow; /* of the block that was sent last */
+static struct {          /* and so are these */
+    Mat4 to_screen;
+    Vec3 origin;
+} last;
 
 static Vec4 vec4_of(Vec3 v, float w);
 static Vec4 vec4_of_light(Rgbf c, float w);
+static Mat4 to_last_picture(const LookScene *look);
 static void add_wind(FrameBlock *block, const LookScene *look);
 static float contact_reach_m(const LookScene *look);
 static void add_set(FrameBlock *block, const LookScene *look);
@@ -127,6 +133,7 @@ void glr_frame_upload(const LookScene *look, int32_t width, int32_t height) {
                   look->rings.centre.y - o.y },
         .yards = { look->yards.low_m.x - o.x, look->yards.low_m.y - o.y,
                    look->yards.cells ? 1 / (LOOK_YARDS_CELLS * LOOK_YARDS_CELL_M) : 0, 0 },
+        .to_last = to_last_picture(look),
     };
     add_snow(&block, look);
     memcpy(block.spheres, look->spheres, sizeof block.spheres);
@@ -141,6 +148,15 @@ void glr_frame_upload(const LookScene *look, int32_t width, int32_t height) {
     glBufferData(GL_UNIFORM_BUFFER, sizeof block, &block, GL_STREAM_DRAW);
     glBindBufferBase(GL_UNIFORM_BUFFER, FRAME_BINDING, buffer);
     near_shadow = block.to_shadow[0];
+    last.to_screen = look->to_screen;
+    last.origin = look->origin;
+}
+
+/* where a place of this picture was in the one before */
+static Mat4 to_last_picture(const LookScene *look) {
+    const Vec3 moved = vec3_sub(look->origin, last.origin);
+    const Mat4 shift = { { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, moved.x, moved.y, moved.z, 1 } };
+    return mat4_mul(&last.to_screen, &shift);
 }
 
 void glr_frame_lend_shadow(const Mat4 *other) {

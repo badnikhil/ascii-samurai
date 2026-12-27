@@ -215,6 +215,7 @@ void main() {
     float hatless = vStuff == HAT ? 1.0 : hat_leaves(vPos, vec3(0.0));
     if (vStuff == FACE || vStuff == EYE) hatless *= hatless * hatless * mix(0.01, 1.0, hat_leaves(vPos, key)); // nobody sees a face under it
     seen *= hatless;
+    seen += colour * bounced(vPos);
     // it is she who stands out, not the men
     vec3 rim = has(RIM) ? rim_light(normal, to_eye, up_, in_open) * mix(1.5, 1.0, near) * (is_bandit(vStuff) ? 0.3 : is_skin(vStuff) ? 0.5 : 1.0) : vec3(0.0);
     seen += (colour + 0.10) * rim;

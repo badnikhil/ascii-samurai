@@ -1,0 +1,128 @@
+// One bounce of light: what is lit throws its colour onto what is near it. Rays are marched through a grid of the lit
+// colours round her, by this shader: no ray tracing hardware. The grid is filled from the finished pictures and keeps
+// what has left them, so light comes from beside the picture too. A ray that meets nothing brings the colour of the sky
+// there. Three passes, glr_bounce.c:
+// GRID: each cell looks where it is in the picture and takes the colour seen there; a: how much of the cell is filled.
+// GATHER: from each place that is seen, rays into the half of space before it; the mean with the picture before.
+// SMOOTHED: neighbours at the same depth. bounced() in seen.glsl reads that in the next picture.
+#ifdef VERTEX
+out vec2 vUv;
+flat out float vSkyGain; // from sky_colour() to the light that an open place gets from the sky at this hour (look_light.c)
+void main() {
+    float mean = 0.0;
+    for (int i = 0; i < 16; i++) {
+        float turn = 2.4 * float(i), out2 = (float(i) + 0.5) / 16.0;
+        mean += luminance(sky_colour(vec3(sqrt(out2) * vec2(cos(turn), sin(turn)), sqrt(1.0 - out2)))) / 16.0;
+    }
+    vSkyGain = luminance(mix(mix(shade_rgb.rgb, lit_rgb.rgb, max(lit_rgb.w, sky.w)), shade_rgb.rgb, to_light.w)) / max(mean, 1e-5);
+    vec2 p = vec2((gl_VertexID & 1) * 4 - 1, (gl_VertexID & 2) * 2 - 1);
+    vUv = p * 0.5 + 0.5;
+    gl_Position = vec4(p, 0.0, 1.0);
+}
+#else
+in vec2 vUv;
+flat in float vSkyGain;
+out vec4 outColour;
+uniform sampler2DMS uDepth;
+uniform sampler2D uHerForm;
+uniform sampler3D uLightGrid;
+uniform vec3 uCorner; // of the grid, in cells of the world
+const vec3 CELLS = vec3(BOUNCE_CELLS, BOUNCE_CELLS, BOUNCE_LAYERS);
+uint seed = hash_at(ivec2(gl_FragCoord.xy), floatBitsToUint(screen.w)); // another one in each picture, the same while time stands
+float roll() { seed = hash_u(seed + 0x9e3779b9u); return unit(seed); }
+
+#ifdef GRID
+uniform sampler2D uPicture;
+uniform vec3 uLastCorner;
+uniform float uLayer;
+const int TRIES = 6;
+const float NEW_SHARE = 0.12, FORGETS = 0.0005; // a picture; what nobody sees any more fades in some ten seconds
+const float BRIGHTEST = 1.2; // a flame is small: its light comes from lamps.glsl
+void main() {
+    vec3 slot = vec3(floor(gl_FragCoord.xy), uLayer), cell = uCorner + mod(slot - uCorner, CELLS); // the grid wraps, so nothing moves in it when she walks
+    bool is_known = all(greaterThanEqual(cell, uLastCorner)) && all(lessThan(cell, uLastCorner + CELLS));
+    outColour = is_known ? texelFetch(uLightGrid, ivec3(slot), 0) * (1.0 - FORGETS) : vec4(0.0);
+    vec4 sum = vec4(0.0);
+    float seen = 0.0;
+    for (int i = 0; i < TRIES; i++) {
+        vec3 at = (cell + vec3(roll(), roll(), roll())) * BOUNCE_CELL_M - origin.xyz;
+        vec4 there = to_screen * vec4(at, 1.0);
+        vec2 px = (there.xy / there.w * 0.5 + 0.5) * screen.xy;
+        if (there.w <= 0.0 || any(lessThan(px, vec2(1.0))) || any(greaterThan(px, screen.xy - 1.0))) continue;
+        float behind_m = distance(at, eye.xyz) - seen_m(uDepth, px);
+        if (behind_m > 0.5 * BOUNCE_CELL_M) continue; // hidden
+        seen += 1.0;
+        if (behind_m < -0.5 * BOUNCE_CELL_M) continue; // empty
+        vec3 colour = textureLod(uPicture, px / screen.xy, 0.0).rgb;
+        if (is_somebody(uHerForm, uDepth, px)) colour *= lit_rgb.w; // by night her light is for the eye alone and lights nothing
+        sum += vec4(colour * min(1.0, BRIGHTEST / max(luminance(colour), 1e-3)), 1.0);
+    }
+    if (seen > 0.0) outColour = mix(outColour, sum / seen, is_known ? NEW_SHARE : 1.0);
+}
+#endif
+
+#ifdef GATHER
+const float REACH_M = 5.0, OFF_M = 1.3 * BOUNCE_CELL_M; // a ray begins so far off, or it meets its own place
+const int STEPS = 14;
+const float LETTERS_LEAVE = 6.0; // a surface is letters on black and throws back about a sixth of what a closed one would
+vec3 way_to(vec2 px) { return normalize(fwd.xyz + (right.xyz * (px.x - 0.5 * screen.x) + up.xyz * (px.y - 0.5 * screen.y)) / screen.z); }
+vec3 place_at(vec2 px) { return eye.xyz + way_to(px) * seen_m(uDepth, px); }
+vec3 nearer(vec3 a, vec3 b) { return dot(a, a) < dot(b, b) ? a : b; }
+vec3 normal_there(vec2 px, vec3 at) {
+    vec3 to_eye = normalize(eye.xyz - at);
+    if (is_somebody(uHerForm, uDepth, px)) {
+        vec2 side = texelFetch(uHerForm, ivec2(px), 0).xy;
+        return normalize(right.xyz * side.x + cross(right.xyz, fwd.xyz) * side.y - fwd.xyz * sqrt(max(1.0 - dot(side, side), 0.0)));
+    }
+    if (at.z - height_at(at.xy) < 0.6 && tuft_at(at.xy, vec2(0.0)).r > 0.05) return normal_at(at.xy, 0.7); // blades of grass have no side
+    vec2 x = vec2(3.0, 0.0), y = x.yx;
+    vec3 across = nearer(place_at(px + x) - at, at - place_at(px - x)), upward = nearer(place_at(px + y) - at, at - place_at(px - y));
+    vec3 normal = normalize(cross(across, upward) + 1e-7);
+    return dot(normal, to_eye) < 0.0 ? -normal : normal;
+}
+vec3 light_along(vec3 at, vec3 ray) {
+    vec3 middle = (uCorner + 0.5 * CELLS) * BOUNCE_CELL_M - origin.xyz, room = (0.5 * CELLS - 1.0) * BOUNCE_CELL_M;
+    vec3 light = vec3(0.0);
+    float free = 1.0, jitter = roll();
+    for (int i = 0; i < STEPS && free > 0.05; i++) {
+        float share = (float(i) + jitter) / float(STEPS);
+        vec3 there = at + ray * REACH_M * share * mix(0.45, 1.0, share); // close by the steps are short
+        if (any(greaterThan(abs(there - middle), room))) break;
+        vec4 met = textureLod(uLightGrid, (there + origin.xyz) / (CELLS * BOUNCE_CELL_M), 0.0);
+        light += free * met.rgb;
+        free *= 1.0 - met.a;
+    }
+    light *= has(BOUNCE) ? LETTERS_LEAVE : 0.0;
+    return has(SKYLIGHT) && ray.z > 0.0 ? light + free * vSkyGain * sky_colour(ray) : light;
+}
+void main() {
+    vec2 px = floor(vUv * screen.xy) + 0.5;
+    float far = seen_m(uDepth, px);
+    vec3 at = place_at(px), normal = normal_there(px, at), sum = vec3(0.0);
+    int rays = 2 + int(6.0 * quality[QUALITY_TRACED] + 0.5);
+    for (int i = 0; i < rays; i++) {
+        float z = 2.0 * roll() - 1.0, turn = 6.2831853 * roll();
+        vec3 ball = vec3(sqrt(1.0 - z * z) * vec2(cos(turn), sin(turn)), z);
+        sum += light_along(at + normal * OFF_M, normalize(normal + 0.999 * ball)); // more rays straight ahead: how squarely light falls is in that
+    }
+    vec4 there = to_last * vec4(at, 1.0), before = textureLod(uBounce, there.xy / there.w * 0.5 + 0.5, 0.0);
+    bool is_known = all(lessThan(abs(there.xy), vec2(there.w))) && abs(before.a - far) < 0.25;
+    outColour = vec4(mix(sum / float(rays), before.rgb, is_known ? 0.92 : 0.0), far);
+}
+#endif
+
+#ifdef SMOOTHED
+uniform sampler2D uGlow; // what GATHER has drawn
+void main() {
+    ivec2 texel = ivec2(gl_FragCoord.xy), last = textureSize(uGlow, 0) - 1;
+    vec4 here = texelFetch(uGlow, texel, 0);
+    vec4 sum = vec4(here.rgb, 1.0);
+    for (int i = 0; i < 8; i++) {
+        ivec2 by = 2 * ivec2[](ivec2(-1, -1), ivec2(0, -1), ivec2(1, -1), ivec2(-1, 0), ivec2(1, 0), ivec2(-1, 1), ivec2(0, 1), ivec2(1, 1))[i];
+        vec4 there = texelFetch(uGlow, clamp(texel + by, ivec2(0), last), 0);
+        sum += vec4(there.rgb, 1.0) * smoothstep(0.30, 0.05, abs(there.a - here.a));
+    }
+    outColour = vec4(sum.rgb / sum.a, here.a);
+}
+#endif
+#endif

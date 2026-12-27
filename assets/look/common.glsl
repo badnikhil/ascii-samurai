@@ -43,6 +43,7 @@ layout(std140) uniform Frame {
     vec4 brights;       // and in what is bright; w: how much darker (over 0) the dim is to an eye that comes out of the light, powers of 2
     vec4 moon;          // where in the picture calm water shows it: slopes to the right and up; the middle of the field of uWaves, from the origin
     vec4 yards;         // of uYards (yards.glsl): its corner from the origin, 1 / its side, 0: no village
+    mat4 to_last;       // to the screen as it was in the picture before
 };
 uniform sampler2D uClouds;  // look_clouds.h
 layout(std140) uniform Bones { vec4 bones[2 * 4 * (FORMS_MAX + 1)]; }; // FormBones in hero_form.h: for each part x, y, z and where from, twice
@@ -70,7 +71,7 @@ uniform sampler2D uNearDeep, uFarDeep; // the same maps, to be read
 uniform sampler2D uSkyShade; // sky_shade.glsl
 
 const int FILL = 0, LETTERS = 1, LIGHTS = 2, GRASS = 3, SHADOW = 4, CONTACT = 5, RIM = 6, GLOW = 7;
-const int OUTLINE = 8, SEEDS = 9, BLOW = 10, TOE = 11, CLOUDS = 12, AIR = 13, TREES = 14, SKY = 15, RAYS = 17, RINGS = 18, GRADE = 21, SKYSHADE = 22, SOFT = 26; // as in look_tricks.h
+const int OUTLINE = 8, SEEDS = 9, BLOW = 10, TOE = 11, CLOUDS = 12, AIR = 13, TREES = 14, SKY = 15, RAYS = 17, RINGS = 18, GRADE = 21, SKYSHADE = 22, SOFT = 26, BOUNCE = 29, SKYLIGHT = 30; // as in look_tricks.h
 bool has(int trick) { return (counts.y & (1 << trick)) == 0; }
 
 uint hash_u(uint x) {
@@ -231,6 +232,7 @@ vec3 light_on(vec3 pos, vec3 normal, float open) {
 }
 
 vec3 lamp_light(vec3 pos, vec3 normal); // lamps.glsl
+vec3 bounced(vec3 pos), sky_as_flat(vec3 normal, float from_sky); // seen.glsl
 // 1 on the shore of the pond, less in the water
 float pond_at(vec2 xy) {
     if (pond.z <= 0.0) return 9.0;
@@ -312,7 +314,8 @@ vec3 stage_unlit(float not_shaded, vec3 pos, vec3 normal, out float open) {
     float faces = clamp(0.35 + 1.1 * dot(normal, to_light.xyz), 0.0, 1.0);
     float lit = not_shaded * max(mix(lit_rgb.w, faces, to_light.w), sky.w);
     open = contact_at(pos, normal);
-    return (stage_mixed(lit, sky_open(pos + before_wall(normal))) + from_west(normal)) * open;
+    float from_sky = sky_open(pos + before_wall(normal));
+    return (max(stage_mixed(lit, from_sky) + from_west(normal) - sky_as_flat(normal, from_sky), 0.0) + bounced(pos)) * open;
 }
 vec3 stage_unlit(vec3 pos, vec3 normal, out float open) { return stage_unlit(lit_at(pos, normal), pos, normal, open); }
 // of the fireflies; never let it choose a sign, it swells and fades

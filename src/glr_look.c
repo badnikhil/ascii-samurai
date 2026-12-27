@@ -4,11 +4,11 @@
 
 #include "glr_bamboo.h"
 #include "glr_blow.h"
+#include "glr_bounce.h"
 #include "glr_clippings.h"
 #include "glr_deer.h"
 #include "glr_fall.h"
 #include "glr_frame.h"
-#include "glr_gl.h"
 #include "glr_glow.h"
 #include "glr_grass.h"
 #include "glr_lamps.h"
@@ -143,6 +143,7 @@ void glr_look_shutdown(void) {
         glr_blow_shutdown, glr_bamboo_shutdown, glr_trees_shutdown, glr_reeds_shutdown,
         glr_glow_shutdown, glr_rays_shutdown, glr_sky_shade_shutdown, glr_rings_shutdown,
         glr_sky_shutdown, glr_through_shutdown, glr_fall_shutdown, glr_deer_shutdown,
+        glr_bounce_shutdown,
     };
     for (size_t i = 0; i < sizeof ENDS / sizeof ENDS[0]; i++) {
         ENDS[i]();
@@ -155,7 +156,7 @@ static bool targets_init(void) {
            glr_glow_init(FIRST_UNIT + UNIT_GLOW, L.width, L.height) &&
            glr_rays_init(L.width, L.height) && glr_rings_init() && glr_sky_shade_init() &&
            glr_sky_init(FIRST_UNIT + UNIT_GLOW, L.width, L.height) && her_target_init() &&
-           glr_through_init();
+           glr_through_init() && glr_bounce_init(L.width, L.height);
 }
 
 static bool shadow_targets_init(void) {
@@ -333,7 +334,7 @@ static void draw_lamp_shadows(const LookScene *look) {
 static void draw_picture(const LookScene *look) {
     const bool has_sky = glr_sky_is_seen(&look->camera);
     const bool is_mirrored = look->terrain->sea_level_m > -1000 || glr_rays_has_mirror(look);
-    if ((has_sky || is_mirrored) && !is_off(look, LOOK_SKY)) {
+    if (!is_off(look, LOOK_SKY) && (has_sky || is_mirrored || !is_off(look, LOOK_SKYLIGHT))) {
         glBindVertexArray(L.empty_vao);
         glr_sky_make(glr_program(PROGRAM_SKY), look);
     }
@@ -382,7 +383,6 @@ static void draw_picture(const LookScene *look) {
     draw_blended(look);
 }
 
-/* what still water shows */
 static void draw_mirrored(const LookScene *look) {
     glr_programs_mirror(true);
     if (is_off(look, LOOK_RAYS)) {
@@ -475,7 +475,6 @@ static void draw_people(const LookScene *look, ProgramId id, LookPass pass) {
 }
 
 static void develop(const LookScene *look, const GlrLayer *text, GlrTarget target) {
-    const bool has_rays = glr_rays_has_mirror(look) && !is_off(look, LOOK_RAYS);
     glBindFramebuffer(GL_READ_FRAMEBUFFER, L.samples_fbo);
     glBindFramebuffer(GL_DRAW_FRAMEBUFFER, L.picture_fbo);
     glBlitFramebuffer(0, 0, L.width, L.height, 0, 0, L.width, L.height, GL_COLOR_BUFFER_BIT,
@@ -483,7 +482,8 @@ static void develop(const LookScene *look, const GlrLayer *text, GlrTarget targe
     const GlrPeople people = people_of(look);
     glr_through_draw(look, &people);
     glBindVertexArray(L.empty_vao);
-    if (has_rays) {
+    glr_bounce_draw(look);
+    if (glr_rays_has_mirror(look) && !is_off(look, LOOK_RAYS)) {
         glr_rays_draw(look->quality.of[QUALITY_TRACED], L.samples_colour);
     }
     glr_program_use(PROGRAM_GLOW, PASS_PICTURE);
