@@ -74,10 +74,10 @@ void main() {
         outColour = vec4(vColour, 0.80 * vLeft);
         return;
     }
-    if (vGlyph < 0.0) { // the glow; a glow belongs to the dark
-        vec2 off = vAt * 2.0 - 1.0;
-        float soft = max(1.0 - dot(off, off), 0.0);
-        outColour = vec4(0.22, 0.62, 1.25, 0.03 * soft * soft * vLeft * mix(0.3, 1.0, shade_rgb.w));
+    if (vGlyph < 0.0) { // the glow, signs of the screen; a glow belongs to the dark
+        vec2 off = vAt * 2.0 - 1.0, cell = letter_cell(6.0);
+        float soft = max(1.0 - dot(off, off), 0.0), ink = letter_ink(0.7 * soft, LETTERS_GLOW, gl_FragCoord.xy - cell_middle(gl_FragCoord.xy, cell), cell);
+        outColour = vec4(0.22, 0.62, 1.25, 0.10 * ink * soft * vLeft * mix(0.3, 1.0, shade_rgb.w));
         return;
     }
     float ink = ink_at(vGlyph, vAt) * vLeft;

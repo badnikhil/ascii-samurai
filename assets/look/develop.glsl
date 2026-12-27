@@ -76,14 +76,15 @@ void main() {
     // colour, and that one would get brighter.
     if (has(GRADE)) seen = graded(seen);
     if (has(GLOW)) {
-        // The signs round a light take it on, the black between them hardly; over that a few sparks.
+        // The signs round a light take it on by how bright they are, so the paper between them stays dark: laid evenly over
+        // both it was a veil. Where there is little to take it, on dark paper, signs of its own carry it.
         vec2 cell = letter_cell(HALO_WIDE), middle = cell_middle(px, cell);
         // Round a bolt it is nearly all in the sparks.
-        vec3 glow = 1.6 * (1.0 - 0.85 * strike.w) * halo_at(px) * mix(0.25, 1.0, smoothstep(0.004, 0.060, luminance(seen)));
+        vec3 glow = 1.6 * (1.0 - 0.85 * strike.w) * halo_at(px) * min(luminance(seen) / 0.12, 1.0);
         bool is_hers = is_somebody(uHerForm, uDepth, px);
-        if (!is_hers && unit(hash_at(ivec2(middle / cell), 91u)) < mix(0.10, 0.70, strike.w)) {
+        if (!is_hers && unit(hash_at(ivec2(middle / cell), 91u)) < mix(0.30, 0.70, strike.w)) {
             vec3 there = halo_at(middle);
-            glow += 3.0 * there * letter_ink(letter_level(there), LETTERS_GLOW, px - middle, cell);
+            glow += 2.5 * smoothstep(0.10, 0.02, luminance(seen)) * there * letter_ink(letter_level(there), LETTERS_GLOW, px - middle, cell);
         }
         if (is_hers) glow *= GLOW_ON_HER;
         glow /= 1.0 + 1.5 * luminance(seen) / shown; // round a light, not over its own letters
