@@ -1,5 +1,7 @@
 #include "glr_corners.h"
 
+#include <math.h>
+
 #include "glr_programs.h"
 #include "glr_textures.h"
 
@@ -11,7 +13,10 @@ static struct {
     int32_t width, height; /* of the picture */
 } C;
 
-static void draw_into(int32_t target, ProgramId id);
+#define MOST_SHARE 0.85f  /* of both each way */
+#define LEAST_SHARE 0.5f /* when time is short */
+
+static void draw_into(int32_t target, ProgramId id, int32_t cols, int32_t rows);
 
 bool glr_corners_init(int32_t width, int32_t height) {
     static const GLint KEPT[TARGETS] = { GL_R32F, GL_RG16F };
@@ -54,23 +59,30 @@ void glr_corners_draw(const LookScene *look, GLuint picture_fbo, GLuint samples)
     glr_unit_activate(UNIT_PICTURE);
     glBindTexture(GL_TEXTURE_2D_MULTISAMPLE, samples);
     glr_unit_activate(UNIT_GLOW);
-    glViewport(0, 0, C.width / 2, C.height / 2);
-    draw_into(COPY, PROGRAM_CORNERS_COPY);
+    /* it is at its least when the group is half way down: others need the time more */
+    const float work = fmaxf(2 * look->quality.of[QUALITY_BLUR] - 1, 0);
+    const float share = LEAST_SHARE + (MOST_SHARE - LEAST_SHARE) * work;
+    const int32_t cols = (int32_t)((float)(C.width / 2) * share);
+    const int32_t rows = (int32_t)((float)(C.height / 2) * share);
+    glViewport(0, 0, cols, rows);
+    draw_into(COPY, PROGRAM_CORNERS_COPY, cols, rows);
     glGenerateMipmap(GL_TEXTURE_2D);
-    draw_into(FOUND, PROGRAM_CORNERS_FIND);
+    draw_into(FOUND, PROGRAM_CORNERS_FIND, cols, rows);
     glBindFramebuffer(GL_FRAMEBUFFER, picture_fbo);
     glViewport(0, 0, C.width, C.height);
     glEnable(GL_BLEND);
     glBlendFunc(GL_ZERO, GL_SRC_COLOR);
     glr_program_use(PROGRAM_CORNERS, PASS_PICTURE);
+    glUniform2f(glr_program_place(PROGRAM_CORNERS, "uFoundPx"), (float)cols, (float)rows);
     glDrawArrays(GL_TRIANGLES, 0, 3);
     glDisable(GL_BLEND);
 }
 
 /* and leaves it on UNIT_GLOW, for the pass after it */
-static void draw_into(int32_t target, ProgramId id) {
+static void draw_into(int32_t target, ProgramId id, int32_t cols, int32_t rows) {
     glBindFramebuffer(GL_FRAMEBUFFER, C.fbo[target]);
     glr_program_use(id, PASS_PICTURE);
+    glUniform2f(glr_program_place(id, "uFoundPx"), (float)cols, (float)rows);
     glDrawArrays(GL_TRIANGLES, 0, 3);
     glBindTexture(GL_TEXTURE_2D, C.texture[target]);
 }

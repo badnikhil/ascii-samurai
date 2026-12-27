@@ -250,7 +250,7 @@ float puddle_at(vec2 xy) { return rain_on(xy).y; }
 const float AFTERGLOW = 4.0;
 vec3 from_west(vec3 normal) { return glow_rgb.rgb * (AFTERGLOW * (1.0 - to_light.w) * max(dot(normal.xy, to_sun.xy) / max(length(to_sun.xy), 1e-4), 0.0)); }
 // lit: 0 in shadow .. 1; without a sun or moon that throws shadows all of it is light of the sky
-vec3 stage_mixed(float lit, float from_sky) { return mix(shade_rgb.rgb * from_sky, lit_rgb.rgb * mix(from_sky, 1.0, 0.70 * to_light.w), lit); }
+vec3 stage_mixed(float lit, float from_sky) { return mix(shade_rgb.rgb * from_sky, lit_rgb.rgb * mix(from_sky, 1.0, to_light.w), lit); }
 // Without the lamps; open: how much of the sky is over the place; not_shaded: lit_at of it, for whoever asks more than once there
 vec3 stage_unlit(float not_shaded, vec3 pos, vec3 normal, out float open) {
     float faces = clamp(0.35 + 1.1 * dot(normal, to_light.xyz), 0.0, 1.0);

@@ -3,7 +3,10 @@
 // edge is there, say how much of the light passes it. The looks are turned by a pattern that is fixed to the land.
 const float SOFT_PER_M = 0.014; // half the breadth of the edge for each metre. By eye: the true sun has 0.0047, which nobody sees
 const float SOFTEST_M = 0.055;  // half the breadth at most
-const int FINDS = 8, MOST_LOOKS = 10, LEAST_LOOKS = 5;
+const float SOFTEST_IN_GROVE_M = 0.012; // or the shadows of bamboo leaves, 2 cm wide, melt into patches
+const int FINDS = 8, LOOKS = 10;
+uniform sampler2D uFallen; // where leaves of bamboo lie, a point for each metre of the land
+const float LEAST_WORK = 0.4; // of the looks and the breadth, when time is short
 const float LEAST_OFF_M = 0.012; // from the surface, or it would shade itself
 
 float shadow_tap(sampler2DShadow map, vec3 at) {
@@ -28,16 +31,19 @@ float sun_through(sampler2DShadow map, sampler2D deep, mat4 to, vec3 pos, vec3 n
     // each look goes to where the plane of the place is there, or level ground under a low sun would shade itself
     vec2 slope = vec2(dot(normal, aside), dot(normal, up_)) / (2.0 * per_m) / max(dot(normal, to_light.xyz), 0.06);
     float turn = 6.2832 * unit(hash_at(ivec2(floor((pos.xy + mod(origin.xy, 1024.0)) * 90.0)), 7u));
+    float work = mix(LEAST_WORK, 1.0, max(2.0 * quality[QUALITY_BLUR] - 1.0, 0.0)); // as the corners: at its least half way down
+    int finds = int(float(FINDS) * work), looks = int(float(LOOKS) * work);
     float gaps = 0.0, found = 0.0;
-    for (int i = 0; i < FINDS; i++) {
-        float out_ = float(i) / float(FINDS); // closer together near the middle, where things on the ground are found
-        vec2 off = SOFTEST_M * out_ * sqrt(out_) * way_round(i, turn);
+    for (int i = 0; i < finds; i++) {
+        float out_ = float(i) / float(finds); // closer together near the middle, where things on the ground are found
+        vec2 off = SOFTEST_M * work * out_ * sqrt(out_) * way_round(i, turn);
         float gap = (at.z - textureLod(deep, at.xy + off * per_m, 0.0).r) * DEPTH_M + dot(slope, off);
         if (gap > 0.0 && gap * SOFT_PER_M + 1.5 * texel_m > length(off)) { gaps += gap; found += 1.0; }
     }
     if (found == 0.0) return 1.0; // PERF: most of the land
-    float soft_m = clamp(gaps / found * SOFT_PER_M, texel_m, SOFTEST_M), sum = 0.0;
-    int looks = int(mix(float(LEAST_LOOKS), float(MOST_LOOKS), quality[QUALITY_BLUR]));
+    float bamboo = textureLod(uFallen, (pos.xy + origin.xy + 0.5) / vec2(textureSize(uFallen, 0)), 0.0).r;
+    float softest_m = mix(SOFTEST_M, SOFTEST_IN_GROVE_M, smoothstep(0.0, 0.2, bamboo));
+    float soft_m = clamp(gaps / found * SOFT_PER_M, texel_m, max(softest_m * work, texel_m)), sum = 0.0;
     for (int i = 0; i < looks; i++) {
         vec2 off = soft_m * sqrt((float(i) + 0.5) / float(looks)) * way_round(i, turn);
         sum += textureLod(map, vec3(at.xy + off * per_m, at.z + dot(slope, off) / DEPTH_M), 0.0);
