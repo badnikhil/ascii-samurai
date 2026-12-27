@@ -135,6 +135,8 @@ On still, mild June evenings fireflies come out over the grass, most of them nea
 
     ./game --scene lane --view world --start 172:10.5       # koi by day
     ./game --scene fireflies --view world                   # a meadow on a June evening
+    ./game --scene fire --view world                        # a campfire and torches at night
+    ./play fog                                              # mist over the river at sunrise
 
 | Option | Meaning |
 |---|---|
