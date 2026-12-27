@@ -58,8 +58,7 @@ static struct {
     bool is_on;
     int32_t width, height;
     const LookWork *work;
-    GLuint shadow_fbo[2], samples_fbo, samples_colour, picture_fbo;
-    GLuint her_fbo, her_depth, empty_vao;
+    GLuint samples_fbo, samples_colour, picture_fbo, her_fbo, her_depth, empty_vao;
     MeshBuffers hero, folk, things, shore, set; /* shore: loose stones */
     void (*set_from)(LookSet *set);             /* whose set the card has */
 } L;
@@ -71,6 +70,7 @@ static void buffers_init(void);
 static void upload(const LookScene *look);
 static void draw_sky_shade(const LookScene *look);
 static void draw_shadows(const LookScene *look);
+static void draw_what_stands(const LookScene *look, LookPass pass);
 static void draw_tree_shadows(const LookScene *look, LookPass pass, int32_t map);
 static void draw_lamp_shadows(const LookScene *look);
 static void draw_picture(const LookScene *look);
@@ -132,8 +132,7 @@ void glr_look_shutdown(void) {
     glr_textures_shutdown();
     glr_frame_shutdown();
     glr_bones_shutdown();
-    const GLuint fbos[] = { L.shadow_fbo[0], L.shadow_fbo[1], L.samples_fbo, L.picture_fbo,
-                            L.her_fbo };
+    const GLuint fbos[] = { L.samples_fbo, L.picture_fbo, L.her_fbo };
     glDeleteFramebuffers(sizeof fbos / sizeof fbos[0], fbos);
     glDeleteTextures(1, &L.samples_colour);
     glDeleteRenderbuffers(1, &L.her_depth);
@@ -159,7 +158,7 @@ void glr_look_shutdown(void) {
 
 static bool targets_init(void) {
     const int32_t w = L.width, h = L.height;
-    return glr_frame_shadow_targets(L.shadow_fbo) && samples_target_init() &&
+    return glr_frame_shadows_init() && samples_target_init() &&
            picture_target_init() && glr_glow_init(FIRST_UNIT + UNIT_GLOW, w, h) &&
            glr_corners_init(w, h) && glr_rays_init(w, h) && glr_mist_init(w, h) &&
            glr_motion_init(w, h) && glr_lens_init(w, h) && glr_rings_init() &&
@@ -258,26 +257,30 @@ static void draw_sky_shade(const LookScene *look) {
 static void draw_shadows(const LookScene *look) {
     glEnable(GL_POLYGON_OFFSET_FILL);
     glPolygonOffset(1.5f, 2);
-    for (int32_t i = 0; i < 2; i++) {
-        const LookPass pass = i == 0 ? PASS_SHADOW_NEAR : PASS_SHADOW_FAR;
-        if (pass == PASS_SHADOW_FAR && !glr_frame_draws_far_shadow()) {
-            continue;
-        }
-        const int32_t texels = i == 0 ? SHADOW_NEAR_TEXELS : SHADOW_FAR_TEXELS;
-        glViewport(0, 0, texels, texels);
-        glBindFramebuffer(GL_FRAMEBUFFER, L.shadow_fbo[i]);
-        glClear(GL_DEPTH_BUFFER_BIT);
-        glr_land_draw(look, pass);
-        draw_bodies(look, pass);
-        glr_village_draw(&look->village, look->origin, pass);
-        glr_hanging_draw(&look->hangings, pass);
-        glr_bamboo_draw(look, pass, L.work->blades);
-        draw_tree_shadows(look, pass, i);
-        if (pass == PASS_SHADOW_NEAR) { /* the other one is too coarse for them */
-            glr_leaves_draw_shadows(look, pass);
-        }
+    glr_frame_begin_near_shadow();
+    draw_what_stands(look, PASS_SHADOW_NEAR);
+    glr_bamboo_draw(look, PASS_SHADOW_NEAR, L.work->blades);
+    draw_tree_shadows(look, PASS_SHADOW_NEAR, 0);
+    glr_leaves_draw_shadows(look, PASS_SHADOW_NEAR); /* the other map is too coarse for them */
+    const FarShadowPart part = glr_frame_begin_far_shadow();
+    if (part != FAR_SECOND_HALF) {
+        draw_what_stands(look, PASS_SHADOW_FAR);
+        glr_bamboo_draw_half(look, PASS_SHADOW_FAR, L.work->blades, 0);
     }
+    if (part != FAR_FIRST_HALF) {
+        glr_bamboo_draw_half(look, PASS_SHADOW_FAR, L.work->blades, 1);
+        draw_tree_shadows(look, PASS_SHADOW_FAR, 1);
+    }
+    glr_frame_end_far_shadow();
     glDisable(GL_POLYGON_OFFSET_FILL);
+}
+
+/* land, houses and all bodies: what has no leaves */
+static void draw_what_stands(const LookScene *look, LookPass pass) {
+    glr_land_draw(look, pass);
+    draw_bodies(look, pass);
+    glr_village_draw(&look->village, look->origin, pass);
+    glr_hanging_draw(&look->hangings, pass);
 }
 
 /* map: whose trees, 0 those near her, 1 those of the far map */

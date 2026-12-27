@@ -26,6 +26,8 @@ MUST_CHECK bool glr_textures_init(const GlrTextureSizes *sizes);
 MUST_CHECK bool glr_textures_strew(GLuint empty_vao);
 void glr_textures_shutdown(void);
 GLuint glr_texture_of(LookUnit unit);
+GLuint glr_far_shadow_spare(void);      /* a far shadow map that nobody reads yet */
+void glr_textures_swap_far_shadow(void); /* it is read from now on, and the other is spare */
 void glr_textures_bind(void); /* each on its unit */
 void glr_textures_upload(const LookScene *look);
 void glr_unit_activate(LookUnit unit);
