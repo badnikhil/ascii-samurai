@@ -33,6 +33,7 @@
 #include "look_set.h"
 #include "look_skim.h"
 #include "look_sky.h"
+#include "look_storm.h"
 #include "look_reeds.h"
 #include "look_trees.h"
 #include "look_tricks.h"
@@ -157,6 +158,8 @@ typedef struct LookScene {
     float back_s;  /* so long before the end of the step is the moment of the picture */
     LookFires fires;
     LookFlash flash;
+    LookStorm storm;
+    bool has_soft_lightning; /* the setting */
     LookBlow blow; /* look_blow_collect fills it, after look_scene_collect */
     Vec4 hat;      /* its apex from the origin; w: its radius, 0 without one */
     Vec3 hat_up;

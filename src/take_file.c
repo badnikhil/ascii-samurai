@@ -232,6 +232,8 @@ static bool parse_cue(Take *take, const Words *words) {
                    [TAKE_OUT] = { "out", 2 },
                    [TAKE_LOOK] = { "look", 3 },
                    [TAKE_AHEAD] = { "ahead", 0 },
+                   [TAKE_STRIKE] = { "strike", 2 },
+                   [TAKE_GLOW] = { "glow", 2 },
                    [TAKE_FILL] = { "fill", 1 },
                    [TAKE_GONE] = { "gone", 1 },
                    [TAKE_HOUR] = { "hour", 1 },

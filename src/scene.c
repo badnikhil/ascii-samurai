@@ -185,6 +185,11 @@ void scene_hold_rain(Scene *s, float rate_mm_h) {
     s->eye = eye_used_to(sim_sky(&s->sim));
 }
 
+void scene_hold_storm(Scene *s) {
+    sim_hold_weather(&s->sim, REGIME_STORM);
+    s->eye = eye_used_to(sim_sky(&s->sim));
+}
+
 GlrGrade scene_grade(const Scene *s, NightMode night) {
     return s->map ? map_grade(night) : eye_grade(&s->eye, sim_sky(&s->sim), night, s->view);
 }

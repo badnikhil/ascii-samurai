@@ -186,6 +186,7 @@ static void upload_tops(const Rain *rain) {
 
 static void set_rain(uint32_t program, const LookScene *look) {
     const Rain *rain = look->rain;
+    glUniform1f(glGetUniformLocation(program, "uHangs"), look->storm.hangs_s);
     glUniform4f(glGetUniformLocation(program, "uRain"), rain->rate_mm_h, rain->slant.x,
                 rain->slant.y, rain->base_m - look->origin.z);
     glUniform4f(glGetUniformLocation(program, "uTopsAt"),

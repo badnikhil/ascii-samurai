@@ -13,6 +13,7 @@
 #include "physics_constants.h"
 #include "rng.h"
 #include "sim_deer.h"
+#include "sim_storm.h"
 #include "sim_flash.h"
 #include "sim_folk.h"
 #include "sim_grass.h"
@@ -72,6 +73,7 @@ bool sim_init_with_terrain(Sim *sim, const SimConfig *config, int32_t posts_x, i
                                          (float)config->rain_pct / PERCENT },
                     clock_calendar_day(&sim->clock));
     sky_of_moment(sim);
+    storm_init(&sim->storm, rng_stream_seed(config->seed, RNG_STREAM_STORM));
     /*  4 wind field */
     wind_init(&sim->wind, rng_stream_seed(config->seed, RNG_STREAM_WIND), activity_centre(sim),
               sim->atmosphere.wind_mean_mps);
@@ -193,6 +195,7 @@ void sim_step(Sim *sim, const Input *in) {
     sky_of_moment(sim);
     /*  4 wind field */
     wind_step(&sim->wind, activity_centre(sim), sim->atmosphere.wind_mean_mps, SIM_DT_S);
+    sim_storm_step(sim);
     /*  5 agents decide */
     const SurfaceQuery surface = surface_uniform(&SURFACE_SHORT_GRASS);
     const Input rest = sim_koi_input(sim, in); /* what her hand does not take */
@@ -381,8 +384,9 @@ uint32_t sim_hash(const Sim *sim) {
         /* 15 light sources */
     };
     /* clang-format on */
-    /* 12 fire and 15 light sources: only when there are any, so that older hashes stand */
-    const uint32_t hash = fnv1a_bytes(FNV1A_OFFSET_BASIS, parts, sizeof parts);
+    /* 3 lightning, 12 fire and 15 light sources: only when there are any, so that older hashes stand */
+    const uint32_t hash =
+        storm_hash(fnv1a_bytes(FNV1A_OFFSET_BASIS, parts, sizeof parts), &sim->storm);
     return lamp_orders_hash(fires_hash(hash, &sim->fires), &sim->lamp_orders);
 }
 

@@ -55,6 +55,8 @@ bool args_parse(Args *a, Ui *ui, int argc, char **argv) {
             a->headless = true;
         } else if (!strcmp(key, "--costs")) {
             a->costs = true;
+        } else if (!strcmp(key, "--storm")) {
+            a->has_storm = true;
         } else if (!strcmp(key, "--rate")) {
             a->rate = true;
         } else if (!strcmp(key, "--debug")) {
@@ -87,6 +89,7 @@ void args_usage(FILE *out) {
         "                          waterfall (from its shore)\n"
         "            [--rain MM]   it rains so many mm an hour: 1 light, 4 steady, 20 a downpour\n"
         "                          (in frost none is seen)\n"
+        "            [--storm]     a thunderstorm\n"
         "            [--snow MM[:DEGREES]]   snow lies, and so many mm of water fall an hour as\n"
         "                          snow: 0 none, 1 light, 4 thick; at -1.5 C, or as cold as said\n"
         "            [--night dark|readable]\n"

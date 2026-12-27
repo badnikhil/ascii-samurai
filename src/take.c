@@ -5,6 +5,7 @@
 #include <string.h>
 
 #include "clock.h"
+#include "sim_storm.h"
 
 /* Who walks looks a pace ahead and so rounds a corner. */
 #define STEERS_AHEAD_M 0.7f
@@ -58,6 +59,7 @@ void take_begin(const Take *take, TakeRun *run, Scene *scene) {
     }
     clock_set_time_scale(&sim->clock, 0);
     scene->leaves->keeps_water_clear = take->is_clear;
+    sim->storm.waits_for_orders = true;
     scene->orbit.tripod = scene->orbit.tripod_prev = tripod_at(take, run, sim, -take->lead_s);
 }
 
@@ -95,7 +97,7 @@ static Vec2 her_place(const TakeRun *run, const Sim *sim) {
 bool take_leads_her(const Take *take) {
     bool leads = take->way_count > 0;
     for (int32_t i = 0; i < take->cue_count; i++) {
-        leads |= take->cues[i].what == TAKE_KEY;
+        leads |= take->cues[i].what == TAKE_KEY || take->cues[i].what == TAKE_STRIKE;
     }
     return leads;
 }
@@ -198,6 +200,8 @@ static void give_cues(const Take *take, TakeRun *run, Scene *scene, float at_s) 
                 at.x, at.y, cue->at_m.z + terrain_height(&scene->sim.terrain, at.x, at.y)
             };
             break;
+        case TAKE_STRIKE: sim_storm_strike(&scene->sim, at); break;
+        case TAKE_GLOW: storm_glow(&scene->sim.storm, at); break;
         case TAKE_AHEAD: run->looks = false; break;
         case TAKE_GONE: run->goes_s = fmaxf(cue->at_m.x, SIM_DT_S); break;
         case TAKE_HOUR: scene_start_at(scene, take->day, (double)cue->at_m.x * CLOCK_HOUR_S); break;

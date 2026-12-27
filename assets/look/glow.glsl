@@ -54,7 +54,7 @@ vec3 bright(vec2 uv) {
     float fiery = paper_lit(0u) * smoothstep(3.0, 6.0, redder);
     vec2 edge = mix(mix(GLOWS_BY_NIGHT, GLOWS_BY_DAY, lit_rgb.w), PAPER_GLOWS, fiery);
     if (is_somebody(uHerForm, uDepth, uv * screen.xy)) edge = ON_HER;
-    vec3 low_sun = mix(vec3(1.35, 0.80, 0.34), vec3(1.0), max(smoothstep(0.15, 0.75, to_sun.z), 1.0 - lit_rgb.w)); // its glare is gold
+    vec3 low_sun = mix(vec3(1.35, 0.80, 0.34), vec3(1.0), max(smoothstep(0.15, 0.75, to_sun.z), 1.0 - lit_rgb.w * step(strike.w, 0.0))); // its glare is gold
     return min(seen * smoothstep(edge.x, edge.y, level), 2.2) * low_sun;
 }
 void main() {

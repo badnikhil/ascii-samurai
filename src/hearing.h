@@ -25,6 +25,7 @@
 #include "sound.h"
 #include "stone_sounds.h"
 #include "sword_sounds.h"
+#include "thunder.h"
 #include "whet_sounds.h"
 
 typedef struct {
@@ -39,6 +40,7 @@ typedef struct {
     KoiSounds koi;
     WhetSounds whet;
     LampSounds lamps;
+    Thunder thunder;
 } Hearing;
 
 typedef struct { /* borrowed for a call */

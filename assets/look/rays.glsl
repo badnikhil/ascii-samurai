@@ -233,7 +233,7 @@ vec3 glazed(vec3 at) {
 // The moon. The camera never looks towards the true one: its image is hung where the camera can see it, but it is there only
 // when the moon is up, as strong and as full as that is. Calm water shows a disc; where the water moves each wave throws its
 // own glint, and they stand in a road towards whoever looks.
-float moon_shines() { return to_light.w * smoothstep(0.02, 0.15, to_light.z) * (1.0 - direct.w) * step(0.01, distance(to_light.xyz, to_sun.xyz)); }
+float moon_shines() { return strike.w > 0.0 ? 0.0 : to_light.w * smoothstep(0.02, 0.15, to_light.z) * (1.0 - direct.w) * step(0.01, distance(to_light.xyz, to_sun.xyz)); }
 vec2 from_moon(vec2 uv) { return ((uv - 0.5) * screen.xy / screen.z - moon.xy) / on_rings.w; } // 1: its rim
 float disc(vec2 off) { // with its seas, and dark where the sun does not reach it
     float far2 = dot(off, off), full = dot(to_sun.xyz, to_light.xyz); // -1: the sun stands behind whoever looks

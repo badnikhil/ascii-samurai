@@ -29,6 +29,9 @@
  *   without SECOND NAME,...  from then on the picture is without these layers and effects (the names
  *                            of --look-off); `none`: it has them all
  *   hour SECOND HOUR          the clock leaps there and stands again: noon to night in one picture
+ *   strike WHEN X Y                           lightning, to the highest thing near there
+ *   glow WHEN X Y                             lightning that stays inside the clouds over there;
+ *                                             none of either comes in a take unless it is ordered
  *   look WHEN X Y Z                           ahead WHEN
  *   eye SECOND X Y Z  X Y Z                   the camera, and the point it looks at; it goes softly
  *                                             from one eye to the next and rests before and after
@@ -61,6 +64,8 @@ typedef enum {
     TAKE_OUT,
     TAKE_LOOK,
     TAKE_AHEAD,
+    TAKE_STRIKE,
+    TAKE_GLOW,
     TAKE_FILL,
     TAKE_GONE,
     TAKE_HOUR,
@@ -124,7 +129,7 @@ MUST_CHECK bool take_parse_line(Take *take, const char *line);
 
 /* She stands at the start, turned to her way, under the held sky. Before the first take_step. */
 void take_begin(const Take *take, TakeRun *run, Scene *scene);
-/* it has a way for her or holds a key; else the scene's own script may lead her */
+/* it has a way for her, holds a key or orders lightning; else the scene's own script may lead her */
 bool take_leads_her(const Take *take);
 /* the damp air that the take holds; after scene_step, which works out the air of the hour */
 void take_hold_air(const Take *take, Atmosphere *air);

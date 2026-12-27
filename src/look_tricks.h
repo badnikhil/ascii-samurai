@@ -44,7 +44,8 @@
     TRICK(FIRE, "fire")       /* flames, embers, smoke, and the sparks of a blade */ \
     TRICK(BOUNCE, "bounce")   /* what is lit lights what is near it */                            \
     TRICK(SKYLIGHT, "skylight") /* each place gets the colours of the sky that it sees */ \
-    TRICK(CLOTH, "cloth")     /* what hangs: door curtains, banners, washing, papers */
+    TRICK(CLOTH, "cloth")     /* what hangs: door curtains, banners, washing, papers */ \
+    TRICK(STORM, "storm")     /* lightning, and what it lights */
 
 /* how much of the 3D picture a card has to do; auto: light on a slow one */
 typedef enum { DETAIL_AUTO, DETAIL_FULL, DETAIL_LIGHT } LookDetail;
