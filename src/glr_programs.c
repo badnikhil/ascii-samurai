@@ -166,6 +166,7 @@ static const char *const PROGRAMS[PROGRAM_COUNT] = {
     [PROGRAM_SKIM] = "skim",
     [PROGRAM_FIRE_STEP] = "fire_step",
     [PROGRAM_FIRE] = "fire",
+    [PROGRAM_HANGING] = "hanging",
 };
 /* clang-format on */
 

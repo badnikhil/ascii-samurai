@@ -60,6 +60,7 @@
     SCENE(leaves) \
     /* 15 light sources */ \
     SCENE(lane) \
+    SCENE(cloth) \
     SCENE(lanterns) \
     SCENE(firelane) \
     SCENE(snowlane) \

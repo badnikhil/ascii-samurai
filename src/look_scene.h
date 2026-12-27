@@ -24,6 +24,7 @@
 #include "look_flash.h"
 #include "look_folk.h"
 #include "look_grass.h"
+#include "look_hanging.h"
 #include "look_house.h"
 #include "look_lamps.h"
 #include "look_land.h"
@@ -109,6 +110,7 @@ typedef struct LookScene {
     VillageLook village;  /* owned */
     LookYards yards;      /* owned: the ground between its houses */
     LookLamps lamps;      /* of the set, at this moment */
+    LookHangings hangings;
     bool is_filmed;       /* by a camera that stands: she may be hidden, the eye stays as it is */
     LampEye lamp_eye;     /* and an eye that gets used to them, from picture to picture */
     LookCut cut;          /* of the house she is in */

@@ -14,6 +14,7 @@
 #include "biomes.h"
 #include "colliders.h"
 #include "grass.h"
+#include "hanging.h"
 
 #define HOUSE_BAY_M 1.82f /* one ken: six feet of 0.303 m, the module of the old houses */
 #define HOUSE_BAYS_MAX 8
@@ -24,6 +25,7 @@
 #define VILLAGE_STORES_MAX 3
 #define VILLAGE_BUILDINGS_MAX (VILLAGE_HOUSES_MAX + VILLAGE_STORES_MAX)
 #define VILLAGE_PLOTS_MAX 7
+#define VILLAGE_HANGINGS_MAX 48
 #define VILLAGE_RACKS_MAX 4
 #define HOUSE_BARRELS_MAX 3
 #define HOUSE_STEP_UP_M 0.21f
@@ -113,11 +115,17 @@ typedef struct {
     Plot torii;                              /* the way goes through along y */
     LanternPost posts[VILLAGE_POSTS_MAX]; /* none but where a scene has set them up */
     int32_t post_count;
+    Hanging hangings[VILLAGE_HANGINGS_MAX];
+    int32_t hanging_count;
     ColliderId first_collider, end_collider; /* its own: from the first up to the end */
 } Village;
 
 /* Lays the village out round PLACE_VILLAGE; on land without a map there is none. */
 void village_make(Village *village, MappedLand land, uint32_t seed);
+/* After village_make: curtains before doors, banners at the torii, before the large houses and
+ * along the way between torii and square, the rope of the torii, washing behind the farms,
+ * a tent. */
+void village_hang_cloth(Village *village, MappedLand land);
 /* Whatever stands there becomes solid. It is drawn as plain posts in the flat views. */
 void village_add_colliders(Village *village, const Terrain *terrain, Colliders *colliders);
 /* fences on all sides of a plot, with a gap on side `gate`: 0 front, then on to the left as seen

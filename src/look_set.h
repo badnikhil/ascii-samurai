@@ -6,9 +6,11 @@
 #include <math.h>
 #include <stdbool.h>
 
+#include "hanging.h"
 #include "mat4.h"
 #include "solid_mesh.h"
 
+#define LOOK_SET_HANGINGS 8
 #define LOOK_LAMPS 96 /* those near her shine: look_lamps.h */
 
 /* what things are made of: the numbers after hero_mesh's, as in things.glsl */
@@ -75,6 +77,8 @@ typedef struct LookSet {
     Vec4 lamps[LOOK_LAMPS]; /* also from `at`; w: how strong, 1 lights a yard */
     LookLamp lamp[LOOK_LAMPS];
     int32_t lamp_count;
+    Hanging hanging[LOOK_SET_HANGINGS]; /* cloth in the wind, also from `at` */
+    int32_t hanging_count;
     bool is_in_the_wild; /* it stands on the island, whose ground and water go on round it */
     Vec4 pond;           /* its middle from `at` and half its size; 0: none */
 } LookSet;

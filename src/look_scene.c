@@ -86,7 +86,7 @@ bool look_scene_init(LookScene *look) {
     if (!look->hero_motion || !look->folk_motion || !look->tiles || !look->grass.near ||
         !look->grass.lean || !look->wet || !look_clippings_init(&look->clippings) ||
         !look_bamboo_init(&look->bamboo) || !look_trees_init(&look->trees) ||
-        !look_deer_init(&look->deer) ||
+        !look_deer_init(&look->deer) || !look_hangings_init(&look->hangings) ||
         !mesh_init(&look->hero, HERO_VERTICES, HERO_INDICES, HERO_LETTERS) ||
         !mesh_init(&look->flash.body, HERO_VERTICES, HERO_INDICES, HERO_LETTERS) ||
         !hero_shown_init(&look->shown, HERO_VERTICES) ||
@@ -109,6 +109,7 @@ void look_scene_shutdown(LookScene *look) {
     look_land_free(&look->land);
     look_yards_free(&look->yards);
     village_look_free(&look->village);
+    look_hangings_free(&look->hangings);
     look_fall_free(&look->fall);
     free(look->tiles);
     free(look->hero_motion);
@@ -161,6 +162,7 @@ void look_scene_collect(LookScene *look, const LookFrom *from) {
     look->is_filmed = from->orbit->tripod.stands;
     look->about = look->is_filmed ? from->orbit->tripod.to : look->her;
     collect_village(look, &sim->village);
+    look_hangings_collect(look, from);
     look_yards_collect(&look->yards, &sim->village, &sim->ways);
     look_knocker_collect(look, &sim->knocker, from->alpha);
     look_tapers_collect(look, &sim->villagers, from->alpha);
@@ -398,6 +400,7 @@ static void collect_set(LookScene *look, const LookFrom *from) {
     LookSet *set = &look->set;
     mesh_clear(&set->mesh);
     set->lamp_count = 0;
+    set->hanging_count = 0;
     set->is_in_the_wild = false;
     memset(set->lamp, 0, sizeof set->lamp);
     set->pond = (Vec4){ 0, 0, 0, 0 };

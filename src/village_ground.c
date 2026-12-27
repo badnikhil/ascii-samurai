@@ -121,6 +121,11 @@ bool village_covers(const Village *village, Vec2 at, float margin_m) {
     for (int32_t i = 0; i < village->rack_count && !covered; i++) {
         covered = plot_gap(&village->racks[i], at) < margin_m;
     }
+    for (int32_t i = 0; i < village->hanging_count && !covered; i++) {
+        const Hanging *what = &village->hangings[i];
+        const Vec2 off = vec2_sub(at, (Vec2){ what->at.x, what->at.y });
+        covered = what->tall_m > 0 && vec2_len(off) < what->half_m + margin_m;
+    }
     return covered || (village->has_well && plot_gap(&village->well, at) < margin_m) ||
            (village->has_bench && plot_gap(&village->bench, at) < margin_m) ||
            (village->has_cart && plot_gap(&village->cart, at) < margin_m) ||
@@ -154,6 +159,15 @@ void village_add_colliders(Village *village, const Terrain *t, Colliders *collid
     }
     if (village->has_torii) {
         add_torii(&village->torii, t, colliders);
+    }
+    for (int32_t i = 0; i < village->hanging_count; i++) {
+        const Hanging *what = &village->hangings[i];
+        const Shape post = shape_post((Vec3){ 0, 0, 0 }, HANGING_POST_M, what->tall_m);
+        Vec2 feet[2];
+        const int32_t count = hanging_feet(what, feet);
+        for (int32_t k = 0; k < count; k++) {
+            add_line(feet[k], feet[k], &post, t, colliders);
+        }
     }
     village->end_collider = colliders->id_end;
 }

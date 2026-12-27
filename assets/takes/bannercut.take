@@ -1,0 +1,15 @@
+# One cut through a banner: its upper half goes on in the wind, the lower one drops in a heap.
+scene cloth
+picture 1080 1920
+seed 7
+time 200 16.6
+wind 3.5 1.4
+lens 50
+lead 3.5
+length 4
+pace 1.0
+start -3.4 -1.4
+stop -3.35 0.05 99
+key -1.6 attack 0.1 -3.4 1.5
+key 0.6 attack 0.1 -3.4 1.5
+eye 0  -0.4 -2.1 1.5  -3.3 0.8 1.50

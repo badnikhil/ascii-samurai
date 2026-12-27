@@ -138,6 +138,7 @@ typedef enum {
     PROGRAM_SKIM,
     PROGRAM_FIRE_STEP, /* these two: glr_fire.c */
     PROGRAM_FIRE,
+    PROGRAM_HANGING,
     PROGRAM_COUNT
 } ProgramId;
 
