@@ -19,7 +19,7 @@
 #define CAST_SHARE 0.62f
 #define CAST_LOOKS_DOWN 0.74f /* the usual camera: the sine of 48 degrees */
 #define CAST_MOST_M 14.0f
-#define CAST_WOOD_M 0.03f /* a thinner twig is not on the wide map */
+#define CAST_WOOD_M 0.03f      /* a thinner twig is not on the wide map */
 #define SHADOW_LONGEST_M 60.0f /* and no farther from the tree that throws it */
 /* The larger signs of each range come as the smaller ones go. Metres from the eye through the usual
  * lens; through a wide one all looks farther off. PERF: seen level, 7 000 clouds of the forest are
@@ -380,7 +380,7 @@ static void collect_wood(LookTrees *look, const TreesSeen *seen, const Shown *sh
         if (shown->casts[0] && is_on_sharp_map(seen, middle, half_m)) {
             put(&look->cast_wood[0], &part);
         }
-        if (shown->casts[1] && wood->from_m > CAST_WOOD_M) {
+        if (shown->casts[1] && (wood->from_m > CAST_WOOD_M || !shown->dress.in_bloom)) {
             put(&look->cast_wood[1], &part);
         }
         if (!shown->in_sight || !is_in_sight(&edges, vec3_add(middle, seen->origin), half_m)) {

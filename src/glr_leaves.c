@@ -22,7 +22,7 @@ static struct {
 } V;
 
 static void buffer_init(LeafBuffer *buffer, int32_t flock);
-static void draw(uint32_t program, const LeafBuffer *buffer, const LeafMark *marks, int32_t count, bool is_new);
+static void draw(const LeafBuffer *buffer, const LeafMark *marks, int32_t count, bool is_new);
 
 void glr_leaves_init(void) {
     buffer_init(&V.flying, FLOCK);
@@ -46,8 +46,8 @@ void glr_leaves_draw(const LookScene *look) {
     glr_program_use(PROGRAM_LEAVES, PASS_PICTURE);
     glEnable(GL_SAMPLE_ALPHA_TO_COVERAGE);
     const bool is_new = V.lying_of != leaves || V.lying_changes != leaves->lying_changes;
-    draw(glr_program(PROGRAM_LEAVES), &V.lying, leaves->lying, leaves->lying_count, is_new);
-    draw(glr_program(PROGRAM_LEAVES), &V.flying, leaves->shown, leaves->shown_count, false); /* the shadows have sent them */
+    draw(&V.lying, leaves->lying, leaves->lying_count, is_new);
+    draw(&V.flying, leaves->shown, leaves->shown_count, false); /* the shadows have sent them */
     V.lying_of = leaves;
     V.lying_changes = leaves->lying_changes;
     glDisable(GL_SAMPLE_ALPHA_TO_COVERAGE);
@@ -56,7 +56,7 @@ void glr_leaves_draw(const LookScene *look) {
 void glr_leaves_draw_shadows(const LookScene *look, LookPass pass) {
     if (look->leaves && !(look->tricks_off & LOOK_LEAVES)) {
         glr_program_use(PROGRAM_LEAVES, pass);
-        draw(glr_program(PROGRAM_LEAVES), &V.flying, look->leaves->shown, look->leaves->shown_count, true);
+        draw(&V.flying, look->leaves->shown, look->leaves->shown_count, true);
     }
 }
 
@@ -79,7 +79,7 @@ static void buffer_init(LeafBuffer *buffer, int32_t flock) {
     }
 }
 
-static void draw(uint32_t program, const LeafBuffer *buffer, const LeafMark *marks, int32_t count, bool is_new) {
+static void draw(const LeafBuffer *buffer, const LeafMark *marks, int32_t count, bool is_new) {
     if (count == 0) {
         return;
     }
@@ -88,6 +88,6 @@ static void draw(uint32_t program, const LeafBuffer *buffer, const LeafMark *mar
         glBindBuffer(GL_ARRAY_BUFFER, buffer->marks);
         glBufferData(GL_ARRAY_BUFFER, count * (GLsizeiptr)sizeof *marks, marks, GL_STREAM_DRAW);
     }
-    glUniform1i(glGetUniformLocation(program, "uFlock"), buffer->flock);
+    glUniform1i(glGetUniformLocation(glr_program(PROGRAM_LEAVES), "uFlock"), buffer->flock);
     glDrawArraysInstanced(GL_TRIANGLE_STRIP, 0, CORNERS, count * buffer->flock);
 }

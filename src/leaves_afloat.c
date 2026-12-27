@@ -15,7 +15,7 @@
 #define CHANGES_PER_S 0.015f  /* the pattern itself */
 #define RING_PUSHES_MPS 0.35f /* a ring that runs out from a mouth */
 #define RING_BROAD_M 0.16f
-#define FISH_NEAR_M 0.10f     /* under the surface: closer than this it shoves them aside */
+#define FISH_NEAR_M 0.10f /* under the surface: closer than this it shoves them aside */
 #define FISH_PUSHES_MPS 0.30f
 
 Vec2 leaf_pond_drift_mps(const Sim *sim, Vec2 at, uint32_t own) {

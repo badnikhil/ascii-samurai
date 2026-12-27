@@ -23,8 +23,7 @@ void main() {
     int nth = gl_InstanceID % uFlock;
     if (nth > 0) { // others that fly with it: each somewhere round it, tumbling its own way; they are gone before it lands
         uvec4 look = uvec4(aLook * 255.0 + 0.5); // the colour is as good as a name: its place in the list changes
-        uint own = hash_u(look.r | look.g << 8 | look.b << 16 | look.a << 24) + uint(nth), more = hash_u(own);
-        own = hash_u(more);
+        uint own = hash_u(hash_u(look.r | look.g << 8 | look.b << 16 | look.a << 24) + uint(nth)), more = hash_u(own);
         follows = is_petal ? clamp((round(aAlong.w * 127.0) - 8.0) / 12.0, 0.0, 1.0) : 0.0; // LEAF_FREE
         float drifts = screen.w * mix(0.5, 1.1, chance(own, 0u)) + 6.28 * chance(own, 8u);
         pos += FLOCK_M * (vec3(chance(own, 16u), chance(own, 24u), chance(more, 0u)) - vec3(0.5, 0.5, 0.2)) + 0.12 * vec3(sin(drifts), cos(1.3 * drifts), 0.4 * sin(2.0 * drifts));
@@ -58,8 +57,8 @@ void main() {
     vHalf = kept < -11.0 ? -1.0 : kept > 31.0 ? 1.0 : 0.0; // LEAF_HALF, LEAF_FREE
     float free = clamp((kept - vHalf * 42.0) / 20.0, 0.0, 1.0);
     // in the air it takes the whole sun, on the ground it lies among others and blades: so one sees which fly
-    float tall = max(aNormal.w * 0.127 * 2.0, LEAST_PX * px) * mix(1.0, 1.2, free) * left * smoothstep(0.0, 0.14, aNormal.w); if (is_petal) tall *= mix(1.7, 1.0, free); // on the ground a few lie together
-    // a leaf that is left out shrinks
+    float tall = max(aNormal.w * 0.127 * 2.0, LEAST_PX * px) * mix(1.0, 1.2, free) * left * smoothstep(0.0, 0.14, aNormal.w); // a leaf that is left out shrinks
+    if (is_petal) tall *= mix(1.7, 1.0, free); // on the ground a few lie together
     tall *= smoothstep(0.28, 0.45, off_m / max(length(her.xyz - eye.xyz), 1.0));
     vAt = vec2(corner.x, -corner.y) * 0.5 + 0.5;
     vGlyph = floor(aLook.w * 255.0 + 0.5);
@@ -76,7 +75,7 @@ void main() {
         // by moonlight it is as dark as the grass it lies on, and has hardly a colour; a lamp gives it back
         hour = mix(vec3(luminance(hour)) * vec3(0.20, 0.23, 0.30), hour, day) * mix(0.65, 1.0, to_light.w); // nor does it shine in the dusk
         colour = mix(mix(vec3(luminance(colour)), colour, 0.35), colour, day);
-        light = is_petal ? among_petals(hour) * mix(1.0 + 1.6 * free, 1.0, day) : hour; // in the air one sees them by night too
+        light = is_petal ? among_petals(hour) * mix(1.0 + 3.0 * free, 1.0, day) : hour; // in the air one sees them by night too
         vec3 lamps = (lamp_light(at, out_) + fly_lit(at)) * mix(0.35, 1.0, open);
         colour = mix(colour, aLook.rgb * aLook.rgb, clamp(4.0 * luminance(lamps), 0.0, 1.0));
         light += lamps;
@@ -90,7 +89,8 @@ void main() {
     vColour *= mix(0.72, mix(0.90, 1.40, in_sun), free); // brighter in the air only where the sun strikes it
     if (is_petal) vColour *= 1.0 + 0.9 * free * sun_behind(pos); // it comes through them
     // she stays the brightest, and a leaf is no ember: from here on the glow takes red and gold for a flame
-    vColour *= min(1.0, mix(is_petal ? mix(0.70, 0.85, free) : 0.50, 0.27, smoothstep(0.0, 0.10, shade_rgb.w)) / max(luminance(vColour), 1e-3));
+    vec2 most = is_petal ? mix(vec2(0.70, 0.27), vec2(0.85, 0.50), free) : vec2(0.50, 0.27); // by day, and when the lamps are lit
+    vColour *= min(1.0, mix(most.x, most.y, smoothstep(0.0, 0.10, shade_rgb.w)) / max(luminance(vColour), 1e-3));
 
     pos += (across * corner.x * 0.25 + along * corner.y * 0.5) * tall;
     gl_Position = to_screen * vec4(pos, 1.0);

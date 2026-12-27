@@ -5,28 +5,28 @@
 #include "noise.h"
 
 #define CROWNS_MAX 96
-#define UPWIND_M 5.0f       /* in a wind leaves come from trees outside the picture */
+#define UPWIND_M 5.0f /* in a wind leaves come from trees outside the picture */
 #define CROWNS_NEAR_M 25.0f
 /* past the reach of the two above, or a tree would be sown again and again */
 #define FORGETS_M (CROWNS_NEAR_M + UPWIND_M + 3)
-#define CARPETS_AT_LEAST 2 /* have room, however few trees are there: she comes to others */
-#define LOOK_EVERY 16       /* steps: are there new trees round her */
-#define TEARS_MPS 7.5f      /* a gust of this at 10 m takes LeafSeason.per_s */
+#define CARPETS_AT_LEAST 2   /* have room, however few trees are there: she comes to others */
+#define LOOK_EVERY 16        /* steps: are there new trees round her */
+#define TEARS_MPS 7.5f       /* a gust of this at 10 m takes LeafSeason.per_s */
 #define TEARS_IN_CALM 0.004f /* and still air so much of that: one now and then */
 #define TEARS_MOST 5.0f
 #define PETALS_LOOSER 1.4f  /* for them a wind counts so many times as hard */
-#define PETALS_ALWAYS 0.15f /* the share of TEARS_MPS that falls from a tree in bloom without any */
+#define PETALS_ALWAYS 0.25f /* of LeafSeason.per_s fall from a tree in bloom without any wind */
 #define MOST_IN_A_STEP 12
 #define LYING_LEFT_FREE 1500 /* room for what still falls */
-#define DRIFTS 0.45f        /* the share that the wind has carried on until something held it */
+#define DRIFTS 0.45f         /* the share that the wind has carried on until something held it */
 #define DRIFT_STEP_M 0.35f
 #define DRIFT_STEPS 20
 #define BLOOM_ENDS_DAY 150
 #define LITTER_PER_S 90 /* that one whirl takes out of thick litter */
 #define LITTER_FROM_MPS 1.2f
 #define DRIFTED_STEPS 60
-#define BUSH_M 2.0f /* what is not so broad sheds too little to count */
-#define PATCH_M 1.1f        /* the others lie in patches */
+#define BUSH_M 2.0f  /* what is not so broad sheds too little to count */
+#define PATCH_M 1.1f /* the others lie in patches */
 
 typedef struct { /* what leaves come out of */
     Vec3 middle;
@@ -41,8 +41,7 @@ static void from_crowns(Leaves *leaves, const Sim *sim, Vec2 about);
 static void from_bamboo(Leaves *leaves, const Sim *sim, Vec2 about);
 static void from_litter(Leaves *leaves, const Sim *sim);
 static void loosen(Leaves *leaves, const Sim *sim, const LeafCrown *crown, float per_s);
-static void sow_under(Leaves *leaves, const Sim *sim, const LeafCrown *crown,
-                      int32_t share_with);
+static void sow_under(Leaves *leaves, const Sim *sim, const LeafCrown *crown, int32_t share_with);
 static Vec2 drifted(const Leaves *leaves, const Sim *sim, Vec2 from, uint32_t own);
 static float bump(float day, float at, float broad);
 
@@ -207,7 +206,9 @@ static int32_t crowns_near(const Sim *sim, Vec2 about, LeafCrown out[CROWNS_MAX]
                 tree->crown_m,
                 0.5f * (tree->height_m - tree->crown_base_m),
                 tree_dress(tree, day).leaves,
-                !is_cherry ? LEAF_MAPLE : day < BLOOM_ENDS_DAY ? LEAF_PETAL : LEAF_CHERRY,
+                !is_cherry             ? LEAF_MAPLE
+                : day < BLOOM_ENDS_DAY ? LEAF_PETAL
+                                       : LEAF_CHERRY,
                 tree->seed | 1u, /* 0 is none */
             };
         }
@@ -257,8 +258,9 @@ static void loosen(Leaves *leaves, const Sim *sim, const LeafCrown *crown, float
                           crown->middle.y + wide_m * sinf(turn),
                           crown->middle.z + up * crown->high_m };
         const Vec2 wind = wind_at_ref(&sim->wind, at.x, at.y);
-        const float torn = leaf_torn_by(loose * vec2_len(wind));
-        if (leaf_chance(leaves) * TEARS_MOST > (crown->kind == LEAF_PETAL ? fmaxf(torn, PETALS_ALWAYS) : torn)) {
+        const float always = crown->kind == LEAF_PETAL ? PETALS_ALWAYS : 0;
+        if (leaf_chance(leaves) * TEARS_MOST >
+            fmaxf(leaf_torn_by(loose * vec2_len(wind)), always)) {
             continue; /* the front of the gust has not come so far, or has gone by */
         }
         Leaf leaf = leaf_new(crown->kind, at, day, hash_u32(++leaves->made ^ crown->seed));
@@ -270,8 +272,7 @@ static void loosen(Leaves *leaves, const Sim *sim, const LeafCrown *crown, float
 
 /* What has fallen in the days before she came. Once for each tree, until she has been far away.
  * ponytail: a tree she comes back to, while leaves of it still lie, sheds them once more */
-static void sow_under(Leaves *leaves, const Sim *sim, const LeafCrown *crown,
-                      int32_t share_with) {
+static void sow_under(Leaves *leaves, const Sim *sim, const LeafCrown *crown, int32_t share_with) {
     LeafCarpet *free_ = NULL;
     for (int32_t i = 0; i < LEAF_CARPETS_MAX; i++) {
         LeafCarpet *carpet = &leaves->sown[i];

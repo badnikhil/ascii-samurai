@@ -108,14 +108,14 @@ vec2 on_picture(vec4 at) { return at.xy / at.w * 0.5 + 0.5; }
 // where in the picture the ray meets something; z: how sure that is, 0..1
 vec3 met_by(vec3 from, vec3 ray, float jitter, int steps) {
     vec4 start = to_screen * vec4(from, 1.0), going = to_screen * vec4(ray, 0.0);
-    float reach = mix(min(REACH_M, 2.6 * ORBIT_HALF_VIEW * start.w), 60.0, pond.z > 20.0 ? smoothstep(-0.45, -0.25, fwd.z) : 0.0), was_m = 0.0; // along a canal one sees far
+    float reach = mix(min(REACH_M, 2.6 * ORBIT_HALF_VIEW * start.w), 60.0, is_canal() ? smoothstep(-0.45, -0.25, fwd.z) : 0.0), was_m = 0.0; // along a canal one sees far
     for (int i = 0; i < steps; i++) {
         float along = reach * pow((float(i) + jitter) / float(steps), 1.4);
         vec4 at = start + going * along;
         vec2 uv = on_picture(at);
         if (any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0)))) break;
         float behind = at.w - far_at(uv);
-        if (behind > 0.0 && behind < THICK_M + along - was_m + (pond.z > 20.0 ? 0.3 * along : 0.0)) {
+        if (behind > 0.0 && behind < THICK_M + along - was_m + (is_canal() ? 0.3 * along : 0.0)) {
             float before = was_m, after = along;
             for (int k = 0; k < 4; k++) { // where it went in
                 float middle = 0.5 * (before + after);
@@ -167,8 +167,8 @@ void main() {
     // PERF: wet earth shows no more than where a light is; and seen from high up a ray soon meets what stands there, while
     // over the water it runs far (with 12 steps there her eyes are missed, with 8 from high up the stone lantern)
     float most = mix(14.0, 10.0, smoothstep(0.57, 0.67, -way.z));
-    int steps = int((m.kind == WET ? 0.6 : 1.0) * mix(6.0, most, quality[QUALITY_TRACED]) + 0.5) + (pond.z > 20.0 ? 8 : 0);
-    vec3 met = met_by(m.at + vec3(0.0, 0.0, 0.02), normalize(ray), 0.7 + (pond.z > 20.0 ? 0.0 : 0.3) * fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))), steps);
+    int steps = int((m.kind == WET ? 0.6 : 1.0) * mix(6.0, most, quality[QUALITY_TRACED]) + 0.5) + (is_canal() ? 8 : 0);
+    vec3 met = met_by(m.at + vec3(0.0, 0.0, 0.02), normalize(ray), 0.7 + (is_canal() ? 0.0 : 0.3) * fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))), steps);
     float shown = met.z * gives;
     if (shown <= 0.0 && (m.kind == WET || dot(ring, ring) < 0.000025)) shown = -0.5; // it mirrors, but only the sky and the moon
     outColour = vec4(met.z > 0.0 ? met.xy - vUv : vec2(0.0), shown, streaks_at(m.at, m.kind == WET ? 1.0 : 0.0) * m.strong * mix(0.4, 1.0, m.bare));
@@ -213,11 +213,11 @@ void main() {
     vec2 middle = (vec2(texel) + 0.5) / uFoundPx, hit = middle + found.xy + (vUv - middle) * vec2(1.0, -1.0), px = 1.0 / screen.xy;
     bool is_wet = m.kind == WET;
     vec3 image = vec3(0.0);
-    if (found.z > 0.0 && pond.z > 20.0) for (int i = 0; i < 4; i++) image += 0.25 * picture_at(hit + px * vec2(float(i & 1) * 6.0 - 3.0, float(i) * 7.0 - 10.5)); // a canal draws it out
+    if (found.z > 0.0 && is_canal()) for (int i = 0; i < 4; i++) image += 0.25 * picture_at(hit + px * vec2(float(i & 1) * 6.0 - 3.0, float(i) * 7.0 - 10.5)); // a canal draws it out
     else if (found.z > 0.0 && is_wet) for (int i = 0; i < 4; i++) image += 0.25 * picture_at(hit + px * vec2(float(i & 1) * 4.0 - 2.0, float(i) * 12.0 - 18.0));
     else if (found.z > 0.0) image = picture_at(hit);
     // The sign belongs to its place on the water and never changes; light runs through the signs.
-    vec2 cell_m = (is_wet ? vec2(0.050, 0.125) : vec2(0.046, 0.086)) * exp2(max(ceil(log2(px_m / (pond.z > 20.0 ? 0.0055 : 0.0100))), 0.0)); // along a canal large enough to be read
+    vec2 cell_m = (is_wet ? vec2(0.050, 0.125) : vec2(0.046, 0.086)) * exp2(max(ceil(log2(px_m / (is_canal() ? 0.0055 : 0.0100))), 0.0)); // along a canal large enough to be read
     if (!is_wet) cell_m.y *= cell_stretch(m.at);
     vec2 grid = vec2(dot(place, across), dot(place, ahead)) / cell_m;
     if (is_wet) grid.y += 7.0 * chance(hash_u(uint(int(floor(grid.x)) + 65536)), 0u); // no rows: they made a mat of it
@@ -233,7 +233,7 @@ void main() {
         return;
     }
     float ink = sign_ink(one_of((own & 4u) == 0u ? FOUR(3, 24, 40, 56) : FOUR(56, 5, 46, 11), own >> 5), at, cell_m.x / px_m); // # 8 H X X % N +
-    vec3 seen = image * found.z * (pond.z > 20.0 ? mix(0.12, 1.55, ink) : mix(0.75, 1.15, ink));
+    vec3 seen = image * found.z * (is_canal() ? mix(0.12, 1.55, ink) : mix(0.75, 1.15, ink));
     seen += WARM * round_.w * (0.12 + 1.5 * ink) * smoothstep(0.35, 0.75, swell(place * 1.7, screen.w) + 0.5 * (chance(own, 16u) - 0.5)) * world_left(true); // the swell breaks it
     // Her eyes are a pixel or two from afar: the way found for nine pixels at once misses them, so it is worked out where they mirror.
     for (int i = 0; i < 2; i++) {

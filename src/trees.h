@@ -17,10 +17,10 @@
 
 /* a new kind goes to the end */
 typedef enum {
-    TREE_PINE,   /* black pine: crooked, its needles in flat storeys */
-    TREE_CEDAR,  /* straight, tall and narrow */
-    TREE_MAPLE,  /* a short trunk that forks, a broad crown in layers */
-    TREE_CHERRY, /* the same, rounder and broader */
+    TREE_PINE,    /* black pine: crooked, its needles in flat storeys */
+    TREE_CEDAR,   /* straight, tall and narrow */
+    TREE_MAPLE,   /* a short trunk that forks, a broad crown in layers */
+    TREE_CHERRY,  /* the same, rounder and broader */
     TREE_WEEPING, /* a cherry whose twigs hang to the ground */
     TREE_KINDS
 } TreeKind;

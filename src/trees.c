@@ -38,7 +38,7 @@ const TreeKindRow TREE_KIND[TREE_KINDS] = {
     [TREE_CEDAR] = { "cedar", 11.0f, 16.0f, 52, 1.10f, 0.30f, 0.12f },
     [TREE_MAPLE] = { "maple", 6.0f, 9.0f, 40, 1.90f, 0.40f, 0.28f },
     [TREE_CHERRY] = { "cherry", 7.0f, 10.0f, 38, 1.80f, 0.38f, 0.28f },
-    [TREE_WEEPING] = { "weeping cherry", 6.0f, 8.5f, 30, 1.60f, 0.40f, 0.30f },
+    [TREE_WEEPING] = { "weeping cherry", 6.0f, 8.5f, 38, 1.60f, 0.40f, 0.30f },
 };
 
 static TreeSway sway_of(const Tree *tree);

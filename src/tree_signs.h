@@ -25,7 +25,7 @@ typedef enum {
 Foliage tree_signs_foliage(TreeKind kind, bool in_bloom);
 /* clouds of the left, the middle and the right of a tree: needles point outwards */
 #define SIGN_SIDES 3
-#define SIGN_SIZES 4 /* the smallest is for flowers only */
+#define SIGN_SIZES 4                         /* the smallest is for flowers only */
 extern const float SIGN_CLOUD_M[SIGN_SIZES]; /* half the breadth that a pattern is made for */
 /* near: small signs, many; far: larger ones, a third as many; and twice
  * more such a step, so that a sign is about as large in the picture wherever its tree stands */

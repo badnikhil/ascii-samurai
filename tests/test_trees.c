@@ -182,7 +182,7 @@ TEST_F(Island, forest_is_thick_and_the_meadow_is_not) {
     const float most = BIOME_DENSITY[BIOME_FOREST].trees_per_m2;
     CHECK(forest > 0.5f * most && forest < most);
     CHECK(meadow > 0.0008f && meadow < 0.1f * forest);
-    for (int32_t kind = 0; kind < TREE_KINDS; kind++) {
+    for (int32_t kind = 0; kind < TREE_WEEPING; kind++) { /* that one is only planted by people */
         CHECK(kinds[kind] > trees->count / 20);
     }
 }

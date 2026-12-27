@@ -30,8 +30,8 @@ typedef enum { LEAF_MAPLE, LEAF_CHERRY, LEAF_BAMBOO, LEAF_PETAL, LEAF_KINDS } Le
 
 #define LEAF_HALF 42
 #define LEAF_FREE 20
-typedef struct { /* one leaf as leaves.glsl reads it */
-    Vec3 at;     /* its middle, in the world */
+typedef struct {      /* one leaf as leaves.glsl reads it */
+    Vec3 at;          /* its middle, in the world */
     int8_t along[4];  /* 127 is 1: unit, from its stalk to its tip; then LEAF_HALF times
                          the half that is left of it (-1 the left one, 1 the right one, 0 both),
                          and up to LEAF_FREE more the freer it flies */
@@ -55,7 +55,7 @@ typedef struct {
     float rests_m;                  /* the height of that, its normal, and whether it is water */
     Vec3 rests;
     bool over_water;
-    int32_t seat;                   /* LEAF_ON_HER: LeafSeats.all, and where on it */
+    int32_t seat; /* LEAF_ON_HER: LeafSeats.all, and where on it */
     Vec3 on_seat_m;
     LeafState state;
     bool is_fresh; /* it has not lain yet */
@@ -76,7 +76,7 @@ typedef struct {
 } LeafWhirl;
 
 #define LEAF_CARPETS_MAX 128
-typedef struct { /* a tree whose leaves lie already */
+typedef struct {   /* a tree whose leaves lie already */
     uint32_t seed; /* 0: none */
     Vec2 at;
 } LeafCarpet;
@@ -89,17 +89,17 @@ typedef struct Leaves {
     LeafMark lying[LEAVES_LYING_MAX];
     uint8_t lying_kind[LEAVES_LYING_MAX]; /* LeafKind */
     int32_t lying_count;
-    uint32_t lying_changes;       /* so many so far: how the card's copy notices */
-    int32_t next_out;             /* of the lying ones, when there is no room */
+    uint32_t lying_changes; /* so many so far: how the card's copy notices */
+    int32_t next_out;       /* of the lying ones, when there is no room */
     LeafWhirl whirls[LEAF_WHIRLS_MAX];
     int32_t whirl_count;
-    float ran_m;                  /* since the last whirl behind her */
-    uint32_t cut;                 /* so many her blade has parted so far */
-    uint32_t made;                /* every chance is a hash of this count */
+    float ran_m;   /* since the last whirl behind her */
+    uint32_t cut;  /* so many her blade has parted so far */
+    uint32_t made; /* every chance is a hash of this count */
     uint32_t step;
-    int32_t day_of_year;          /* of the last step: after a leap to another season all is new */
+    int32_t day_of_year; /* of the last step: after a leap to another season all is new */
     LeafCarpet sown[LEAF_CARPETS_MAX];
-    struct LeafTops *tops;        /* owned: roofs, stones and walls round her */
+    struct LeafTops *tops;             /* owned: roofs, stones and walls round her */
     LeafMark shown[LEAVES_FLYING_MAX]; /* leaves_show */
     int32_t shown_count;
 } Leaves;

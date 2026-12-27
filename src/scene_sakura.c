@@ -28,6 +28,7 @@
 #define BREEZE_MPS { 3.2f, 1.2f }
 #define GUST_FROM_M 12.0f
 #define LAWN_CM 9
+#define EDGE_M 0.13f /* the stones of the banks: higher than she steps */
 
 typedef struct { /* a row of trees: its line, where it begins, and how it leans to the water */
     Vec2 from_m;
@@ -35,39 +36,38 @@ typedef struct { /* a row of trees: its line, where it begins, and how it leans 
     float size; /* 1: an old tree */
     int32_t count;
     bool goes_north; /* across the canal, behind its end; the others go east */
+    bool weeps;      /* one in WEEPING_EVERY; over the path they would hang into it */
 } Row;
 static const Row ROWS[] = {
     /* over the path and the water */
-    { { -36.5f, 3.95f }, 6.6f, -1.3f, 2.5f, 1, 12, false },
-    { { -37.0f, 8.4f }, 6.9f, -0.5f, 2.5f, 1, 11, false },
-    { { -36.0f, -4.3f }, 6.8f, 1.2f, 2.5f, 1, 11, false },
+    { { -36.5f, 3.95f }, 6.6f, -1.3f, 2.5f, 1, 12, false, false },
+    { { -37.0f, 8.4f }, 6.9f, -0.5f, 2.5f, 1, 11, false, false },
+    { { -36.0f, -4.3f }, 6.8f, 1.2f, 2.5f, 1, 11, false, false },
     /* behind them */
-    { { -37.0f, -10.5f }, 7.4f, 0, 2.2f, 1, 11, false },
-    { { -37.0f, 15.0f }, 7.8f, 0, 2.2f, 1, 10, false },
+    { { -37.0f, -10.5f }, 7.4f, 0, 2.2f, 1, 11, false, true },
+    { { -37.0f, 15.0f }, 7.8f, 0, 2.2f, 1, 10, false, true },
     /* round it all; and low bushes, which hide where the lawn ends */
-    { { -43.0f, -15.0f }, 5.2f, 0, 1.6f, 1, 8, true },
-    { { 43.0f, -15.0f }, 5.2f, 0, 1.6f, 1, 8, true },
-    { { -31.0f, 19.0f }, 2.5f, 0, 0, 0.36f, 25, false },
-    { { -31.0f, -14.5f }, 2.5f, 0, 0, 0.36f, 25, false },
-    { { -31.0f, -14.0f }, 2.5f, 0, 0, 0.36f, 14, true },
-    { { 31.0f, -14.0f }, 2.5f, 0, 0, 0.36f, 14, true },
+    { { -43.0f, -15.0f }, 5.2f, 0, 1.6f, 1, 8, true, false },
+    { { 43.0f, -15.0f }, 5.2f, 0, 1.6f, 1, 8, true, false },
+    { { -31.0f, 19.0f }, 2.5f, 0, 0, 0.36f, 25, false, false },
+    { { -31.0f, -14.5f }, 2.5f, 0, 0, 0.36f, 25, false, false },
+    { { -31.0f, -14.0f }, 2.5f, 0, 0, 0.36f, 14, true, false },
+    { { 31.0f, -14.0f }, 2.5f, 0, 0, 0.36f, 14, true, false },
 };
-#define WEEPING_FROM_ROW 3 /* they would hang into the path */
-#define WEEPING_TO_ROW 4
 #define WEEPING_EVERY 3
 
 #define LAMP_STRENGTH 4.0f /* it reaches up into the crowns */
 #define LANTERNS 11
 static const Vec2 LANTERNS_M[LANTERNS] = { { -26.6f, 7.5f },  { -20.6f, 4.35f }, { -14.8f, 7.5f },
-                                           { -10.7f, 4.45f }, { -5.9f, 7.55f },
-                                           { 1.6f, 4.35f },   { 8.4f, 7.5f },    { 15.0f, 4.35f },
-                                           { 21.5f, 7.5f },   { -7.2f, -4.4f },
-                                           { 4.5f, -4.4f } };
+                                           { -10.7f, 4.45f }, { -5.9f, 7.55f },  { 1.6f, 4.35f },
+                                           { 8.4f, 7.5f },    { 15.0f, 4.35f },  { 21.5f, 7.5f },
+                                           { -7.2f, -4.4f },  { 4.5f, -4.4f } };
 
 static void setup(Sim *sim);
 static void plant(Sim *sim, Vec2 middle);
 static void sow(Sim *sim, Vec2 middle);
 static void add_bridge(Sim *sim, Vec3 at);
+static void add_banks(Sim *sim, Vec3 at);
 static void dress(LookSet *set);
 static void dress_bridge(LookSet *set);
 static void dress_shore(LookSet *set);
@@ -98,6 +98,7 @@ static void setup(Sim *sim) {
         colliders_add(&sim->colliders, &post, &SURFACE_STONE);
     }
     add_bridge(sim, (Vec3){ middle.x, middle.y, ground_m });
+    add_banks(sim, (Vec3){ middle.x, middle.y, ground_m });
     plant(sim, middle);
     sow(sim, middle);
     koi_live_in(&sim->koi, (KoiPond){ .middle_m = middle,
@@ -122,12 +123,14 @@ static void plant(Sim *sim, Vec2 middle) {
     for (size_t r = 0; r < sizeof ROWS / sizeof ROWS[0]; r++) {
         for (int32_t i = 0; i < ROWS[r].count; i++) {
             const uint32_t seed = hash2_u32(i, (int32_t)r, 77);
-            const float along_m = ROWS[r].apart_m * ((float)i + 0.4f * (hash_unit(0, 0, seed) - 0.5f));
+            const float along_m =
+                ROWS[r].apart_m * ((float)i + 0.4f * (hash_unit(0, 0, seed) - 0.5f));
             const float aside_m = 0.6f * (hash_unit(1, 0, seed) - 0.5f);
-            const Vec2 off = vec2_add(ROWS[r].from_m, ROWS[r].goes_north ? (Vec2){ aside_m, along_m }
-                                                                         : (Vec2){ along_m, aside_m });
+            const Vec2 off =
+                vec2_add(ROWS[r].from_m, ROWS[r].goes_north ? (Vec2){ aside_m, along_m }
+                                                            : (Vec2){ along_m, aside_m });
             const Vec2 at = vec2_add(middle, off);
-            const TreeKind kind = r >= WEEPING_FROM_ROW && r <= WEEPING_TO_ROW && i % WEEPING_EVERY == 1 ? TREE_WEEPING : TREE_CHERRY;
+            const bool weeps = ROWS[r].weeps && i % WEEPING_EVERY == 1;
             const float old = hash_unit(2, 0, seed);
             const Tree tree = { .foot = { at.x, at.y, terrain_height(&sim->terrain, at.x, at.y) },
                                 .height_m = ROWS[r].size * lerpf(6.2f, 7.6f, old),
@@ -135,10 +138,11 @@ static void plant(Sim *sim, Vec2 middle) {
                                 .crown_m = ROWS[r].size * lerpf(3.7f, 4.5f, old),
                                 .crown_base_m = ROWS[r].crown_from_m + 0.4f * hash_unit(3, 0, seed),
                                 .seed = seed,
-                                .kind = kind,
-                                .leans_m = { 0, ROWS[r].leans_m * lerpf(0.6f, 1.4f, hash_unit(4, 0, seed)) } };
-            const bool in_the_way = fabsf(off.x - BRIDGE_X_M) < BRIDGE_HALF_M + 0.8f &&
-                                    fabsf(off.y) < PATH_Y_M;
+                                .kind = weeps ? TREE_WEEPING : TREE_CHERRY,
+                                .leans_m = { 0, ROWS[r].leans_m *
+                                                    lerpf(0.6f, 1.4f, hash_unit(4, 0, seed)) } };
+            const bool in_the_way =
+                fabsf(off.x - BRIDGE_X_M) < BRIDGE_HALF_M + 0.8f && fabsf(off.y) < PATH_Y_M;
             if (!in_the_way && fabsf(off.y) > CANAL_HALF_M + 0.6f) {
                 trees_add(&sim->trees, &tree);
             }
@@ -159,7 +163,8 @@ static void sow(Sim *sim, Vec2 middle) {
         const Vec2 at = { x - middle.x, y - middle.y };
         const float winds_m = 0.18f * sinf(0.7f * at.x) + 0.1f * sinf(1.9f * at.x + 1);
         const bool on_path = fabsf(at.y - PATH_Y_M - winds_m) < PATH_HALF_M;
-        const bool to_bridge = fabsf(at.x - BRIDGE_X_M) < 0.9f && at.y > CANAL_HALF_M && at.y < PATH_Y_M;
+        const bool to_bridge =
+            fabsf(at.x - BRIDGE_X_M) < 0.9f && at.y > CANAL_HALF_M && at.y < PATH_Y_M;
         const bool behind_bushes = fabsf(at.x) > 32 || at.y > 20 || at.y < -15.5f;
         if (on_path || to_bridge || behind_bushes || fabsf(at.y) < CANAL_HALF_M + 0.3f) {
             grass_make_bare(grass, cell);
@@ -195,6 +200,19 @@ static void add_bridge(Sim *sim, Vec3 at) {
     }
 }
 
+/* along the water, open at the bridge */
+static void add_banks(Sim *sim, Vec3 at) {
+    const float west = -CANAL_LONG_M, east = CANAL_LONG_M;
+    const float ends[] = { west, BRIDGE_X_M - BRIDGE_HALF_M, BRIDGE_X_M + BRIDGE_HALF_M, east };
+    for (int32_t i = 0; i < 4; i++) {
+        const float from = ends[i / 2 * 2], to = ends[i / 2 * 2 + 1];
+        const float y = (i % 2 ? 1.0f : -1.0f) * (CANAL_HALF_M + 0.1f);
+        const Shape edge = shape_wall((Vec3){ at.x + 0.5f * (from + to), at.y + y, at.z },
+                                      (Vec2){ 0.5f * (to - from), 0.1f }, EDGE_M);
+        colliders_add(&sim->colliders, &edge, &SURFACE_STONE);
+    }
+}
+
 static void dress(LookSet *set) {
     const Vec2 middle = MIDDLE_M;
     set->at = (Vec3){ middle.x, middle.y, 0 };
@@ -213,16 +231,16 @@ static void dress(LookSet *set) {
 /* a beam that follows the arch: its middle so far from that of the bridge, and so high over the
  * planks; half its breadth and half its height */
 static void dress_beam(LookSet *set, float x_m, float up_m, Vec2 half_m, const SetWeave *weave) {
-    enum { ROWS_ = 15, ROUND = 4 };
+    enum { RINGS = 15, ROUND = 4 };
     static const Vec2 CORNER[ROUND] = { { -1, -1 }, { 1, -1 }, { 1, 1 }, { -1, 1 } };
-    Vec3 points[ROWS_ * ROUND];
-    for (int32_t i = 0; i < ROWS_ * ROUND; i++) {
-        const float y = BRIDGE_REACH_M * (2.0f * (float)(i / ROUND) / (ROWS_ - 1) - 1);
+    Vec3 points[RINGS * ROUND];
+    for (int32_t i = 0; i < RINGS * ROUND; i++) {
+        const float y = BRIDGE_REACH_M * (2.0f * (float)(i / ROUND) / (RINGS - 1) - 1);
         const Vec2 corner = CORNER[i % ROUND];
         points[i] = (Vec3){ BRIDGE_X_M + x_m + corner.x * half_m.x, y,
                             bridge_up_m(y) + up_m + corner.y * half_m.y };
     }
-    set_net(set, points, ROUND, ROWS_, true, weave);
+    set_net(set, points, ROUND, RINGS, true, weave);
 }
 
 static void dress_bridge(LookSet *set) {
@@ -236,8 +254,11 @@ static void dress_bridge(LookSet *set) {
         dress_beam(set, x, 0.42f, (Vec2){ 0.03f, 0.035f }, &RED);
         dress_beam(set, x, 0.78f, (Vec2){ 0.05f, 0.045f }, &RED);
         for (int32_t i = 0; i < 7; i++) {
-            static const Vec2 SHAFT[] = { { 0.02f, 1.02f }, { 0.075f, 0.97f }, { 0.05f, 0.90f },
-                                          { 0.055f, 0.86f }, { 0.055f, -0.2f } };
+            static const Vec2 SHAFT[] = { { 0.02f, 1.02f },
+                                          { 0.075f, 0.97f },
+                                          { 0.05f, 0.90f },
+                                          { 0.055f, 0.86f },
+                                          { 0.055f, -0.2f } };
             const float y = BRIDGE_REACH_M * 0.94f * ((float)i / 3 - 1);
             set_turned(set, (Vec3){ BRIDGE_X_M + x, y, bridge_up_m(y) }, SHAFT, 5, 6, &POST);
         }
@@ -248,7 +269,8 @@ static void dress_bridge(LookSet *set) {
 static float shore_y_m(float x_m, float side) {
     const float turn = atan2f(side, x_m / CANAL_LONG_M);
     const float out = 1 - 0.07f * sinf(3 * turn + 1) - 0.04f * sinf(5 * turn);
-    return side * CANAL_HALF_M * sqrtf(fmaxf(out * out - x_m * x_m / (CANAL_LONG_M * CANAL_LONG_M), 0));
+    return side * CANAL_HALF_M *
+           sqrtf(fmaxf(out * out - x_m * x_m / (CANAL_LONG_M * CANAL_LONG_M), 0));
 }
 
 /* field stones along both banks, in groups */

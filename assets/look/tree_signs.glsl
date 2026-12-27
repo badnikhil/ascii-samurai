@@ -13,6 +13,7 @@ out vec2 vAt;
 flat out vec3 vColour;
 flat out float vGlyph;
 flat out vec3 vUnder;
+flat out float vSeam; // from this much ink on there is dark round a sign: flowers lie closer than leaves
 flat out float vOver; // 1 over the dark body, 0 where it stands out over its rim
 const float LETTER = 0.055; // from column to column of the bark, metres
 // Needles are stiff and tremble a little; leaves turn on their stalks and are carried to and fro.
@@ -24,12 +25,13 @@ void main() {
     const vec2 CORNER[4] = vec2[](vec2(-1, -1), vec2(1, -1), vec2(1, 1), vec2(-1, 1));
     vec2 corner = CORNER[gl_VertexID % 4];
     gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
-    vAt = vec2(0.0); vColour = vec3(0.0); vUnder = vec3(0.0); vGlyph = 0.0; vOver = 1.0;
+    vAt = vec2(0.0); vColour = vec3(0.0); vUnder = vec3(0.0); vGlyph = 0.0; vOver = 1.0; vSeam = 0.04;
     float any = unit(aSeed), turn = aSign.x, tall = aSign.y, glyph = aSign.w;
     float size = smoothstep(0.0, 0.25, aOwn.x * 1.25 - unit(hash_u(aSeed ^ 11u)));
     if (size <= 0.0) return;
     vec3 pos, normal, colour;
     bool is_blossom = uWood < 0.5 && int(aOwn.z) >= BLOSSOM;
+    if (is_blossom) vSeam = 0.14;
     float shade = 1.0; // after the limit, or the limit takes the roundness out of a cloud
     if (uWood > 0.5) {
         vec3 way = aTo.xyz - aAt.xyz;
@@ -75,7 +77,6 @@ void main() {
         } else if (int(aOwn.z) >= 2 && aTo.w > 0.45 && unit(hash_u(aSeed ^ 77u)) > 0.91) { colour *= vec3(1.5, 1.25, 0.5); shade *= 1.6; } // single leaves with the light in them
         tall *= mix(0.66, 1.0, unit(hash_u(aSeed ^ 31u)));
         vOver = 1.0 - smoothstep(0.58, 0.76, length(aOn.xy) + length(aOn.zw) / aAt.w);
-        if (is_blossom) vOver = 1.01 + vOver; // a thin seam: flowers lie close
         int kind = int(aOwn.z);
         float beat = screen.w * mix(8.0, 14.0, any) + 60.0 * unit(hash_u(aSeed ^ 23u)), blows = sqrt(aOwn.w);
         blows *= 0.65 + 0.35 * sin(0.9 * screen.w + 3.0 * aOn.x + 40.0 * aOwn.y); // eddies go through the crown
@@ -105,12 +106,13 @@ in vec2 vAt;
 flat in vec3 vColour;
 flat in float vGlyph;
 flat in vec3 vUnder;
+flat in float vSeam;
 flat in float vOver;
 out vec4 outColour;
 void main() {
     float ink = ink_at(vGlyph, vAt);
-    float dark = smoothstep(vOver > 1.0 ? 0.14 : 0.04, vOver > 1.0 ? 0.36 : 0.22, texture(uGlyphs, vec3(vAt, vGlyph), 1.5).r); // the dark keeps each one apart
-    float cover = max(ink, dark * min(vOver, 1.0));
+    float dark = smoothstep(vSeam, vSeam + 0.20, texture(uGlyphs, vec3(vAt, vGlyph), 1.5).r); // the dark keeps each one apart
+    float cover = max(ink, dark * vOver);
     if (cover < 0.1) discard;
     outColour = vec4(mix(vUnder, vColour, ink / cover) * world_left(), cover);
 }

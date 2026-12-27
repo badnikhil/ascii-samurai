@@ -240,6 +240,7 @@ float pond_at(vec2 xy) {
 }
 // In still water one sees what an eye below it would see: the same picture is drawn a second time
 // from there, and the land has a hole where the pond or a puddle is.
+bool is_canal() { return pond.z > 20.0; } // so long that one looks along it and not down on it
 const float WATER_M = 0.05; // so deep under the land the pond lies
 const float PUDDLE_MM = 4.0; // less than this is wet ground
 uniform float uMirror;      // 1: this is that second picture
@@ -337,21 +338,21 @@ vec3 unlit_there(vec3 pos, vec3 normal, float open) { // without the lamps
     return mix(shade_rgb.rgb * mix(0.6, 1.0, open), lit_rgb.rgb, max(lit, 0.6 * sky.w));
 }
 vec3 stage_there(vec3 pos, vec3 normal, float open) { return unlit_there(pos, normal, open) + lamp_light(pos, normal); }
-// 0..1: the sun stands behind that place, and nothing stops it
+// 0..1: how nearly one looks past that place into the sun; what stands between is not asked
 float sun_behind(vec3 pos) {
     float along = max(dot(normalize(pos - eye.xyz), to_light.xyz), 0.0);
     return along * along * along * to_light.w * lit_rgb.w;
 }
 // Petals are thin and white: light goes from one through the next, so their shade is pale and hardly blue.
-vec3 among_petals(vec3 stage);
-// a crown in bloom; the lamps shine through it
+vec3 among_petals(vec3 stage) {
+    float bright = luminance(stage), full = luminance(lit_rgb.rgb), is_high = smoothstep(0.1, 0.5, to_sun.z);
+    vec3 hue = stage / max(bright, 1e-4);
+    float warm = smoothstep(0.0, 0.5, hue.r - hue.b); // of a warm light they keep more than of a blue one, most when the sun is low
+    return mix(vec3(1.12, 0.93, 0.97), hue, mix(0.12, mix(0.36, 0.25, is_high), warm)) * mix(bright, full, 0.30);
+}
+// the light on a crown in bloom; the lamps shine through it
 vec3 bloom_there(vec3 pos, vec3 normal, float open) {
     return among_petals(unlit_there(pos, normal, open) + (shade_rgb.w > 0.0 ? 0.8 * lamp_through(pos) : vec3(0.0)));
-}
-vec3 among_petals(vec3 stage) {
-    float bright = luminance(stage);
-    float warm = smoothstep(0.0, 0.5, (stage.r - stage.b) / max(bright, 1e-4));
-    return mix(vec3(1.12, 0.93, 0.97), stage / max(bright, 1e-4), mix(0.12, mix(0.36, 0.25, smoothstep(0.1, 0.5, to_sun.z)), warm)) * mix(bright, luminance(lit_rgb.rgb), 0.30);
 }
 // The top of each cloud of a crown has the sky, its lower rim hardly any light: `up` goes from -1 to 1 over it.
 float crown_light(float faces, float open) { return mix(0.38, 1.35, smoothstep(0.18, 0.88, faces)) * mix(0.80, 1.15, open); }
