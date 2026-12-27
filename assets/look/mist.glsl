@@ -169,6 +169,29 @@ float sign_of_net(int k, vec2 px, float deep_m, float size_m, float share, float
     bool is_bold = chance(own, 24u) < glare;
     return ink_at(one_of(is_bold ? FOUR(3, 32, 24, 10) : FOUR(14, 26, 94, 13), own >> 8), in_) * near * is_there * mix(faint, 1.0, glare); // # @ 8 * or . : ~ -
 }
+// Thick mist hides the signs behind it, so it is made of its own: cells on one upright net through what the picture is of. It drifts
+// with the air. Each cell has the light of the mist in its middle, as paper and as one sign. size_m: how wide a cell is.
+const float BODY_PX = 7.5; // about so wide in a picture 1080 high
+vec4 mist_in_cells(vec2 px, float here_m, float size_m) {
+    vec3 stands = eye.xyz + mod(origin.xyz, 8.0 * LOOK_SEED_BOX_M) - vec3(air.xy, 0.0);
+    float px_a_m = screen.z / eye.w;
+    vec2 cell_px = letter_cell(1.0) / letter_cell(1.0).x * size_m * px_a_m;
+    vec2 begins = 0.5 * screen.xy - vec2(dot(stands, right.xyz), dot(stands, up.xyz)) * px_a_m;
+    vec2 at = (px - begins) / cell_px;
+    float row = floor(at.y), aside = unit(hash_u(uint(int(row)))); // each row begins elsewhere, or it is a ruled page
+    vec2 cell = vec2(floor(at.x + aside), row), middle = begins + (cell + vec2(0.5 - aside, 0.5)) * cell_px;
+    vec4 mist = mist_before(here_m, middle);
+    uint own = hash_at(ivec2(cell), 77u);
+    float wisps = textureLod(uRough, cell * vec2(0.011, 0.045), 0.0).r, glare = smoothstep(0.18, 0.60, luminance(mist.rgb)); // long and low
+    float level = mix(0.9, 0.35, glare) * smoothstep(0.25, 0.75, wisps) + mix(0.35, 0.65, glare) * (chance(own, 0u) - 0.5) + 0.35 * glare; // no wall of one sign
+    float ink = letter_ink(level, glare > 0.5 ? LETTERS_DISC : LETTERS_MIST, px - middle, cell_px) * mix(0.55, 1.0, chance(own, 8u));
+    return vec4(mist.rgb * mix(mix(0.72, 0.40, glare), 1.95, ink), mist.a);
+}
+vec4 mist_body(vec2 px, float here_m) { // near the border of two sizes both are half there, so no sign jumps when the camera comes closer
+    float size = log2(BODY_PX * screen.y / 1080.0 * eye.w / screen.z), other = smoothstep(0.35, 0.65, fract(size));
+    vec4 mist = other < 1.0 ? mist_in_cells(px, here_m, exp2(floor(size))) : vec4(0.0);
+    return other > 0.0 ? mix(mist, mist_in_cells(px, here_m, exp2(floor(size) + 1.0)), other) : mist;
+}
 // The light of the mist would lie over the ground as one colour: it lies on signs there. 1 on average, or not the ground
 float ground_signs(vec2 px, float here_m) {
     vec3 at = eye.xyz + way_through(px) * here_m;
@@ -183,7 +206,10 @@ void main() {
     // What stands in it keeps its own signs, and the mist lies on them as light.
     vec4 mist = mist_before(here_m, px);
     float glare = smoothstep(0.18, 0.60, luminance(mist.rgb)), thick = max(smoothstep(0.10, 0.60, 1.0 - mist.a), glare), deep_m = min(here_m, REACH_M) * dot(way_through(px), fwd.xyz);
-    if (thick > 0.0 && !is_somebody(uHerForm, uDepth, px)) {
+    bool is_hers = is_somebody(uHerForm, uDepth, px);
+    float hides = is_hers ? 0.0 : smoothstep(0.10, 0.35, 1.0 - mist.a); // so much of it is its own signs
+    vec4 body = hides > 0.0 ? mist_body(px, here_m) : vec4(0.0);
+    if (thick > 0.0 && hides < 1.0 && !is_hers) {
         float size_m = SIGN_M * exp2(max(round(log2(eye.w / 9.0)), 0.0)); // from far off they must still be read
         // Glaring mist would be one flat colour: there its signs are bold and close, on a paper a step darker.
         float share = 0.10 + 0.45 * thick + 0.15 * glare, ink = 0.0;
@@ -193,7 +219,8 @@ void main() {
         }
         mist.rgb *= mix(1.0, mix(mix(0.90, 0.50, glare), 2.4, ink), thick) * ground_signs(px, here_m);
     }
-    if (is_somebody(uHerForm, uDepth, px)) {
+    mist = mix(mist, body, hides);
+    if (is_hers) {
         float up_m = eye.z + here_m * way_through(px).z - her.z;
         mist = mix(vec4(0.0, 0.0, 0.0, 1.0), mist, mix(1.0, ON_HER, smoothstep(0.1, 0.8, up_m)));
     }
