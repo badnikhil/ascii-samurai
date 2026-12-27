@@ -43,7 +43,7 @@ case "$place" in
   swim)    s=lake day=186 h=11 ;; # walk in: she swims, Shift swims harder
   flash)   s=lanterns h=19.3 ;; # walk and press G: she is three metres on
   leaves)  s=leaves day=328 h=15.1 ;; # an autumn garden
-  sakura)  s=sakura day=97 h=8.6 ;; # cherries in bloom along a canal; also at 17.7 and 20.5
+  sakura)  s=sakura day=97 h=8.6 ;; # cherries in bloom along a canal; also at 17.3 and 20.5
   whetstone) s=whetstone h=21 ;; # E at the water: she sharpens her sword
   fire)    s=fire day=262 h=21 ;; # a campfire in the meadow by night
   koi)     s=koi h=7.6 ;; # X at the edge: she kneels, the keys move her hand, E puts it in

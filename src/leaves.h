@@ -30,11 +30,13 @@ typedef enum { LEAF_MAPLE, LEAF_CHERRY, LEAF_BAMBOO, LEAF_PETAL, LEAF_KINDS } Le
 
 #define LEAF_HALF 42
 #define LEAF_FREE 20
+#define LEAF_STIRRED 10
 typedef struct {      /* one leaf as leaves.glsl reads it */
     Vec3 at;          /* its middle, in the world */
     int8_t along[4];  /* 127 is 1: unit, from its stalk to its tip; then LEAF_HALF times
                          the half that is left of it (-1 the left one, 1 the right one, 0 both),
-                         and up to LEAF_FREE more the freer it flies */
+                         and more the freer it flies: up to LEAF_FREE fresh from a tree, up to
+                         LEAF_STIRRED when it has lain already */
     int8_t normal[4]; /* unit, out of its face; then its length, mm */
     uint8_t look[4];  /* the square root of its colour; its sign */
 } LeafMark;

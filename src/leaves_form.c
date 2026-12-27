@@ -99,7 +99,7 @@ LeafMark leaf_mark_at(const Leaf *leaf, float back_s) {
     mark.along[0] = (int8_t)(127 * along.x);
     mark.along[1] = (int8_t)(127 * along.y);
     mark.along[2] = (int8_t)(127 * along.z);
-    mark.along[3] = (int8_t)(mark.along[3] + (int32_t)(LEAF_FREE * free));
+    mark.along[3] = (int8_t)(mark.along[3] + (int32_t)((leaf->is_fresh ? LEAF_FREE : LEAF_STIRRED) * free));
     mark.normal[0] = (int8_t)(127 * normal.x);
     mark.normal[1] = (int8_t)(127 * normal.y);
     mark.normal[2] = (int8_t)(127 * normal.z);

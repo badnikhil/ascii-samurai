@@ -80,11 +80,11 @@ void leaf_whirls_step(Leaves *leaves, const Sim *sim) {
                                              her->pos.y - 0.35f * way.y + side * 0.2f * way.x,
                                              her->pos.z },
                                      .goes_mps = vec3_scale(her->vel, 0.28f),
-                                     .wide_m = lerpf(0.40f, 0.65f, leaf_chance(leaves)),
-                                     .high_m = 2.0f,
+                                     .wide_m = lerpf(0.45f, 0.75f, leaf_chance(leaves)),
+                                     .high_m = 2.2f,
                                      .turns_mps = side * turns,
                                      .lifts_mps = 0.85f * mps,
-                                     .lasts_s = lerpf(0.8f, 1.4f, leaf_chance(leaves)),
+                                     .lasts_s = lerpf(1.1f, 1.8f, leaf_chance(leaves)),
                                      .is_hers = true });
     }
     const SwordSweep *sweep = &sim->sword.sweep;

@@ -7,11 +7,11 @@
 
 #define CURRENT_MPS 0.07f     /* in the middle of a canal */
 #define CANAL_FROM 4.0f       /* a pond so many times as long as broad is one */
-#define EDDY_M 2.4f           /* from raft to raft, about */
+#define EDDY_M 1.7f           /* from raft to raft, about */
 #define TURNS_MPS 0.06f       /* round a raft */
 #define GATHERS_MPS 0.10f     /* and into it, */
-#define RAFT_FROM 0.60f       /* until the noise is so high, some farther in than others: */
-#define RAFT_DEEP 0.18f       /* so a raft is full and its edge is loose */
+#define RAFT_FROM 0.52f       /* until the noise is so high, some farther in than others: */
+#define RAFT_DEEP 0.30f       /* so a raft is full and its edge is loose */
 #define CHANGES_PER_S 0.015f  /* the pattern itself */
 #define RING_RUNS_MPS 0.9f    /* as the waves of rings.glsl */
 #define RING_PUSHES_MPS 0.35f /* a ring that runs out from a mouth */

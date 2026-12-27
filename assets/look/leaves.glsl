@@ -13,20 +13,25 @@ flat out float vHalf;
 flat out float vBold; // how much thicker its letter is drawn: a petal is one bold sign
 uniform float uFlock; // so many petals are drawn for each one that flies; the last one may be small
 const vec3 FLOCK_M = vec3(2.6, 2.6, 1.8);
+const float STIRRED_WIDE = 0.13; // of FLOCK_M
 const float LEAST_PX = 11.0; // smaller letters are dust
 
 void main() {
     vec2 corner = vec2(gl_VertexID & 1, gl_VertexID >> 1) * 2.0 - 1.0;
     vec3 pos = aAt - origin.xyz, along = normalize(aAlong.xyz), normal = normalize(aNormal.xyz);
     bool is_petal = aLook.b > aLook.g; // of all leaves only they are pink
+    float kept = round(aAlong.w * 127.0), side = kept < -11.0 ? -1.0 : kept > 31.0 ? 1.0 : 0.0; // as leaves.h packs it
+    float flies = kept - side * float(LEAF_HALF), free = clamp(flies / float(LEAF_STIRRED), 0.0, 1.0);
     float follows = 1.0;
     int nth = gl_InstanceID % int(ceil(uFlock));
     if (nth > 0) { // others that fly with it: each somewhere round it, tumbling its own way; they are gone before it lands
         uvec4 look = uvec4(aLook * 255.0 + 0.5); // the colour is as good as a name: its place in the list changes
         uint own = hash_u(hash_u(look.r | look.g << 8 | look.b << 16 | look.a << 24) + uint(nth)), more = hash_u(own);
-        follows = is_petal ? clamp((round(aAlong.w * 127.0) - 8.0) / 12.0, 0.0, 1.0) * min(uFlock - float(nth), 1.0) : 0.0; // LEAF_FREE
+        follows = is_petal ? smoothstep(0.4, 1.0, free) * min(uFlock - float(nth), 1.0) : 0.0;
+        // those that she or a whirl has stirred up stay close together, or nobody would see the way the air goes
+        float wide = mix(STIRRED_WIDE, 1.0, clamp((flies - float(LEAF_STIRRED)) / float(LEAF_FREE - LEAF_STIRRED), 0.0, 1.0));
         float drifts = screen.w * mix(0.5, 1.1, chance(own, 0u)) + 6.28 * chance(own, 8u);
-        pos += FLOCK_M * (vec3(chance(own, 16u), chance(own, 24u), chance(more, 0u)) - vec3(0.5, 0.5, 0.2)) + 0.12 * vec3(sin(drifts), cos(1.3 * drifts), 0.4 * sin(2.0 * drifts));
+        pos += wide * FLOCK_M * (vec3(chance(own, 16u), chance(own, 24u), chance(more, 0u)) - vec3(0.5, 0.5, 0.2)) + 0.12 * vec3(sin(drifts), cos(1.3 * drifts), 0.4 * sin(2.0 * drifts));
         float turn = 6.28 * chance(more, 8u), roll = screen.w * mix(4.0, 9.0, chance(more, 16u)) + 6.28 * chance(more, 24u);
         mat2 round_ = mat2(cos(turn), sin(turn), -sin(turn), cos(turn));
         along.xy = round_ * along.xy;
@@ -53,9 +58,7 @@ void main() {
     vec3 way = pos - eye.xyz, across = cross(along, normal);
     float off_m = length(way), px = off_m / screen.z;
     // the letter fills half of its cell. One right before the lens would hide the picture
-    float kept = round(aAlong.w * 127.0);
-    vHalf = kept < -11.0 ? -1.0 : kept > 31.0 ? 1.0 : 0.0; // LEAF_HALF, LEAF_FREE
-    float free = clamp((kept - vHalf * 42.0) / 20.0, 0.0, 1.0);
+    vHalf = side;
     // in the air it takes the whole sun, on the ground it lies among others and blades: so one sees which fly
     float tall = max(aNormal.w * 0.127 * 2.0, LEAST_PX * px) * mix(1.0, 1.2, free) * left * smoothstep(0.0, 0.14, aNormal.w); // a leaf that is left out shrinks
     if (is_petal) tall *= mix(1.7, 1.0, free); // on the ground a few lie together

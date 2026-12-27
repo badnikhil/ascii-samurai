@@ -25,7 +25,7 @@
 #define BRIDGE_STEPS 22 /* so low each that she walks over it as over a slope */
 #define BLOOM_DAY 97
 #define MORNING_S (8.6 * 3600)
-#define AFTERNOON_S (17.7 * 3600)
+#define AFTERNOON_S (17.3 * 3600)
 #define NIGHT_S (20.5 * 3600)
 #define BREEZE_MPS { 3.2f, 1.2f }
 #define GUST_FROM_M 12.0f
