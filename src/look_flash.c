@@ -30,7 +30,7 @@
 
 /* thin where she turns to the eye, thick at her outline */
 static const char THIN_TO_THICK[] = ":-=+x*%#";
-static const char RING_LOOKS[] = "=~=-";
+static const char RING_LOOKS[] = "+x*~";
 
 typedef struct {
     int32_t count;
@@ -289,7 +289,7 @@ static void add_ring(LookScene *look, Vec3 at, float age_s) {
             continue;
         }
         const float far_m = RING_FAR_M * (1 - 0.35f * (float)i) * (0.12f + 0.88f * sqrtf(part));
-        const float half_m = 0.035f + 0.06f * (1 - part);
+        const float half_m = 0.05f + 0.05f * (1 - part);
         for (int32_t k = 0; k < RING_SIGNS; k++) {
             const float turn = TAU_F * (float)k / RING_SIGNS;
             const Vec3 out = { cosf(turn), sinf(turn), 0 };
@@ -297,7 +297,7 @@ static void add_ring(LookScene *look, Vec3 at, float age_s) {
             pos.z = terrain_height(look->terrain, pos.x, pos.y) + 0.15f +
                     snow_depth_m(look->snow, look->terrain, (Vec2){ pos.x, pos.y });
             pos.z = fmaxf(pos.z, at.z + 0.02f); /* a floor or a step she stands on */
-            const float along_m = 0.6f * TAU_F * far_m / RING_SIGNS;
+            const float along_m = 0.4f * TAU_F * far_m / RING_SIGNS;
             add_letter(look, (BlowLetter){ .pos = pos,
                                            .along = { -out.y * along_m, out.x * along_m, 0 },
                                            .over = vec3_scale(out, half_m),

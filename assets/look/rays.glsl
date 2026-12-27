@@ -291,7 +291,7 @@ void main() {
         return;
     }
     float ink = sign_ink(one_of((own & 4u) == 0u ? FOUR(3, 24, 40, 56) : FOUR(56, 5, 46, 11), own >> 5), at, cell_m.x / px_m); // # 8 H X X % N +
-    vec3 seen = image * found.z * mix(0.75, 1.15, ink);
+    vec3 seen = image * found.z * mix(0.55, 1.45, ink);
     seen += WARM * round_.w * (0.12 + 1.5 * ink) * smoothstep(0.35, 0.75, swell(place * 1.7, screen.w) + 0.5 * (chance(own, 16u) - 0.5)) * world_left(true); // the swell breaks it
     // Her eyes are a pixel or two from afar: the way found for nine pixels at once misses them, so it is worked out where they mirror.
     for (int i = 0; i < 2; i++) {
@@ -303,23 +303,23 @@ void main() {
     vec3 spot = m.at + vec3(across * aside.x + ahead * aside.y, 0.0);
     vec2 ring = wave_slope(spot.xy);
     float steep = length(ring), hides = 0.65 * found.z;
-    // Light comes over the water from the far left: one side of a wave shows it, the other is dark. As light it is seen
-    // at the pixel, on the signs at their middle.
+    // Light comes over the water from the far left: one side of a wave shows it, the other is dark. Each cell has one light: most of
+    // it is in the sign, so a ring is a run of them.
     vec2 lit_from = 0.86 * ahead - 0.50 * across;
-    float strong = m.kind == RIVER ? 0.4 : 1.0, least = m.kind == RIVER ? 0.09 : 0.012, turned = dot(wave_slope(m.at.xy), lit_from), front = strong * smoothstep(least, least + 0.13, turned);
-    float line = strong * smoothstep(least, least + 0.13, dot(ring, lit_from)) * sign_ink(one_of(FOUR(94, 29, 13, 94), own >> 9), at, cell_m.x / px_m); // ~ = - ~, as all water
+    float strong = m.kind == RIVER ? 0.4 : 1.0, least = m.kind == RIVER ? 0.09 : 0.012, front = strong * smoothstep(least, least + 0.13, dot(ring, lit_from));
+    float line = front * sign_ink(one_of(FOUR(94, 29, 13, 94), own >> 9), at, cell_m.x / px_m); // ~ = - ~, as all water
     if (max(front, line) > 0.0) {
         vec3 from = normalize(spot - eye.xyz) * vec3(1.0, 1.0, -1.0);
-        seen += sky_in_water(sky_shown(from, ring), vec3(0.62, 1.12, 0.98), vec3(0.35, mix(0.030, 0.060, direct.w), 1.0)) * (0.55 * front + 2.4 * line) * world_left();
+        seen += sky_in_water(sky_shown(from, ring), vec3(0.62, 1.12, 0.98), vec3(0.35, mix(0.030, 0.060, direct.w), 1.0)) * (0.12 * front + 3.6 * line) * world_left();
     }
-    hides = max(hides, 0.60 * strong * smoothstep(least, least + 0.13, -turned));
+    hides = max(hides, 0.60 * strong * smoothstep(least, least + 0.13, -dot(wave_slope(m.at.xy), lit_from)));
     if (moon > 0.0) {
         vec4 there = to_screen * vec4(spot, 1.0);
         vec2 slope = normal_of(Mirror(m.kind, spot, m.flow, 1.0, 1.0), px_m).xy;
-        float moves = m.kind == RIVER ? 1.0 : smoothstep(0.012, 0.07, steep), sign_moon, body = disc(off) * (1.0 - smoothstep(0.1, 0.5, moves));
+        float moves = m.kind == RIVER ? 1.0 : smoothstep(0.012, 0.07, steep), sign_moon, body = disc(from_moon(there.xy / there.w * 0.5 + 0.5)) * (1.0 - smoothstep(0.1, 0.5, moves));
         float beat = 0.5 + 0.5 * sin(screen.w * (1.7 + 2.1 * chance(own, 0u)) + 44.0 * chance(own, 8u) + 60.0 * slope.y);
         sign_moon = moon_in(from_moon(there.xy / there.w * 0.5 + 0.5), vec2(dot(slope, across), dot(slope, ahead)), moves, beat);
-        seen += vec3(1.0, 0.94, 0.80) * moon * (1.0 - 0.8 * found.z) * (0.18 * body + 1.5 * sign_moon * ink) * world_left();
+        seen += vec3(1.0, 0.94, 0.80) * moon * (1.0 - 0.8 * found.z) * (0.08 * body + 1.9 * sign_moon * ink) * world_left();
     }
     outColour = vec4(seen, hides);
 }
