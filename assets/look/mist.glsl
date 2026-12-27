@@ -151,9 +151,12 @@ vec4 mist_before(float here_m, vec2 px) { // what lies between the eye and somet
     return mist / weights;
 }
 
+// How much of a glare is its core: only there signs are bold, and not all of them; round it they thin out to faint ones.
+float core_of(vec3 light) { return smoothstep(0.55, 1.10, luminance(light)); }
+const float BOLD_MOST = 0.35; // of the signs in the middle of a beam
 // The k-th net before something that lies deep_m along the way the camera looks. size_m: how wide a sign is; share: of the
-// cells that have one; glare: of these that are bold. How much ink is there
-float sign_of_net(int k, vec2 px, float deep_m, float size_m, float share, float glare) {
+// cells that have one; bold: of these that are bold. How much ink is there
+float sign_of_net(int k, vec2 px, float deep_m, float size_m, float share, float bold) {
     vec3 stands = eye.xyz + mod(origin.xyz, 8.0 * LOOK_SEED_BOX_M) - vec3(air.xy, 0.0);
     float from_m = dot(stands, fwd.xyz), net = floor((from_m + deep_m) / NETS_M) - float(k), far_m = net * NETS_M - from_m;
     if (far_m < 3.0) return 0.0; // so close to the eye they would be posters
@@ -166,8 +169,8 @@ float sign_of_net(int k, vec2 px, float deep_m, float size_m, float share, float
     vec2 in_ = (px - middle) / cell_px * vec2(1.0, -1.0) + 0.5;
     float near = smoothstep(BEFORE_M, 0.6 * BEFORE_M, deep_m - far_m) * smoothstep(3.0, 4.5, far_m);
     float faint = 0.4 + 0.6 * chance(own, 16u);
-    bool is_bold = chance(own, 24u) < glare;
-    return ink_at(one_of(is_bold ? FOUR(3, 32, 24, 10) : FOUR(14, 26, 94, 13), own >> 8), in_) * near * is_there * mix(faint, 1.0, glare); // # @ 8 * or . : ~ -
+    bool is_bold = chance(own, 24u) < bold;
+    return ink_at(one_of(is_bold ? FOUR(3, 32, 24, 10) : FOUR(14, 26, 94, 13), own >> 8), in_) * near * is_there * (is_bold ? 1.0 : faint); // # @ 8 * or . : ~ -
 }
 // Thick mist hides the signs behind it, so it is made of its own: cells on one upright net through what the picture is of. It drifts
 // with the air. Each cell has the light of the mist in its middle, as paper and as one sign. size_m: how wide a cell is.
@@ -183,8 +186,10 @@ vec4 mist_in_cells(vec2 px, float here_m, float size_m) {
     vec4 mist = mist_before(here_m, middle);
     uint own = hash_at(ivec2(cell), 77u);
     float wisps = textureLod(uRough, cell * vec2(0.011, 0.045), 0.0).r, glare = smoothstep(0.18, 0.60, luminance(mist.rgb)); // long and low
-    float level = mix(0.9, 0.35, glare) * smoothstep(0.25, 0.75, wisps) + mix(0.35, 0.65, glare) * (chance(own, 0u) - 0.5) + 0.35 * glare; // no wall of one sign
-    float ink = letter_ink(level, glare > 0.5 ? LETTERS_DISC : LETTERS_MIST, px - middle, cell_px) * mix(0.55, 1.0, chance(own, 8u));
+    bool is_bold = chance(own, 16u) < BOLD_MOST * core_of(mist.rgb);
+    float level = 0.9 * smoothstep(0.25, 0.75, wisps) + 0.35 * (chance(own, 0u) - 0.5); // no wall of one sign
+    float ink = is_bold ? letter_ink(0.55 + 0.45 * chance(own, 0u), LETTERS_DISC, px - middle, cell_px)
+                        : letter_ink(level, LETTERS_MIST, px - middle, cell_px) * mix(0.55, 1.0, chance(own, 8u));
     return vec4(mist.rgb * mix(mix(0.72, 0.40, glare), 1.95, ink), mist.a);
 }
 vec4 mist_body(vec2 px, float here_m) { // near the border of two sizes both are half there, so no sign jumps when the camera comes closer
@@ -211,11 +216,11 @@ void main() {
     vec4 body = hides > 0.0 ? mist_body(px, here_m) : vec4(0.0);
     if (thick > 0.0 && hides < 1.0 && !is_hers) {
         float size_m = SIGN_M * exp2(max(round(log2(eye.w / 9.0)), 0.0)); // from far off they must still be read
-        // Glaring mist would be one flat colour: there its signs are bold and close, on a paper a step darker.
+        // Glaring mist would be one flat colour: there its signs are close, on a paper a step darker.
         float share = 0.10 + 0.45 * thick + 0.15 * glare, ink = 0.0;
         for (int k = 0; k < NETS; k++) {
             float shown = k == 0 ? 1.0 : min(4.0 * quality[QUALITY_BLUR], 1.0); // PERF: one net alone when time is short
-            if (shown > 0.0) ink = max(ink, shown * sign_of_net(k, px, deep_m, size_m, share, glare));
+            if (shown > 0.0) ink = max(ink, shown * sign_of_net(k, px, deep_m, size_m, share, BOLD_MOST * core_of(mist.rgb)));
         }
         mist.rgb *= mix(1.0, mix(mix(0.90, 0.50, glare), 2.4, ink), thick) * ground_signs(px, here_m);
     }
