@@ -2,6 +2,7 @@
  * and a stone for her blade. A headless run shows a gust, a log and then rain on them. */
 #include <math.h>
 
+#include "fire_stand.h"
 #include "grass_sow.h"
 #include "hash.h"
 #include "scene_list.h"
@@ -34,10 +35,7 @@ static void on_key(Sim *sim, int32_t key);
 static void script(Input *in, uint32_t step);
 static void dress(LookSet *set);
 static Vec3 placed(Vec3 at);
-static void add_rod(LookSet *set, Vec3 from, Vec3 to, Vec2 half_m, const SetWeave *weave);
 static void add_camp(LookSet *set);
-static void add_brazier(LookSet *set);
-static void add_torch(LookSet *set, Vec3 at);
 static void add_torii(LookSet *set);
 static void add_rock(LookSet *set, Vec3 foot);
 static void strew_signs(LookSet *set, int32_t first);
@@ -72,7 +70,10 @@ static void setup(Sim *sim) {
                   { TORCHES_M[1], TORCH_WIDE_M } };
     for (size_t i = 0; i < sizeof FIRES / sizeof FIRES[0]; i++) {
         const Vec3 at = vec3_add(placed(FIRES[i].at), (Vec3){ camp.x, camp.y, ground_m });
-        fires_add(&sim->fires, at, FIRES[i].wide_m);
+        Fire *fire = fires_add(&sim->fires, at, FIRES[i].wide_m);
+        if (fire && i > 0) {
+            fire->up_m = at.z - ground_m;
+        }
         const Shape round = shape_post((Vec3){ at.x, at.y, ground_m }, FIRES[i].wide_m,
                                        at.z - ground_m + 0.3f);
         colliders_add(&sim->colliders, &round, &SURFACE_STONE);
@@ -114,26 +115,8 @@ static void dress(LookSet *set) {
     set->at = (Vec3){ camp.x, camp.y, 0 };
     set->is_in_the_wild = true;
     add_camp(set);
-    add_brazier(set);
-    for (int32_t i = 0; i < 2; i++) {
-        add_torch(set, TORCHES_M[i]);
-    }
     add_torii(set);
     add_rock(set, placed((Vec3)STONE_M));
-}
-
-/* half_m: its thickness at both ends */
-static void add_rod(LookSet *set, Vec3 from, Vec3 to, Vec2 half_m, const SetWeave *weave) {
-    const Vec3 along = vec3_norm(vec3_sub(to, from));
-    const Vec3 any = fabsf(along.z) > 0.9f ? (Vec3){ 1, 0, 0 } : (Vec3){ 0, 0, 1 };
-    const Vec3 aside = vec3_norm(vec3_cross(any, along)), over = vec3_cross(aside, along);
-    const MeshRing rings[2] = {
-        { from, vec3_scale(aside, half_m.x), vec3_scale(over, half_m.x) },
-        { to, vec3_scale(aside, half_m.y), vec3_scale(over, half_m.y) },
-    };
-    Vec3 points[2 * 8];
-    mesh_net_round(rings, 2, 8, points);
-    set_net(set, points, 8, 2, true, weave);
 }
 
 /* logs that lean together over the embers, in a ring of stones */
@@ -145,7 +128,7 @@ static void add_camp(LookSet *set) {
         const float turn = TAU_F * ((float)i + 0.2f) / 6;
         const Vec3 foot = { 0.40f * cosf(turn), 0.40f * sinf(turn), 0.03f };
         const Vec3 tip = { -0.06f * cosf(turn), -0.06f * sinf(turn), 0.34f + 0.03f * (float)(i % 3) };
-        add_rod(set, foot, tip, (Vec2){ 0.050f, 0.035f }, &CHAR);
+        fire_stand_rod(set, foot, tip, (Vec2){ 0.050f, 0.035f }, &CHAR);
     }
     const int32_t first = set->mesh.letter_count;
     for (int32_t i = 0; i < 11; i++) {
@@ -155,31 +138,9 @@ static void add_camp(LookSet *set) {
     strew_signs(set, first);
 }
 
-/* an iron bowl on three legs */
-static void add_brazier(LookSet *set) {
-    static const SetWeave IRON = { "%#H", SET_BEAM, { 0.040f, 0.050f }, 2.0f, 0.15f };
-    static const Vec2 BOWL[] = { { 0.29f, 0.10f }, { 0.30f, 0.05f }, { 0.25f, -0.08f }, { 0.12f, -0.16f }, { 0.01f, -0.18f } };
-    const Vec3 at = placed((Vec3)BRAZIER_M);
-    set_turned(set, at, BOWL, 5, 12, &IRON);
-    for (int32_t i = 0; i < 3; i++) {
-        const float turn = TAU_F * ((float)i + 0.35f) / 3, c = cosf(turn), s = sinf(turn);
-        add_rod(set, (Vec3){ at.x + 0.36f * c, at.y + 0.36f * s, 0 },
-                (Vec3){ at.x + 0.24f * c, at.y + 0.24f * s, at.z }, (Vec2){ 0.022f, 0.022f }, &IRON);
-    }
-}
-
-/* a pole with an iron basket; at: its embers */
-static void add_torch(LookSet *set, Vec3 at) {
-    static const SetWeave POLE = { "|H|I", SET_BEAM, { 0.040f, 0.090f }, 1.6f, 0.20f };
-    static const SetWeave IRON = { "#", SET_BEAM, { 0.035f, 0.040f }, 2.2f, 0.10f };
-    const Vec3 top = placed(at);
-    add_rod(set, (Vec3){ top.x, top.y, 0 }, (Vec3){ top.x, top.y, top.z - 0.1f }, (Vec2){ 0.040f, 0.032f }, &POLE);
-    add_rod(set, (Vec3){ top.x, top.y, top.z - 0.12f }, (Vec3){ top.x, top.y, top.z + 0.03f }, (Vec2){ 0.03f, 0.11f }, &IRON);
-}
-
 /* rough: no two of its corners lie equally far out or equally high */
 static void add_rock(LookSet *set, Vec3 foot) {
-    static const SetWeave GREY = { "%x&#", SET_STONE, { 0.050f, 0.042f }, 1.5f, 0.45f };
+    static const SetWeave GREY = { "%x&#", SET_STONE, { 0.050f, 0.042f }, 1.0f, 0.55f };
     static const Vec2 PROFILE[ROCK_ROWS] = { { 0.03f, 1.20f }, { 0.20f, 1.12f }, { 0.31f, 0.86f },
                                              { 0.35f, 0.55f }, { 0.41f, 0.25f }, { 0.46f, -0.08f } };
     Vec3 points[ROCK_ROWS * ROCK_COLS];
@@ -208,20 +169,20 @@ static void strew_signs(LookSet *set, int32_t first) {
 
 /* it faces the camera */
 static void add_torii(LookSet *set) {
-    static const SetWeave RED = { "%H#H", SET_RED, { 0.050f, 0.050f }, 2.6f, 0.20f };
+    static const SetWeave RED = { "%#&#", SET_RED, { 0.050f, 0.050f }, 1.5f, 0.20f };
     static const SetWeave DARK = { "=#", SET_BEAM, { 0.070f, 0.070f }, 1.6f, 0.15f };
     const Vec3 at = TORII_M;
     for (int32_t side = -1; side <= 1; side += 2) {
         const float x = at.x + (float)side * TORII_HALF_M;
-        add_rod(set, placed((Vec3){ x, at.y, 0 }),
+        fire_stand_rod(set, placed((Vec3){ x, at.y, 0 }),
                 placed((Vec3){ x - 0.08f * (float)side, at.y, TORII_UP_M }), (Vec2){ 0.13f, 0.11f }, &RED);
-        add_rod(set, placed((Vec3){ x, at.y, 0 }), placed((Vec3){ x, at.y, 0.35f }), (Vec2){ 0.18f, 0.16f }, &DARK);
+        fire_stand_rod(set, placed((Vec3){ x, at.y, 0 }), placed((Vec3){ x, at.y, 0.35f }), (Vec2){ 0.18f, 0.16f }, &DARK);
         /* the two halves of the top beam rise to their ends */
         const Vec3 middle = { at.x, at.y, TORII_UP_M + 0.02f };
         const Vec3 end = { at.x + 1.45f * (float)side * TORII_HALF_M, at.y, TORII_UP_M + 0.20f };
-        add_rod(set, placed(middle), placed(end), (Vec2){ 0.12f, 0.14f }, &RED);
-        add_rod(set, placed(vec3_add(middle, (Vec3){ 0, 0, 0.16f })), placed(vec3_add(end, (Vec3){ 0, 0, 0.18f })), (Vec2){ 0.09f, 0.11f }, &DARK);
+        fire_stand_rod(set, placed(middle), placed(end), (Vec2){ 0.12f, 0.14f }, &RED);
+        fire_stand_rod(set, placed(vec3_add(middle, (Vec3){ 0, 0, 0.16f })), placed(vec3_add(end, (Vec3){ 0, 0, 0.18f })), (Vec2){ 0.09f, 0.11f }, &DARK);
     }
-    add_rod(set, placed((Vec3){ at.x - 1.2f * TORII_HALF_M, at.y, TORII_UP_M - 0.55f }),
+    fire_stand_rod(set, placed((Vec3){ at.x - 1.2f * TORII_HALF_M, at.y, TORII_UP_M - 0.55f }),
             placed((Vec3){ at.x + 1.2f * TORII_HALF_M, at.y, TORII_UP_M - 0.55f }), (Vec2){ 0.09f, 0.09f }, &RED);
 }

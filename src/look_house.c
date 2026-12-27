@@ -7,7 +7,7 @@
 #include "look_scene.h"
 #include "sim.h"
 
-#define FIRE_WIDE_M 0.24f
+#define FIRE_WIDE_M 0.20f
 #define SMOKE_HOLE_M 2.3f /* over the ash: there it is out of the room */
 #define EMBERS_BURN 0.08f
 #define STEAM 22

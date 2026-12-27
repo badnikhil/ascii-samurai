@@ -81,7 +81,7 @@ void look_blow_collect(LookScene *look, const Blow *blow, const Sim *sim, bool d
 static void throw_sparks(LookScene *look, const BlowMark *mark, Vec3 from) {
     if (mark->age < look->fires.new_steps) {
         const float most = mark->is_wood ? SPLINTERS : SPARKS;
-        look_fires_burst(&look->fires, (LookBurst){ .at = from,
+        look_fires_burst(&look->fires, (LookBurst){ .at = vec3_sub(from, look->origin),
                                                     .mps = vec3_scale(mark->away, SPARK_MPS),
                                                     .count = (int32_t)(most * mark->strength),
                                                     .is_wood = mark->is_wood });

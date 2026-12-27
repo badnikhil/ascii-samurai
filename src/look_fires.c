@@ -1,5 +1,6 @@
 #include "look_fires.h"
 
+#include "fire_stand.h"
 #include "look_scene.h"
 #include "sim.h"
 
@@ -16,6 +17,7 @@ int32_t look_fires_collect(LookScene *look, const LookFrom *from, int32_t lamps)
     fires->new_steps = step - fires->step;
     fires->step = step;
     fires->fire_count = fires->burst_count = 0;
+    LookSet stands = { .mesh = look->things };
     for (int32_t i = 0; i < sim->fires.count && lamps < LOOK_LAMPS; i++) {
         const Fire *fire = &sim->fires.all[i];
         const float up_m = LAMP_LEAST_UP_M + LAMP_UP * fire->wide_m;
@@ -30,7 +32,11 @@ int32_t look_fires_collect(LookScene *look, const LookFrom *from, int32_t lamps)
                                   .steams = fire->hisses,
                                   .bursts = (float)fire->fed_steps * SIM_DT_S < FED_BURSTS_S,
                               });
+        if (fire->up_m > 0) {
+            fire_stand_add(&stands, vec3_sub(fire->at, look->origin), fire->wide_m, fire->up_m);
+        }
     }
+    look->things = stands.mesh;
     return lamps;
 }
 

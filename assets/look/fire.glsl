@@ -29,7 +29,7 @@ void main() {
         vec3 way = aGoes.xyz - fwd.xyz * dot(aGoes.xyz, fwd.xyz);
         float mps = length(way);
         if (mps > 0.05) { along = way / mps; over = cross(along, fwd.xyz); }
-        float thick = max(is_spark ? 0.009 : 0.014, (is_spark ? 1.6 : 2.4) * px_m);
+        float thick = max(is_spark ? 0.011 : 0.014, (is_spark ? 2.0 : 2.4) * px_m);
         half_m = vec2(max(mps / 90.0, thick), thick);
         vGlyph = is_spark || mps > 0.6 ? 13.0 : 10.0; // - *
         float glows = left * (0.75 + 0.25 * sin(screen.w * 23.0 + 60.0 * mine));
@@ -55,7 +55,7 @@ void main() {
         float far2 = dot(way, way);
         vec3 lit = vec3(0.92, 0.98, 1.10) * luminance(lit_rgb.rgb) * mix(0.35, 0.8, lit_rgb.w) + WARM * 2.2 * is.x * (0.85 + 0.15 * sin(screen.w * 13.0 + float(f))) / (far2 + 0.35);
         float thick = smoothstep(0.0, 0.12, old) * left * sqrt(left);
-        half_m = is_puff ? vec2(0.22 + 0.55 * old) * min(0.35 + 1.6 * fire.w, 1.0) : vec2(0.6, 1.0) * max(wide, 6.0 * px_m) * 0.7;
+        half_m = is_puff ? vec2(0.22 + 0.55 * old) * min(0.35 + 1.6 * fire.w, 1.0) : vec2(0.6, 1.0) * max(wide, 6.0 * px_m) * (is.z > 0.0 ? 0.4 : 0.7);
         vColour = vec4(mix(vec3(0.42, 0.42, 0.45), vec3(0.75), is.y) * lit * world_left(), 1.0) * thick * (is_puff ? 0.13 : 0.34);
         if (!is_puff) vGlyph = one_of(FOUR(94, 8, 9, 83), own >> 3); // ~ ( ) s
         vToFire = vec3(dot(way, right.xyz), dot(way, up.xyz), -dot(way, fwd.xyz)) / sqrt(far2);

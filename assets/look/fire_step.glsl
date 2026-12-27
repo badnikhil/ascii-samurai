@@ -56,8 +56,8 @@ void main() {
     } else if (id >= FIRE_SMOKE + FIRE_FLAME) { // embers
         if (left <= 0.0) {
             // they come in puffs: a knot in the wood cracks
-            float cracks = unit(hash_u(uint(uStep / 9) * 8u + uint(f))) > 0.90 ? 0.035 : 0.0012;
-            if (any() < max(cracks, 0.5 * is.w) * is.x * min(2.5 * fire.w, 1.0)) {
+            float cracks = unit(hash_u(uint(uStep / 9) * 8u + uint(f))) > 0.90 ? 0.06 : 0.003;
+            if (any() < max(cracks, 0.5 * is.w) * is.x * min(2.5 * fire.w, 1.0) * (is_open ? 1.0 : 0.3)) {
                 at = fire.xyz + vec3(any_way().xy * fire.w * 0.7, 0.10 + 0.25 * tall * any());
                 goes = vec3(any_way().xy * 0.7, 1.0 + 2.0 * any());
                 left = 1.0;
@@ -99,7 +99,7 @@ void main() {
         }
     } else { // smoke
         if (left <= 0.0) {
-            if (mine < is.x * (0.55 + 0.45 * is.y) * min(4.0 * fire.w, 1.0) && any() < 0.012) {
+            if (mine < is.x * (is_open ? 0.55 + 0.45 * is.y : 0.10) * min(4.0 * fire.w, 1.0) && any() < 0.012) {
                 at = fire.xyz + vec3(any_way().xy * 0.35 * fire.w, tall * mix(0.55, 1.0, any()));
                 goes = vec3(0.0, 0.0, 1.3);
                 left = 1.0;

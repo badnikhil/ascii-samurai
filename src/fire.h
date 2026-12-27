@@ -13,6 +13,7 @@
 typedef struct {
     Vec3 at;       /* the middle of its embers, metres in the world */
     float wide_m;  /* half its breadth */
+    float up_m;    /* its embers lie so high on a stand (fire_stand.h); 0: on the ground */
     float full_kg; /* with so much wood it burns as high as it can */
     float wood_kg;
     float wet;    /* 0..1: how much of its heat goes into water */
