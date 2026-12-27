@@ -13,16 +13,15 @@
 /* the elbows hang down and a little out when the arms are held out in front */
 static const Vec3 ELBOWS_TO = { 0, 0.45f, -1 };
 static const Vec3 ELBOW_RESTS = { -0.70f, 0.45f, -0.55f };
-#define RESTS_UP_M 0.14f /* her idle hand from the mouth of the sheath: on the hilt she wears */
 
 typedef struct {
     Vec3 palm;    /* where it should be */
     float weight; /* 0 the walking arm .. 1 there */
     float hangs;  /* 0 .. 1: at rest by her hip, the elbow out from her side */
-} Grasp;
+} HandPlace;
 
 static Vec3 round_her(const BodyAxes *chest, Vec3 from, Vec3 to, float share);
-static void move_arm(Skeleton *body, int32_t side, Grasp grasp);
+static void move_arm(Skeleton *body, int32_t side, HandPlace grasp);
 static Vec3 elbow_side(const BodyAxes *chest, int32_t side, Vec3 arm);
 
 void hero_sword_put_hands(const HeroSword *sword, Skeleton *body) {
@@ -31,16 +30,16 @@ void hero_sword_put_hands(const HeroSword *sword, Skeleton *body) {
     const Vec3 left = vec3_sub(base, vec3_scale(to_tip, LEFT_GRIP_M));
     const float on_hilt = fmaxf(sword->channel[SWORD_LEFT], 0);
     const float on_mouth = fmaxf(sword->channel[SWORD_LEFT_MOUTH], 0) * (1 - sword->left_busy);
-    move_arm(body, SIDE_RIGHT, (Grasp){ right, sword->channel[SWORD_RIGHT], 0 });
+    move_arm(body, SIDE_RIGHT, (HandPlace){ right, sword->channel[SWORD_RIGHT], 0 });
     if (on_hilt + on_mouth > 0) {
         const float share = on_mouth / (on_hilt + on_mouth);
         /* the right one takes the hilt: it goes down to the mouth and its thumb pushes the guard */
         const float rests =
             sword->moves ? (1 - clampf(sword->channel[SWORD_RIGHT], 0, 1)) * share : 0;
-        const Vec3 on_sheath =
-            vec3_add(sword->sheath.mouth, vec3_scale(sword->sheath.to_tip, -rests * RESTS_UP_M));
+        const Vec3 up_hilt = vec3_scale(sword->sheath.to_tip, -rests * HAND_RESTS_UP_M);
+        const Vec3 on_sheath = vec3_add(sword->sheath.mouth, up_hilt);
         const Vec3 palm = round_her(&body->chest, left, on_sheath, share);
-        move_arm(body, SIDE_LEFT, (Grasp){ palm, on_hilt + on_mouth, rests });
+        move_arm(body, SIDE_LEFT, (HandPlace){ palm, on_hilt + on_mouth, rests });
     }
 }
 
@@ -67,7 +66,7 @@ static Vec3 round_her(const BodyAxes *chest, Vec3 from, Vec3 to, float share) {
 }
 
 /* from where the arm is towards the grasp, as far as its weight says */
-static void move_arm(Skeleton *body, int32_t side, Grasp grasp) {
+static void move_arm(Skeleton *body, int32_t side, HandPlace grasp) {
     const float weight = clampf(grasp.weight, 0, 1);
     if (weight == 0) {
         return;

@@ -257,6 +257,7 @@ void sim_hero_body_step(Sim *sim, const FallWater *water) {
             hero_sit_step(&sim->sit, &sim->gait.body, &sim->thrown, SIM_DT_S);
             shock_goes_on(sim);
         }
+        skeleton_arms_off_hips(&sim->gait.body);
         sim->outfit.bed_lower_m = hero->sunk_m;
         sim->outfit.cloth.soaked =
             SILK_TAKES_UP * fmaxf(hero_swim_wetness(&sim->swim), sim->wetness.hers.soft);

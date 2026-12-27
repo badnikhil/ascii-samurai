@@ -4,6 +4,9 @@
 #define HERO_SWORD_ARMS_H
 #include "hero_sword.h"
 
+/* her idle left hand from the mouth of the sheath: on the hilt she wears */
+#define HAND_RESTS_UP_M 0.10f
+
 /* her wrists, elbows and hands to where they hold the sword and the mouth of the sheath */
 void hero_sword_put_hands(const HeroSword *sword, Skeleton *body);
 /* The hands stay on the hilt and the arms as long as they are: a sword further away than that comes

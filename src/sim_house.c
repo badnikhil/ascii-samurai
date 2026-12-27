@@ -83,7 +83,7 @@ void sim_house_pose(Sim *sim) {
     const Vec3 elbow = { -0.5f, 0.35f * side_sign(side), -0.8f };
     skeleton_reach(body, side,
                    &(ArmGoal){ wrist, fingers, body_axes_vector(&body->chest, elbow), house->hand,
-                               palm, HOOKED });
+                               palm, HOOKED, false });
     sim->sword.left_busy = side == SIDE_LEFT ? house->hand : 0;
 }
 

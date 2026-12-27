@@ -3,22 +3,24 @@
 #include "clip_actor.h"
 #include "fnv.h"
 #include "hero_shape.h"
+#include "hero_sword_arms.h"
 #include "hero_sword_axes.h"
 
-#define DOWN_S 3.2f
-#define UP_S 2.6f
+#define DOWN_S 3.8f
+#define UP_S 3.4f
 /* Shares of the way down. She goes down on one knee as recorded, then back on her heels; the sword
  * is in her right hand meanwhile, and when it lies there the left one takes off the hat. */
-#define KNEES_BY 0.56f
-#define SITS_FROM 0.50f
-#define SITS_BY 0.82f
-#define LEAVES_STANDING_BY 0.32f
-#define GRASPS_BY 0.14f
-#define SWORD_FROM 0.16f
-#define SWORD_TO 0.74f /* it lies on the floor, and her hand lets go of it */
-#define HAT_FROM 0.52f /* her hand is at its rim */
-#define HAT_TO 0.90f
-#define HAT_HAND_FROM 0.34f
+#define KNEES_BY 0.42f
+#define SITS_FROM 0.36f
+#define SITS_BY 0.62f
+#define LEAVES_STANDING_BY 0.24f
+static const Grasp SWORD_GRASP = { 0, 0.10f, 0.64f, 0.76f };
+static const Grasp HAT_GRASP = { 0.57f, 0.72f, 0.94f, 1 };
+/* her left hand goes from the hilt to the sheath, and leaves it */
+#define ON_SHEATH_BY 0.08f
+#define OFF_SHEATH_FROM 0.37f
+#define OFF_SHEATH_BY 0.57f
+#define OVER_KNEE_M 0.35f /* between the two: her knee comes up under it */
 /* the clip, s: down on the knee until then; she sets out to rise, and stands */
 #define CLIP_KNEELS_S 1.8f
 #define CLIP_RISES_S 4.0f
@@ -26,20 +28,28 @@
 #define KNEELS_AHEAD_M 0.10f /* her hips on one knee, of where they are on her heels */
 #define HAT_RIM_M 0.235f    /* where she holds it */
 #define HAT_RIM_UP_M 0.034f /* over the middle of her skull */
-#define HAT_LIFTS_M 0.15f   /* before it goes aside: clear of her hair */
+#define HAT_LIFTS_M 0.12f   /* before it goes aside: clear of her hair */
 #define HAT_LIES_M { 0.16f, 0.50f, -0.022f } /* ahead, to the left, over the floor */
 #define GRIP_M 0.055f /* behind the guard */
 #define PALM_M (0.5f * HAND_M)
+#define RIM_AHEAD_M 0.040f /* of the middle of her hand: at the ends of her fingers */
+#define PINCHES 1.6f /* of a cupped hand */
 #define SWORD_BACK_M 0.24f /* farther back than by the river: the hilt lay over the fire */
-#define CLEARS_HER_M 0.20f /* the sheath, round before her */
+/* the sheath is drawn out of her sash along itself, that is the first part of its way, */
+#define DRAWN_OUT_M 0.45f
+#define DRAWN_OUT_BY 0.35f
+#define BEFORE_HER_M 0.22f /* and then goes round before her, its end down */
 #define CLOTH_EASE_S 0.45f
 #define LOOKS_DOWN_RAD 0.16f /* into the fire */
 
 static void place_sword(const HeroSeiza *seiza, const SeizaHer *her);
-static void take_things(const HeroSeiza *seiza, const SeizaHer *her);
+static void take_sword(const HeroSeiza *seiza, const SeizaHer *her);
+static void take_hat(const HeroSeiza *seiza, const SeizaHer *her);
+static Vec3 reach_for(Skeleton *body, int32_t side, Vec3 thing, Vec3 looks_at, float share,
+                      bool trunk_stays);
 static Skeleton off_her_heels(const HeroSeiza *seiza, const SeizaHer *her, const Skeleton *stands);
 static void carry_hat(const HeroSeiza *seiza, const SeizaHer *her);
-static Vec3 hat_rim(const HeroSeiza *seiza, const SeizaHer *her);
+static Vec3 hat_rim(const SeizaHer *her);
 
 void hero_seiza_down(HeroSeiza *seiza, HeroSit *sit, Vec3 at, float heading_rad, bool has_hat) {
     *seiza = (HeroSeiza){ .is_on = true, .has_hat = has_hat };
@@ -90,14 +100,12 @@ void hero_seiza_step(HeroSeiza *seiza, const SeizaHer *her, float dt_s) {
     const Skeleton up = off_her_heels(seiza, her, &stands);
     *her->body = sat;
     skeleton_come_from(her->body, &up, shape_smooth(0, 1, body));
-    her->sit->sits = seiza->down >= SWORD_TO;
-    her->sit->hands_left = shape_smooth(SWORD_FROM, SWORD_TO, seiza->down);
-    if (!her->sit->sits) {
-        place_sword(seiza, her);
-    }
+    her->sit->sits = seiza->down >= SWORD_GRASP.lets_go;
+    her->sit->hands_left = shape_smooth(OFF_SHEATH_FROM, SWORD_GRASP.lets_go, seiza->down);
+    place_sword(seiza, her);
+    take_sword(seiza, her);
     carry_hat(seiza, her);
-    take_things(seiza, her);
-    her->sword->left_busy = shape_smooth(0, GRASPS_BY, seiza->down);
+    take_hat(seiza, her);
 }
 
 /* on her feet, and from there down on one knee: a clip played on, or its other half backwards */
@@ -130,10 +138,9 @@ static void carry_hat(const HeroSeiza *seiza, const SeizaHer *her) {
     const Vec3 head = her->body->joint[JOINT_HEAD], lies = HAT_LIES_M;
     const Vec3 was = sit->hat;
     sit->hat_off_prev = sit->hat_off;
-    sit->hat_off = seiza->has_hat ? shape_smooth(HAT_FROM, HAT_TO, seiza->down) : 0;
-    const float aside = shape_smooth(0.08f, 0.75f, sit->hat_off),
-                sinks = shape_smooth(0.25f, 1, sit->hat_off),
-                lifts = shape_smooth(0, 0.25f, sit->hat_off) * (1 - sinks);
+    sit->hat_off = seiza->has_hat ? grasp_carried(&HAT_GRASP, seiza->down) : 0;
+    const float aside = sit->hat_off, stays = 1 - aside, sinks = aside * aside;
+    const float lifts = 6.75f * aside * stays * stays; /* at the most 1 */
     const Vec2 there = vec2_add((Vec2){ sit->at.x, sit->at.y },
                                 vec2_rot((Vec2){ lies.x, lies.y }, sit->heading_rad));
     sit->hat = (Vec3){ lerpf(head.x, there.x, aside), lerpf(head.y, there.y, aside),
@@ -142,8 +149,8 @@ static void carry_hat(const HeroSeiza *seiza, const SeizaHer *her) {
 }
 
 /* where her left hand holds it: ahead of her while on her head, on the way down the near side */
-static Vec3 hat_rim(const HeroSeiza *seiza, const SeizaHer *her) {
-    const float off = seiza->down < HAT_FROM ? 0 : her->sit->hat_off;
+static Vec3 hat_rim(const SeizaHer *her) {
+    const float off = her->sit->hat_off;
     const Vec3 way = vec3_lerp((Vec3){ 0.75f, 0.66f, 0 }, (Vec3){ 0.8f, -0.6f, 0 }, off);
     const Vec3 out = vec3_norm(body_axes_vector(&her->body->chest, way));
     return vec3_add(her->sit->hat,
@@ -153,58 +160,90 @@ static Vec3 hat_rim(const HeroSeiza *seiza, const SeizaHer *her) {
 /* out of her sash, round before her, to the floor at her right */
 static void place_sword(const HeroSeiza *seiza, const SeizaHer *her) {
     HeroSword *sword = her->sword;
-    const Vec3 hips = her->body->joint[JOINT_PELVIS];
     const BodyAxes *pelvis = &her->body->pelvis;
     const KatanaPose *laid = &her->sit->laid;
-    const float share = shape_smooth(SWORD_FROM, SWORD_TO, seiza->down);
-    const Vec3 worn = vec3_add(hips, body_axes_vector(pelvis, seiza->worn_mouth));
-    /* first upright before her, then down: straight on it would go through her */
-    const Vec3 up = { 0, 0, 1 }, before = vec3_scale(pelvis->fwd, CLEARS_HER_M);
-    const float arc = sinf(PI_F * share);
-    const Vec3 mouth =
-        vec3_add(vec3_lerp(worn, laid->guard, share), vec3_scale(before, arc));
-    const Vec3 way =
-        vec3_norm(vec3_add(vec3_lerp(body_axes_vector(pelvis, seiza->worn_way), laid->axes.fwd,
-                                     share),
-                           vec3_scale(vec3_add(pelvis->fwd, vec3_scale(up, -0.6f)), 0.5f * arc)));
-    const Vec3 edge = vec3_norm(vec3_lerp(up, laid->axes.up, share));
+    const float carried = grasp_carried(&SWORD_GRASP, seiza->down);
+    const float drawn = shape_smooth(0, DRAWN_OUT_BY, carried);
+    const float round = shape_smooth(0.5f * DRAWN_OUT_BY, 1, carried), before = sinf(PI_F * round);
+    const Vec3 worn_way = body_axes_vector(pelvis, seiza->worn_way), up = { 0, 0, 1 };
+    const Vec3 worn = vec3_add(her->body->joint[JOINT_PELVIS],
+                               body_axes_vector(pelvis, seiza->worn_mouth));
+    const Vec3 out = vec3_sub(worn, vec3_scale(worn_way, DRAWN_OUT_M * drawn));
+    const Vec3 mouth = vec3_add(vec3_lerp(out, laid->guard, round),
+                                vec3_scale(pelvis->fwd, BEFORE_HER_M * before));
+    const Vec3 end_down = vec3_sub(vec3_scale(pelvis->fwd, 0.9f), vec3_scale(up, 0.6f));
+    const Vec3 way = vec3_norm(vec3_add(vec3_lerp(worn_way, laid->axes.fwd, round),
+                                        vec3_scale(end_down, before)));
     sword->sheath = (Sheath){ mouth, way };
-    sword->axes = axes_along(way, edge);
-    sword->sweep.base = mouth;
-    sword->sweep.tip = vec3_add(mouth, vec3_scale(way, BLADE_M));
-    sword->channel[SWORD_RIGHT] = shape_smooth(0, GRASPS_BY, seiza->down);
+    sword->axes = axes_along(way, vec3_norm(vec3_lerp(up, laid->axes.up, round)));
+    sword->channel[SWORD_RIGHT] = grasp_hand(&SWORD_GRASP, seiza->down);
     sword->rate[SWORD_RIGHT] = 0;
 }
 
-/* On the way her right hand has the hilt and the left one the hat. */
-static void take_things(const HeroSeiza *seiza, const SeizaHer *her) {
-    Skeleton *body = her->body;
-    const float down = seiza->down;
-    const KatanaPose *laid = &her->sit->laid;
-    const bool lies = her->sit->sits;
-    const Vec3 guard = lies ? laid->guard : her->sword->sweep.base;
-    const Vec3 along = lies ? laid->axes.fwd : her->sword->axes.fwd;
-    const Vec3 holds[SIDE_COUNT] = { hat_rim(seiza, her),
-                                     vec3_sub(guard, vec3_scale(along, GRIP_M)) };
-    const float has[SIDE_COUNT] = {
-        seiza->has_hat
-            ? shape_smooth(HAT_HAND_FROM, HAT_FROM, down) * (1 - shape_smooth(HAT_TO, 1, down))
-            : 0,
-        shape_smooth(0, GRASPS_BY, down) * (1 - shape_smooth(SWORD_TO, SITS_BY + 0.1f, down))
-    };
-    static const float HOLDS_AT_M[SIDE_COUNT] = { 0.9f * HAND_M, PALM_M }; /* from the wrist */
-    static const Vec3 BENDS[SIDE_COUNT] = { { 0.1f, 0.8f, -0.6f }, { -0.3f, -0.6f, -0.6f } };
-    for (int32_t side = 0; side < SIDE_COUNT; side++) {
-        const Vec3 way =
-            vec3_norm(vec3_sub(holds[side], body->joint[joint_of(JOINT_SHOULDER, side)]));
-        const Vec3 wrist = vec3_sub(holds[side], vec3_scale(way, HOLDS_AT_M[side]));
-        const ArmGoal on_thing = { .wrist = wrist,
-                                   .fingers = way,
-                                   .pole = body_axes_vector(&body->chest, BENDS[side]),
-                                   .share = has[side] };
-        skeleton_reach(body, side, &on_thing);
-        her->sit->hand[side].grips = has[side];
+/* The right hand has the hilt, and what it cannot reach the sword does not either; the left one
+ * goes along on the sheath as far as her sash. */
+static void take_sword(const HeroSeiza *seiza, const SeizaHer *her) {
+    HeroSword *sword = her->sword;
+    const Vec3 way = sword->axes.fwd, beside = vec3_scale(her->body->chest.left, -1);
+    const Vec3 hilt = vec3_sub(sword->sheath.mouth, vec3_scale(way, GRIP_M));
+    const float has = grasp_hand(&SWORD_GRASP, seiza->down);
+    const Vec3 off = reach_for(her->body, SIDE_RIGHT, hilt, vec3_add(hilt, beside), has, false);
+    const bool is_carried = seiza->down < SWORD_GRASP.lets_go && has >= 1;
+    sword->sheath.mouth = vec3_add(sword->sheath.mouth, vec3_scale(off, is_carried));
+    sword->sweep.base = sword->sheath.mouth;
+    sword->sweep.tip = vec3_add(sword->sweep.base, vec3_scale(way, BLADE_M));
+    her->sit->hand[SIDE_RIGHT].grips = has;
+
+    const float rests_up_m = HAND_RESTS_UP_M * shape_smooth(ON_SHEATH_BY, 0, seiza->down);
+    const Vec3 on_sheath = vec3_sub(sword->sheath.mouth, vec3_scale(way, rests_up_m));
+    sword->left_busy = shape_smooth(OFF_SHEATH_FROM, OFF_SHEATH_BY, seiza->down);
+    const float on_way = 4 * sword->left_busy * (1 - sword->left_busy);
+    const Vec3 over_knee = { 0, 0, OVER_KNEE_M * on_way };
+    reach_for(her->body, SIDE_LEFT, vec3_add(on_sheath, over_knee), her->body->joint[JOINT_PELVIS],
+              shape_smooth(0, ON_SHEATH_BY, seiza->down) * (1 - sword->left_busy), true);
+}
+
+/* Her left hand has the rim between thumb and fingers. */
+static void take_hat(const HeroSeiza *seiza, const SeizaHer *her) {
+    HeroSit *sit = her->sit;
+    const float has = seiza->has_hat ? grasp_hand(&HAT_GRASP, seiza->down) : 0;
+    const Vec3 rim = hat_rim(her);
+    const Vec3 way = vec3_norm(vec3_sub(rim, her->body->joint[JOINT_SHOULDER + SIDE_LEFT]));
+    const Vec3 off = reach_for(her->body, SIDE_LEFT, vec3_sub(rim, vec3_scale(way, RIM_AHEAD_M)),
+                               sit->hat, has, seiza->down < SWORD_GRASP.has_left);
+    if (sit->hat_off > 0 && sit->hat_off < 1) {
+        sit->hat = vec3_add(sit->hat, off);
     }
+    const HandShape *shape = &her->body->hand[SIDE_LEFT];
+    const Vec3 fingers = vec3_sub(her->body->joint[JOINT_HAND + SIDE_LEFT],
+                                  her->body->joint[JOINT_WRIST + SIDE_LEFT]);
+    SitHand *hand = &sit->hand[SIDE_LEFT];
+    if (has > 0) {
+        hand->axes = body_axes_from(
+            vec3_lerp(hand->axes.left, vec3_norm(vec3_cross(shape->palm, fingers)), has),
+            vec3_lerp(hand->axes.up, shape->palm, has));
+        hand->cups = has * PINCHES;
+    }
+}
+
+/* the middle of her fist to `thing`, her palm to `looks_at`; returns how far beside it is */
+static Vec3 reach_for(Skeleton *body, int32_t side, Vec3 thing, Vec3 looks_at, float share,
+                      bool trunk_stays) {
+    static const Vec3 BENDS[SIDE_COUNT] = { { 0.1f, 0.8f, -0.6f }, { -0.3f, -0.6f, -0.6f } };
+    if (share <= 0) {
+        return (Vec3){ 0, 0, 0 };
+    }
+    const Vec3 way = vec3_norm(vec3_sub(thing, body->joint[joint_of(JOINT_SHOULDER, side)]));
+    const Vec3 looks = vec3_sub(looks_at, thing);
+    return skeleton_reach(
+        body, side,
+        &(ArmGoal){ .wrist = vec3_sub(thing, vec3_scale(way, PALM_M)),
+                    .fingers = way,
+                    .pole = body_axes_vector(&body->chest, BENDS[side]),
+                    .share = share,
+                    .palm = vec3_norm(vec3_sub(looks, vec3_scale(way, vec3_dot(looks, way)))),
+                    .cups = 1,
+                    .trunk_stays = trunk_stays });
 }
 
 /* her joints are in the hash of the gait */

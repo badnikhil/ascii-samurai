@@ -44,6 +44,14 @@ static const Vec2 CLOTH_OFF_SWORD_M = { DRAPE_OFF_SWORD_M, DRAPE_OFF_SWORD_MOST_
  * the cloth: it would press the whole skirt out of the sash. */
 #define SWORD_WORN_M 0.28f
 #define SWORD_CARRIED_M 0.31f
+/* The cloth yields to her hands and to the sleeves that hang before it: it lies so far under their
+ * middle, beside them it comes up again, and what is farther before them is another fold. */
+#define UNDER_HAND_M 0.030f
+#define UNDER_SLEEVE_M 0.020f
+#define HAND_WIDE_M 0.040f
+#define YIELDS_WIDE_M 0.160f
+#define YIELDS_MOST_M 0.12f
+#define SLEEVE_HANGS_M 0.18f
 
 static float pleat_out[SKIRT_COLS]; /* -1..1: how far each column stands out */
 static float soft_out[SKIRT_COLS];
@@ -118,6 +126,56 @@ static void set_lined_places(int32_t cols, int32_t rows, int32_t all_rows) {
     form_set_places(places);
 }
 
+/* What presses on the cloth: from `from` along `along`, and hanging down from there. */
+typedef struct {
+    Vec3 from, along, down;
+    float under_m;
+} Presser;
+
+static void yield_to(const Presser *presser, const BodyPose *pose, int32_t side, Vec3 *points) {
+    const Vec3 hip = pose->joint[JOINT_HIP + side];
+    const Vec3 thigh = vec3_sub(pose->joint[JOINT_KNEE + side], hip);
+    const Vec3 middle = vec3_add(presser->from, vec3_scale(presser->along, 0.5f));
+    const float on_thigh = clampf(vec3_dot(vec3_sub(middle, hip), thigh) / vec3_dot(thigh, thigh),
+                                  -0.3f, 1);
+    const Vec3 out = vec3_norm(vec3_sub(middle, vec3_add(hip, vec3_scale(thigh, on_thigh))));
+    const float along2 = fmaxf(vec3_dot(presser->along, presser->along), 1e-6f);
+    const float down2 = fmaxf(vec3_dot(presser->down, presser->down), 1e-6f);
+    const BodyAxes *hips = &pose->axes[TURNS_WITH_PELVIS];
+    for (int32_t i = SKIRT_COLS; i < SKIRT_COLS * SKIRT_ALL_ROWS; i++) { /* not the sewn-in row */
+        const Vec3 at = vec3_sub(points[i], presser->from);
+        const Vec3 on = vec3_scale(presser->along,
+                                   clampf(vec3_dot(at, presser->along) / along2, 0, 1));
+        const Vec3 hangs = vec3_scale(
+            presser->down,
+            clampf(vec3_dot(vec3_sub(at, on), presser->down) / down2, 0, 1));
+        const Vec3 off = vec3_sub(at, vec3_add(on, hangs));
+        const float over_m = vec3_dot(off, out);
+        const float beside_m = vec3_len(vec3_sub(off, vec3_scale(out, over_m)));
+        const float way_m = fminf(over_m + presser->under_m, YIELDS_MOST_M) *
+                            shape_smooth(YIELDS_WIDE_M, HAND_WIDE_M, beside_m) *
+                            shape_smooth(1.5f * YIELDS_MOST_M, YIELDS_MOST_M, over_m);
+        if (way_m > 0) {
+            points[i] = off_her_hips(hips, pose->joint[JOINT_PELVIS],
+                                     vec3_sub(points[i], vec3_scale(out, way_m)), i % SKIRT_COLS);
+        }
+    }
+}
+
+static void yield_to_arms(const Drape *drape, Vec3 *points) {
+    const BodyPose *pose = drape->pose;
+    for (int32_t side = 0; side < SIDE_COUNT; side++) {
+        const Vec3 elbow = pose->joint[JOINT_ELBOW + side], wrist = drape->wrist[side];
+        const Vec3 fingers =
+            vec3_sub(pose->joint[JOINT_HAND + side], pose->joint[JOINT_WRIST + side]);
+        const Presser sleeve = { elbow, vec3_sub(wrist, elbow), { 0, 0, -SLEEVE_HANGS_M },
+                                 UNDER_SLEEVE_M };
+        const Presser hand = { wrist, fingers, { 0, 0, 0 }, UNDER_HAND_M };
+        yield_to(&sleeve, pose, side, points);
+        yield_to(&hand, pose, side, points);
+    }
+}
+
 void hero_hakama_put(FormFitting *fit, const Drape *drape) {
     Vec3 smooth[SKIRT_COLS * SKIRT_ROWS], points[SKIRT_COLS * SKIRT_ALL_ROWS];
     skirt_surface(drape, smooth);
@@ -128,6 +186,7 @@ void hero_hakama_put(FormFitting *fit, const Drape *drape) {
     hero_katana_lay_by(drape->katana, hero_katana_under(&drape->pose->axes[TURNS_WITH_PELVIS]),
                        vec2_scale(CLOTH_OFF_SWORD_M, worn), points + SKIRT_COLS,
                        SKIRT_COLS * (SKIRT_ALL_ROWS - 1)); /* the first row is in her sash */
+    yield_to_arms(drape, points);
     form_put_points(fit, points);
 }
 

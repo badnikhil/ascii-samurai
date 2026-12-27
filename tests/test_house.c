@@ -85,6 +85,39 @@ TEST(she_goes_in_sits_by_the_fire_and_shuts_the_door_behind_her) {
     scene_shutdown(&scene);
 }
 
+/* by the fire, down and up: neither the sword nor the hat moves without the hand that has it */
+TEST(what_she_lays_down_moves_only_in_her_hand) {
+    Scene scene;
+    REQUIRE(house_open(&scene));
+    const Sim *sim = &scene.sim;
+    const Vec3 *joint = sim->gait.body.joint;
+    float sword_off_m = 0, hat_off_m = 0;
+    int32_t moved = 0;
+    Vec3 hilt = { 0, 0, 0 };
+    while (sim_time_s(sim) < 20.0) {
+        const Vec3 was = hilt;
+        play_to(&scene, (float)sim_time_s(sim) + 0.5f * SIM_DT_S);
+        hilt = vec3_sub(sim->sword.sweep.base, vec3_scale(sim->sword.axes.fwd, 0.055f));
+        const float down = sim->seiza.down;
+        /* in her sash it goes with her hips */
+        if (down > 0.12f && vec3_len(vec3_sub(hilt, was)) > 1e-3f) {
+            const Vec3 fist = vec3_lerp(joint[JOINT_WRIST + SIDE_RIGHT],
+                                        joint[JOINT_HAND + SIDE_RIGHT], 0.5f);
+            sword_off_m = fmaxf(sword_off_m, vec3_len(vec3_sub(fist, hilt)));
+            moved++;
+        }
+        if (sim->sit.hat_off > 0 && sim->sit.hat_off < 1) {
+            const Vec3 tips = joint[JOINT_HAND + SIDE_LEFT];
+            const Vec3 off = vec3_sub(tips, sim->sit.hat);
+            hat_off_m = fmaxf(hat_off_m, fabsf(hypotf(off.x, off.y) - 0.235f));
+        }
+    }
+    CHECK(moved > 60);
+    CHECK_NEAR(sword_off_m, 0, 0.02f);
+    CHECK_NEAR(hat_off_m, 0, 0.06f); /* its rim is between them */
+    scene_shutdown(&scene);
+}
+
 TEST(rain_is_dull_inside_and_the_fire_is_dull_outside) {
     Scene scene;
     REQUIRE(house_open(&scene));

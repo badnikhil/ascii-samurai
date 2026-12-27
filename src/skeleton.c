@@ -2,8 +2,22 @@
 
 #include <string.h>
 
+#include "hero_shape.h"
+#include "rotation.h"
+
 #define ARM_REACH_M (0.995f * (UPPER_ARM_M + FOREARM_M))
 #define SHOULDER_GIVES_M 0.04f /* TASTE: the blade and the collarbone go along */
+#define BENDS_BEFORE_M 0.03f   /* she bends down before her arm is quite straight */
+#define BENDS_MOST_RAD 0.9f
+#define BEND_ROUNDS 4
+/* her hips and an arm in its sleeve together: half their breadth and depth, how far up and down */
+#define HIPS_HALF_WIDE_M 0.215f
+#define HIPS_HALF_DEEP_M 0.165f
+#define HIPS_UP_M 0.20f
+#define HIPS_DOWN_M -0.25f
+#define HIPS_FADE_M 0.10f
+#define ELBOW_ROUNDS 8
+#define ELBOW_TURNS 1.5f /* of what is missing in a round */
 
 typedef struct {
     Joint from, to;
@@ -28,6 +42,9 @@ enum {
 };
 
 static Vec3 segment_moment(const Skeleton *s, Segment segment, int32_t side);
+static void bend_to(Skeleton *body, int32_t side, Vec3 wrist, float share);
+static void bend_trunk(Skeleton *body, Vec3 turn);
+static Vec3 out_of_hips(const Skeleton *body, Vec3 at);
 
 const BodyBuild HER_BUILD = {
     .hip_m = HIP_HEIGHT_M,
@@ -137,12 +154,89 @@ void skeleton_come_from(Skeleton *body, const Skeleton *from, float share) {
     }
 }
 
-void skeleton_reach(Skeleton *body, int32_t side, const ArmGoal *goal) {
+/* so far that her arm is long enough */
+static void bend_to(Skeleton *body, int32_t side, Vec3 wrist, float share) {
+    const Joint shoulder = joint_of(JOINT_SHOULDER, side);
+    Skeleton bent = *body;
+    Vec3 turn = { 0, 0, 0 };
+    for (int32_t i = 0; i < BEND_ROUNDS; i++) {
+        const Vec3 arm = vec3_sub(wrist, bent.joint[shoulder]);
+        const float short_m = vec3_len(arm) - (ARM_REACH_M - BENDS_BEFORE_M);
+        if (short_m <= 0) {
+            break;
+        }
+        const Vec3 trunk = vec3_sub(bent.joint[shoulder], bent.joint[JOINT_PELVIS]);
+        const Vec3 axis = vec3_cross(trunk, vec3_norm(arm)); /* as long as the shoulder gains */
+        const float gains_m = fmaxf(vec3_len(axis), 0.1f);
+        turn = vec3_add(turn, vec3_scale(axis, short_m / (gains_m * gains_m)));
+        turn = vec3_scale(turn, fminf(1, BENDS_MOST_RAD / fmaxf(vec3_len(turn), 1e-6f)));
+        bent = *body;
+        bend_trunk(&bent, turn);
+    }
+    bend_trunk(body, vec3_scale(turn, share));
+}
+
+/* all above the hips; the small of her back halfway, and her head stays more upright */
+static void bend_trunk(Skeleton *body, Vec3 turn) {
+    const Vec3 hips = body->joint[JOINT_PELVIS];
+    const Vec3 half = vec3_scale(turn, 0.5f);
+    for (int32_t i = JOINT_WAIST; i < JOINT_HIP; i++) {
+        const Vec3 way = vec3_sub(body->joint[i], hips);
+        body->joint[i] = vec3_add(hips, rotation_apply(i == JOINT_WAIST ? half : turn, way));
+    }
+    BodyAxes *parts[] = { &body->chest, &body->head };
+    const Vec3 turns[] = { turn, half };
+    for (int32_t i = 0; i < 2; i++) {
+        *parts[i] = body_axes_from(rotation_apply(turns[i], parts[i]->left),
+                                   rotation_apply(turns[i], parts[i]->up));
+    }
+}
+
+void skeleton_arms_off_hips(Skeleton *body) {
+    for (int32_t i = 0; i < ELBOW_ROUNDS * SIDE_COUNT; i++) {
+        const int32_t side = i % SIDE_COUNT;
+        const Vec3 shoulder = body->joint[joint_of(JOINT_SHOULDER, side)];
+        const Vec3 wrist = body->joint[joint_of(JOINT_WRIST, side)];
+        Vec3 *elbow = &body->joint[joint_of(JOINT_ELBOW, side)];
+        const Vec3 out = vec3_add(out_of_hips(body, *elbow),
+                                  out_of_hips(body, vec3_lerp(*elbow, wrist, 0.5f)));
+        if (vec3_dot(out, out) > 0) {
+            const Vec3 there = vec3_add(*elbow, vec3_scale(out, ELBOW_TURNS));
+            *elbow = limb_middle_joint(shoulder, wrist, (LimbLengths){ UPPER_ARM_M, FOREARM_M },
+                                       vec3_sub(there, shoulder));
+        }
+    }
+}
+
+/* the way out for a point that is in them */
+static Vec3 out_of_hips(const Skeleton *body, Vec3 at) {
+    const BodyAxes *hips = &body->pelvis;
+    const Vec3 way = vec3_sub(at, body->joint[JOINT_PELVIS]);
+    const float up_m = vec3_dot(way, hips->up);
+    const float x = vec3_dot(way, hips->fwd), y = vec3_dot(way, hips->left);
+    const float share = hypotf(x / HIPS_HALF_DEEP_M, y / HIPS_HALF_WIDE_M);
+    const float more = fminf(fmaxf(1 / fmaxf(share, 0.2f) - 1, 0), 2) *
+                       shape_smooth(HIPS_UP_M + HIPS_FADE_M, HIPS_UP_M, up_m) *
+                       shape_smooth(HIPS_DOWN_M - HIPS_FADE_M, HIPS_DOWN_M, up_m);
+    return body_axes_vector(hips, (Vec3){ x * more, y * more, 0 });
+}
+
+float grasp_hand(const Grasp *grasp, float now) {
+    return shape_smooth(grasp->sets_out, grasp->holds, now) *
+           (1 - shape_smooth(grasp->lets_go, grasp->has_left, now));
+}
+
+float grasp_carried(const Grasp *grasp, float now) {
+    return shape_smooth(grasp->holds, grasp->lets_go, now);
+}
+
+Vec3 skeleton_reach(Skeleton *body, int32_t side, const ArmGoal *goal) {
     Vec3 *shoulder = &body->joint[joint_of(JOINT_SHOULDER, side)];
     Vec3 *elbow = &body->joint[joint_of(JOINT_ELBOW, side)];
     Vec3 *wrist = &body->joint[joint_of(JOINT_WRIST, side)];
     Vec3 *hand = &body->joint[joint_of(JOINT_HAND, side)];
     const float share = clampf(goal->share, 0, 1), first = share * (2 - share);
+    bend_to(body, side, goal->wrist, goal->trunk_stays ? 0 : share);
     const Vec3 was = vec3_sub(*wrist, *shoulder), to = vec3_sub(goal->wrist, *shoulder);
     const Vec3 bent = vec3_norm(vec3_sub(*elbow, *shoulder));
     const Vec3 points = vec3_norm(vec3_sub(*hand, *wrist));
@@ -160,6 +254,7 @@ void skeleton_reach(Skeleton *body, int32_t side, const ArmGoal *goal) {
     if (vec3_dot(goal->palm, goal->palm) > 0) {
         body->hand[side] = (HandShape){ goal->palm, goal->cups, share };
     }
+    return vec3_sub(*wrist, goal->wrist);
 }
 
 Vec3 skeleton_com(const Skeleton *s) {

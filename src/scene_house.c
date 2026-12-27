@@ -45,7 +45,7 @@ static void go_in_and_out(Input *in, uint32_t step) {
         { 6.25f, 7.2f, { 0, 1 }, false },
         { 7.2f, 8.4f, { 0.98f, 0.20f }, false },
         { 8.6f, 8.6f, { 0, 0 }, true },
-        { 17.2f, 17.2f, { 0, 0 }, true },
+        { 16.4f, 16.4f, { 0, 0 }, true },
         { 20.0f, 21.3f, { -0.99f, -0.12f }, false },
         { 21.3f, 22.5f, { 0, -1 }, false },
         { 22.7f, 22.7f, { 0, 0 }, true },

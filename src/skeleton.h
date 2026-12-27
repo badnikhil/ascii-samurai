@@ -4,6 +4,7 @@
  * render interpolation. */
 #ifndef SKELETON_H
 #define SKELETON_H
+#include <stdbool.h>
 #include <stdint.h>
 
 #include "vec.h"
@@ -131,10 +132,26 @@ typedef struct {
     float share;         /* 0 the arm stays as it is .. 1 it is there */
     Vec3 palm;           /* as HandShape; 0: the hand stays loose */
     float cups;
+    bool trunk_stays; /* she does not bend for it: her other hand holds something */
 } ArmGoal;
 /* Moves her arm from where it is towards the goal: round the shoulder, which goes first and gives a
- * little to an arm that stretches; the hand turns last. What is out of reach it points at. */
-void skeleton_reach(Skeleton *body, int32_t side, const ArmGoal *goal);
+ * little to an arm that stretches; the hand turns last. For what is out of reach she bends down.
+ * Returns how far beside the goal her wrist is after all: what she carries goes there with it. */
+Vec3 skeleton_reach(Skeleton *body, int32_t side, const ArmGoal *goal);
+
+/* No arm goes through her hips: its elbow turns out until the arm passes them. Her hands stay. */
+void skeleton_arms_off_hips(Skeleton *body);
+
+/* A hand takes a thing somewhere else. On any clock, in this order: it sets out for the thing, its
+ * fingers are closed on it, it opens them, it has left. The thing moves only between the middle
+ * two. */
+typedef struct {
+    float sets_out, holds, lets_go, has_left;
+} Grasp;
+/* 0 the hand is elsewhere .. 1 closed on the thing */
+float grasp_hand(const Grasp *grasp, float now);
+/* 0 the thing lies where it was .. 1 it is where it was to go */
+float grasp_carried(const Grasp *grasp, float now);
 
 /* of the present joints, by the mass and the centre of each segment */
 Vec3 skeleton_com(const Skeleton *s);
