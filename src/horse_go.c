@@ -15,6 +15,14 @@
 #define COMES_TO_M 1.5f
 #define TURNS_THERE_PER_S 0.7f
 #define CHANGES_LEAD_RAD 0.15f
+/* flames, from the middle of its trunk: its nose is a metre ahead of that */
+#define BACKS_FROM_FIRE_M 2.8f
+#define BACKS_TO_M 3.4f
+#define STOPS_BEFORE_FIRE_M 3.6f /* farther, or it would step back and on by turns */
+#define FIRE_COMES_M 2.5f /* and so far the front comes to meet it while it stops */
+#define BACKS_MPS 1.1f
+#define BACKS_MOST_MPS 2.2f /* the nearer they are the faster */
+#define BACKS_OVER_M 2.0f /* that ground has to be free behind it */
 
 /* the tightest arc that each pace can go, and how fast it gathers speed in it; by eye */
 static const float TIGHTEST_M[HORSE_PACES] = { 1.6f, 3.2f, 6.0f, 15.0f };
@@ -98,6 +106,42 @@ bool horse_can_go(const Horse *horse, const HorseSurroundings *around, Vec2 to_m
     return way_is_free(&way, horse_at(horse), vec2_norm(off), vec2_len(off));
 }
 
+/* off: from the flames to the horse, as grass_fire_way_off gives it; way: a unit vector */
+static bool is_before(Vec2 off, Vec2 way) {
+    return vec2_dot(off, way) < -0.5f * vec2_len(off);
+}
+
+static bool fire_bars(const Horse *horse, const HorseSurroundings *around, Vec2 way, float far_m) {
+    const Vec2 at = horse_at(horse), there = vec2_add(at, vec2_scale(way, far_m + FIRE_COMES_M));
+    return around->fire &&
+           (grass_fire_bars(around->fire, at, there) ||
+            is_before(grass_fire_way_off(around->fire, at, STOPS_BEFORE_FIRE_M), way));
+}
+
+/* Under her it does not wait for flames to reach it: from those before it it steps back, and from
+ * others, or when it cannot, it trots off. False: none are near. */
+static bool shuns_fire(const Horse *horse, const HorseSurroundings *around, HorseWish *out) {
+    if (!around->fire || horse->mood != HORSE_RIDDEN) {
+        return false;
+    }
+    const Vec2 at = horse_at(horse);
+    const float near_m = horse->walker.speed_mps < 0 ? BACKS_TO_M : BACKS_FROM_FIRE_M;
+    const Vec2 off = grass_fire_way_off(around->fire, at, near_m);
+    if (vec2_len(off) == 0) {
+        return false;
+    }
+    const float heading = horse->walker.heading_rad;
+    const Vec2 ahead = { cosf(heading), sinf(heading) };
+    const Vec2 back = vec2_sub(at, vec2_scale(ahead, BACKS_OVER_M));
+    const float backs_mps = fminf(BACKS_MPS * BACKS_TO_M / vec2_len(off), BACKS_MOST_MPS);
+    const bool can_back = is_before(off, ahead) && water_over(around, back) < WADES_GLADLY_M &&
+                          !grass_fire_bars(around->fire, at, back);
+    *out = can_back
+               ? (HorseWish){ -backs_mps, heading, false }
+               : (HorseWish){ HORSE_SPEEDS[HORSE_TROT].usual_mps, atan2f(off.y, off.x), true };
+    return true;
+}
+
 /* It looks as far as it needs to stop. Round what is in its way it finds a way itself; where there
  * is none it stands. */
 static HorseWish avoid(const Horse *horse, const HorseSurroundings *around, HorseWish wish) {
@@ -115,8 +159,7 @@ static HorseWish avoid(const Horse *horse, const HorseSurroundings *around, Hors
     const Vec2 there = vec2_add(horse_at(horse), vec2_scale(clear, fminf(ahead_m, 5)));
     const bool is_barred =
         (clear.x == wants.x && clear.y == wants.y && !way_is_free(&way, horse_at(horse), wants, ahead_m)) ||
-        water_over(around, there) > DEEPEST_M ||
-        (around->fire && grass_fire_bars(around->fire, horse_at(horse), there));
+        water_over(around, there) > DEEPEST_M || fire_bars(horse, around, clear, ahead_m);
     return (HorseWish){ is_barred ? 0 : wish.speed_mps, atan2f(clear.y, clear.x), wish.turns };
 }
 
@@ -127,7 +170,7 @@ static void change_pace(Horse *horse, float asked_mps) {
         goes_mps > HORSE_SPEEDS[horse->pace + 1].slowest_mps + 0.1f &&
         asked_mps > HORSE_SPEEDS[horse->pace].fastest_mps) {
         horse->pace++;
-    } else if (goes_mps < HORSE_SPEEDS[horse->pace].slowest_mps) {
+    } else if (horse->pace > HORSE_WALK && goes_mps < HORSE_SPEEDS[horse->pace].slowest_mps) {
         horse->pace--;
     }
     /* it strikes off, and changes, on the lead of the curve */
@@ -156,7 +199,10 @@ static void turn(Horse *horse, HorseWish wish, float dt_s) {
 void horse_go(Horse *horse, const HorseSurroundings *around) {
     Entity *body = &horse->body;
     Stepper *walker = &horse->walker;
-    const HorseWish wish = avoid(horse, around, wish_of(horse));
+    HorseWish wish;
+    if (!shuns_fire(horse, around, &wish)) {
+        wish = avoid(horse, around, wish_of(horse));
+    }
     const float depth_m = fmaxf(water_over(around, horse_at(horse)), 0);
     const float off = fabsf(remainderf(wish.way_rad - walker->heading_rad, TAU_F));
     /* what lies far to its side it takes slower */
@@ -174,7 +220,8 @@ void horse_go(Horse *horse, const HorseSurroundings *around) {
     body->vel = (Vec3){ vel.x, vel.y, body->grounded ? 0 : body->vel.z };
     entity_step(body, &(EntitySurroundings){ around->land.terrain, around->colliders }, around->dt_s);
     walker->at_m = horse_at(horse);
-    /* a wall takes the speed that led into it */
+    /* a wall takes the speed that led into it; only from fire does it go backwards */
     const Vec2 along = { cosf(walker->heading_rad), sinf(walker->heading_rad) };
-    walker->speed_mps = fmaxf(body->vel.x * along.x + body->vel.y * along.y, 0);
+    walker->speed_mps =
+        fmaxf(body->vel.x * along.x + body->vel.y * along.y, fminf(wish.speed_mps, 0));
 }

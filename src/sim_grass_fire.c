@@ -7,6 +7,7 @@
 #define STEPS_OFF_MPS 1.1f
 #define SPRINGS_OFF_MPS 2.8f
 #define HORSE_FEARS_M 4.0f
+#define RIDDEN_FEARS_M 2.8f
 #define CALM_BELOW 0.3f /* of its alarm: it is not on the run already */
 
 static GrassFireAround around_of(Sim *sim);
@@ -97,13 +98,16 @@ static void warm_her(Sim *sim) {
     }
 }
 
-/* Alone it runs from flames; under her it only stops before them (horse_go.c). */
+/* Alone it runs from flames; under her it snorts and steps back from them (horse_go.c). */
 static void frighten_horse(Sim *sim) {
     Horse *horse = &sim->horse;
-    if (!horse->is_there || ride_carries(&sim->ride) || horse->alarm > CALM_BELOW) {
+    const bool is_ridden = horse->mood == HORSE_RIDDEN;
+    const bool is_mounted_now = ride_carries(&sim->ride) && !is_ridden;
+    if (!horse->is_there || is_mounted_now || horse->alarm > CALM_BELOW) {
         return;
     }
-    const Vec2 off = grass_fire_way_off(&sim->grass_fire, horse_at(horse), HORSE_FEARS_M);
+    const float fears_m = is_ridden ? RIDDEN_FEARS_M : HORSE_FEARS_M;
+    const Vec2 off = grass_fire_way_off(&sim->grass_fire, horse_at(horse), fears_m);
     if (vec2_len(off) > 0) {
         horse_frighten(horse, vec2_sub(horse_at(horse), off));
     }
