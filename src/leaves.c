@@ -84,7 +84,8 @@ void leaves_step(Leaves *leaves, const Sim *sim) {
             leaf_rides(leaf, &seats);
         } else if (leaf->state == LEAF_FLOATS) {
             leaf->heading_rad += 0.15f * leaf->turns_radps * SIM_DT_S;
-            stays = ++afloat <= LEAVES_AFLOAT_MAX && float_on(leaves, leaf, sim);
+            stays = !leaves->keeps_water_clear && ++afloat <= LEAVES_AFLOAT_MAX &&
+                    float_on(leaves, leaf, sim);
         } else {
             fall(leaves, leaf, sim, (leaves->step + leaf->own) % LOOKS_DOWN_EVERY == 0);
             leaf_takes_seat(leaf, &seats);

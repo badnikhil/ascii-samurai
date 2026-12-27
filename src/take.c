@@ -57,6 +57,7 @@ void take_begin(const Take *take, TakeRun *run, Scene *scene) {
         scene_hold_rain(scene, take->rain_mm_h);
     }
     clock_set_time_scale(&sim->clock, 0);
+    scene->leaves->keeps_water_clear = take->is_clear;
     scene->orbit.tripod = scene->orbit.tripod_prev = tripod_at(take, run, sim, -take->lead_s);
 }
 
@@ -69,6 +70,11 @@ void take_step(const Take *take, TakeRun *run, Scene *scene, float at_s, Input *
     }
     scene->orbit.tripod_prev = scene->orbit.tripod;
     scene->orbit.tripod = tripod_at(take, run, &scene->sim, at_s);
+    if (run->petal_s > 0) {
+        const OrbitTripod *camera = &scene->orbit.tripod;
+        leaves_petal_to_lens(scene->leaves, camera->eye, camera->to,
+                             fminf((at_s - run->petal_from_s) / run->petal_s, 1));
+    }
     *out_in = input_neutral();
     walk(take, run, scene, out_in);
     press_keys(take, run, scene, at_s, out_in);
@@ -188,6 +194,10 @@ static void give_cues(const Take *take, TakeRun *run, Scene *scene, float at_s) 
         case TAKE_AHEAD: run->looks = false; break;
         case TAKE_GONE: run->goes_s = fmaxf(cue->at_m.x, SIM_DT_S); break;
         case TAKE_GUST: wind_send_front(&scene->sim.wind, cue->at_m.x); break;
+        case TAKE_PETAL:
+            run->petal_from_s = at_s;
+            run->petal_s = fmaxf(cue->at_m.x, SIM_DT_S);
+            break;
         case TAKE_FILL: begin_to_fill(run, &scene->sim.snow, cue->at_m.x); break;
         case TAKE_KEY: break; /* press_keys */
         }

@@ -1,6 +1,7 @@
 // Fallen and falling leaves (leaves.h): each is one letter that lies in the leaf and turns with it. Thin as it is,
 // light goes through: with the sun behind it a leaf shines in its own colour.
 uniform int uPass; // 0 the picture, 1 + n shadow map n
+const float GRAINED = -1.0; // before the lens a letter is so large that it is made of small ones itself
 #ifdef VERTEX
 layout(location = 0) in vec3 aAt;     // its middle, in the world
 layout(location = 1) in vec4 aAlong;  // from its stalk to its tip; which half is left
@@ -10,7 +11,7 @@ out vec2 vAt;
 flat out vec3 vColour;
 flat out float vGlyph;
 flat out float vHalf;
-flat out float vBold; // how much thicker its letter is drawn: a petal is one bold sign
+flat out float vBold; // how much thicker its letter is drawn: a petal is one bold sign; or GRAINED
 uniform float uFlock; // so many petals are drawn for each one that flies; the last one may be small
 const vec3 FLOCK_M = vec3(2.6, 2.6, 1.8);
 const float STIRRED_WIDE = 0.13; // of FLOCK_M
@@ -22,13 +23,15 @@ void main() {
     vec3 pos = aAt - origin.xyz, along = normalize(aAlong.xyz), normal = normalize(aNormal.xyz);
     bool is_petal = aLook.b > aLook.g; // of all leaves only they are pink
     float kept = round(aAlong.w * 127.0), side = kept < -11.0 ? -1.0 : kept > 31.0 ? 1.0 : 0.0; // as leaves.h packs it
-    float flies = kept - side * float(LEAF_HALF), floats = max(flies - float(LEAF_FREE), 0.0) / float(LEAF_AFLOAT - LEAF_FREE), free = floats > 0.0 ? 0.0 : clamp(flies / float(LEAF_STIRRED), 0.0, 1.0);
+    float flies = kept - side * float(LEAF_HALF);
+    bool to_lens = int(flies) == LEAF_TO_LENS;
+    float floats = to_lens ? 0.0 : max(flies - float(LEAF_FREE), 0.0) / float(LEAF_AFLOAT - LEAF_FREE), free = floats > 0.0 ? 0.0 : clamp(flies / float(LEAF_STIRRED), 0.0, 1.0);
     float follows = 1.0;
     int nth = gl_InstanceID % int(ceil(uFlock));
     if (nth > 0) { // others that fly with it: each somewhere round it, tumbling its own way; they are gone before it lands
         uvec4 look = uvec4(aLook * 255.0 + 0.5); // the colour is as good as a name: its place in the list changes
         uint own = hash_u(hash_u(look.r | look.g << 8 | look.b << 16 | look.a << 24) + uint(nth)), more = hash_u(own);
-        follows = is_petal ? max(smoothstep(0.4, 1.0, free), floats) * min(uFlock - float(nth), 1.0) : 0.0;
+        follows = is_petal && !to_lens ? max(smoothstep(0.4, 1.0, free), floats) * min(uFlock - float(nth), 1.0) : 0.0;
         // those that she or a whirl has stirred up stay close together, or nobody would see the way the air goes
         float wide = mix(STIRRED_WIDE, 1.0, clamp((flies - float(LEAF_STIRRED)) / float(LEAF_FREE - LEAF_STIRRED), 0.0, 1.0));
         float drifts = screen.w * mix(0.5, 1.1, chance(own, 0u)) + 6.28 * chance(own, 8u);
@@ -41,7 +44,7 @@ void main() {
         if (floats == 0.0) normal = normal * cos(roll) + cross(along, normal) * sin(roll);
     }
     gl_Position = to_screen * vec4(pos, 1.0);
-    vAt = vec2(0.0); vColour = vec3(0.0); vGlyph = 0.0; vHalf = 0.0; vBold = is_petal ? mix(0.20, 0.08, floats) : 0.0;
+    vAt = vec2(0.0); vColour = vec3(0.0); vGlyph = 0.0; vHalf = 0.0; vBold = to_lens ? GRAINED : is_petal ? mix(0.20, 0.08, floats) : 0.0;
     // when time is short fewer lie there; those that go shrink first
     float left = 1.0 - 8.0 * max(unit(hash_u(floatBitsToUint(aAt.x) ^ floatBitsToUint(aAt.y))) - mix(0.42, 1.13, quality[QUALITY_SMALL]), 0.0);
     if (aAlong.w > 0.0) left = 1.0;
@@ -65,7 +68,7 @@ void main() {
     float tall = max(aNormal.w * 0.127 * 2.0, LEAST_TALL * screen.y * px) * mix(1.0, 1.2, free) * left * smoothstep(0.0, 0.14, aNormal.w); // a leaf that is left out shrinks
     if (is_petal) tall *= mix(1.7, 1.0, free); // on the ground a few lie together
     tall *= 1.0 + 0.5 * floats;
-    tall *= smoothstep(0.28, 0.45, off_m / max(length(her.xyz - eye.xyz), 1.0));
+    if (!to_lens) tall *= smoothstep(0.28, 0.45, off_m / max(length(her.xyz - eye.xyz), 1.0));
     vAt = vec2(corner.x, -corner.y) * 0.5 + 0.5;
     vGlyph = nth == 0 ? floor(aLook.w * 255.0 + 0.5) : float(int[](10, 67, 6, 86, 5, 16, 32, 24)[gl_InstanceID & 7]); // * c & v % 0 @ 8
 
@@ -105,6 +108,8 @@ void main() {
     vColour *= min(1.0, mix(most.x, most.y, smoothstep(0.0, 0.10, shade_rgb.w)) / max(luminance(vColour), 1e-3));
     if (floats > 0.0) vColour *= mix(1.0, mix(0.30, 1.15, unit(hash_u(floatBitsToUint(aLook.r + aLook.g) + uint(nth) * 7919u))), floats); // or a raft would be one pale plate
 
+    if (to_lens) vColour = 1.05 * aLook.rgb * aLook.rgb; // it takes the light of all the lamps
+
     pos += (across * corner.x * 0.25 + along * corner.y * 0.5) * tall;
     gl_Position = to_screen * vec4(pos, 1.0);
     gl_Position.z -= nearer_z(0.03, gl_Position.w); // half of a letter that lies would be in the ground
@@ -123,10 +128,16 @@ void main() {
         return;
     }
     // the body of the leaf: a dark seam round the letter parts it from what is under it
-    float raw = texture(uGlyphs, vec3(vAt, vGlyph), 0.6).r, sharp = clamp(fwidth(raw) * 0.7, 0.08, 0.5);
-    float ink = smoothstep(0.36 - vBold - sharp, 0.36 - vBold + sharp, raw), dark = smoothstep(0.01, 0.12, raw) * 0.8;
+    float raw = texture(uGlyphs, vec3(vAt, vGlyph), 0.6).r, bold = max(vBold, 0.0), sharp = clamp(fwidth(raw) * 0.7, 0.08, 0.5);
+    float ink = smoothstep(0.36 - bold - sharp, 0.36 - bold + sharp, raw), dark = smoothstep(0.01, 0.12, raw) * 0.8;
     float cover = max(ink, dark);
     if (cover < 0.05 || vHalf * (vAt.x - 0.5) < 0.0) discard;
-    outColour = vec4(vColour * (0.12 + 0.88 * ink / cover) * world_left(), cover);
+    vec3 colour = vColour;
+    if (vBold == GRAINED) {
+        vec2 grid = vAt * vec2(44.0, 44.0);
+        float own = float(int[](6, 24, 32, 10)[hash_at(ivec2(floor(grid)), 31u) & 3u]); // & 8 @ *
+        colour *= mix(0.10, 1.5, smoothstep(0.2, 0.5, textureLod(uGlyphs, vec3(fract(grid), own), 0.0).r));
+    }
+    outColour = vec4(colour * (0.12 + 0.88 * ink / cover) * world_left(), cover);
 }
 #endif

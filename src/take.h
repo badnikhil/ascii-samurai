@@ -14,6 +14,7 @@
  *   lens DEGREES                              from top to bottom; 18 as in the game
  *   dry              no sea, river or drops are heard: water that is not in the picture
  *   sharp                                     no depth of field and no motion blur
+ *   clear                                     no leaves and petals float on the water
  *   through                                   she is seen through what hides her, as in the game
  *   start X Y       pace MPS                  for the ways after it; above a walk she holds the
  *                                             run key: a harder stroke in the water
@@ -22,6 +23,7 @@
  *   fill WHEN S      within S seconds the snow fills all her prints, for the loop
  *   gone WHEN S      within S seconds the glare of the sun takes her: a dark shape, then nothing
  *   gust WHEN M      a gust sets out M metres upwind of her
+ *   petal WHEN S     one petal falls towards the lens and within S seconds fills the picture
  *   key WHEN NAME S X Y                       she aims there, the key is held S
  *   look WHEN X Y Z                           ahead WHEN
  *   eye SECOND X Y Z  X Y Z                   the camera, and the point it looks at; it goes softly
@@ -58,6 +60,7 @@ typedef enum {
     TAKE_FILL,
     TAKE_GONE,
     TAKE_GUST,
+    TAKE_PETAL,
     TAKE_KEY
 } TakeDo;
 
@@ -84,7 +87,7 @@ typedef struct {
     int32_t picture_w, picture_h, seed, day;
     float hour, rain_mm_h, lead_s, length_s, lens_deg;
     Vec2 wind_mps, start_m, off_place_m;
-    bool has_place, has_snow, has_own_weather, is_dry, is_sharp, shows_through;
+    bool has_place, has_snow, has_own_weather, is_dry, is_sharp, is_clear, shows_through;
     PlaceKind place;
     float snow_mm_h, snow_c;
     TakeWay ways[TAKE_WAYS_MAX];
@@ -101,6 +104,7 @@ typedef struct { /* zeroed: before take_begin */
     bool done[TAKE_CUES_MAX];
     float fills_m, fills_s; /* so much snow comes into her prints each second, so long */
     float goes_s;           /* above 0: she vanishes in so many seconds */
+    float petal_from_s, petal_s; /* it falls towards the lens so long; 0: none does */
     bool looks;      /* at the place of a cue */
     Vec3 looks_at_m; /* metres in the world */
 } TakeRun;

@@ -138,6 +138,10 @@ static bool parse_header(Take *take, const Words *words) {
         take->is_sharp = true;
         return true;
     }
+    if (is(words, "clear")) {
+        take->is_clear = true;
+        return true;
+    }
     if (is(words, "dry")) {
         take->is_dry = true;
         return words->count == 1;
@@ -223,7 +227,8 @@ static bool parse_cue(Take *take, const Words *words) {
                    [TAKE_AHEAD] = { "ahead", 0 },
                    [TAKE_FILL] = { "fill", 1 },
                    [TAKE_GONE] = { "gone", 1 },
-                   [TAKE_GUST] = { "gust", 1 } };
+                   [TAKE_GUST] = { "gust", 1 },
+                   [TAKE_PETAL] = { "petal", 1 } };
     for (size_t i = 0; i < sizeof ORDERS / sizeof ORDERS[0]; i++) {
         if (!is(words, ORDERS[i].order)) {
             continue;
