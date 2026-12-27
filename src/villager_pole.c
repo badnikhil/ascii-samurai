@@ -4,6 +4,7 @@
 #include "villager_load.h"
 
 #define ON_SHOULDER_M 0.055f /* the pole over the joint */
+#define SWAY_LOSS_RUNNING_PER_S 9.0f /* then he holds the ropes */
 #define SWAY_LOSS_PER_S 2.5f /* the ropes, and his hands that calm them; not measured */
 /* Each half of the pole gives so that full pails bounce at 1.9 Hz, about the steps of who carries
  * them: an estimate, not measured. */
@@ -99,7 +100,8 @@ static float end_kg(const Villager *v, const Terrain *terrain, int32_t which) {
 static Vec3 pail_after(const Villager *v, int32_t which, float dt_s) {
     const Vec3 at = v->load.basket[which], end = which == 0 ? v->load.grip : v->load.foot;
     const Vec3 went = vec3_sub(at, v->load.prev_basket[which]);
-    Vec3 now = vec3_add(at, vec3_scale(went, 1 - SWAY_LOSS_PER_S * dt_s));
+    const float loss_per_s = v->fright.runs ? SWAY_LOSS_RUNNING_PER_S : SWAY_LOSS_PER_S;
+    Vec3 now = vec3_add(at, vec3_scale(went, 1 - loss_per_s * dt_s));
     now.z -= GRAVITY_MPS2 * dt_s * dt_s;
     const Vec3 rope = vec3_sub(now, end);
     const float long_m = vec3_len(rope);

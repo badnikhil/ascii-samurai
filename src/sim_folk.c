@@ -1,5 +1,6 @@
 #include "sim_folk.h"
 
+#include "sim_grass_fire.h"
 #include "village_posts.h"
 
 VillagersAround sim_folk_around(Sim *sim) {
@@ -16,6 +17,7 @@ VillagersAround sim_folk_around(Sim *sim) {
         .walk = sim->walk,
         .ways = &sim->ways,
         .village = &sim->village,
+        .flames = sim_flames(sim),
         .props_cut = sim->wood.props_cut,
         .calendar_day = clock_calendar_day(&sim->clock),
         .rain_mm_h = sim->rain.rate_mm_h,

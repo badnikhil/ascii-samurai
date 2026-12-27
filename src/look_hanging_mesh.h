@@ -21,4 +21,6 @@ typedef struct {
 } HungMesher;
 
 void hung_mesh_add(const HungMesher *mesher);
+/* what flew off, as a letter each; origin: of the picture, in the world */
+void hung_mesh_add_scraps(LookHangings *to, Vec3 origin, Vec3 eye);
 #endif

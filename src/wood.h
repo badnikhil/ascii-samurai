@@ -5,6 +5,7 @@
  * wood.c        the blade: which thing it went through, and in what plane
  * wood_split.c  the shape: a thing and a plane make two or more pieces
  * wood_blocks.c what is solid of a piece for her
+ * wood_burn.c   fire: how it catches, burns through and crumbles
  * wood_fall.c   the weight: how a piece falls. The pool of bodies.h has only balls and upright
  *               capsules, which cannot tip over, so a piece has a step of its own.
  *
@@ -28,6 +29,7 @@
 #define WOOD_BLOW_PLACES 16
 #define WOOD_SWEPT_PLACES 48
 #define WOOD_BLOWS 4 /* one swing is in so many things at once: panels of a fence */
+#define WOOD_FLAMES 4 /* on each piece that burns */
 #define WOOD_FAST_M 0.2f /* what goes so deep into the ground is held by it */
 
 typedef struct { /* all p with dot(out, p) = off_m */
@@ -45,6 +47,16 @@ typedef struct { /* or a beam: closed and convex */
     int32_t first, end; /* of WoodPiece.sides */
     Vec3 low, high;     /* the box round its corners */
 } WoodBoard;
+
+typedef struct { /* wood_burn.h */
+    float heat;  /* 0..1: then it catches */
+    float burnt; /* 0..1 of its wood */
+    float flames; /* 0..1: how high they are, against the most it can */
+    float foot_m, up_m; /* the height of the ground there, from Wood.origin; so far up it is on fire */
+    float charred;  /* 0..1: how black it is, up to there */
+    float crumbled; /* 0..1: so much has fallen to ashes */
+    bool burns, has_broken; /* now; at its foot */
+} WoodFire;
 
 typedef struct {
     /* its shape, along its own axes from the middle of its mass */
@@ -66,7 +78,7 @@ typedef struct {
     bool snaps;         /* the arm of a post, at snaps_at: it hit its stump with it */
     Vec3 snaps_at;      /* along its own axes */
     int32_t torn_steps; /* until it hits the ground: 0, then since when */
-    float charred; /* 0 .. 1: by the grass that burns under it (sim_grass_fire.c) */
+    WoodFire fire;
     Vec3 edges[WOOD_EDGES_MAX]; /* places along its long edges, between the corners */
     int32_t edge_count;
 
@@ -120,12 +132,15 @@ typedef struct { /* one blow on its way through one thing */
     bool stays; /* the line is still on it: a part of the thing stands fast */
 } WoodBlow;
 
-typedef struct {
+typedef struct Wood {
     Vec3 origin;
     WoodPiece pieces[WOOD_PIECES_MAX]; /* the last ones: piece n is pieces[n % WOOD_PIECES_MAX] */
     uint32_t made;
     /* for each of Village.props: a blade was in it, and it is a piece now; it was cut in two */
     bool props_gone[VILLAGE_PROPS_MAX], props_cut[VILLAGE_PROPS_MAX];
+    float props_heat[VILLAGE_PROPS_MAX]; /* 0..1: then one catches fire and is a piece */
+    int32_t fire_steps, burning; /* so many steps of wood_burn_step; so many pieces burn now */
+    bool is_hot;                 /* it has to go on */
     bool is_struck; /* by a blade that cuts, in this step */
     WoodBlow blows[WOOD_BLOWS];
     uint32_t knocked; /* so many so far: the last is knocks[(knocked - 1) % WOOD_KNOCKS] */
@@ -184,6 +199,14 @@ typedef struct { /* along the axes of the piece */
     const Vec3 *reached; /* where the blade was in it */
     int32_t count;
 } WoodPlane;
+typedef struct { /* what brings a part that comes loose to fall; from Wood.origin */
+    Vec3 at, push_ns;
+} WoodShove;
+/* a prop as it was built becomes a piece that stands fast: its number */
+int32_t wood_take_prop(Wood *wood, const WoodAround *around, int32_t prop);
+/* puts what a piece was split into in its place; true: a part of it still stands fast */
+bool wood_leave_parts(Wood *wood, int32_t number, WoodPiece *parts, int32_t count,
+                      const WoodShove *shove, const WoodAround *around);
 /* The pieces a cut leaves, where they are; at most `max`. Less than two: it holds together. */
 int32_t wood_split(const WoodPiece *from, const WoodPlane *cut, WoodPiece *out, int32_t max);
 /* After its faces are set: mass, middle, sides and corners. The middle becomes its `at`. */

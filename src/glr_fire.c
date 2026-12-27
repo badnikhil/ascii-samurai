@@ -156,7 +156,7 @@ static void set_spots(ProgramId id, const LookGrassFire *fire) {
     glUniform1i(glr_program_place(id, "uSpots"), fire->spot_count);
     if (fire->spot_count > 0) {
         glUniform4fv(glr_program_place(id, "uSpot"), fire->spot_count, &fire->spot_at[0].x);
-        glUniform4fv(glr_program_place(id, "uSpotBurns"), GRASS_SPOTS / 4, fire->spot_burns);
+        glUniform4fv(glr_program_place(id, "uSpotIs"), GRASS_SPOTS / 2, &fire->spot_is[0].x);
         glUniform1f(glr_program_place(id, "uSpotSteams"), fire->steams);
     }
 }

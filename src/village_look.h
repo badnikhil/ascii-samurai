@@ -57,7 +57,7 @@ typedef struct {         /* as the shader reads it */
 typedef struct { /* what a blade has left of a face; its letters stay where they were */
     VillageFace face;
     Vec2 part[4]; /* corners in the order of the face's, 0..1 across and down it */
-    float charred; /* for the picture: how far fire has blackened it, 0..1 */
+    Vec2 charred; /* for the picture: how black it is from fire, 0..1, and up to which height */
 } FacePart;
 #define VILLAGE_PARTS_MAX 8192
 

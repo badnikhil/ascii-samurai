@@ -157,7 +157,7 @@ typedef struct {
 /* Lays the village out round PLACE_VILLAGE; on land without a map there is none. */
 void village_make(Village *village, MappedLand land, uint32_t seed);
 /* After village_make: curtains before doors, banners at the torii, before the large houses and
- * along the way between torii and square, the rope of the torii, washing behind the farms,
+ * along the way between torii and square, a fence behind the last two of these, the rope of the torii, washing behind the farms,
  * a tent. */
 void village_hang_cloth(Village *village, MappedLand land);
 /* Whatever stands there becomes solid. It is drawn as plain posts in the flat views. */
@@ -165,6 +165,8 @@ void village_add_colliders(Village *village, const Terrain *terrain, Colliders *
 /* fences on all sides of a plot, with a gap on side `gate`: 0 front, then on to the left as seen
  * from above */
 void village_fence_in(Village *village, const Plot *plot, int32_t gate);
+/* so many panels as it takes from here to there */
+void village_stand_fence(Village *village, Vec2 from_m, Vec2 to_m);
 /* one more thing of the table; NULL when there is no room. It is not solid yet. */
 PlacedProp *village_add_prop(Village *village, const VillageProp *what, const Plot *plot);
 /* no grass under the houses, on the square and between the vegetables */

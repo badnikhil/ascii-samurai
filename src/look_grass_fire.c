@@ -2,6 +2,7 @@
 
 #include "hash.h"
 #include "noise.h"
+#include "look_flames.h"
 #include "look_scene.h"
 #include "sim.h"
 
@@ -9,6 +10,8 @@
 #define STEAMS_STEPS 120    /* and so much longer it steams in the rain */
 #define OUT_BELOW 0.05f /* flames so low are none */
 #define SPOTS_IN_USE 230.0f /* of a large fire: the rest are for its last flames */
+#define CELL_WIDE_M 0.26f    /* flames stand all over a cell, */
+#define THING_WIDE_M 0.09f   /* and close together on a thing */
 #define ASIDE_M 0.22f       /* of the middle of a cell, or the flames would stand in rows */
 
 /* the oil of a lantern that bursts */
@@ -20,6 +23,7 @@
 #define LAMP_LEAST_UP_M 0.3f
 #define LAMP_GAIN 1.0f /* times the root of the metres of flame that it stands for */
 #define LAMP_MOST 4.5f
+#define LAMP_FULL_M 0.4f /* lower flames, and embers, give less light, however many there are */
 #define EMBERS_SHINE_M 0.015f /* as flames so high */
 #define LAMP_GLIDES_PER_S 5.0f
 #define LAMP_WAITS_S 0.35f /* the flames that it is the light of have to rise first */
@@ -27,12 +31,22 @@
 #define LAMP_LEAPS_HZ 5.0f
 #define LAMPS_BEGIN_M 0.4f /* apart: so each of them takes another side of the fire */
 
-static void free_spots(LookGrassFire *look, const GrassFire *fire, int32_t new_steps);
+typedef struct {
+    LookFlame all[LOOK_FLAMES_MAX];
+    int32_t count;
+} OnThings;
+
+static const LookFlame *flame_of(const OnThings *things, uint32_t who);
+static void free_spots(LookGrassFire *look, const GrassFire *fire, const OnThings *things,
+                       int32_t new_steps);
+static void give_spots_to_things(LookGrassFire *look, const OnThings *things);
+static int32_t next_free(const LookGrassFire *look, int32_t from);
+static void take_spot(LookGrassFire *look, int32_t place, GrassSpot spot);
 static void give_spots(LookGrassFire *look, const GrassFire *fire);
-static void place_spots(LookScene *scene, const Sim *sim);
+static void place_spots(LookScene *scene, const Sim *sim, const OnThings *things);
 static void burst_lanterns(LookScene *scene, const Wood *wood);
 static void begin_lamps(LookGrassFire *look, Vec2 middle_m);
-static void move_lamps(LookGrassFire *look, const Sim *sim, float dt_s);
+static void move_lamps(LookGrassFire *look, const Sim *sim, const OnThings *things, float dt_s);
 static int32_t nearest_lamp(const LookGrassFire *look, Vec2 at_m, float *out_far_m);
 
 int32_t look_grass_fire_collect(LookScene *scene, const Sim *sim, int32_t lamps) {
@@ -40,23 +54,26 @@ int32_t look_grass_fire_collect(LookScene *scene, const Sim *sim, int32_t lamps)
     const GrassFire *fire = &sim->grass_fire;
     const int32_t new_steps = scene->fires.new_steps;
     burst_lanterns(scene, &sim->wood);
-    if (!fire->is_alive && look->spot_count == 0) {
+    OnThings things;
+    things.count = look_flames_gather(scene, sim, things.all);
+    if (!fire->is_alive && look->spot_count == 0 && things.count == 0) {
         look->is_lit = false;
         return lamps;
     }
-    free_spots(look, fire, new_steps);
+    free_spots(look, fire, &things, new_steps);
+    give_spots_to_things(look, &things);
     give_spots(look, fire);
-    place_spots(scene, sim);
+    place_spots(scene, sim, &things);
     if (!look->is_lit) {
         begin_lamps(look, fire->middle_m);
     }
-    move_lamps(look, sim, fminf((float)new_steps * SIM_DT_S, 0.1f));
+    move_lamps(look, sim, &things, fminf((float)new_steps * SIM_DT_S, 0.1f));
     const LookSet *from = &scene->set;
     for (int32_t i = 0; i < GRASS_FIRE_LAMPS && lamps < LOOK_LAMPS; i++) {
         const GrassFireLamp *lamp = &look->lamp[i];
         const float leaps = 2 * noise2(scene->time_s * LAMP_LEAPS_HZ, 0.5f, (uint32_t)i) - 1;
         const float up_m = terrain_height(&sim->terrain, lamp->at_m.x, lamp->at_m.y) +
-                           fmaxf(LAMP_UP * lamp->flames_m, LAMP_LEAST_UP_M);
+                           lamp->foot_m + fmaxf(LAMP_UP * lamp->flames_m, LAMP_LEAST_UP_M);
         scene->set.lamp[lamps] = (LookLamp){ .kind = LAMP_FIRE };
         scene->set.lamps[lamps++] = (Vec4){ lamp->at_m.x - from->at.x, lamp->at_m.y - from->at.y,
                                             up_m - from->at.z,
@@ -69,21 +86,63 @@ static bool is_same(GroundCell a, GroundCell b) {
     return a.ix == b.ix && a.iy == b.iy;
 }
 
-static void free_spots(LookGrassFire *look, const GrassFire *fire, int32_t new_steps) {
+/* NULL: it is out */
+static const LookFlame *flame_of(const OnThings *things, uint32_t who) {
+    const LookFlame *found = NULL;
+    for (int32_t i = 0; i < things->count && !found; i++) {
+        found = things->all[i].who == who ? &things->all[i] : NULL;
+    }
+    return found;
+}
+
+static void free_spots(LookGrassFire *look, const GrassFire *fire, const OnThings *things,
+                       int32_t new_steps) {
     const int32_t rests = RESTS_STEPS + (int32_t)(STEAMS_STEPS * fire->hisses);
     int32_t last = 0;
     for (int32_t i = 0; i < look->spot_count; i++) {
         GrassSpot *spot = &look->spot[i];
         const GrassFireCell *cell = grass_fire_at(fire, spot->cell);
-        spot->rests_steps = cell && cell->burns_s > 0 ? 0 : spot->rests_steps + new_steps;
+        const bool burns = spot->who > 0 ? flame_of(things, spot->who) != NULL
+                                         : cell && cell->burns_s > 0;
+        spot->rests_steps = burns ? 0 : spot->rests_steps + new_steps;
         if (spot->is_used && spot->rests_steps > rests) {
             spot->is_used = false;
+            if (spot->who > 0) {
+                continue;
+            }
             uint16_t *of = &look->spot_of[grass_fire_index(spot->cell)];
             *of = *of == i + 1 ? 0 : *of;
         }
         last = spot->is_used ? i + 1 : last;
     }
     look->spot_count = last;
+}
+
+/* GRASS_SPOTS: there is none */
+static int32_t next_free(const LookGrassFire *look, int32_t from) {
+    while (from < GRASS_SPOTS && look->spot[from].is_used) {
+        from++;
+    }
+    return from;
+}
+
+static void take_spot(LookGrassFire *look, int32_t place, GrassSpot spot) {
+    look->spot[place] = spot;
+    look->spot[place].is_used = true;
+    look->spot_count = place + 1 > look->spot_count ? place + 1 : look->spot_count;
+}
+
+static void give_spots_to_things(LookGrassFire *look, const OnThings *things) {
+    for (int32_t i = 0; i < things->count; i++) {
+        bool has_one = false;
+        for (int32_t k = 0; k < look->spot_count && !has_one; k++) {
+            has_one = look->spot[k].is_used && look->spot[k].who == things->all[i].who;
+        }
+        const int32_t place = has_one ? GRASS_SPOTS : next_free(look, 0);
+        if (place < GRASS_SPOTS) {
+            take_spot(look, place, (GrassSpot){ .who = things->all[i].who });
+        }
+    }
 }
 
 static void give_spots(LookGrassFire *look, const GrassFire *fire) {
@@ -98,15 +157,12 @@ static void give_spots(LookGrassFire *look, const GrassFire *fire) {
                 (has > 0 && is_same(look->spot[has - 1].cell, cell))) {
                 continue;
             }
-            while (next < GRASS_SPOTS && look->spot[next].is_used) {
-                next++;
-            }
+            next = next_free(look, next);
             if (next == GRASS_SPOTS) {
                 return;
             }
-            look->spot[next] = (GrassSpot){ .cell = cell, .is_used = true };
+            take_spot(look, next, (GrassSpot){ .cell = cell });
             look->spot_of[index] = (uint16_t)(next + 1);
-            look->spot_count = next + 1 > look->spot_count ? next + 1 : look->spot_count;
         }
     }
 }
@@ -116,17 +172,27 @@ static float flames_or_embers(const GrassFireCell *cell, Vec2 wind_mps) {
                                     : -cell->glows;
 }
 
-static void place_spots(LookScene *scene, const Sim *sim) {
+static void place_spots(LookScene *scene, const Sim *sim, const OnThings *things) {
     const GrassFire *fire = &sim->grass_fire;
     LookGrassFire *look = &scene->grass_fire;
     look->steams = fire->hisses;
     for (int32_t i = 0; i < look->spot_count; i++) {
         const GroundCell at = look->spot[i].cell;
+        if (look->spot[i].who > 0) {
+            const LookFlame *flame = flame_of(things, look->spot[i].who);
+            look->spot_is[i] = (Vec2){ flame ? flame->burns : 0, THING_WIDE_M };
+            if (flame) { /* else its last flames end where they stood */
+                const Vec3 foot = vec3_sub(flame->foot_m, scene->origin);
+                look->spot_at[i] = (Vec4){ foot.x, foot.y, foot.z, flame->long_m };
+            }
+            continue;
+        }
         const GrassFireCell *cell = grass_fire_at(fire, at);
         const Vec2 aside = { 2 * ASIDE_M * (hash_unit(at.ix, at.iy, 2) - 0.5f),
                              2 * ASIDE_M * (hash_unit(at.ix, at.iy, 3) - 0.5f) };
         const Vec2 on = vec2_add(grass_fire_centre(at), aside);
-        look->spot_burns[i] = look->spot[i].is_used && cell ? cell->flames : 0;
+        look->spot_is[i] =
+            (Vec2){ look->spot[i].is_used && cell ? cell->flames : 0, CELL_WIDE_M };
         look->spot_at[i] = (Vec4){ on.x - scene->origin.x, on.y - scene->origin.y,
                                    terrain_height(scene->terrain, on.x, on.y) - scene->origin.z,
                                    cell ? flames_or_embers(cell, sim->wind.mean_mps) : 0 };
@@ -150,52 +216,71 @@ static void burst_lanterns(LookScene *scene, const Wood *wood) {
 static void begin_lamps(LookGrassFire *look, Vec2 middle_m) {
     for (int32_t i = 0; i < GRASS_FIRE_LAMPS; i++) {
         const Vec2 off = vec2_rot((Vec2){ LAMPS_BEGIN_M, 0 }, TAU_F * (float)i / GRASS_FIRE_LAMPS);
-        look->lamp[i] = (GrassFireLamp){ vec2_add(middle_m, off), 0, 0 };
+        look->lamp[i] = (GrassFireLamp){ .at_m = vec2_add(middle_m, off) };
     }
     look->is_lit = true;
+}
+
+typedef struct { /* the flames nearest to each lamp */
+    Vec2 sum_m[GRASS_FIRE_LAMPS];
+    float flames_m[GRASS_FIRE_LAMPS], highest_m[GRASS_FIRE_LAMPS], feet_m[GRASS_FIRE_LAMPS];
+    float farthest_m; /* from any lamp */
+    Vec2 loneliest_m;
+} Shares;
+
+/* foot_m: over the ground */
+static void add_to_nearest(const LookGrassFire *look, Shares *to, Vec2 at, float shines_m,
+                           float foot_m) {
+    float far_m;
+    const int32_t lamp = nearest_lamp(look, at, &far_m);
+    to->sum_m[lamp] = vec2_add(to->sum_m[lamp], vec2_scale(at, shines_m));
+    to->feet_m[lamp] += foot_m * shines_m;
+    to->flames_m[lamp] += shines_m;
+    to->highest_m[lamp] = fmaxf(to->highest_m[lamp], shines_m);
+    if (far_m > to->farthest_m) {
+        to->farthest_m = far_m;
+        to->loneliest_m = at;
+    }
 }
 
 /* Each lamp goes to the middle of the flames that are nearer to it than to the others: so they
  * spread along the front by themselves. One that has none left goes, dark, to the flames that are
  * farthest from any lamp. */
-static void move_lamps(LookGrassFire *look, const Sim *sim, float dt_s) {
+static void move_lamps(LookGrassFire *look, const Sim *sim, const OnThings *things, float dt_s) {
     const GrassFire *fire = &sim->grass_fire;
-    Vec2 sum_m[GRASS_FIRE_LAMPS] = { { 0, 0 } }, loneliest_m = fire->middle_m;
-    float flames_m[GRASS_FIRE_LAMPS] = { 0 }, highest_m[GRASS_FIRE_LAMPS] = { 0 };
-    float farthest_m = 0;
+    Shares shares = { .loneliest_m = fire->middle_m };
     for (int32_t iy = fire->rect.iy0; iy < fire->rect.iy1 && fire->is_alive; iy++) {
         for (int32_t ix = fire->rect.ix0; ix < fire->rect.ix1; ix++) {
             const GroundCell cell = { ix, iy };
             const GrassFireCell *burns = &fire->cells[grass_fire_index(cell)];
             const float shines =
                 grass_fire_flame_m(burns, sim->wind.mean_mps) + EMBERS_SHINE_M * burns->glows;
-            if (shines <= 0) {
-                continue;
-            }
-            const Vec2 at = grass_fire_centre(cell);
-            float far_m;
-            const int32_t lamp = nearest_lamp(look, at, &far_m);
-            sum_m[lamp] = vec2_add(sum_m[lamp], vec2_scale(at, shines));
-            flames_m[lamp] += shines;
-            highest_m[lamp] = fmaxf(highest_m[lamp], shines);
-            if (far_m > farthest_m) {
-                farthest_m = far_m;
-                loneliest_m = at;
+            if (shines > 0) {
+                add_to_nearest(look, &shares, grass_fire_centre(cell), shines, 0);
             }
         }
+    }
+    for (int32_t i = 0; i < things->count; i++) {
+        const LookFlame *flame = &things->all[i];
+        const Vec2 at = { flame->foot_m.x, flame->foot_m.y };
+        const float foot_m = flame->foot_m.z - terrain_height(&sim->terrain, at.x, at.y);
+        add_to_nearest(look, &shares, at, flame->long_m * flame->burns, foot_m);
     }
     const float glides = fminf(LAMP_GLIDES_PER_S * dt_s, 1);
     for (int32_t i = 0; i < GRASS_FIRE_LAMPS; i++) {
         GrassFireLamp *lamp = &look->lamp[i];
-        const float strong = fminf(LAMP_GAIN * sqrtf(flames_m[i]), LAMP_MOST);
+        const float flames_m = shares.flames_m[i];
+        const float tall = fminf(shares.highest_m[i] / LAMP_FULL_M, 1);
+        const float strong = fminf(LAMP_GAIN * sqrtf(flames_m), LAMP_MOST) * tall;
         const bool grows = strong > lamp->strong;
         lamp->strong += (strong - lamp->strong) * (grows ? fminf(dt_s / LAMP_WAITS_S, 1) : glides);
-        lamp->flames_m += (highest_m[i] - lamp->flames_m) * glides;
-        if (flames_m[i] > 0) {
-            const Vec2 to = vec2_scale(sum_m[i], 1 / flames_m[i]);
+        lamp->flames_m += (shares.highest_m[i] - lamp->flames_m) * glides;
+        if (flames_m > 0) {
+            const Vec2 to = vec2_scale(shares.sum_m[i], 1 / flames_m);
             lamp->at_m = vec2_lerp(lamp->at_m, to, glides);
+            lamp->foot_m += (shares.feet_m[i] / flames_m - lamp->foot_m) * glides;
         } else if (lamp->strong < 0.05f) {
-            lamp->at_m = loneliest_m;
+            lamp->at_m = shares.loneliest_m;
         }
     }
 }

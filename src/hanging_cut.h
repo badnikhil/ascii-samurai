@@ -1,5 +1,6 @@
 /* hanging_cut: a blade through cloth that hangs (hanging.h): each piece it goes through becomes two
- * pieces with an edge where the blade was. Only hanging.c calls this. */
+ * pieces with an edge where the blade was; and cloth that gets shorter as it burns. For hanging.c
+ * and hanging_burn.c. */
 #ifndef HANGING_CUT_H
 #define HANGING_CUT_H
 #include "hanging.h"
@@ -8,6 +9,10 @@
  * breadth to the other. When it has left one, that falls in two; threads it did not reach tear on
  * in the same line. */
 void hanging_cut(HungCloth *hung, const CutSweep *sweep);
+
+/* The same cloth, but its threads end where they do in `parts`, one for each piece: sooner than
+ * now. Of what nothing holds a mere rag is nothing. */
+void hanging_shorten(HungCloth *hung, const HungPart *parts);
 
 /* Adds a piece of cloth, spread out; along: so many nodes on each thread. What is cut off a curtain
  * is held by nothing any more; both parts of a banner stay sewn to its pole. In hanging.c. */

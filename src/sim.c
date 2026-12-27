@@ -176,6 +176,12 @@ void sim_shutdown(Sim *sim) {
     memset(sim, 0, sizeof *sim);
 }
 
+/* On the calendar. When that is held still, as in a take, she gets as wet as at the usual pace. */
+static float rains_for_s(const Sim *sim) {
+    const float step_s = clock_calendar_dt_s(&sim->clock);
+    return step_s > 0 ? step_s : SIM_DT_S * CLOCK_TIME_SCALE_DEFAULT;
+}
+
 /* The order is the contract between systems: a system reads what ran earlier in the same step,
  * or the previous step's values of what runs later. The terrain (0) has no step. Camera follow
  * (16) is view state: the caller steps it after sim_step. */
@@ -264,7 +270,7 @@ void sim_step(Sim *sim, const Input *in) {
                              activity_centre(sim), sim->clock.step },
               SIM_DT_S);
     wetness_step(&sim->wetness, &sim->atmosphere, rain_rate_at(&sim->rain, activity_centre(sim)),
-                 clock_calendar_dt_s(&sim->clock) / (float)CLOCK_HOUR_S, SIM_DT_S);
+                 rains_for_s(sim) / (float)CLOCK_HOUR_S, SIM_DT_S);
     /* 10 water */
     puddles_step(&sim->puddles,
                  &(PuddlesAround){ &sim->atmosphere, &sim->sky, &sim->terrain, &sim->colliders,
