@@ -43,7 +43,7 @@ uniform float uWaited; // so many pictures since this layer was drawn last
 const float KEPT = 0.88, REMEMBERED = 0.9995; // of the last in each picture; what nobody sees any more fades in some ten seconds
 // By eye: colours are thrown on more strongly than they are, dim ones most, or nobody sees it. What is bright is held:
 // snow under a bench would light itself brighter and brighter, and the light of a flame comes from lamps.glsl already.
-const float STRENGTH = 40.0, HELD = 15.0, HELD_MORE = 60.0;
+const float STRENGTH = 12.0, HELD = 15.0, HELD_MORE = 60.0;
 // how far a place lies behind what the picture shows there, metres; px: where that is
 float behind_picture(vec3 at, out vec2 px) {
     vec4 there = to_screen * vec4(at, 1.0);
@@ -122,7 +122,7 @@ void main() {
     vec2 px = floor(vUv * screen.xy) + 0.5;
     float far = seen_m(uDepth, px);
     vec3 at = place_at(px), normal = normal_there(px, at), sum = vec3(0.0);
-    float sky = (is_somebody(uHerForm, uDepth, px) ? mix(4.0, 0.4, to_light.w) : 1.6) * vSkyGain * sky_open(at + before_wall(normal)); // the rays reach 5 m: a house higher up is in that
+    float sky = (is_somebody(uHerForm, uDepth, px) ? mix(9.6, 1.0, to_light.w) : 1.6) * vSkyGain * sky_open(at + before_wall(normal)); // the rays reach 5 m: a house higher up is in that
     int rays = 1 + int(3.0 * max(2.0 * quality[QUALITY_BLUR] - 1.0, 0.0) + 0.5); // fewer when time is short, as the corners
     for (int i = 0; i < rays; i++) {
         float z = 2.0 * roll() - 1.0, turn = 6.2831853 * roll();

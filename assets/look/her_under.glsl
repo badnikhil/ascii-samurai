@@ -105,7 +105,7 @@ vec3 steel(vec3 normal, vec3 to_eye, inout vec3 colour, inout float tone, inout 
     }
     return WARM * sum * mix(0.06, 3.0, keen * keen);
 }
-const float BOUNCED_ON_HER = 6.0, BOUNCED_ON_FOLK = 2.5; // people stand brighter than the land in every light, so in this one too
+const float BOUNCED_ON_HER = 2.5, BOUNCED_ON_FOLK = 1.5; // people stand brighter than the land in every light, so in this one too
 void main() {
 #ifndef WHOLE
     if (is_lost_under_water(vPos) || is_in_glare(gl_FragCoord.xy)) discard;
