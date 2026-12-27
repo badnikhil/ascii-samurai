@@ -85,6 +85,7 @@
 #include "snow.h"
 /* 12 fire */
 #include "fire.h"
+#include "grass_fire.h"
 /* 13 objects */
 #include "house.h"
 #include "shock.h"
@@ -217,6 +218,7 @@ typedef struct Sim {
     BambooSnow bamboo_snow;
     /* 12 fire */
     Fires fires; /* in the open; none until a scene lights one (fires_add) */
+    GrassFire grass_fire; /* that has got away from one: sim_light_grass */
     /* 13 objects */
     ThrownKatana thrown;
     Dwelling house; /* one she can go into; none until a scene builds it */

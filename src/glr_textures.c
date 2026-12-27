@@ -136,9 +136,9 @@ void glr_textures_upload(const LookScene *look) {
     glr_unit_activate(UNIT_LEAN);
     glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, GROUND_ACTIVE_COLS, GROUND_ACTIVE_ROWS, GL_RG, GL_SHORT,
                     look->grass.lean);
-    if (look->is_wet) { /* in dry weather no shader asks for it */
+    if (look->is_wet || look->is_burnt) { /* else no shader asks for it */
         glr_unit_activate(UNIT_RAIN_ON_LAND);
-        glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, GROUND_ACTIVE_COLS, GROUND_ACTIVE_ROWS, GL_RG,
+        glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, GROUND_ACTIVE_COLS, GROUND_ACTIVE_ROWS, GL_RGBA,
                         GL_UNSIGNED_BYTE, look->wet);
     }
     glr_unit_activate(UNIT_WIND);
@@ -201,7 +201,7 @@ static void land_textures_init(void) {
     glTexImage2D(GL_TEXTURE_2D, 0, GL_RG16_SNORM, GROUND_ACTIVE_COLS, GROUND_ACTIVE_ROWS, 0, GL_RG,
                  GL_SHORT, NULL);
     flat_texture(UNIT_RAIN_ON_LAND, GL_LINEAR);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_RG8, GROUND_ACTIVE_COLS, GROUND_ACTIVE_ROWS, 0, GL_RG,
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, GROUND_ACTIVE_COLS, GROUND_ACTIVE_ROWS, 0, GL_RGBA,
                  GL_UNSIGNED_BYTE, NULL);
     static const uint8_t NOTHING = 0; /* no bamboo: no leaves lie anywhere */
     flat_texture(UNIT_FALLEN, GL_LINEAR);

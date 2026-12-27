@@ -115,7 +115,8 @@ static HorseWish avoid(const Horse *horse, const HorseSurroundings *around, Hors
     const Vec2 there = vec2_add(horse_at(horse), vec2_scale(clear, fminf(ahead_m, 5)));
     const bool is_barred =
         (clear.x == wants.x && clear.y == wants.y && !way_is_free(&way, horse_at(horse), wants, ahead_m)) ||
-        water_over(around, there) > DEEPEST_M;
+        water_over(around, there) > DEEPEST_M ||
+        (around->fire && grass_fire_bars(around->fire, horse_at(horse), there));
     return (HorseWish){ is_barred ? 0 : wish.speed_mps, atan2f(clear.y, clear.x), wish.turns };
 }
 

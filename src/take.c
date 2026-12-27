@@ -5,6 +5,7 @@
 #include <string.h>
 
 #include "clock.h"
+#include "sim_grass_fire.h"
 #include "sim_storm.h"
 #include "spring.h"
 
@@ -213,11 +214,13 @@ static void give_cues(const Take *take, TakeRun *run, Scene *scene, float at_s) 
             break;
         case TAKE_STRIKE: sim_storm_strike(&scene->sim, at); break;
         case TAKE_GLOW: storm_glow(&scene->sim.storm, at); break;
+        case TAKE_BURN: (void)sim_light_grass(&scene->sim, at); break;
         case TAKE_AHEAD: run->looks = false; break;
         case TAKE_GONE: run->goes_s = fmaxf(cue->at_m.x, SIM_DT_S); break;
         case TAKE_HOUR: scene_start_at(scene, take->day, (double)cue->at_m.x * CLOCK_HOUR_S); break;
         case TAKE_WITHOUT: run->tricks_off = cue->tricks_off; break;
         case TAKE_GUST: wind_send_front(&scene->sim.wind, cue->at_m.x); break;
+        case TAKE_POUR: atmosphere_hold_rain(&scene->sim.atmosphere, cue->at_m.x); break;
         case TAKE_PETAL:
             run->petal_from_s = at_s;
             run->petal_s = fmaxf(cue->at_m.x, SIM_DT_S);

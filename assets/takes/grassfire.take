@@ -1,0 +1,19 @@
+# Dusk over a dry meadow. The grass at her feet catches fire, and the wind behind her drives it
+# down to the stream, where it dies.
+scene horse
+picture 1080 1920
+seed 7
+time 172 19.5
+wind 10 0.4
+lens 50
+lead 7
+length 8
+dry
+
+start -1 -3
+pace 1.2
+stop 0 -3 60
+
+burn -2.2 2.4 -3
+
+eye 0  -7.6 -4.4 5.2  8.5 -2.6 0

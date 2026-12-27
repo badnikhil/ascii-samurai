@@ -42,6 +42,7 @@ typedef struct { /* common.glsl: Frame; vec4s and mat4s only, so C lays it out a
     Vec4 strike;
     Mat4 to_last;
     Vec4 horse;
+    Vec4 burns;
 } FrameBlock;
 
 static GLuint buffer;
@@ -168,6 +169,7 @@ void glr_frame_upload(const LookScene *look, int32_t width, int32_t height) {
                      look->wetness.open.hard },
         .horse = vec4_of(look->horse.at, look->horse.shows_legs),
         .strike = vec4_of(look->storm.cloud, look->storm.in_cloud),
+        .burns = { look->is_burnt, 0, 0, 0 },
     };
     add_snow(&block, look);
     memcpy(block.spheres, look->spheres, sizeof block.spheres);

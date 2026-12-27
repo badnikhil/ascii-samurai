@@ -1,5 +1,6 @@
 // One step, 1/60 s, of all that flies from a fire or a blade (glr_fire.c). A place in the buffer keeps its kind and its
-// fire; when what is there has died, the next begins at the fire.
+// fire; when what is there has died, the next begins at the fire. Behind them are the places for a fire in the grass:
+// there each flame begins at any of the spots that burn (look_grass_fire.h) and keeps the number of that in aGoes.w.
 #ifdef VERTEX
 layout(location = 0) in vec4 aAt;   // place from the origin; w: what is left of its life, 1 .. 0
 layout(location = 1) in vec4 aGoes; // m/s; w: of a spark: 0 steel or stone, 1 a splinter
@@ -8,7 +9,13 @@ uniform vec4 uFire[FIRES_SHOWN], uFireIs[FIRES_SHOWN]; // LookFire: place, half 
 uniform vec4 uBurstAt[FIRE_BURSTS], uBurstMps[FIRE_BURSTS]; // place, first place in the buffer; the fastest, how many (below 0: splinters)
 uniform vec3 uMoved; // so far the origin has moved since the last step
 uniform int uStep, uBursts;
+uniform vec4 uSpot[GRASS_SPOTS]; // as uFire
+uniform float uSpotSteams;
+uniform vec4 uSpotBurns[GRASS_SPOTS / 4]; // four in each
+uniform int uSpots;
+const float FLAMES_OF_SPOT = 90.0, SMOKE_OF_SPOT = 80.0, EMBERS_OF_SPOT = 30.0; // so many places each may fill
 uniform int uNewFrom; // from 0 on: only the fires from that one on burn, the others and the sparks wait
+const int SMOKES = 0, FLAMES = 1, EMBERS = 2, SPARKS = 3;
 const float DT = 1.0 / 60.0, G = 9.81, TAU = 6.2831853;
 uint dice; // each call throws it again
 float any() { dice = hash_u(dice + 0x9e3779b9u); return unit(dice); }
@@ -30,18 +37,32 @@ void main() {
     float time = float(uStep) * DT, mine = unit(own), left = aAt.w;
     vec3 at = aAt.xyz + uMoved, goes = aGoes.xyz;
     vec4 fire = uFire[f], is = uFireIs[f];
+    float smokes = is.x * (is.z <= 0.0 ? 0.55 + 0.45 * is.y : 0.10) * min(4.0 * fire.w, 1.0); // 0..1
+    float stands_m = 0.58 * fire.w, share = 1.0; // how far its tongues stand from its middle; the part of the places that is in use
+    int kind = id < FIRE_SMOKE ? SMOKES : id < FIRE_SMOKE + FIRE_FLAME ? FLAMES : id < FIRE_SMOKE + FIRE_FLAME + FIRE_EMBER ? EMBERS : SPARKS;
     if (uNewFrom >= 0 && (f < uNewFrom || id >= FIRE_SMOKE + FIRE_FLAME + FIRE_EMBER)) {
         vAt = vec4(at, left);
         vGoes = aGoes;
         return;
     }
     vGoes.w = aGoes.w;
+    if (id >= FIRE_PARTICLES) {
+        int nth = id - FIRE_PARTICLES;
+        kind = nth < GRASS_SMOKE ? SMOKES : nth < GRASS_SMOKE + GRASS_FLAME ? FLAMES : EMBERS;
+        f = left > 0.0 ? int(aGoes.w) : int(any() * float(uSpots));
+        fire = uSpot[f];
+        is = vec4(f < uSpots ? uSpotBurns[f >> 2][f & 3] : 0.0, uSpotSteams, 0.0, 0.0);
+        stands_m = 0.26;
+        smokes = smoothstep(0.0, 0.1, is.x); // most of it comes from what is no longer in flames
+        share = min(float(uSpots) * (kind == SMOKES ? SMOKE_OF_SPOT / float(GRASS_SMOKE) : kind == FLAMES ? FLAMES_OF_SPOT / float(GRASS_FLAME) : EMBERS_OF_SPOT / float(GRASS_EMBER)), 1.0);
+        vGoes.w = float(f);
+    }
     if (left <= 0.0) at = goes = vec3(0.0);
     float tall = (0.22 + 2.2 * fire.w) * sqrt(is.x); // of the flames
     bool is_open = is.z <= 0.0;
     vec2 blown = is_open && left > 0.0 ? wind_over(at) : vec2(0.0);
 
-    if (id >= FIRE_SMOKE + FIRE_FLAME + FIRE_EMBER) {
+    if (kind == SPARKS) {
         int nth = id - FIRE_SMOKE - FIRE_FLAME - FIRE_EMBER;
         for (int i = 0; i < uBursts; i++) {
             int first = int(uBurstAt[i].w);
@@ -59,11 +80,11 @@ void main() {
             if (at.z < ground) { at.z = ground; goes *= vec3(0.55, 0.55, -0.42); }
             left -= DT / mix(0.35, 1.5, mine * mine);
         }
-    } else if (id >= FIRE_SMOKE + FIRE_FLAME) { // embers
+    } else if (kind == EMBERS) {
         if (left <= 0.0) {
             // they come in puffs: a knot in the wood cracks
             float cracks = unit(hash_u(uint(uStep / 9) * 8u + uint(f))) > 0.90 ? 0.06 : 0.003;
-            if (any() < max(cracks, 0.5 * is.w) * is.x * min(2.5 * fire.w, 1.0) * (is_open ? 1.0 : 0.3)) {
+            if (mine < share && any() < max(cracks, 0.5 * is.w) * is.x * min(2.5 * fire.w, 1.0) * (is_open ? 1.0 : 0.3)) {
                 at = fire.xyz + vec3(any_way().xy * fire.w * 0.7, 0.10 + 0.25 * tall * any());
                 goes = vec3(any_way().xy * 0.7, 1.0 + 2.0 * any());
                 left = 1.0;
@@ -81,15 +102,15 @@ void main() {
             left -= DT * (1.0 + 2.0 * is.y) / mix(0.9, 4.2, mine);
             if (!is_open && up > is.z) left = 0.0;
         }
-    } else if (id >= FIRE_SMOKE) {
+    } else if (kind == FLAMES) {
         // Tongues: every flame belongs to one of five, stands over its own place among the logs and is drawn in to the
         // middle by the air that rises there. A tongue swells and tears off, 1.5 / sqrt(breadth) times a second (Cetegen 1993).
         float k = float(id >> 2 & 7), hertz = 1.5 / sqrt(2.0 * fire.w), beat = 0.5 + 0.5 * sin(TAU * hertz * time * (0.85 + 0.05 * k) + 2.4 * k);
         k = mod(k, 5.0);
-        vec2 stands = k == 0.0 ? vec2(0.0) : 0.58 * fire.w * vec2(cos(k * 1.571 + 0.4 * sin(0.7 * time + k)), sin(k * 1.571 + 0.4 * sin(0.7 * time + k)));
+        vec2 stands = k == 0.0 ? vec2(0.0) : stands_m * vec2(cos(k * 1.571 + 0.4 * sin(0.7 * time + k)), sin(k * 1.571 + 0.4 * sin(0.7 * time + k)));
         if (left <= 0.0) {
-            if (mine < is.x && any() < 0.25) {
-                at = fire.xyz + vec3(stands + any_way().xy * 0.42 * fire.w * sqrt(any()), 0.06 * any());
+            if (mine < is.x * share && any() < 0.25) {
+                at = fire.xyz + vec3(stands + any_way().xy * 0.72 * stands_m * sqrt(any()), 0.06 * any());
                 goes = vec3(0.0, 0.0, 0.4);
                 left = mix(0.45, 1.0, beat) * (k == 0.0 ? 1.0 : 0.72) * mix(0.55, 1.0, any());
             }
@@ -105,7 +126,7 @@ void main() {
         }
     } else { // smoke
         if (left <= 0.0) {
-            if (mine < is.x * (is_open ? 0.55 + 0.45 * is.y : 0.10) * min(4.0 * fire.w, 1.0) && any() < 0.012) {
+            if (mine < share * smokes && any() < (id < FIRE_PARTICLES ? 0.012 : 0.03)) {
                 at = fire.xyz + vec3(any_way().xy * 0.35 * fire.w, tall * mix(0.55, 1.0, any()));
                 goes = vec3(0.0, 0.0, 1.3);
                 left = 1.0;

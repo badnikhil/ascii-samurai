@@ -3,12 +3,16 @@
 layout(location = 0) in vec4 aAt;
 layout(location = 1) in vec4 aGoes;
 uniform vec4 uFire[FIRES_SHOWN], uFireIs[FIRES_SHOWN];
+uniform vec4 uSpot[GRASS_SPOTS]; // of a fire in the grass, as in fire_step.glsl
+uniform float uSpotSteams;
+uniform vec4 uSpotBurns[GRASS_SPOTS / 4]; // four in each
 uniform float uBack; // the picture is so long before the last step
 out vec2 vOff;       // -1 .. 1 to the right and up
 flat out vec4 vColour;
 flat out float vGlyph; // below 0: a soft puff
 flat out float vNear; // 1: so close that each sign of a flame must be read
 flat out vec3 vToFire; // of smoke: which way its fire lies, right, up and towards the eye; 0: it is light itself
+const int SMOKES = 0, FLAMES = 1, EMBERS = 2, SPARKS = 3;
 const vec2 CORNER[6] = vec2[](vec2(-1, -1), vec2(1, -1), vec2(1, 1), vec2(-1, -1), vec2(1, 1), vec2(-1, 1));
 vec3 flame_colour(float heat) { // yellow-white, orange, dark red
     return mix(mix(vec3(0.75, 0.07, 0.01), vec3(1.9, 0.55, 0.06), smoothstep(0.05, 0.45, heat)), vec3(2.3, 1.45, 0.50), smoothstep(0.45, 0.95, heat));
@@ -19,6 +23,14 @@ void main() {
     float mine = unit(own), left = aAt.w, px_m = length(aAt.xyz - eye.xyz) / screen.z;
     vec3 at = aAt.xyz - aGoes.xyz * uBack;
     vec4 fire = uFire[f], is = uFireIs[f];
+    int kind = id < FIRE_SMOKE ? SMOKES : id < FIRE_SMOKE + FIRE_FLAME ? FLAMES : id < FIRE_SMOKE + FIRE_FLAME + FIRE_EMBER ? EMBERS : SPARKS;
+    if (id >= FIRE_PARTICLES) {
+        int nth = id - FIRE_PARTICLES;
+        kind = nth < GRASS_SMOKE ? SMOKES : nth < GRASS_SMOKE + GRASS_FLAME ? FLAMES : EMBERS;
+        f = int(aGoes.w);
+        fire = uSpot[f];
+        is = vec4(uSpotBurns[f >> 2][f & 3], uSpotSteams, 0.0, 0.0);
+    }
     vec2 half_m; // of the sign
     vec3 along = right.xyz, over = up.xyz;
     vToFire = vec3(0.0);
@@ -26,8 +38,8 @@ void main() {
     vGlyph = -1.0;
     vColour = vec4(0.0);
     if (left <= 0.0 || mine > mix(0.35, 1.0, quality[QUALITY_SMALL])) { gl_Position = vec4(0.0, 0.0, 2.0, 1.0); return; }
-    if (id >= FIRE_SMOKE + FIRE_FLAME) { // embers and sparks: streaks along their way
-        bool is_spark = id >= FIRE_SMOKE + FIRE_FLAME + FIRE_EMBER, is_splinter = is_spark && aGoes.w > 0.5;
+    if (kind >= EMBERS) { // embers and sparks: streaks along their way
+        bool is_spark = kind == SPARKS, is_splinter = is_spark && aGoes.w > 0.5;
         vec3 way = aGoes.xyz - fwd.xyz * dot(aGoes.xyz, fwd.xyz);
         float mps = length(way);
         if (mps > 0.05) { along = way / mps; over = cross(along, fwd.xyz); }
@@ -37,8 +49,8 @@ void main() {
         float glows = left * (0.75 + 0.25 * sin(screen.w * 23.0 + 60.0 * mine));
         vColour = vec4(flame_colour(is_spark ? left : 0.75 * left) * (is_spark ? 2.6 : 2.0) * glows * world_left(true), 0.0);
         if (is_splinter) { half_m = vec2(0.030, 0.012); vColour = vec4(vec3(0.95, 0.66, 0.36) * world_left(), 1.0) * min(3.0 * left, 1.0); }
-    } else if (id >= FIRE_SMOKE) {
-        bool is_puff = (id >> 5 & 7) == 0;
+    } else if (kind == FLAMES) {
+        bool is_puff = (id >> 5 & 7) == 0 && id < FIRE_PARTICLES; // a hundred of them side by side would be a wash of light
         float tall = (0.22 + 2.2 * fire.w) * sqrt(is.x), h = clamp((at.z - fire.z) / tall, 0.0, 1.0);
         vec3 colour = flame_colour(left * (1.0 - 0.35 * h)) * world_left(true);
         float near = smoothstep(200.0, 420.0, 1.0 / px_m);

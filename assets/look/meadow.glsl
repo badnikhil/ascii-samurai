@@ -57,6 +57,27 @@ float stand_shade(vec2 xy, float up_m) {
     return 1.0 - under * to_light.w;
 }
 
+// What fire has left on the ground there. x: how black it is, 0..1; y: how much of it still glows
+vec2 burnt_at(vec2 xy) {
+    vec2 frays = 0.13 * sin((xy + mod(origin.xy, 1024.0)).yx * vec2(5.3, 6.1)) + 0.06 * sin((xy + mod(origin.xy, 1024.0)).xy * vec2(17.0, 15.0));
+    vec2 uv = (xy + frays - awake.xy) / awake.zw;
+    return burns.x == 0.0 || any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0))) ? vec2(0.0) : textureLod(uRainOnLand, uv, 0.0).ba;
+}
+const vec3 GLOWING = vec3(2.1, 0.52, 0.05);
+// Over what the ground is else: black soil under flakes of ash, and embers among them that breathe with the wind
+vec3 burnt_over(vec3 seen, vec2 xy, float px_m, vec3 light) {
+    vec2 burnt = burnt_at(xy);
+    if (burnt.x <= 0.0) return seen;
+    vec2 place = xy + mod(origin.xy, 1024.0), net = vec2(0.050, 0.062) * coarse_at(px_m);
+    vec2 soot = signs_on(place + 0.4, px_m, net * 1.3, vec2(0.91, -0.42), 2.0, 0.95, 43u, FOUR(3, 5, 26, 14)); // # % : .
+    vec2 ash = signs_on(place, px_m, net, vec2(1.0, 0.0), 6.28, 0.55, 41u, FOUR(12, 94, 14, 7)); // , ~ . '
+    vec3 black = vec3(0.011) * (0.2 + soot.x * (0.5 + soot.y)), grey = vec3(0.17) * mix(0.08, 1.0, pow(ash.y, 5.0));
+    vec3 ground = mix(black, grey, ash.x) * mix(vec3(luminance(light)), light, 0.35);
+    float breath = 0.65 + 0.35 * sin(screen.w * (1.5 + 2.5 * ash.y) + 40.0 * ash.y);
+    ground += GLOWING * ash.x * step(1.0 - 0.45 * burnt.y, fract(ash.y * 7.3)) * breath; // they go out one by one
+    return mix(seen, ground, smoothstep(0.10, 0.45, burnt.x));
+}
+
 // What kind of meadow it is. Share of the tufts that arch out of one foot; of their blades with a seed head;
 // how much of the blades is gold and the low layer ink. A calm meadow: 0, 0, 0. All susuki: 1, 0.22, 0.
 // Ink and gold: 1, 0, 0.6, with 420 blades on a tile (glr_grass.c).

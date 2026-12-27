@@ -338,6 +338,7 @@ static void collect_part(void *about, int32_t part) {
     } else if (part == PART_GROUND) {
         look_grass_collect(&look->grass, &sim->grass, living->from->alpha);
         look_wet_collect(look, &sim->puddles, &sim->grass);
+        look_wet_add_burnt(look, &sim->grass_fire, &sim->grass);
     } else if (man < men) {
         folk_work_do(&living->folk, man);
     } else if (man == men) {
@@ -447,8 +448,9 @@ static float seen_within(const LookScene *look, const LookFrom *from) {
 static void collect_lamps(LookScene *look, const LookFrom *from) {
     const Sim *sim = from->sim;
     const float alpha = from->alpha;
-    const int32_t fixed = look_fires_collect(
+    const int32_t of_wood = look_fires_collect(
         look, from, sim->village.is_there ? look->set.lamp_count : look->lamps_of_set);
+    const int32_t fixed = look_grass_fire_collect(look, sim, of_wood);
     look_river_lanterns_collect(look, &sim->lanterns, fixed, alpha);
     const LampMoment moment = { .sky = sim_sky(sim),
                                 .wind = &sim->wind,

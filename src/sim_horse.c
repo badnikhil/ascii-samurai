@@ -113,6 +113,7 @@ void sim_horse_step(Sim *sim) {
     horse_step(&sim->horse, &sim->bodies,
                &(HorseSurroundings){ .land = sim_land(sim),
                                      .colliders = &sim->colliders,
+                                     .fire = &sim->grass_fire,
                                      .her = has_her ? &sim->world.ents[sim->hero_entity] : NULL,
                                      .she_cuts = has_her && hero_sword_in_cut(&sim->sword) &&
                                                  !ride_carries(&sim->ride),

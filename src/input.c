@@ -62,6 +62,7 @@ static const ActionRow ACTIONS[ACT_COUNT] = {
     [ACT_DEBUG_DAY_FORWARD] = { "debug_day_forward", { KEY_EQUALS } },
     [ACT_DEBUG_TIME_SCALE] = { "debug_time_scale", { KEY_T } },
     [ACT_DEBUG_RAIN] = { "debug_rain", { KEY_R } },
+    [ACT_DEBUG_FIRE] = { "debug_fire", { KEY_L } },
     [ACT_DEBUG_PLACE_1] = { "debug_place_1", { KEY_F5 } },
     [ACT_DEBUG_PLACE_2] = { "debug_place_2", { KEY_F6 } },
     [ACT_DEBUG_PLACE_3] = { "debug_place_3", { KEY_F7 } },
