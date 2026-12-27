@@ -16,6 +16,11 @@ float stepped(float metres) { return exp2(0.5 * ceil(2.0 * log2(metres))); }
 // the other goes out and another comes. All at once it was a jump of the whole picture.
 const float USUAL_YAW = 1.0471976, HEADINGS = 24.0, YAW_STEP = 6.2831853 / HEADINGS; // YAW_RAD in orbit.c; 15 degrees
 const float FADES = 0.05; // of a step: so long a sign takes to go out or to come
+// So far ahead, metres, a row is moved at a place: over open land the rows wind, and they go round a rise. Straight ones were
+// scan lines. With height_m the rows bend as contour lines do. Over a metre it must change by less than that, or rows fold.
+float row_bends(vec2 world, float height_m, float share) {
+    return share * (0.62 * sin(world.x * 0.55 + 1.1 * sin(world.y * 0.31)) + 0.42 * sin(world.y * 0.72 + world.x * 0.40 + 0.9 * sin(world.x * 0.23)) + 0.09 * sin(world.x * 3.3 + world.y * 0.8 + 0.6 * sin(world.y * 1.3)) + 0.8 * height_m);
+}
 // slope: how fast the ground rises there, east and north; heading: of the rows, in steps
 LandCell cell_in_rows(vec3 pos, vec2 slope, float heading) {
     vec3 way = pos - eye.xyz;
@@ -23,15 +28,24 @@ LandCell cell_in_rows(vec3 pos, vec2 slope, float heading) {
     float steep = max((-way.z + dot(slope, way.xy)) / far, 0.08); // a metre of the land is so much higher in the picture
     vec2 ahead = vec2(cos(yaw), sin(yaw)), across = vec2(ahead.y, -ahead.x), world = pos.xy + mod(origin.xy, 1024.0);
     vec2 cell_m = vec2(stepped(wide_m), stepped(wide_m * LAND_TALL / steep));
-    float row = floor(dot(world, ahead) / cell_m.y), up_m = (row + 0.5) * cell_m.y - dot(world, ahead);
+    const float STEP_M = 0.05;
+    float share = smoothstep(0.9, 0.35, cell_m.y); // far off and seen flat a cell is longer than the bends, and they broke it up
+    float high = pos.z + origin.z, bend = row_bends(world, high, share), at_m = dot(world, ahead) + bend;
+    // how fast the bend grows across and ahead
+    float bends_across = (row_bends(world + across * STEP_M, high + dot(slope, across) * STEP_M, share) - bend) / STEP_M;
+    float grows_ahead = max(1.0 + (row_bends(world + ahead * STEP_M, high + dot(slope, ahead) * STEP_M, share) - bend) / STEP_M, 0.3);
+    cell_m.y *= grows_ahead; // or the rows would crowd where they bend
+    cell_m.y = stepped(cell_m.y / 1.19); // 1.19: the middle of a step
+    float row = floor(at_m / cell_m.y), to_row_m = (row + 0.5) * cell_m.y - at_m;
     // From here straight up or down the picture to the middle of the row: a way ahead over the land leans, and with it the signs did.
     vec3 seen_x = right.xyz - fwd.xyz * dot(way, right.xyz) / dot(way, fwd.xyz), seen_y = up.xyz - fwd.xyz * dot(way, up.xyz) / dot(way, fwd.xyz);
-    float lean = dot(vec3(ahead, dot(slope, ahead)), seen_x) / dot(vec3(across, dot(slope, across)), seen_x), aside_m = -up_m * lean;
+    float lean = dot(vec3(ahead, dot(slope, ahead)), seen_x) / dot(vec3(across, dot(slope, across)), seen_x), up_m = to_row_m / (grows_ahead - lean * bends_across), aside_m = -up_m * lean;
     float col = (dot(world, across) + aside_m) / cell_m.x + unit(hash_at(ivec2(int(row), int(heading)), 77u)); // each row begins elsewhere
     uint own = hash_at(ivec2(int(floor(col)), int(row)), 78u + uint(heading));
-    vec2 aside = across * (aside_m + (floor(col) + 0.5 - col) * cell_m.x) + ahead * up_m;
+    float along_m = (floor(col) + 0.5 - col) * cell_m.x; // to the middle, along the bent row
+    vec2 aside = across * (aside_m + along_m) + ahead * (up_m - along_m * bends_across / grows_ahead);
     float under_m = dot(vec3(aside, dot(slope, aside)), seen_y); // the middle is so much higher in the picture
-    float in_y = 0.5 - 1.12 * under_m / (cell_m.y * steep) + 0.24 * (chance(own, 0u) - 0.5); // no sign stands quite on its line, or it is a ruled page
+    float in_y = 0.5 - 1.12 * under_m * grows_ahead / (cell_m.y * steep) + 0.24 * (chance(own, 0u) - 0.5); // no sign stands quite on its line, or it is a ruled page
     return LandCell(aside, vec2(fract(col), mix(0.86, 0.14, in_y)), own, max(log2(24.0 * far / screen.z / cell_m.x), 0.0), 1.0); // 24: texels of a glyph
 }
 // When in a step the place turns over, 0..1. It rises everywhere: where it lay flat many signs were gone at once, and a
@@ -54,6 +68,11 @@ LandCell land_cell(vec3 pos, vec2 slope) {
 }
 float land_ink(LandCell cell, float glyph) {
     return cell.shown * step(abs(cell.at.x - 0.5), 0.5) * step(abs(cell.at.y - 0.5), 0.40) * smoothstep(0.10, 0.50, textureLod(uGlyphs, vec3(cell.at, glyph), cell.lod).r);
+}
+// 0..1: how much there is of a sign of bare ground. Round her they are few and dim: she is what one looks at
+float quiet_near_her(vec2 xy, LandCell cell) {
+    float near = her.w * smoothstep(7.0, 2.0, distance(xy, her.xy));
+    return step(chance(cell.own, 16u), mix(0.85, 0.60, near)) * mix(1.0, 0.65, near);
 }
 // ground: its colour in the light there. The sign carries it, and the paper has what is left.
 const float LAND_PAPER = 0.24, LAND_INK = 1.6;

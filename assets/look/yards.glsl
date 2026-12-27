@@ -61,5 +61,5 @@ vec3 yard_ground(Yard yard, vec3 ground, LandCell cell, float sign_, vec2 place,
             ground = luminance(ground) * vec3(2.0, 1.45, 0.60);
         }
     }
-    return land_shown(ground, cell, land_ink(cell, sign_));
+    return land_shown(ground, cell, land_ink(cell, sign_) * quiet_near_her(place - mod(origin.xy, 1024.0), cell) * mix(1.0, 0.75, smoothstep(0.22, 0.50, yard.walked)));
 }

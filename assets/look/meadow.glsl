@@ -126,22 +126,22 @@ float lawn_of(vec4 tuft) { return 1.0 - smoothstep(0.10, 0.40, tuft.g * 2.55); }
 vec4 low_grass(vec2 xy, LandCell cell, Slow slow, vec3 stage) {
     const uint STROKES[2] = uint[](FOUR(15, 92, 12, 60), FOUR(86, 7, 15, 89)); // / | , \ and v ' / y
     const uint STUBS = FOUR(7, 7, 92, 12), CLOVER = FOUR(5, 6, 10, 6); // ' ' | , and % & * &
-    const float INK = 1.05;
+    const float INK = 1.35;
     uint more = hash_u(cell.own), most = hash_u(more);
     vec4 tuft = tuft_at(xy, (vec2(chance(more, 0u), chance(more, 8u)) - 0.5) * 0.9);
-    if (chance(more, 16u) > smoothstep(0.02, 0.18, tuft.r) * step(0.004, tuft.g)) return vec4(-1.0);
+    if (chance(more, 16u) > smoothstep(0.05, 0.30, tuft.r) * step(0.004, tuft.g)) return vec4(-1.0);
     float lawn = lawn_of(tuft), cut = tuft.a > 0.0 ? 0.0 : smoothstep(0.12, 0.35, tuft.b); // where nothing lies, b is the share cut off
     bool is_stub = chance(more, 24u) < 0.65 * cut; // the light end of a cut blade, seen from above
     bool is_clover = !is_stub && cut < 0.5 && slow.drift > 0.70 && chance(most, 8u) < (slow.drift - 0.70) * 4.0 && lawn > 0.3;
     float own = chance(most, 16u);
-    vec3 colour = slow.ground.rgb * catches(own, mix(0.45, 1.40, own));
+    vec3 colour = slow.ground.rgb * min(catches(own, mix(0.60, 1.40, own)), 3.0); // no single one shines out of the ground
     if (is_clover) colour = slow.ground.rgb * vec3(0.72, 0.80, 0.80) * mix(0.6, 1.3, own);
     if (is_stub) colour = vec3(0.52, 0.62, 0.31) * mix(0.55, 1.15, own); // the pale inside of the stems
     else colour = mix(colour, luminance(colour) * vec3(0.42, 1.10, 0.95), GOLD) * mix(1.0, 0.12, cut) * mix(0.55, 1.35, slow.ground.w) * mix(0.50, 1.50, slow.clumps) * mix(0.55, 1.20, lawn) * mix(1.0, gust_light(slow.crest), mix(0.5, 1.0, lawn));
     // the wind slants the signs, as in italics
     float wind = clamp(dot(gusts.xy, right.xy), -1.0, 1.0) * (0.12 + 0.45 * max(slow.crest, 0.0));
     cell.at.x += is_clover ? 0.0 : wind * (cell.at.y - 0.7);
-    cell.at = 0.5 + 1.3 * (cell.at - 0.5) + vec2(0.40, 0.36) * (vec2(chance(most, 0u), chance(most, 24u)) - 0.5); // smaller, and anywhere in its cell: in rows they were wallpaper
+    cell.at = 0.5 + mix(1.05, 1.50, own) * (cell.at - 0.5) + vec2(0.40, 0.36) * (vec2(chance(most, 0u), chance(most, 24u)) - 0.5); // small and larger ones, anywhere in their cells: in rows they were wallpaper
     float ink = land_ink(cell, one_of(is_stub ? STUBS : is_clover ? CLOVER : STROKES[most >> 2 & 1u], most));
     vec3 light = stage * mix(0.45, 1.0, IS_LIGHT ? slow.shade : stand_shade(xy, 0.05));
     vec3 tips = luminance(colour) * 0.55 * (1.0 - 0.7 * lawn) * west_on_tips(); // short grass has hardly any

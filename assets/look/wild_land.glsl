@@ -116,7 +116,7 @@ vec3 boulder_over(vec3 under, vec2 place, vec4 stone, float net_m, vec3 light, L
     float moss = smoothstep(0.52, 0.66, rough_at(place, 4.0) + 0.12 * stone.x) * step(0.45, fract(stone.y * 31.0));
     paint = mix(paint, vec3(0.105, 0.205, 0.035), 0.7 * moss);
     float rim = smoothstep(0.24, 0.12, stone.x * net_m), ink = land_ink(cell, one_of(FOUR(32, 40, 6, 24), cell.own)); // @ H & 8
-    vec3 stone_ = paint * light * facing;
+    vec3 stone_ = paint * mix(vec3(luminance(light)), light, 0.35) * facing; // grey beside a lamp too: orange it was a patch of the ground
     return mix(land_paper(stone_) * mix(1.0, 1.5, rim), stone_ * mix(0.70 + 0.60 * chance(cell.own, 8u), 1.8, rim), ink);
 }
 // Which way the ripples of the sand run, and where in a ripple a place is
@@ -481,15 +481,15 @@ void main() {
             seen = mix(seen, luminance(seen) * vec3(1.65, 1.28, 0.66), fallen);
             float sign_ = fallen > 0.5 ? one_of(FOUR(15, 60, 13, 29), cell.own) : soil_sign(kind, place, cell); // straw: / backslash - =
             vec3 green = ground_green() * less_orange(stage_facing(lit, up)) * mix(MOON_GAIN, DAY_GAIN + 0.2, lit_rgb.w);
-            if (low.a >= 0.0) seen = mix(land_paper(mix(seen, 0.5 * low.rgb, 0.35)), low.rgb, low.a);
-            else seen = yard.is_there ? yard_ground(yard, seen, cell, sign_, place, green) : land_shown(seen * (kind == EARTH ? 1.0 + 0.7 * lit_rgb.w : 1.0), cell, land_ink(cell, sign_)); // or by day its small signs are too dim to read
+            if (low.a >= 0.0) seen = mix(land_paper(seen), low.rgb, low.a);
+            else seen = yard.is_there ? yard_ground(yard, seen, cell, sign_, place, green) : land_shown(seen * (kind == EARTH ? 1.0 + 0.7 * lit_rgb.w : 1.0), cell, land_ink(cell, sign_) * quiet_near_her(xy, cell)); // or by day its small signs are too dim to read
         }
         vec3 light = less_orange(stage_facing(lit, up)) * mix(MOON_GAIN, DAY_GAIN + 0.2, lit_rgb.w);
         if (!IS_PLAIN && max(large.x, small.x) > -0.45) {
             seen = boulder_over(seen, here, small, 0.36, light, cell, 1.0 - 0.45 * wet);
             seen = boulder_over(seen, here, large, 0.95, light, cell, 1.0 - 0.45 * wet);
         } else if (kind == TRODDEN) {
-            seen = boulder_over(seen, here, boulder(here, 0.60, yard.is_there ? stones_share(vPos.xy, here) : 0.10 - 0.06 * smoothstep(0.6, 0.95, -water.w), 64u), 0.60, light, cell, 0.9);
+            seen = boulder_over(seen, here, boulder(here, 0.60, tuft_at(vPos.xy + middle_of(here, 0.60) - here, vec2(0.0)).r > 0.10 ? 0.0 : yard.is_there ? stones_share(vPos.xy, here) : 0.10 - 0.06 * smoothstep(0.6, 0.95, -water.w), 64u), 0.60, light, cell, 0.9);
         }
         if (HAS_WATER && (kind == SAND || kind == WET_SAND)) seen = washed_up(xy, place, cell, seen, stage_facing(lit, up) * mix(MOON_GAIN, 1.0, lit_rgb.w));
         if (HAS_WATER && water.w > 0.05) { // a brook: threads of water between the stones
