@@ -177,9 +177,10 @@ static void add_prop(PlacedProp *prop, const Terrain *t, Colliders *colliders) {
     prop->first_collider = colliders->id_end;
     if (prop->what->timber.share > 0) {
         const SurfaceProps surface = surface_of_timber(&prop->what->timber);
-        const int32_t steps = (int32_t)fmaxf(ceilf(end / plot->half_m.y), 1);
+        const int32_t steps = (int32_t)ceilf(end / plot->half_m.y);
         for (int32_t i = 0; i <= steps; i++) {
-            add_post(vec2_lerp(from, to, (float)i / (float)steps), &post, &surface, t, colliders);
+            const float share = steps ? (float)i / (float)steps : 0;
+            add_post(vec2_lerp(from, to, share), &post, &surface, t, colliders);
         }
     } else {
         add_line(from, to, &post, t, colliders);
