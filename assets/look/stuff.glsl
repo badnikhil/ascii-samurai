@@ -267,9 +267,10 @@ vec4 armour_paint(int stuff, vec2 place, vec3 weave, bool inside) {
 }
 
 // HER SIGNS: a dark ground closes her outline and carries the folds, the signs on it carry the light.
-const float LETTER_M = 0.072; // THE size of her letters at the usual distance: 10 px of 1080
+const float LETTER_M = 0.064; // THE size of her letters at the usual distance, USUAL_M away: 9 px of 1080
+const float USUAL_M = 24.0;
 const float USUAL_PX_PER_M = 140.0; // there
-// How many times larger a thing that far off is seen than there: a long lens brings it closer too
+// How many times larger an animal that far off is seen than there: a long lens brings it closer too
 float closer_at(float far_m) { return screen.z / far_m * 1080.0 / min(screen.x, screen.y) / USUAL_PX_PER_M; }
 bool is_robe(int stuff) { return stuff == SHIRT || stuff == SLEEVE || stuff == COLLAR; }
 // a swimmer is seen through the water, less and less with the depth (her.glsl)
@@ -304,16 +305,16 @@ bool is_cloth(int stuff) { return stuff == SHIRT || stuff == SLEEVE || stuff == 
 bool holds_snow(int stuff, vec3 pos) { // what flies in the wind or is polished holds none
     return snow.w > 0.0 && pos.z > her.z + 0.95 && length(pos.xy - her.xy) < 0.27 && (is_robe(stuff) || stuff == HAIR || stuff == SCARF || stuff == HAT || stuff == HOOD);
 }
-float finer_of(int stuff) { return is_folk(stuff) || is_skin(stuff) ? 0.75 : is_robe(stuff) ? 0.85 : stuff == BLADE ? 1.0 : is_bandit(stuff) ? (stuff == BANDIT_STEEL || stuff == BANDIT_GRIP ? 0.40 : 0.55) : stuff == SCARF || stuff == HAIR || stuff == TAIL ? 0.75 : stuff == HAT ? 1.0 : stuff == TABI || stuff == SHOE ? 0.60 : 1.0; }
+float finer_of(int stuff) { return is_skin(stuff) ? 0.62 : is_folk(stuff) ? 0.75 : is_robe(stuff) ? 0.85 : stuff == BLADE ? 1.3 : is_bandit(stuff) ? (stuff == BANDIT_STEEL || stuff == BANDIT_GRIP ? 0.40 : 0.55) : stuff == SCARF || stuff == HAIR || stuff == TAIL ? 0.75 : stuff == HAT ? 0.58 : stuff == TABI || stuff == SHOE ? 0.60 : 1.0; }
 float ground_of(int stuff, float light) {
     if (is_skin(stuff)) return 0.11;
     if (stuff == HAIR || stuff == TAIL || stuff == BANDIT_HAIR) return 0.25;
-    if (is_robe(stuff)) return mix(0.11, 0.28, smoothstep(0.15, 0.95, light)); // close silk: its folds are seen between the signs
-    if (stuff == BLADE) return 0.08;
+    if (is_robe(stuff)) return mix(0.12, 0.34, smoothstep(0.15, 0.95, light)); // close silk: its folds are seen between the signs
+    if (stuff == BLADE) return 0.22;
     if (stuff == BANDIT_STEEL || stuff == BANDIT_LACQUER || stuff == BANDIT_MASK) return 0.80;
     if (is_folk(stuff) || is_bandit(stuff)) return mix(0.22, 0.52, smoothstep(0.15, 0.80, light)); // closed cloth: its folds are seen between the signs
     if (stuff == TABI) return mix(0.22, 0.42, smoothstep(0.15, 0.85, light));
-    if (stuff == HAT) return 0.13;
+    if (stuff == HAT) return 0.20;
     return mix(0.15, stuff == SCARF ? 0.28 : 0.24, smoothstep(0.25, 0.95, light));
 }
 float ink_of(int stuff, float light) { return stuff == TABI ? mix(1.0, 2.2, light) : is_robe(stuff) ? mix(1.10, 2.90, smoothstep(0.10, 0.85, light)) : is_skin(stuff) ? 2.2 : stuff == BLADE ? 2.6 : stuff == BANDIT_STEEL || stuff == BANDIT_HAIR ? 1.4 : is_folk(stuff) || is_bandit(stuff) ? mix(1.2, 2.6, smoothstep(0.12, 0.50, light)) : stuff == HAIR || stuff == TAIL ? 4.0 : stuff == SCARF || stuff == SASH ? mix(1.2, 2.5, smoothstep(0.12, 0.80, light)) : stuff == HAT ? mix(1.0, 2.4, smoothstep(0.20, 1.0, light)) : mix(1.2, 4.6, smoothstep(0.12, 0.80, light)); }

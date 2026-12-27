@@ -24,7 +24,7 @@ in vec3 vWeave, vPos;
 in vec2 vPlace;
 flat in int vStuff, vPart;
 out vec4 outColour;
-const float GAIN = 0.58;
+const float GAIN = 0.75;
 const float FINER = 1.5;    // from one size of letters to the next
 const float NOBODY = 0.5;
 
@@ -140,8 +140,8 @@ void main() {
     if (shown_through <= 0.0) discard;
 #endif
 
-    // closer by half of the gain goes into finer letters, the other into larger ones: smaller they are thread and no letters
-    float level = GAIN * log(closer_at(length(eye.xyz - her.xyz))) / log(FINER), whole = floor(level);
+    // closer by nearly all of the gain goes into finer letters: they grow from 9 px to 13 at 7 m
+    float level = GAIN * log(USUAL_M / length(eye.xyz - her.xyz)) / log(FINER), whole = floor(level);
     float next = smoothstep(0.40, 0.60, level - whole);
     float tall_m = LETTER_M * pow(FINER, -whole) * finer_of(vStuff);
     Sheet sheet = letters(weave, next < 1.0 ? tall_m : tall_m / FINER, dWx, dWy);

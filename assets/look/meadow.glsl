@@ -126,7 +126,7 @@ float lawn_of(vec4 tuft) { return 1.0 - smoothstep(0.10, 0.40, tuft.g * 2.55); }
 vec4 low_grass(vec2 xy, LandCell cell, Slow slow, vec3 stage) {
     const uint STROKES[2] = uint[](FOUR(15, 92, 12, 60), FOUR(86, 7, 15, 89)); // / | , \ and v ' / y
     const uint STUBS = FOUR(7, 7, 92, 12), CLOVER = FOUR(5, 6, 10, 6); // ' ' | , and % & * &
-    const float INK = 1.25;
+    const float INK = 1.05;
     uint more = hash_u(cell.own), most = hash_u(more);
     vec4 tuft = tuft_at(xy, (vec2(chance(more, 0u), chance(more, 8u)) - 0.5) * 0.9);
     if (chance(more, 16u) > smoothstep(0.02, 0.18, tuft.r) * step(0.004, tuft.g)) return vec4(-1.0);
@@ -141,6 +141,7 @@ vec4 low_grass(vec2 xy, LandCell cell, Slow slow, vec3 stage) {
     // the wind slants the signs, as in italics
     float wind = clamp(dot(gusts.xy, right.xy), -1.0, 1.0) * (0.12 + 0.45 * max(slow.crest, 0.0));
     cell.at.x += is_clover ? 0.0 : wind * (cell.at.y - 0.7);
+    cell.at = 0.5 + 1.3 * (cell.at - 0.5) + vec2(0.40, 0.36) * (vec2(chance(most, 0u), chance(most, 24u)) - 0.5); // smaller, and anywhere in its cell: in rows they were wallpaper
     float ink = land_ink(cell, one_of(is_stub ? STUBS : is_clover ? CLOVER : STROKES[most >> 2 & 1u], most));
     vec3 light = stage * mix(0.45, 1.0, IS_LIGHT ? slow.shade : stand_shade(xy, 0.05));
     vec3 tips = luminance(colour) * 0.55 * (1.0 - 0.7 * lawn) * west_on_tips(); // short grass has hardly any

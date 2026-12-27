@@ -216,11 +216,27 @@ float kind_signs(vec2 place, float px_m, int kind) {
     float seen = mix(BODY, mix(0.50 + 0.55 * mid.y, 0.72, quiet_), mid.x);
     return mix(seen, mix(0.95 + 0.80 * top.y, 1.05, quiet_), top.x);
 }
-// The sign of the dry ground: thin ones, and in drifts thick ones between them.
-const uint THIN[9] = uint[](FOUR(12, 26, 27, 94), FOUR(26, 94, 7, 27), FOUR(94, 13, 14, 63), FOUR(15, 29, 3, 13), FOUR(79, 67, 26, 79),
-                            FOUR(12, 94, 88, 86), FOUR(15, 60, 13, 92), FOUR(13, 94, 14, 29), FOUR(26, 12, 2, 27)); // earth , : ; ~ sand : ~ ' ; wet - . _ rock / = # - pebbles o c : o litter , ~ x v sheaths / - | mud - ~ . = trodden : , " ;
-const uint THICK[9] = uint[](FOUR(79, 5, 88, 10), FOUR(94, 79, 26, 10), FOUR(94, 29, 13, 94), FOUR(3, 5, 29, 6), FOUR(16, 79, 47, 67),
-                             FOUR(88, 10, 86, 5), FOUR(60, 29, 15, 88), FOUR(29, 94, 5, 13), FOUR(79, 27, 5, 10)); // earth o % x * sand ~ o : * wet ~ = - ~ rock # % = & pebbles 0 o O c litter x * v % sheaths \ = / x mud = ~ % - trodden o ; % *
+// The sign of the dry ground: small quiet ones, and in drifts some heavier ones between them. Few kinds side by side, or it is confetti
+const uint THIN[9] = uint[](
+    FOUR(14, 12, 26, 14), // earth . , : .
+    FOUR(14, 26, 14, 7),  // sand . : . '
+    FOUR(94, 13, 14, 13), // wet sand ~ - . -
+    FOUR(15, 29, 3, 13),  // rock / = # -
+    FOUR(79, 67, 26, 79), // pebbles o c : o
+    FOUR(12, 94, 86, 12), // litter , ~ v ,
+    FOUR(15, 60, 13, 92), // sheaths / backslash - |
+    FOUR(13, 94, 14, 13), // mud - ~ . -
+    FOUR(14, 12, 26, 14)); // trodden . , : .
+const uint THICK[9] = uint[](
+    FOUR(27, 26, 79, 5),  // earth ; : o %
+    FOUR(26, 14, 26, 94), // sand : . : ~
+    FOUR(94, 29, 13, 94), // wet sand ~ = - ~
+    FOUR(3, 5, 29, 6),    // rock # % = &
+    FOUR(16, 79, 47, 67), // pebbles 0 o O c
+    FOUR(88, 86, 12, 94), // litter x v , ~
+    FOUR(60, 29, 15, 13), // sheaths backslash = / -
+    FOUR(29, 94, 13, 14), // mud = ~ - .
+    FOUR(27, 26, 12, 79)); // trodden ; : , o
 float soil_sign(int kind, vec2 place, LandCell cell) {
     bool is_thick = chance(cell.own, 24u) < smoothstep(0.40, 0.62, rough_at(place, 5.0));
     return one_of(is_thick ? THICK[kind] : THIN[kind], cell.own);
@@ -466,7 +482,7 @@ void main() {
             float sign_ = fallen > 0.5 ? one_of(FOUR(15, 60, 13, 29), cell.own) : soil_sign(kind, place, cell); // straw: / backslash - =
             vec3 green = ground_green() * less_orange(stage_facing(lit, up)) * mix(MOON_GAIN, DAY_GAIN + 0.2, lit_rgb.w);
             if (low.a >= 0.0) seen = mix(land_paper(mix(seen, 0.5 * low.rgb, 0.35)), low.rgb, low.a);
-            else seen = yard.is_there ? yard_ground(yard, seen, cell, sign_, place, green) : land_shown(seen, cell, land_ink(cell, sign_));
+            else seen = yard.is_there ? yard_ground(yard, seen, cell, sign_, place, green) : land_shown(seen * (kind == EARTH ? 1.0 + 0.7 * lit_rgb.w : 1.0), cell, land_ink(cell, sign_)); // or by day its small signs are too dim to read
         }
         vec3 light = less_orange(stage_facing(lit, up)) * mix(MOON_GAIN, DAY_GAIN + 0.2, lit_rgb.w);
         if (!IS_PLAIN && max(large.x, small.x) > -0.45) {

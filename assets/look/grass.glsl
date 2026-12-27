@@ -1,14 +1,13 @@
 // Grass that stands: blades in tufts, each rooted in the ground and as long as the simulation says, each a
-// few characters set one over the other along its bend. They stand upright, as on a page, with a gap between them:
-// turned with the blade and joined they were a drawn line. The way the blade goes there decides which ones:
-// | upright, / and \ on the slant, ( and ) where it bends, ~ and - where it lies.
+// few characters set one over the other along its bend, with a gap between them: joined they were a drawn line. The way
+// the blade goes there decides which ones: | upright, ( and ) where it bends, / and \ on the slant, which lean with it.
 // A blade tapers and goes from a nearly black root to a light tip, so that a tuft covers the feet of the one
 // behind it. A third of the tufts arch out of one foot, and in drifts these carry seed heads of small signs.
 // Between them low_grass (meadow.glsl) covers the ground. The wind moves the tips, the roots stay. Where she
 // trod they lie the way she went and gleam.
 // no ink is farther than this beside the bend of a blade, in heights of a sign; and a pixel more
-const float INK_BESIDE = 0.30;
-const float WIDE_OF_TALL = 0.62; // of a sign: where a blade lies its signs follow each other as close as in a word
+const float INK_BESIDE = 0.36;
+const float WIDE_OF_TALL = 0.62; // of a sign: those of blades that lie follow each other as close as in a word
 const float PLUME_FROM = 0.62, PLUME_WIDE = 0.055; // from there up it is seed head; half its breadth; in lengths of the blade
 #ifdef VERTEX
 layout(location = 0) in vec2 aTile;
@@ -32,10 +31,19 @@ const float MOON_ON_TIPS = 13.0; // by night the light is on the tips and the gr
 // Seen flat and far one sees nothing but tips, and the field was a pale blue band: there they shine less, and at the end
 // of what is drawn the grass sinks into the dark land behind it.
 const float TIPS_MERGE_M = 12.0;
-const float LOW_BY_HORSE_M = 0.09; // so high the hooves are
+const float LOW_BY_HORSE_M = 0.09, LOW_BY_HER_M = 0.12; // so high the hooves are, and her ankles
 const uint NET = 7u;    // squares along a side of the tile
 const float UP_TO_RAD = 0.95; // off upright: a storm lays it no flatter, or nothing would stand
 
+// 0..1: whether a blade stands between somebody and the eye, so near that it would hide legs; under_m: no higher does it hide nothing
+float before_legs(vec2 xy, vec3 feet, float legs_m, float wide_m, out float under_m) {
+    vec2 off = xy - feet.xy, to_eye = eye.xy - feet.xy;
+    float far = max(length(to_eye), 1.0);
+    to_eye /= far;
+    float ahead = dot(off, to_eye);
+    under_m = legs_m + max(ahead - 0.3, 0.0) * max(eye.z - feet.z, 0.0) / far;
+    return smoothstep(-1.0, -0.4, ahead) * smoothstep(wide_m, 0.65 * wide_m, abs(dot(off, vec2(-to_eye.y, to_eye.x))));
+}
 vec2 way_of(float turn) { return vec2(cos(turn), sin(turn)); }
 void main() {
     const vec2 CORNER[4] = vec2[](vec2(-1, 0), vec2(1, 0), vec2(1, 1), vec2(-1, 1));
@@ -85,14 +93,11 @@ void main() {
     }
 
     if (horse.w > 0.0) { // tall blades between its running legs and the eye would hide them: none reaches up to that line
-        vec2 off = xy - horse.xy, to_eye = eye.xy - horse.xy;
-        float far = max(length(to_eye), 1.0);
-        to_eye /= far;
-        float ahead = dot(off, to_eye), before = smoothstep(-1.0, -0.4, ahead);
-        float under_line = LOW_BY_HORSE_M + max(ahead - 0.3, 0.0) * max(eye.z - horse.z, 0.0) / far;
-        float beside = smoothstep(2.6, 1.7, abs(dot(off, vec2(-to_eye.y, to_eye.x))));
-        long_ = mix(long_, min(long_, under_line * (0.5 + 0.6 * vRise)), before * beside * horse.w);
+        float under_m, before = before_legs(xy, horse.xyz, LOW_BY_HORSE_M, 2.6, under_m);
+        long_ = mix(long_, min(long_, under_m * (0.5 + 0.6 * vRise)), before * horse.w);
     }
+    float under_m, before_her = her.w * before_legs(xy, her.xyz, LOW_BY_HER_M, 1.5, under_m); // so her legs and her blade stand clear
+    long_ = mix(long_, min(long_, under_m * (0.6 + 0.6 * vRise)), 0.85 * before_her);
 
     // which way: the wind of the simulation, the wave that runs through it, and its own
     vec2 near_uv = (xy - awake.xy) / awake.zw;
@@ -145,7 +150,7 @@ void main() {
     vec2 up_ = line / px, side = vec2(up_.y, -up_.x);
     // Letters grow more slowly than the picture does, so close by there are more of them. Their number
     // hangs on the blade and the distance, not on how it leans: in the wind it stays the same.
-    float per_m = screen.z / foot.w, letter_px = clamp(12.0 * pow(per_m / 140.0, 0.25), 11.0, 16.0) * min(screen.x, screen.y) / 1080.0 * uBigger / sqrt(kept);
+    float per_m = screen.z / foot.w, letter_px = clamp(12.0 * pow(per_m / 140.0, 0.25), 10.0, 13.0) * min(screen.x, screen.y) / 1080.0 * uBigger / sqrt(kept);
     float letters = max(is_down ? px / (WIDE_OF_TALL * letter_px) : long_ * per_m * 0.80 / letter_px, 1.0);
     float seen_px = max(px, 0.8 * letter_px); // one letter at least
     tip.xy += up_ * (seen_px - px) * 2.0 / screen.xy * tip.w;
@@ -217,8 +222,9 @@ void main() {
         vTips = mix(vTips * (1.0 - smoothstep(0.0, 0.5, burnt.x)), GLOWING * mix(0.3, 1.0, luck), smoothstep(0.1, 0.6, burnt.y));
     }
     float night_edge = mix(mix(0.15, 1.0, ends), 1.0, lit_rgb.w);
-    vColour *= night_edge;
-    vTips *= night_edge;
+    float calm = night_edge * (1.0 - 0.45 * before_her);
+    vColour *= calm;
+    vTips *= calm;
 }
 #else
 in vec2 vAt;
@@ -231,6 +237,7 @@ flat in vec2 vCurve;
 flat in vec3 vTips;
 flat in float vNear, vPlume;
 out vec4 outColour;
+const float SLASH_LEANS = 0.43; // of the / in the font, rad
 const float SIGN_UNITS = 45.0; // of the font, from one sign of a blade to the next: a stroke has 37 of them
 float aside_at(float up_) {
     float curve = up_ * (1.0 - up_) * (vCurve.x + vCurve.y * up_); // close by: through the same places
@@ -276,17 +283,16 @@ void main() {
     float units = SIGN_UNITS / sign_px, lod = log2(units) - 0.4, slant = abs(way.x);
     off *= vec2(units, -units);
     // near the border of two signs both are half there: none jumps as the blade sways
-    float slants = smoothstep(0.20, 0.32, slant), lies = smoothstep(0.86, 0.95, slant), bulge = aside - 0.5 * (low + high), ink = 0.0;
-    if (slants < 1.0) {
+    float slants = smoothstep(0.20, 0.32, slant), bulge = aside - 0.5 * (low + high), ink = 0.0;
+    if (slants < 1.0 && abs(off.x) < 12.0) {
         bool is_bent = abs(bulge) > 0.03 * sign_px;
         float upright = !is_bent ? 92.0 : bulge < 0.0 ? 8.0 : 9.0; // | ( )
         ink += (1.0 - slants) * textureLod(uGlyphs, vec3((vec2(!is_bent ? 11.9 : bulge < 0.0 ? 12.5 : 10.5, 27.0) + off) / vec2(24.0, 48.0), upright), lod).r;
     }
-    if (slants > 0.0 && lies < 1.0) ink += slants * (1.0 - lies) * textureLod(uGlyphs, vec3((vec2(11.5, 25.5) + off) / vec2(24.0, 48.0), way.x * way.y > 0.0 ? 15.0 : 60.0), lod).r; // / backslash
-    if (abs(off.x) > 12.0) ink = 0.0;
-    if (lies > 0.0) { // a line of text lies closer than a column: two of them side by side
-        off.x -= off.x < 0.0 ? -11.0 : 11.0;
-        if (abs(off.x) < 12.0) ink += lies * textureLod(uGlyphs, vec3((vec2(12.0, 25.5) + off) / vec2(24.0, 48.0), 94.0), lod).r; // ~
+    if (slants > 0.0) { // / and backslash lean on with the blade, so an arching one stays one curve
+        float to_right = way.x * way.y > 0.0 ? 1.0 : -1.0, turn = to_right * (asin(min(slant, 1.0)) - SLASH_LEANS);
+        off = vec2(off.x * cos(turn) + off.y * sin(turn), off.y * cos(turn) - off.x * sin(turn));
+        if (abs(off.x) < 12.0) ink += slants * textureLod(uGlyphs, vec3((vec2(11.5, 25.5) + off) / vec2(24.0, 48.0), to_right > 0.0 ? 15.0 : 60.0), lod).r;
     }
     ink = abs(off.y) > 0.5 * SIGN_UNITS ? 0.0 : smoothstep(0.14, 0.50, ink);
     if (ink < 0.1) discard;
