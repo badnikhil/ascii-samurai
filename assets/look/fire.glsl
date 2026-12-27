@@ -35,12 +35,12 @@ void main() {
         half_m = vec2(max(mps / 90.0, thick), thick);
         vGlyph = is_spark || mps > 0.6 ? 13.0 : 10.0; // - *
         float glows = left * (0.75 + 0.25 * sin(screen.w * 23.0 + 60.0 * mine));
-        vColour = vec4(flame_colour(is_spark ? left : 0.75 * left) * (is_spark ? 2.6 : 2.0) * glows, 0.0);
+        vColour = vec4(flame_colour(is_spark ? left : 0.75 * left) * (is_spark ? 2.6 : 2.0) * glows * world_left(true), 0.0);
         if (is_splinter) { half_m = vec2(0.030, 0.012); vColour = vec4(vec3(0.95, 0.66, 0.36) * world_left(), 1.0) * min(3.0 * left, 1.0); }
     } else if (id >= FIRE_SMOKE) {
         bool is_puff = (id >> 5 & 7) == 0;
         float tall = (0.22 + 2.2 * fire.w) * sqrt(is.x), h = clamp((at.z - fire.z) / tall, 0.0, 1.0);
-        vec3 colour = flame_colour(left * (1.0 - 0.35 * h));
+        vec3 colour = flame_colour(left * (1.0 - 0.35 * h)) * world_left(true);
         float near = smoothstep(200.0, 420.0, 1.0 / px_m);
         if (is_puff) {
             half_m = vec2(0.10, 0.16) * tall * mix(1.0, 0.6, h);
@@ -89,7 +89,7 @@ void main() {
     }
     if (vNear > 0.0) { // a dark red edge round the sign parts it from those behind it
         float round_it = smoothstep(0.08, 0.22, textureLod(uGlyphs, vec3(vec2(vOff.x, -vOff.y) * 0.5 + 0.5, vGlyph), 2.0).r) * vNear;
-        colour = mix(vec3(0.16, 0.020, 0.0), colour, ink);
+        colour = mix(vec3(0.16, 0.020, 0.0) * world_left(true), colour, ink);
         ink = max(ink, round_it);
     }
     if (ink < 0.01) discard;

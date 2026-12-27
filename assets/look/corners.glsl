@@ -3,6 +3,7 @@
 // nothing. Found in the picture itself, by its depth, in three passes (glr_corners.c). COPY: how far off each place is, at
 // half the size. FIND: how high the neighbours of each place stand over it, some ways round. The last one smooths that
 // and lays it on the picture.
+// not dimmed: it works on the finished picture
 #ifdef VERTEX
 void main() {
     gl_Position = vec4(vec2((gl_VertexID & 1) * 4 - 1, (gl_VertexID & 2) * 2 - 1), 0.0, 1.0);
@@ -25,6 +26,7 @@ const float REACH_M = 1.0; // the widest shade, that under eaves; what stands fa
 const float CREASE_M = 0.38; // the deepest: so near to what rises beside it
 const float MOST_PX = 160.0;
 const int WAYS = 4, STEPS = 4;
+const float LEAN_M = 0.35;
 const float LEAST_RISE = 0.12; // a sine: what is flatter than this is the ground itself
 const float CREASE_DARK = 13.0, WIDE_DARK = 0.9, BODY_DARK = 7.0; // powers, by eye; BODY: a crease of hers or of a man
 // is it she or a man, or something right before them?
@@ -52,7 +54,11 @@ void main() {
     // Blades of grass are no walls, and a meadow has the shade of its own stand already (stand_shade): with this one on
     // top open land at noon was dark by a fifth.
     vec3 land = eye.xyz + right.xyz * here.x + up.xyz * here.y + fwd.xyz * here.z;
-    float stand = land.z - height_at(land.xy) < 1.0 ? smoothstep(0.05, 0.40, tuft_at(land.xy, vec2(0.0)).r) : 0.0;
+    float stand = 0.0;
+    if (land.z - height_at(land.xy) < 1.0) { // blades lean over the bald spots beside them
+        for (int i = 0; i < 4; i++) stand = max(stand, tuft_at(land.xy, LEAN_M * (vec2(i & 1, i >> 1) * 2.0 - 1.0)).r);
+        stand = smoothstep(0.02, 0.20, stand);
+    }
     bool is_one = is_body(at);
     for (int w = 0; w < WAYS; w++) {
         float angle = 6.2832 * (float(w) + turn) / float(WAYS), highest = 0.0, close_ = 0.0, mean = 0.0, near = 1e-3;
@@ -76,8 +82,8 @@ void main() {
         if (beside_body) on_body += sqrt(close_) / float(WAYS);
         else crease += mix(mean / near, close_, 0.5) / float(WAYS);
     }
-    crease *= 1.0 - 0.9 * stand;
-    wide *= 1.0 - 0.9 * stand;
+    crease *= 1.0 - stand;
+    wide *= 1.0 - stand;
     outColour.x = pow(max(1.0 - crease, 0.0), CREASE_DARK) * pow(max(1.0 - on_body, 0.0), BODY_DARK) * pow(1.0 - wide, WIDE_DARK);
 }
 #else
