@@ -16,9 +16,9 @@
     0.6f              /* what its own weight had bent goes straight in some such time; taste \
                        */
 #define DAMPS_S 0.02f /* of the bending: some 8 % of the critical at 1 Hz, wood and twigs */
-/* the ends of fibres on the ends of fibres; tables have 0.25 to 0.6 for wood on wood. Of that the
- * rough end is taken: it slides down so that one sees it */
-#define FACE_GRIP 0.5f
+/* tables have 0.25 to 0.6 for wood on wood; a fresh cut by a sharp blade is smooth and wet with sap.
+ * With more a top stands on a face of 20 degrees as if nobody had cut it */
+#define FACE_GRIP 0.3f
 #define SOIL_GRIP 0.55f
 /* The leaves in the air: as DRAG_M2_PER_M in bamboo_beam.c for a culm of 11 cm, and as much less
  * as it is thinner */

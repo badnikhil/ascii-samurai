@@ -16,18 +16,24 @@
 #define DRY_BELOW 0.3f /* wetness of soil that still throws up dust */
 #define SPLASH_HARD 0.95f
 
+#define LEFT_BEHIND_M 70.0f
+
 static Input go_to_its_side(Sim *sim);
+static void whistle(Sim *sim, Vec2 her);
 
 Input sim_ride_input(Sim *sim, const Input *in) {
     Ride *ride = &sim->ride;
     Horse *horse = &sim->horse;
-    if (sim->hero_entity == SIM_NO_HERO || !horse->is_there) {
+    if (sim->hero_entity == SIM_NO_HERO) {
         return *in;
     }
     const Entity *her = &sim->world.ents[sim->hero_entity];
     if (in->pressed[ACT_WHISTLE] && !ride_carries(ride)) {
         ride->whistles++;
-        horse_whistled(horse, (Vec2){ her->pos.x, her->pos.y });
+        whistle(sim, (Vec2){ her->pos.x, her->pos.y });
+    }
+    if (!horse->is_there) {
+        return *in;
     }
     if (ride_carries(ride)) {
         return ride_steer(ride, horse, in, SIM_DT_S);
@@ -46,6 +52,27 @@ Input sim_ride_input(Sim *sim, const Input *in) {
         return none;
     }
     return *in;
+}
+
+/* Her horse hears her anywhere on the island. The first time, or when she has left it far behind,
+ * it comes from a place that she cannot see: it has followed her. */
+static void whistle(Sim *sim, Vec2 her) {
+    Horse *horse = &sim->horse;
+    const MappedLand land = sim_land(sim);
+    const bool is_away =
+        !horse->is_there || vec2_len(vec2_sub(horse_at(horse), her)) > LEFT_BEHIND_M;
+    const bool has_map = land.biomes->biome;
+    HorseWay way = { 0 };
+    const bool gets_here = has_map && horse->is_there &&
+                           horse_way_find(&way, land, &sim->colliders, horse_at(horse), her);
+    if (has_map && !gets_here && is_away &&
+        horse_way_from_afar(&way, land, &sim->colliders, her)) {
+        const Vec2 along = vec2_sub(way.point[1], way.point[0]);
+        horse_settle(horse, &sim->bodies, land, way.point[0], atan2f(along.y, along.x));
+        horse->trust = 1;
+    }
+    horse_whistled(horse, her);
+    horse->way = way;
 }
 
 /* From its right side she goes round its head: nobody walks past behind a horse. */

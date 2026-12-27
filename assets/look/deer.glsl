@@ -67,6 +67,9 @@ const float GAIN = 0.55, FINER = 1.5; // as in her.glsl
 #ifdef HORSE
 const int MANE = 5, SADDLE_CLOTH = 6, LACQUER = 7, STRAP = 8;
 float band(float at, float from, float to) { return smoothstep(from - 0.006, from + 0.006, at) * smoothstep(to + 0.006, to - 0.006, at); }
+// how far a place of its head is from the middle of its eye; the eye ends at EYE_ENDS
+const float EYE_ENDS = 0.135;
+float off_eye(vec2 place) { return length(vec2((place.y - 0.345) * 2.6, (place.x - 0.735) * 0.75)); }
 // rgb: its colour; a: how much its signs stand out. A bay with black legs, mane and tail, and a star
 vec4 coat(vec2 place, vec3 weave, float wide_m) {
     vec3 bay = linear(vec3(124, 66, 38)), pale = linear(vec3(158, 104, 64)), dark = linear(vec3(50, 30, 22));
@@ -84,10 +87,11 @@ vec4 coat(vec2 place, vec3 weave, float wide_m) {
         colour = mix(colour, vec3(0.004), smoothstep(0.085, 0.055, nostril));
         colour = mix(colour, rope, max(band(along, 0.615, 0.655), band(along, 0.150, 0.180) * smoothstep(0.50, 0.56, up)));
         colour = mix(colour, rope, band(up, 0.44, 0.49) * step(0.165, along) * step(along, 0.635));
-        float eye_ = length(vec2((along - 0.345) * 2.6, up - 0.735) * vec2(1.0, 0.75));
-        colour = mix(colour, dark * 0.6, smoothstep(0.135, 0.10, eye_));
-        colour = mix(colour, vec3(0.003), smoothstep(0.090, 0.070, eye_));
-        return vec4(mix(colour, vec3(1.9), smoothstep(0.034, 0.018, length(vec2((along - 0.335) * 2.6, up - 0.765)))), 1.0);
+        float eye_ = off_eye(place);
+        if (eye_ > EYE_ENDS) return vec4(colour, 1.0);
+        if (wide_m <= 0.0) return vec4(vec3(0.003), 1.0); // black between its signs: a dark lid, a brown ring, the pupil, a glint
+        if (length(vec2((along - 0.325) * 2.6, up - 0.775)) < 0.034) return vec4(vec3(2.4), 1.0);
+        return vec4(eye_ > 0.105 ? dark * 0.6 : eye_ > 0.040 ? linear(vec3(158, 88, 38)) : vec3(0.02), 1.0);
     }
     if (vCoat == LEG) {
         vec3 colour = mix(bay, black, smoothstep(0.36, 0.52, along));
@@ -151,9 +155,11 @@ vec4 coat(vec2 place, vec3 weave, float wide_m) {
 }
 #endif
 // Short strokes that lie as hair does, dense ones on the back; none of them spells anything with its neighbours.
-float fur_glyph(vec2 cell, bool is_light) {
+float fur_glyph(vec2 cell, bool is_light, vec2 place) {
     uint seed = hash_at(ivec2(cell) + ivec2(0, vPart * 512), 401u);
 #ifdef HORSE
+    const uint ROUND = FOUR(16, 32, 47, 79); // 0 @ O o
+    if (vCoat == HEAD && off_eye(place) < EYE_ENDS) return one_of(ROUND, seed);
     const uint HAIRS = FOUR(92, 1, 27, 73), WOVEN = FOUR(3, 11, 88, 5); // | ! ; i and # + x %
     return one_of(vCoat == SADDLE_CLOTH || vCoat >= LACQUER ? WOVEN : HAIRS, seed);
 #endif
@@ -184,7 +190,7 @@ Sheet signs(float tall_m, vec2 dWx, vec2 dWy, vec3 normal) {
     vec4 fur = coat(place, weave, vWeave.z / cols);
     float bright = clamp(luminance(light) * 0.9, 0.0, 1.0);
     vec2 at = (q - cell - 0.5) / vec2(1.0, 1.08) + 0.5;
-    return Sheet(fur.rgb * light, glyph_ink(fur_glyph(cell, luminance(fur.rgb) > 0.42), at, dx, dy, 0.50 + 0.50 * bright));
+    return Sheet(fur.rgb * light, glyph_ink(fur_glyph(cell, luminance(fur.rgb) > 0.42, place), at, dx, dy, 0.50 + 0.50 * bright));
 }
 void main() {
     if (uMirror <= 0.0 && is_under_water(vPos)) discard;
@@ -198,6 +204,9 @@ void main() {
     vec2 dWx = vec2(dFdx(vWeave.x), dFdx(vWeave.y)), dWy = vec2(dFdy(vWeave.x), dFdy(vWeave.y));
     float level = GAIN * log(USUAL_M / eye.w) / log(FINER), whole = floor(level);
     float next = smoothstep(0.40, 0.60, level - whole), tall_m = LETTER_M * pow(FINER, -whole);
+#ifdef HORSE
+    if (vCoat == HEAD && off_eye(vPlace) < EYE_ENDS) tall_m *= 0.4; // small ones, or three would fill it
+#endif
     Sheet sheet = signs(next < 1.0 ? tall_m : tall_m / FINER, dWx, dWy, normal);
     if (next > 0.0 && next < 1.0) { // both only while one size gives way to the other
         Sheet finer = signs(tall_m / FINER, dWx, dWy, normal);

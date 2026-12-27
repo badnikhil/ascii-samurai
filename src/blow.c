@@ -21,9 +21,9 @@
 #define SLOWEST 0.4f
 #define SLOW_HOLDS_STEPS 4.0f /* with the ease 0.3 s for who plays */
 #define SLOW_EASES_STEPS 6.0f
-/* until what was cut has slid off its stump: some 0.8 s for who plays */
-#define SEVERED_HOLDS_STEPS 18.0f
-#define SEVERED_EASES_STEPS 10.0f
+/* until what was cut has slid off its stump, which takes it five steps: some 0.3 s for who plays */
+#define SEVERED_HOLDS_STEPS 5.0f
+#define SEVERED_EASES_STEPS 6.0f
 #define SAME_CUT_STEPS 8 /* the edge on its way through one thing is one mark */
 
 static void note_way(Blow *blow, const HeroSword *sword);
