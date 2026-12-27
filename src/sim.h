@@ -22,6 +22,7 @@
 #include "fall_flow.h"
 #include "fall_force.h"
 #include "fall_rock.h"
+#include "river_pool.h"
 #include "terrain.h"
 #include "terrain_island.h"
 #include "waterfall.h"
@@ -35,36 +36,63 @@
 /*  4 wind field */
 #include "wind.h"
 /*  5 agents decide */
+#include "deer.h"
 #include "hero.h"
+#include "villagers.h"
 /*  6 bodies */
 #include "bodies.h"
 #include "colliders.h"
 #include "stones.h"
 #include "world.h"
 /*  7 hero body */
+#include "blade_edge.h"
+#include "duel.h"
+#include "exchange.h"
+#include "fight_world.h"
+#include "hero_bow.h"
 #include "hero_cloth.h"
 #include "hero_gait.h"
+#include "hero_kneel.h"
+#include "hero_seiza.h"
 #include "hero_sit.h"
+#include "hero_swim.h"
 #include "hero_sword.h"
+#include "flash_step.h"
+#include "hero_sword_learn.h"
+#include "whet_pose.h"
+#include "whetstone.h"
 /*  8 vegetation */
 #include "bamboo.h"
 #include "grass.h"
 #include "ground.h"
+#include "trees.h"
 /*  9 precipitation */
 #include "rain.h"
+#include "wetness.h"
 /* 10 water */
+#include "knocker_hand.h"
 #include "koi.h"
+#include "koi_catch.h"
 #include "puddles.h"
+#include "river_lantern.h"
+#include "water_knocker.h"
 /* 11 ground */
+#include "bamboo_snow.h"
+#include "snow.h"
 /* 12 fire */
+#include "fire.h"
 /* 13 objects */
+#include "house.h"
 #include "shock.h"
+#include "skim.h"
 #include "thrown_katana.h"
 #include "village.h"
+#include "village_ways.h"
 /* 14 particles */
 #include "clippings.h"
 #include "fireflies.h"
 /* 15 light sources */
+#include "lamp_orders.h"
 
 #define SIM_NO_HERO (-1)
 /* the stand-in ground: 127 m square, flat until a scene shapes it */
@@ -77,6 +105,13 @@ typedef enum {
 } SimGround;
 
 /* What the sim is started with. A setting a system needs is one more field here. */
+typedef struct { /* she sets one on the river: sim_lantern.h */
+    bool is_on;  /* from the key until she has got up again */
+    bool has_lit, has_let_go;
+    int32_t lantern; /* its number, or -1 */
+    float time_s;    /* since she kneels, or since she let go of it */
+} LanternHand;
+
 typedef struct {
     uint32_t seed; /* the one seed all randomness in the sim derives from */
     /*  0 terrain */
@@ -109,6 +144,7 @@ typedef struct Sim {
     Waterfall waterfall; /* cut into it; is_there is false where there is none */
     FallRock fall_rock;
     FallFlow fall_flow;
+    RiverPool river_pool; /* where she can swim in a river; follows from the land */
     /*  1 clock and calendar */
     SimClock clock;
     /*  2 sky */
@@ -121,6 +157,8 @@ typedef struct Sim {
     /*  5 agents decide */
     int32_t hero_entity; /* index in world.ents of the body the input drives, or SIM_NO_HERO */
     Hero hero;           /* what moves that body */
+    DeerHerd deer;       /* none until a scene settles them */
+    Villagers villagers; /* none until a scene adds some: sim_add_villager */
     /*  6 bodies */
     Colliders colliders; /* the solid things that do not move, added by whoever owns them */
     World world;
@@ -128,31 +166,60 @@ typedef struct Sim {
     BodyId hero_body; /* the hero as the other bodies feel her: carried along */
     Stones stones;
     /*  7 hero body */
-    HeroGait gait;     /* her joints; follows the hero entity, zeroed without one */
-    HeroSword sword;   /* the same */
-    HeroCloth outfit;  /* her hair and clothes; the same */
-    HeroSit sit;       /* zeroed: she is on her feet */
-    bool hero_has_hat; /* for the 3D view alone */
-    Bandits bandits;   /* the same: whoever directs them sets them, nothing in the sim reads them */
+    HeroGait gait;          /* her joints; follows the hero entity, zeroed without one */
+    HeroSword sword;        /* the same */
+    SwordLessons *lessons;  /* owned; NULL: she knows the moves of the tables */
+    HeroWalk *walk;         /* owned; NULL: she walks by formulas */
+    HeroCloth outfit;       /* her hair and clothes; the same */
+    HeroBow bow;            /* the same */
+    FlashStep flash;
+    HeroSit sit;            /* zeroed: she is on her feet */
+    HeroKneel kneel;        /* zeroed: the same */
+    KneelWish kneel_wish;   /* of the keys, in this step */
+    HeroSwim swim;          /* the water she is in, and she in it */
+    BladeEdge edge;         /* of her sword */
+    Whetstone whetstone;    /* while it runs she kneels at it and the keys are its own */
+    WhetPose whet_pose;
+    HeroSeiza seiza;        /* on her way down to that, and up again */
+    bool hero_has_hat;      /* for the 3D view alone */
+    float hero_gone;        /* the same, 0..1: so far the glare has taken her */
+    Duel duel;              /* while it runs it moves her, her sword and the bandits; keys do not */
+    Exchange exchange;      /* the same, against one man */
+    FightWorld fight_world; /* what the ground, the grass and the water make of her power */
+    Bandits bandits; /* the same: whoever directs them sets them, nothing in the sim reads them */
     /*  8 vegetation */
     GroundGrid ground; /* the 0.25 m grid; ahead of the first system that keeps its fields on it */
     Bamboo bamboo;     /* its colliders are in `colliders`; none where there is no map */
     Grass grass;       /* bare until a scene sows it; a layer of the grid, for its trails */
+    Trees trees;       /* none until a scene plants them */
     /*  9 precipitation */
     Rain rain; /* the drops round her; a scene adds what keeps them off (rain_add_cover) */
+    Wetness wetness; /* that it leaves on her and on things; for the picture alone */
     /* 10 water */
-    Puddles puddles; /* what of it lies on the ground, by the cells of the ground grid */
-    Koi koi;         /* none until a scene has a pond for them (koi_live_in) */
+    Puddles puddles;      /* what of it lies on the ground, by the cells of the ground grid */
+    Koi koi;              /* none until a scene has a pond for them (koi_live_in) */
+    KoiCatch koi_catch;   /* her hand and they */
+    WaterKnocker knocker; /* none until a scene sets one up (water_knocker_set_up) */
+    KnockerHand knocker_hand;
+    RiverLanterns lanterns;
+    LanternHand lantern_hand;
     /* 11 ground */
+    Snow snow; /* what falls and lies, and her prints in it */
+    BambooSnow bamboo_snow;
     /* 12 fire */
+    Fires fires; /* in the open; none until a scene lights one (fires_add) */
     /* 13 objects */
     ThrownKatana thrown;
+    Dwelling house; /* one she can go into; none until a scene builds it */
     Shock shock;     /* of a blade that was stopped */
+    VillageWays ways; /* of the village: how its people get about in it */
+    Skim skim;       /* the flat stone she skips over the water */
     Village village; /* none until a scene lays one out; its solid things are in `colliders` */
     /* 14 particles */
     Clippings clippings; /* of the grass */
     Fireflies fireflies;
     /* 15 light sources */
+    LampOrders lamp_orders; /* who lit a lamp or put it out; the rest keep their hours */
 } Sim;
 
 /* The ground of the config and no bodies at step 0. All memory the sim ever uses is obtained here;
@@ -163,13 +230,26 @@ MUST_CHECK bool sim_init(Sim *sim, const SimConfig *config);
 MUST_CHECK bool sim_init_with_terrain(Sim *sim, const SimConfig *config, int32_t posts_x,
                                       int32_t posts_y);
 void sim_shutdown(Sim *sim); /* safe after a failed sim_init and when called twice */
+/* From now on she walks and moves the sword as in the recorded clips, if they are there. Only the
+ * game asks for it: tests go by the tables, whatever lies on the disk. */
+void sim_learn_moves(Sim *sim);
 void sim_set_hero(Sim *sim, int32_t entity); /* an index that is no entity means no hero */
 /* She sits there on her heels, at once, and stays: keys move her no more. */
 void sim_seat_hero(Sim *sim, Vec3 at, float heading_rad);
+/* At a shore she goes to its edge and kneels down to sharpen her sword; false: no water near. */
+bool sim_kneel(Sim *sim);
 /* at her who sits, from that side of the way she faces (to the left above 0); she will catch it */
 void sim_throw_katana(Sim *sim, float from_rad, float speed_mps, float flight_s);
+/* three men come at her from `way`; she stands at `place`. It runs by itself. */
+void sim_begin_duel(Sim *sim, uint32_t seed, Vec2 place, Vec2 way);
+/* their blades meet over `place`, she looks along way_rad; without its clips nothing begins */
+void sim_begin_exchange(Sim *sim, Vec2 place, float way_rad);
 void sim_set_hero_pace(Sim *sim, HeroPace pace); /* HERO_WALK_MPS and so on until then */
 void sim_place_hero(Sim *sim, Vec2 at_m); /* onto the ground there, at rest; no hero: nothing */
+/* False when there are enough of them. His path stays borrowed: of sim->biomes, or for ever. */
+bool sim_add_villager(Sim *sim, const VillagerSpawn *spawn);
+/* somebody for each house, so many at the most; when all that is solid is there */
+void sim_people_village(Sim *sim, int32_t most);
 void sim_step(Sim *sim, const Input *in); /* one fixed step of SIM_DT_S */
 /* clock_set_calendar, and the weather and the light of that moment with it */
 void sim_set_calendar(Sim *sim, int32_t day_of_year, double day_s);
@@ -178,6 +258,8 @@ void sim_set_rain_pct(Sim *sim, int32_t rain_pct); /* as in SimConfig, from now 
  * certain sky. atmosphere_hold goes there slowly */
 void sim_hold_weather(Sim *sim, Regime regime);
 void sim_hold_rain(Sim *sim, float rate_mm_h); /* the same with so much rain; 0: a clear sky */
+/* it snows so much, as water, and snow lies already; 0: it only lies, under a clear sky */
+void sim_hold_snow(Sim *sim, float rate_mm_h, float temp_c);
 
 uint32_t sim_hash(const Sim *sim); /* over all sim state; never depends on the view or the camera */
 uint32_t sim_seed(const Sim *sim);

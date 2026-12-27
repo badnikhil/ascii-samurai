@@ -35,14 +35,16 @@ typedef enum {
     FACE_CANE, /* of fences and racks */
     FACE_WHITE,
     FACE_LOGS, /* firewood, seen from its ends */
-    FACE_STEP  /* a round flat stone to walk on, cut out of its face */
+    FACE_STEP, /* a round flat stone to walk on, cut out of its face */
+    FACE_LANTERN /* paper on ribs, with a crest, light behind it as in FACE_PAPER */
 } FaceStuff;
 
 typedef struct {         /* as the shader reads it */
     Vec3 corner[4];      /* above left and right, below left and right from outside; from `at` */
     uint16_t cols, rows; /* of letters at the usual distance of the camera */
     uint8_t stuff, glow; /* a FaceStuff; paper: how much light is behind it */
-    uint8_t spare[2];
+    uint8_t lamp; /* 1 + the lamp behind the paper, which goes dark with it; 0: none */
+    uint8_t spare;
     uint32_t seed;
 } VillageFace;
 

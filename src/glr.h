@@ -12,6 +12,7 @@
 #include <stdint.h>
 #include <stdio.h>
 
+#include "atlas.h"
 #include "grid.h"
 #include "look_tricks.h"
 #include "rgbf.h"
@@ -20,11 +21,6 @@
 #include "vec.h"
 
 #define GLR_MAX_LAYERS 6 /* in use: world, figures, hero, sky, panel */
-
-typedef struct {
-    int32_t cw, ch;
-    uint8_t *bits; /* GLYPH_COUNT glyphs of cw*ch bytes, 0 or 255 */
-} Atlas;
 
 typedef struct {
     const Grid *grid;
@@ -72,13 +68,6 @@ typedef struct {
 
 typedef void *(*GlrProcLoader)(const char *name);
 
-MUST_CHECK bool atlas_init(Atlas *a, int32_t cw, int32_t ch); /* all glyphs blank */
-MUST_CHECK bool atlas_load(Atlas *a, const char *path);
-void atlas_path(int32_t cw, int32_t ch, char *out_path,
-                size_t n);                   /* "assets/atlas_<cw>x<ch>.raw" */
-bool atlas_is_baked(int32_t cw, int32_t ch); /* is there a file for this cell size? */
-void atlas_free(Atlas *a);
-
 /* the layout (grid sizes, atlases, count) is fixed at init; glr_draw reads the same frame's cells
  * each time */
 MUST_CHECK bool glr_init(GlrProcLoader load, GlrConfig config, const GlrFrame *layout);
@@ -92,7 +81,11 @@ const char *glr_renderer_short(void);           /* for the HUD: name only */
 const char *glr_gl_version(void);               /* "4.6" */
 float glr_gpu_ms(void);                         /* last available draw time */
 void glr_finish(void);                          /* wait for the GPU (bench only) */
+/* instead of it: waits as a window does, until the card has done the picture before the last */
+void glr_stay_two_ahead(void);
 /* a still of the last offscreen frame, appended to a stream: one PPM after the other is a film */
 MUST_CHECK bool glr_write_ppm(FILE *f);
+/* the same as fb_w * fb_h * 3 bytes, the lowest row first */
+MUST_CHECK bool glr_read_pixels(uint8_t *out_rgb);
 void glr_shutdown(void);
 #endif

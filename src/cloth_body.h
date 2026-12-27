@@ -53,6 +53,9 @@ typedef struct { /* a place along a limb */
     Vec3 fwd, left;    /* unit, square to the limb and to each other */
     const Vec2 *sides; /* of the limb, a unit (fwd, left) for each column: where it belongs */
     float radius_m;
+    Vec2 thinner;               /* on the side to which this points (fwd, left) by so much, m */
+    Vec2 broader;               /* and to this side */
+    int32_t first_col, end_col; /* only these columns go round it */
 } LimbRound;
 
 /* Keeps a row of a closed piece round the limb, each node on its own side of it. A leg is thinner

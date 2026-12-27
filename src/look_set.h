@@ -46,6 +46,7 @@ typedef enum {
     SET_BLOSSOM,
     SET_IRIS,
     SET_WARM_STONE,
+    SET_WATER, /* that falls */
     SET_END
 } ThingStuff;
 
@@ -54,6 +55,9 @@ typedef enum {
     LAMP_FLAME,   /* stands; what is round it throws shadows */
     LAMP_IN_ROOM, /* the same, and its halo ends at the walls */
     LAMP_HANGS,   /* a flame that swings in the wind */
+    LAMP_FIRE,    /* in the open: it moves, and burns by day too */
+    LAMP_HEARTH,  /* the same in a room */
+    LAMP_SLIDES,  /* no lamp: a door that slides, with what is on it */
     LAMP_DOOR     /* a lamp in the room behind a paper door: light falls through the lattice */
 } LampKind;
 

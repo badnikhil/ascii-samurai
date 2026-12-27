@@ -35,12 +35,15 @@ typedef struct {
     void (*placed)(Sim *sim);                 /* once she is there; NULL: nothing */
     void (*script)(Input *in, uint32_t step); /* a headless run's input; NULL: she stands still */
     ScenePlace places[SCENE_PLACES];          /* the first is the start and must be there */
+    Vec3 seen_from; /* the world view's camera at first: degrees, as --orbit; 0: the usual one */
     bool starts_at_fall; /* the first is the shore of the waterfall's pool, if the seed has one */
     /* key 0..SCENE_KEYS-1 for the keys 1..4, called just before a step; NULL when key_names has
      * no name */
     void (*on_key)(Sim *sim, int32_t key);
     const char *key_names[SCENE_KEYS];  /* what each key does; NULL: nothing */
     void (*dress)(struct LookSet *set); /* what only the 3D picture shows; NULL: nothing */
+    float moon_wide; /* as LookScene.moon_wide; with moon_hangs */
+    Vec2 moon_hangs; /* as LookScene.moon_hangs; 0: where it hangs everywhere */
     PavedAt paved_at; /* what of that she walks on, for the sound of her steps; NULL: nothing */
     uint32_t debug_layers; /* DEBUG_LAYER_* bits of view.h: what is drawn besides the world */
 } SceneDef;
@@ -49,11 +52,17 @@ typedef struct {
  * start: a square, walked and run in turn, with a jump every 1.5 s */
 void scene_core_walk(Input *in, uint32_t step);
 
+/* grass and trees on the island, for any scene that is on it */
+void scene_island_setup(Sim *sim);
+void scene_island_land(Sim *sim); /* the same without its people */
+
 /* the breeze that scene windtunnel starts with and what its keys 1..4 do, for any scene that shows
  * something in the wind */
 extern const Vec2 SCENE_START_WIND_MPS;
 void scene_wind_key(Sim *sim, int32_t key);
 #define SCENE_WIND_KEY_NAMES { "stronger wind", "weaker", "turn it", "let it change by itself" }
+
+extern const SceneDef scene_lane; /* scene_lanterns.c builds on it */
 
 int32_t scene_count(void);
 const SceneDef *

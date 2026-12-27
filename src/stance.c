@@ -84,7 +84,9 @@ static float pose_arm(const Stance *stance, const BodyBuild *build, Skeleton *bo
         vec3_add(body->joint[JOINT_NECK],
                  body_axes_vector(&body->chest, (Vec3){ 0, out * build->half_shoulders_m,
                                                         build->shoulder_over_neck_m }));
-    const Vec3 pole = body_axes_vector(&body->chest, (Vec3){ -0.15f, 0.50f * out, -1 });
+    const Vec3 hangs = { -0.15f, 0.50f * out, -1 }, back = { -1, 0.7f * out, 0 };
+    const float drawn = side == SIDE_LEFT ? stance->left_back : 0;
+    const Vec3 pole = body_axes_vector(&body->chest, vec3_lerp(hangs, back, drawn));
     const float grip = clampf(stance->grip[side], 0, 1);
     /* the free hand */
     const LimbLengths arm = { build->upper_arm_m, build->forearm_m };

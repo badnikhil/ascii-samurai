@@ -40,8 +40,10 @@ typedef struct {
     Vec2 vel_mps;    /* at the end of the last step */
     Vec2 accel_mps2; /* these: see HeroMotion */
     float facing_rad, heading_rad, turn_radps;
-    Vec2 wants_mps; /* what the keys ask of her, before anything bars it */
-    Vec2 strives;   /* see HeroMotion */
+    float about_rad, about_s; /* hero_about.h: the whole turn she is in, to the left above 0, or 0;
+                                 since when */
+    Vec2 wants_mps;           /* what the keys ask of her, before anything bars it */
+    Vec2 strives;             /* see HeroMotion */
 } Hero;
 
 typedef struct { /* what she stands on, borrowed for a step of dt_s */
@@ -52,6 +54,7 @@ typedef struct { /* what she stands on, borrowed for a step of dt_s */
     const Colliders *colliders;
     float water_m; /* and so deep the water she wades through */
     float load_n;  /* what falling water presses on her with */
+    Vec2 stream_mps; /* and how that water runs */
 } HeroFooting;
 
 typedef struct { /* her capsule in the pool */
@@ -96,7 +99,7 @@ float hero_grass_factor(float grass_m);
 
 /* Her body among the others. BODY_NONE for an entity that is no upright capsule, wider than it is
  * tall: then she meets none. */
-BodyId hero_body_add(Bodies *bodies, const Entity *hero);
+BodyId hero_body_add(Bodies *bodies, const Entity *hero, float mass_kg);
 void hero_body_carry(HeroBody body, const Entity *hero, float dt_s);
 /* After bodies_step: what she met has pushed her as hard as she pushed it. Then her step is taken
  * again from where she set out, along the way that left her. Only sideways: up and down her feet

@@ -13,16 +13,18 @@
 #define DOWNPOUR_MM_H 20.0f
 #define MORE_SIGNS_POWER 0.17f /* by eye: harder rain has more signs */
 #define FAR_FROM_MM_H 7.0f
+#define FROM_ABOVE 0.6f /* sine of 37 degrees: steeper than that it is the usual rain */
+#define LEVEL_LEAST 0.3f
 #define DRIPS_APART_M 0.09f /* as in rain.glsl */
 #define SEEN_FROM_MM_H 0.02f
+#define LEAST_KEPT 0.35f /* of the drops in the air and on the ground, when time is short */
 
 /* as in rain.glsl */
-typedef enum { VEIL, STREAKS, LANDING, RINGS, FAR, DRIP, ON_HER, PASSING, FOOT, PARTS } Part;
+typedef enum { VEIL, STREAKS, LANDING, FAR, DRIP, ON_HER, PASSING, FOOT, PARTS } Part;
 /* by eye: in a downpour, in a square or in all; and the letters of each */
-static const float MOST[PARTS] = { 7700, 3300, 3300, 1300, 9000, 0, 18, 90, 0 };
-static const int32_t LETTERS[PARTS] = { 1, 4, 5, 16, 4, 4, 3, 5, 26 };
-#define LETTERS_MOST 26
-#define SEA_NEAR_M 1.0f
+static const float MOST[PARTS] = { 7700, 3300, 3300, 9000, 0, 18, 90, 0 };
+static const int32_t LETTERS[PARTS] = { 1, 4, 5, 4, 4, 3, 5, 10 };
+#define LETTERS_MOST 10
 #define FEET 4                /* as in rain.glsl */
 #define FOOT_LIVES_S 0.7f     /* as in rain.glsl */
 #define LEAVES_HOLD_MM3 20000 /* a crown with so much in it, as RainCover.held_mm3, drips most */
@@ -49,7 +51,6 @@ static void upload_tops(const Rain *rain);
 static void set_rain(uint32_t program, const LookScene *look);
 static void draw_part(uint32_t program, Part part, int32_t count);
 static void draw_tiles(uint32_t program, const LookScene *look, float share);
-static bool has_water(const LookScene *look, Vec2 corner_m);
 static void draw_drips(uint32_t program, const LookScene *look);
 static void draw_feet(uint32_t program, const LookScene *look);
 static bool is_over(const Rain *rain);
@@ -199,12 +200,16 @@ static void draw_part(uint32_t program, Part part, int32_t count) {
 
 static void draw_tiles(uint32_t program, const LookScene *look, float share) {
     const float rate = look->rain->rate_mm_h;
-    const float near = USUAL_M / vec3_len(vec3_sub(look->camera.eye, look->her));
-    const float signs = share * fminf(near < 1 ? near * near : powf(near, 1.5f), NEAR_MOST);
+    const float near = USUAL_M / vec3_len(vec3_sub(look->camera.eye, look->about));
+    const float kept = lerpf(LEAST_KEPT, 1, look->quality.of[QUALITY_SMALL]);
+    const float signs = kept * share * fminf(near < 1 ? near * near : powf(near, 1.5f), NEAR_MOST);
     const float much = signs * fminf(powf(rate / DOWNPOUR_MM_H, MORE_SIGNS_POWER), 1.4f);
+    /* looking level one sees through three times as much rain as from the usual camera: as many
+     * signs as there would close the view like a wall */
+    const float in_air = much * clampf(-look->camera.fwd.z / FROM_ABOVE, LEVEL_LEAST, 1);
     const float hard = clampf((rate - FAR_FROM_MM_H) / (DOWNPOUR_MM_H - FAR_FROM_MM_H), 0, 1);
-    const int32_t first_x = floor_to_i32(look->her.x / TILE_M) - TILES_ASIDE;
-    const int32_t first_y = floor_to_i32(look->her.y / TILE_M) - TILES_ASIDE;
+    const int32_t first_x = floor_to_i32(look->about.x / TILE_M) - TILES_ASIDE;
+    const int32_t first_y = floor_to_i32(look->about.y / TILE_M) - TILES_ASIDE;
     for (int32_t i = 0; i < (2 * TILES_ASIDE + 1) * (2 * TILES_ASIDE + 1); i++) {
         const int32_t ix = first_x + i % (2 * TILES_ASIDE + 1);
         const int32_t iy = first_y + i / (2 * TILES_ASIDE + 1);
@@ -214,12 +219,9 @@ static void draw_tiles(uint32_t program, const LookScene *look, float share) {
         }
         glUniform4f(glGetUniformLocation(program, "uTile"), corner.x - look->origin.x,
                     corner.y - look->origin.y, TILE_M, (float)((ix & 255) + (iy & 255) * 256));
-        draw_part(program, VEIL, (int32_t)(MOST[VEIL] * much));
-        draw_part(program, STREAKS, (int32_t)(MOST[STREAKS] * much * much / signs));
+        draw_part(program, VEIL, (int32_t)(MOST[VEIL] * in_air));
+        draw_part(program, STREAKS, (int32_t)(MOST[STREAKS] * kept * much * in_air / signs));
         draw_part(program, LANDING, (int32_t)(MOST[LANDING] * much));
-        if (has_water(look, corner)) {
-            draw_part(program, RINGS, (int32_t)(MOST[RINGS] * signs * lerpf(1, 0.35f, hard)));
-        }
         draw_part(program, FAR, (int32_t)(MOST[FAR] * hard * signs));
     }
 }
@@ -267,37 +269,10 @@ static void draw_feet(uint32_t program, const LookScene *look) {
     }
 }
 
-/* a pond, a puddle or the sea in the square */
-static bool has_water(const LookScene *look, Vec2 corner_m) {
-    const Vec4 pond = look->set.pond;
-    const Vec2 away = { look->set.at.x + pond.x - corner_m.x - TILE_M / 2,
-                        look->set.at.y + pond.y - corner_m.y - TILE_M / 2 };
-    if (pond.z > 0 && fabsf(away.x) < pond.z * 1.2f + TILE_M / 2 &&
-        fabsf(away.y) < pond.w * 1.2f + TILE_M / 2) {
-        return true;
-    }
-    const float middle_m =
-        terrain_height(look->terrain, corner_m.x + TILE_M / 2, corner_m.y + TILE_M / 2);
-    if (middle_m < look->terrain->sea_level_m + SEA_NEAR_M) {
-        return true;
-    }
-    const GroundRect awake = look->grass.awake;
-    const GroundRect tile = ground_rect_intersect(
-        ground_rect_covering(corner_m, (Vec2){ corner_m.x + TILE_M, corner_m.y + TILE_M }), awake);
-    for (int32_t iy = tile.iy0; look->has_puddles && iy < tile.iy1; iy++) {
-        for (int32_t ix = tile.ix0; ix < tile.ix1; ix++) {
-            if (look->wet[ix - awake.ix0 + (iy - awake.iy0) * GROUND_ACTIVE_COLS].depth > 0) {
-                return true;
-            }
-        }
-    }
-    return false;
-}
-
 /* unless all of the square, as high as the rain, lies beyond one side of the picture */
 static bool is_in_picture(const LookScene *look, Vec2 corner_m) {
     const OrbitView *view = &look->camera;
-    const float over = ORBIT_HALF_VIEW, across = over * look->aspect;
+    const float over = look->camera.half_view, across = over * look->aspect;
     int32_t beyond[4] = { 0 };
     for (int32_t i = 0; i < 8; i++) {
         const Vec3 at = { corner_m.x + ((i & 1) ? TILE_M + SLANTS_M : -SLANTS_M),

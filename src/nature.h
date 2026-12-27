@@ -6,6 +6,7 @@
 #include "birds.h"
 #include "hearing.h"
 #include "insects.h"
+#include "knocker_sound.h"
 #include "pond_sound.h"
 #include "rain_sound.h"
 #include "river_sound.h"
@@ -20,6 +21,7 @@ typedef struct {
     Insects insects;
     Birds birds;
     RiverSound river;
+    KnockerSound knocker;
 } Nature;
 
 void nature_init(Nature *nature, const Sim *sim);

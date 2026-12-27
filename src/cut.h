@@ -40,6 +40,7 @@ typedef struct {                    /* the way of a blade through a step */
     Vec3 edge_from, edge_to;        /* the side that cuts: unit, at right angles to the blade */
     Vec3 vel_base, vel_tip;         /* m/s, over the ground */
     float energy_j;                 /* what it can give */
+    float blunt; /* so much more of that a cut takes than with a keen edge (blade_edge.h) */
     float dt_s;
 } BladeWay;
 
@@ -56,6 +57,7 @@ typedef struct {
     int32_t count;              /* 0 when the edge cuts nothing in this step */
     float energy_j;             /* what the blade has to give in this step */
     float claimed_j;            /* and how much of that was taken: never more */
+    float blunt;                /* as in BladeWay */
 } BladeCut;
 
 typedef struct {
@@ -75,7 +77,8 @@ float blade_hasuji(const BladeWay *way, float share, float out);
 /* the sweeps of the whole way, nothing claimed yet */
 void cut_along(BladeCut *cut, const BladeWay *way);
 
-/* Takes up to `joules` out of the blade and returns what it got: less than asked, down to 0, when
+/* Takes up to `joules`, and what a dull edge needs beyond them, out of the blade and returns what
+ * it got for the cut: less than asked, down to 0, when
  * the blade had no more: then the thing is not cut through. What is taken slows the blade from the
  * next step on. When all is gone it is stuck, or, slow as it is at both ends of a cut, where a step
  * has 1 J of the 100 in its middle, the cut just ends. */

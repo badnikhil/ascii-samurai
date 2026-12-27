@@ -5,6 +5,9 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "glr_programs.h"
+#include "glr_village.h"
+
 #define FACES 6
 #define LAYERS (LAMPS_WITH_SHADOW * FACES)
 #define BLOCK_BINDING 1
@@ -22,7 +25,7 @@
 #define SWINGS_M 0.6f /* no lantern gets farther from its place in a storm */
 
 typedef struct { /* lamps.glsl: Lamps; fours only, so C lays it out as std140 does */
-    Vec4 state[LOOK_LAMPS];
+    Vec4 state[LOOK_LAMPS], hook[LOOK_LAMPS];
     Vec4 now[LAMPS_SHINING], rest[LAMPS_SHINING];
     Vec4 inside[LAMPS_WITH_SHADOW], door[LAMPS_WITH_SHADOW];
     Vec4 across[LAMPS_WITH_SHADOW], up[LAMPS_WITH_SHADOW], ahead[LAMPS_WITH_SHADOW];
@@ -35,6 +38,7 @@ typedef struct { /* what the pictures of one light were made of */
     int32_t lamp;
     void (*dressed_by)(LookSet *set);
     Vec3 at_m; /* in the world */
+    float door_open_m;
     bool is_drawn, has_her[FACES];
     int32_t first[FACES + 1]; /* what of the set each face sees, in the light's own list */
 } Drawn;
@@ -49,8 +53,9 @@ static struct {
 
 static bool ground_light_init(void);
 static bool is_any_lit(const LookScene *look);
-static void draw_light(const LookScene *look, int32_t i, GLuint program, const LampMesh *set,
-                       const LampMesh *her);
+static void draw_light(const LookScene *look, int32_t i, const LampCasters *casters);
+static void draw_part(GLuint program, const LampMesh *mesh);
+static void draw_village(const LookScene *look, int32_t i, int32_t face);
 static bool note_moved(Drawn *drawn, const LookScene *look, const LampLight *light);
 static void list_faces(int32_t i, const LampLight *light, const LampMesh *set);
 static Vec3 seen_on(const LampLight *light, int32_t face, Vec3 at, bool at_rest);
@@ -81,8 +86,7 @@ bool glr_lamps_init(int32_t unit, int32_t texels) {
     glFramebufferTextureLayer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, L.depth, 0, 0);
     glDrawBuffer(GL_NONE);
     glReadBuffer(GL_NONE);
-    if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
-        fprintf(stderr, "look: this card has no framebuffer for the lamps\n");
+    if (!glr_fbo_is_whole("lamps")) {
         return false;
     }
     return ground_light_init();
@@ -101,11 +105,7 @@ static bool ground_light_init(void) {
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
     glBindFramebuffer(GL_FRAMEBUFFER, L.ground_fbo);
     glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, L.ground, 0);
-    if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
-        fprintf(stderr, "look: this card has no framebuffer for the light on the ground\n");
-        return false;
-    }
-    return true;
+    return glr_fbo_is_whole("light on the ground");
 }
 
 void glr_lamps_shutdown(void) {
@@ -144,6 +144,11 @@ void glr_lamps_upload(const LookScene *look) {
     const LookLamps *lamps = &look->lamps;
     LampBlock block = { 0 };
     memcpy(block.state, lamps->state, sizeof block.state);
+    const Vec3 set_at = vec3_sub(look->set.at, look->origin);
+    for (int32_t i = 0; i < look->set.lamp_count; i++) {
+        const Vec4 lamp = look->set.lamps[i];
+        block.hook[i] = (Vec4){ set_at.x + lamp.x, set_at.y + lamp.y, lamps->state[i].z, 0 };
+    }
     for (int32_t i = 0; i < LAMPS_SHINING; i++) {
         const LampLight *light = &lamps->lights[i];
         block.now[i] = with_w(light->at, light->now);
@@ -151,11 +156,13 @@ void glr_lamps_upload(const LookScene *look) {
         block.halo[i] = light->halo;
         if (light->steady > 0) {
             block.count[0] = i + 1;
+            block.count[1] |= light->is_fire << i;
         }
         if (i < LAMPS_WITH_SHADOW) {
             block.inside[i] = with_w(light->inside, light->shadow);
             block.door[i] =
-                (Vec4){ light->squares.x, light->squares.y, light->door_near_m, light->is_in_room };
+                (Vec4){ light->squares.x, light->squares.y, light->door_near_m,
+                        (float)(light->is_in_room + light->is_hearth) };
             block.across[i] = light->to_door[0];
             block.up[i] = light->to_door[1];
             block.ahead[i] = light->to_door[2];
@@ -178,9 +185,7 @@ static Vec4 with_w(Vec3 v, float w) {
     return (Vec4){ v.x, v.y, v.z, w };
 }
 
-void glr_lamps_draw(const LookScene *look, GLuint program, const LampMesh *set,
-                    const LampMesh *her) {
-    glUseProgram(program);
+void glr_lamps_draw(const LookScene *look, const LampCasters *casters) {
     glBindFramebuffer(GL_FRAMEBUFFER, L.fbo);
     glViewport(0, 0, L.texels, L.texels);
     glEnable(GL_POLYGON_OFFSET_FILL);
@@ -188,7 +193,7 @@ void glr_lamps_draw(const LookScene *look, GLuint program, const LampMesh *set,
     for (int32_t i = 0; i < LAMPS_WITH_SHADOW; i++) {
         const LampLight *light = &look->lamps.lights[i];
         if (light->lamp >= 0 && light->now > 0 && light->shadow > 0) {
-            draw_light(look, i, program, set, her);
+            draw_light(look, i, casters);
         }
     }
     glDisable(GL_POLYGON_OFFSET_FILL);
@@ -247,8 +252,9 @@ void glr_lamps_draw_ground(const LookScene *look, GLuint program) {
     glEnable(GL_DEPTH_TEST);
 }
 
-static void draw_light(const LookScene *look, int32_t i, GLuint program, const LampMesh *set,
-                       const LampMesh *her) {
+static void draw_light(const LookScene *look, int32_t i, const LampCasters *casters) {
+    const GLuint program = glr_program(PROGRAM_LAMP_SHADOW);
+    const LampMesh *set = &casters->set;
     const LampLight *light = &look->lamps.lights[i];
     const bool is_door = light->door_near_m > 0;
     Drawn *drawn = &L.drawn[i];
@@ -258,7 +264,6 @@ static void draw_light(const LookScene *look, int32_t i, GLuint program, const L
     const bool is_new = note_moved(drawn, look, light);
     const Vec3 her_middle =
         vec3_add(vec3_sub(look->her, look->origin), (Vec3){ 0, 0, HER_MIDDLE_M });
-    glUniform1i(glGetUniformLocation(program, "uLight"), i);
     for (int32_t face = 0; face < (is_door ? 1 : FACES); face++) {
         const Vec3 from = is_door ? light->inside : light->at;
         const float there =
@@ -272,6 +277,11 @@ static void draw_light(const LookScene *look, int32_t i, GLuint program, const L
         glFramebufferTextureLayer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, L.depth, 0,
                                   i * FACES + face);
         glClear(GL_DEPTH_BUFFER_BIT);
+        if (light->is_fire) {
+            draw_village(look, i, face);
+        }
+        glUseProgram(program);
+        glUniform1i(glGetUniformLocation(program, "uLight"), i);
         glUniform1i(glGetUniformLocation(program, "uFace"), is_door ? -1 : face);
         glUniform1f(glGetUniformLocation(program, "uThere"), 1);
         place_mesh(program, set);
@@ -279,13 +289,28 @@ static void draw_light(const LookScene *look, int32_t i, GLuint program, const L
         glDrawElements(GL_TRIANGLES, drawn->first[face + 1] - drawn->first[face], GL_UNSIGNED_INT,
                        (const void *)((size_t)drawn->first[face] * sizeof *L.list));
         glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, set->indices);
+        draw_part(program, &casters->stands);
         if (sees_her) {
             glUniform1f(glGetUniformLocation(program, "uThere"), there);
-            place_mesh(program, her);
-            glDrawElements(GL_TRIANGLES, her->count, GL_UNSIGNED_INT,
-                           (const void *)((size_t)her->first * sizeof(uint32_t)));
+            draw_part(program, &casters->her);
         }
     }
+}
+
+static void draw_part(GLuint program, const LampMesh *mesh) {
+    place_mesh(program, mesh);
+    glDrawElements(GL_TRIANGLES, mesh->count, GL_UNSIGNED_INT,
+                   (const void *)((size_t)mesh->first * sizeof(uint32_t)));
+}
+
+static void draw_village(const LookScene *look, int32_t i, int32_t face) {
+    const GLuint program = glr_program(PROGRAM_LAMP_SHADOW_VILLAGE);
+    glUseProgram(program);
+    glUniform1i(glGetUniformLocation(program, "uLight"), i);
+    glUniform1i(glGetUniformLocation(program, "uFace"), face);
+    glUniform1f(glGetUniformLocation(program, "uThere"), 1);
+    glr_village_draw_round(&look->village, look->origin, i, look->lamps.lights[i].rest,
+                           glGetUniformLocation(program, "uFrom"));
 }
 
 /* Sorts the triangles of the set by the faces that see them, once for a lamp. */
@@ -364,12 +389,14 @@ static bool sees_triangle(const Vec3 seen[3], float room_m) {
 static bool note_moved(Drawn *drawn, const LookScene *look, const LampLight *light) {
     const Vec3 at_m = vec3_add(light->at, look->origin);
     if (drawn->is_drawn && drawn->lamp == light->lamp && drawn->dressed_by == look->dressed_by &&
-        vec3_len(vec3_sub(at_m, drawn->at_m)) < MOVED_M) {
+        vec3_len(vec3_sub(at_m, drawn->at_m)) < MOVED_M &&
+        fabsf(look->lamps.door_open_m - drawn->door_open_m) < MOVED_M) {
         return false;
     }
     drawn->lamp = light->lamp;
     drawn->dressed_by = look->dressed_by;
     drawn->at_m = at_m;
+    drawn->door_open_m = look->lamps.door_open_m;
     drawn->is_drawn = true;
     return true;
 }

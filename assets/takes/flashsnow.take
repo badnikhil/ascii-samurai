@@ -1,0 +1,18 @@
+# The flash step in deep snow, by day
+scene meadow
+picture 1080 1920
+seed 7
+time 25 12
+snow 1 -4
+wind 1.5 0.6
+lens 46
+lead 2.5
+length 3
+
+pace 1.35
+start -6.4 0
+go 14 0
+
+eye 0  5.6 -5.0 1.5  -0.35 0 0.95
+
+key 0.8 flash 0.1 10 0

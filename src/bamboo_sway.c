@@ -107,7 +107,8 @@ static void sway(Bamboo *bamboo, const WindField *wind, BambooRun run, float dt_
 static void knock(Bamboo *bamboo, BambooRun run) {
     for (int32_t i = run.from; i < run.to; i++) {
         for (int32_t k = bamboo->near_first[i]; k < bamboo->near_first[i + 1]; k++) {
-            if (is_awake(bamboo, bamboo->near[k])) {
+            const bool stand = bamboo->mobility[i] > 0 && bamboo->mobility[bamboo->near[k]] > 0;
+            if (stand && is_awake(bamboo, bamboo->near[k])) {
                 meet(bamboo, i, bamboo->near[k]);
             }
         }
@@ -176,7 +177,8 @@ static void part(Bamboo *bamboo, const Touch *touch) {
         const Vec3 at = { one->x_m + touch->arm_a * bamboo->lean_x[a],
                           one->y_m + touch->arm_a * bamboo->lean_y[a],
                           one->ground_m + touch->up_m };
-        bamboo->knocks[bamboo->knocked++ % BAMBOO_KNOCKS] =
-            (BambooKnock){ at, closing_mps, touch->reach_m / 2, bamboo->step };
+        bamboo_note(
+            bamboo,
+            (BambooKnock){ .at_m = at, .speed_mps = closing_mps, .radius_m = touch->reach_m / 2 });
     }
 }

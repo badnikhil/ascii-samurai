@@ -12,7 +12,7 @@ const char *look_trick_name(int32_t index) {
     return NAMES[index];
 }
 
-bool look_tricks_parse(const char *names, uint32_t *out_bits) {
+bool look_tricks_parse(const char *names, uint64_t *out_bits) {
     *out_bits = 0;
     while (*names) {
         const size_t chars = strcspn(names, ",");
@@ -24,7 +24,7 @@ bool look_tricks_parse(const char *names, uint32_t *out_bits) {
         if (i == LOOK_TRICK_COUNT) {
             return false;
         }
-        *out_bits |= 1u << i;
+        *out_bits |= UINT64_C(1) << i;
         names += chars;
         names += *names == ',';
     }

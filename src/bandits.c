@@ -2,6 +2,10 @@
 
 #include "hero_body.h"
 
+#define SHEATH_RISES 0.12f
+/* THROWER's sheath in his sash, (forward, left, up) from the pelvis, for legs as long as hers */
+static const Vec3 SHEATH_AT = { 0.13f, 0.175f, 0.135f }, SHEATH_WAY = { -0.84f, 0.22f, -0.42f };
+
 #define HAND_OPENS_S 0.25f
 #define LETS_GO_S 0.09f
 #define FALLS_BESIDE_MPS 0.9f
@@ -71,6 +75,16 @@ float bandit_curve_m(BanditKind kind, float along_m) {
     return larger * katana_curve_m(along_m / larger);
 }
 
+void bandits_wear_sheath(Bandit *man) {
+    const float s = bandit_build(man->kind).hip_m / HIP_HEIGHT_M;
+    man->sheath_prev = man->sheath;
+    man->sheath.mouth = vec3_add(man->body.joint[JOINT_PELVIS],
+                                 body_axes_vector(&man->body.pelvis, vec3_scale(SHEATH_AT, s)));
+    Vec3 way = body_axes_vector(&man->body.pelvis, SHEATH_WAY);
+    way.z = fminf(way.z, SHEATH_RISES); /* the sash gives: it does not stand up from who lies */
+    man->sheath.to_tip = vec3_norm(way);
+}
+
 KatanaPose bandit_sheathed(const Bandit *bandit) {
     const BodyPose pose = body_pose_at(&bandit->body, 1);
     const Vec3 way = bandit->sheath.to_tip;
@@ -100,7 +114,8 @@ void bandits_step(Bandits *bandits, const Terrain *terrain, Vec2 wind_mps, float
             fall_with_him(bandits, i, ground_m, dt_s);
             swords_with_him(bandits, i, ground_m, dt_s);
         }
-        swing(bandits, i, &(Air){ wind_mps, ground_m }, dt_s);
+        const Vec2 gust = shock_wind(&bandits->shock, (Vec2){ hips.x, hips.y });
+        swing(bandits, i, &(Air){ vec2_add(wind_mps, gust), ground_m }, dt_s);
     }
 }
 
@@ -126,12 +141,14 @@ static void fall_with_him(Bandits *bandits, int32_t which, float ground_m, float
     for (int32_t side = 0; side < SIDE_COUNT; side++) {
         man->grip[side] = fmaxf(man->grip[side] - dt_s / HAND_OPENS_S, 0);
     }
-    const Fall *fall = &bandits->fall[which];
-    const float whole = man->kind == BANDIT_HEAVY ? 1 : man->kind == BANDIT_THROWER ? 0.7f : 0.5f;
-    if (fall->hit_mps > HIT_LEAST_MPS) {
-        knock(bandits, &(BanditKnock){ .at = fall->hit,
-                                       .hard = whole * fall->hit_mps / HIT_MPS,
-                                       .kind = man->kind });
+    bandits_come_down(bandits, which, bandits->fall[which].hit, bandits->fall[which].hit_mps);
+}
+
+void bandits_come_down(Bandits *bandits, int32_t which, Vec3 at, float mps) {
+    const BanditKind kind = bandits->all[which].kind;
+    const float whole = kind == BANDIT_HEAVY ? 1 : kind == BANDIT_THROWER ? 0.7f : 0.5f;
+    if (mps > HIT_LEAST_MPS) {
+        knock(bandits, &(BanditKnock){ .at = at, .hard = whole * mps / HIT_MPS, .kind = kind });
     }
 }
 

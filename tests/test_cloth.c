@@ -4,6 +4,7 @@
 
 #include "clock.h"
 #include "cloth.h"
+#include "cloth_body.h"
 #include "physics_constants.h"
 
 #define ROWS 9
@@ -74,6 +75,19 @@ TEST(a_strand_leans_as_the_wind_pushes_it) {
 }
 
 /* her hand goes from rest to 5 m/s at once */
+/* the water in it doubles its mass: the same wind has half the say */
+TEST(a_soaked_strand_leans_as_one_that_the_wind_pushes_half_as_hard) {
+    Hanger wet, light;
+    hang_strand(&wet, strand(DRAG_PER_M, 2), 0);
+    hang_strand(&light, strand(DRAG_PER_M / 2, 4), 0);
+    wet.cloth.soaked = 1;
+    wet.air_mps = light.air_mps = (Vec3){ 5, 0, 0 };
+    step_n(&wet, 5 * SIM_HZ);
+    step_n(&light, 5 * SIM_HZ);
+    CHECK(lean_of(&wet.cloth) > 0.05f);
+    CHECK_NEAR(lean_of(&wet.cloth), lean_of(&light.cloth), 1e-4f);
+}
+
 TEST(a_strand_that_is_jerked_away_keeps_its_length) {
     Hanger hanger;
     hang_strand(&hanger, strand(DRAG_PER_M, 1.5f), 0);
@@ -244,4 +258,19 @@ static float hem_radius(const Cloth *cloth) {
         sum += hypotf(cloth->pos[i].x, cloth->pos[i].y);
     }
     return sum / COLS;
+}
+
+/* in front of a leg the cloth lies on it; beside it, it hangs back to the middle of the leg and no
+ * further */
+TEST(cloth_lies_on_a_limb_and_falls_away_beside_it) {
+    static const Vec2 FORWARD[2] = { { 1, 0 }, { 1, 0 } };
+    static Cloth cloth;
+    const ClothPiece row = { .cols = 2, .rows = 1 };
+    const LimbRound limb = { { 0, 0, 0 }, { 1, 0, 0 }, { 0, 1, 0 }, FORWARD, 0.1f,
+                             { 0, 0 },    { 0, 0 },    0,           2 };
+    cloth.pos[0] = (Vec3){ -0.2f, 0, 0 };
+    cloth.pos[1] = (Vec3){ -0.2f, 0.35f, 0 };
+    cloth_keep_round(&cloth, &row, 0, limb);
+    CHECK_NEAR(cloth.pos[0].x, 0.1, 1e-5);
+    CHECK_NEAR(cloth.pos[1].x, 0, 1e-5);
 }

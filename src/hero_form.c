@@ -6,6 +6,7 @@
 #define POINTS_MAX 46000
 #define INDICES_MAX 260000
 #define FAR_INDICES_MAX 110000
+#define FORM_COLS_MAX 512
 typedef struct {
     int32_t first, cols,
         rows; /* its points; a closed form has the seam twice: `place` jumps there */
@@ -57,7 +58,7 @@ const uint32_t *forms_indices(bool is_far, int32_t *out_count) {
 void form_cut(const FormCut *cut, const Vec3 *points) {
     const int32_t cols = cut->cols + cut->closed, count = cols * cut->rows;
     assert(!F.is_cut && F.form_count < FORMS_MAX && F.point_count + count <= POINTS_MAX);
-    assert(count <= FORM_POINTS_MAX);
+    assert(count <= FORM_POINTS_MAX && cut->cols + cut->closed <= FORM_COLS_MAX);
     Form *form = &F.form[F.form_count++];
     *form =
         (Form){ F.point_count, cols, cut->rows, 1, 1, cut->rows, cut->closed, false, cut->stuff };
@@ -149,21 +150,45 @@ static int32_t next_kept(int32_t at, int32_t step, int32_t run, int32_t count) {
     return next < count ? next : count - 1;
 }
 
-/* From the neighbours, outwards, unit. `points` has the seam twice. */
+/* From the neighbours, outwards, unit. `points` has the seam twice.
+ * PERF: all of her cloth goes through here in every picture; row by row, with the three coordinates
+ * side by side, four points are worked out at a time. */
 static void normals_of(const Form *form, const Vec3 *points, Vec3 *normals) {
     const int32_t cols = form->cols, last = cols - 1;
+    float x[2 + FORM_COLS_MAX], y[2 + FORM_COLS_MAX],
+        z[2 + FORM_COLS_MAX]; /* one before, one after */
+    float nx[FORM_COLS_MAX], ny[FORM_COLS_MAX], nz[FORM_COLS_MAX], len2[FORM_COLS_MAX];
     for (int32_t row = 0; row < form->rows; row++) {
         const Vec3 *here = points + row * cols;
         const Vec3 *above = row > 0 ? here - cols : here;
         const Vec3 *below = row < form->rows - 1 ? here + cols : here;
         for (int32_t col = 0; col < cols; col++) {
-            const int32_t before = col > 0 ? col - 1 : form->closed ? last - 1 : 0;
-            const int32_t after = col < last ? col + 1 : form->closed ? 1 : last;
-            const Vec3 across = vec3_sub(here[after], here[before]);
-            const Vec3 out = vec3_cross(vec3_sub(below[col], above[col]), across);
-            const float len2 = vec3_dot(out, out);
-            normals[col + row * cols] = len2 > 1e-18f ? vec3_scale(out, 1 / sqrtf(len2))
-                                                      : normal_at_pole(form, points, col, row);
+            x[col + 1] = here[col].x;
+            y[col + 1] = here[col].y;
+            z[col + 1] = here[col].z;
+        }
+        const Vec3 before = here[form->closed ? last - 1 : 0],
+                   after = here[form->closed ? 1 : last];
+        x[0] = before.x, y[0] = before.y, z[0] = before.z;
+        x[cols + 1] = after.x, y[cols + 1] = after.y, z[cols + 1] = after.z;
+        for (int32_t col = 0; col < cols; col++) {
+            const float dx = below[col].x - above[col].x, ax = x[col + 2] - x[col];
+            const float dy = below[col].y - above[col].y, ay = y[col + 2] - y[col];
+            const float dz = below[col].z - above[col].z, az = z[col + 2] - z[col];
+            nx[col] = dy * az - dz * ay;
+            ny[col] = dz * ax - dx * az;
+            nz[col] = dx * ay - dy * ax;
+            len2[col] = nx[col] * nx[col] + ny[col] * ny[col] + nz[col] * nz[col];
+        }
+        Vec3 *out = normals + row * cols;
+        for (int32_t col = 0; col < cols; col++) {
+            const float by = 1 / sqrtf(len2[col] + 1e-30f);
+            out[col] = (Vec3){ nx[col] * by, ny[col] * by, nz[col] * by };
+        }
+        for (int32_t col = 0; col < cols; col++) {
+            if (len2[col] <= 1e-18f) {
+                out[col] = normal_at_pole(form, points, col, row);
+            }
         }
     }
 }

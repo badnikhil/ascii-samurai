@@ -3,11 +3,12 @@
 #include <string.h>
 
 #include "glr_gl.h"
+#include "glr_mesh.h"
 
 /* as in koi.glsl */
 #define FISH_VERTICES ((16 + 56 * 6 + 2 * 2 * 9 + 5 * 4) * 6)
-#define RING_LETTERS 96
 #define FLY_LETTERS 1
+#define SEEDS 420
 
 static struct {
     GLuint empty_vao, fly_vao, flies;
@@ -44,15 +45,37 @@ void glr_life_draw_koi(uint32_t program, const LookLife *life) {
     glUseProgram(program);
     glBindVertexArray(F.empty_vao);
     glUniform4fv(glGetUniformLocation(program, "uKoi"), 3 * life->koi_count, &life->koi[0].at.x);
-    glUniform1i(glGetUniformLocation(program, "uRings"), life->ring_count);
-    if (life->ring_count > 0) {
-        glUniform4fv(glGetUniformLocation(program, "uRipple"), life->ring_count, &life->rings[0].x);
-    }
-    const GLint is_ring = glGetUniformLocation(program, "uIsRing");
-    glUniform1i(is_ring, 0);
+    glUniform1i(glGetUniformLocation(program, "uWhat"), 0);
     glDrawArraysInstanced(GL_TRIANGLES, 0, FISH_VERTICES, life->koi_count);
-    glUniform1i(is_ring, 1);
-    glDrawArraysInstanced(GL_TRIANGLES, 0, RING_LETTERS * 6, life->ring_count);
+}
+
+void glr_life_draw_catch(uint32_t program, const LookLife *life) {
+    const LookCatch *taken = &life->taken;
+    if (!taken->has_fish && taken->drop_count == 0 && taken->dip.w <= 0) {
+        return;
+    }
+    glUseProgram(program);
+    glBindVertexArray(F.empty_vao);
+    const GLint what = glGetUniformLocation(program, "uWhat");
+    if (taken->dip.w > 0) {
+        glUniform1i(what, 2);
+        glUniform4fv(glGetUniformLocation(program, "uDip"), 1, &taken->dip.x);
+        glDrawArrays(GL_TRIANGLES, 0, 6);
+    }
+    if (taken->has_fish) {
+        const GLint nose = glGetUniformLocation(program, "uNose");
+        glUniform1i(what, 0);
+        glUniform4fv(glGetUniformLocation(program, "uKoi"), 3, &taken->fish.at.x);
+        glUniform4f(nose, taken->nose.x, taken->nose.y, taken->nose.z, 1);
+        glDrawArrays(GL_TRIANGLES, 0, FISH_VERTICES);
+        glUniform4f(nose, 0, 0, 0, 0);
+    }
+    if (taken->drop_count > 0) {
+        glUniform1i(what, 1);
+        glUniform4fv(glGetUniformLocation(program, "uDrops"), taken->drop_count,
+                     &taken->drops[0].x);
+        glDrawArraysInstanced(GL_TRIANGLES, 0, 6, taken->drop_count);
+    }
 }
 
 void glr_life_draw_fireflies(uint32_t program, const LookLife *life) {
@@ -72,4 +95,13 @@ void glr_life_shutdown(void) {
     glDeleteVertexArrays(2, vaos);
     glDeleteBuffers(1, &F.flies);
     memset(&F, 0, sizeof F);
+}
+
+void glr_life_draw_seeds(const LookScene *look) {
+    if ((look->tricks_off & LOOK_SEEDS) || look->rain->rate_mm_h > 0 || snow_lies(look->snow)) {
+        return; /* wet ones do not fly */
+    }
+    glBindVertexArray(F.empty_vao);
+    glr_program_use(PROGRAM_SEEDS, PASS_PICTURE);
+    glDrawArrays(GL_TRIANGLES, 0, SEEDS * VERTICES_PER_LETTER);
 }

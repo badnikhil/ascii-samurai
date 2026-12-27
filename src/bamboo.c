@@ -5,6 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "bamboo_fall.h"
 #include "fnv.h"
 #include "hash.h"
 #include "noise.h"
@@ -45,7 +46,7 @@ static float edge_at(const Biomes *map, Vec2 at_m);
 static ColliderId make_solid(const BambooCulm *culm, Colliders *colliders);
 static void add_culm(const Planting *planting, Vec2 at_m, float edge, uint32_t bits);
 static void add_shoot(const Planting *planting, Vec2 at_m, uint32_t bits);
-static void add(const Planting *planting, const BambooCulm *culm);
+static void append(Bamboo *bamboo, const BambooCulm *culm);
 static void drop_leaves(Bamboo *bamboo, const BambooCulm *culm);
 static void set_moving(Bamboo *bamboo, int32_t culm, Vec2 rest);
 static void find_neighbours(Bamboo *bamboo);
@@ -72,8 +73,41 @@ bool bamboo_plant(Bamboo *bamboo, MappedLand land, Colliders *colliders, uint32_
         plant_tile(&planting, tile % bamboo->tiles_x, tile / bamboo->tiles_x);
     }
     bamboo->first[bamboo->tiles_x * bamboo->tiles_y] = bamboo->count;
+    bamboo_settle(bamboo);
+    return true;
+}
+
+void bamboo_settle(Bamboo *bamboo) {
     find_neighbours(bamboo);
     bamboo->planted_hash = planted_hash_of(bamboo);
+}
+
+/* Behind the others of its tile: all that come later in memory move on by one. */
+bool bamboo_add(Bamboo *bamboo, const BambooCulm *culm, Vec2 rest, Colliders *colliders) {
+    const int32_t x = floor_to_i32(culm->x_m / BAMBOO_TILE_M);
+    const int32_t y = floor_to_i32(culm->y_m / BAMBOO_TILE_M);
+    const int32_t count = bamboo->count, tiles = bamboo->tiles_x * bamboo->tiles_y;
+    if (count == BAMBOO_MAX || x < 0 || y < 0 || x >= bamboo->tiles_x || y >= bamboo->tiles_y) {
+        return false;
+    }
+    const int32_t tile = x + y * bamboo->tiles_x, to = bamboo->first[tile + 1];
+    float *const FIELDS[] = { bamboo->lean_x, bamboo->lean_y, bamboo->rate_x,
+                              bamboo->rate_y, bamboo->rest_x, bamboo->rest_y,
+                              bamboo->spring, bamboo->push,   bamboo->mobility };
+    append(bamboo, culm);
+    set_moving(bamboo, count, rest);
+    BambooCulm last = bamboo->culms[count];
+    last.collider = make_solid(culm, colliders);
+    memmove(&bamboo->culms[to + 1], &bamboo->culms[to], (size_t)(count - to) * sizeof last);
+    bamboo->culms[to] = last;
+    for (size_t i = 0; i < sizeof FIELDS / sizeof FIELDS[0]; i++) {
+        const float value = FIELDS[i][count];
+        memmove(&FIELDS[i][to + 1], &FIELDS[i][to], (size_t)(count - to) * sizeof value);
+        FIELDS[i][to] = value;
+    }
+    for (int32_t i = tile + 1; i <= tiles; i++) {
+        bamboo->first[i]++;
+    }
     return true;
 }
 
@@ -183,14 +217,14 @@ static void add_culm(const Planting *planting, Vec2 at_m, float edge, uint32_t b
     culm.leaf_from = lerpf(0.50f, 0.16f, edge) + 0.10f * part_of(bits, 7);
     culm.ground_m = terrain_height(planting->land.terrain, at_m.x, at_m.y);
     culm.collider = make_solid(&culm, planting->colliders);
-    add(planting, &culm);
+    append(planting->bamboo, &culm);
 }
 
 /* up to the middle of its leaves */
 static ColliderId make_solid(const BambooCulm *culm, Colliders *colliders) {
     const Shape shape = shape_post((Vec3){ culm->x_m, culm->y_m, culm->ground_m - culm->radius_m },
                                    culm->radius_m, culm->height_m * (culm->leaf_from + 1) / 2);
-    return colliders_add(colliders, &shape, &SURFACE_WOOD);
+    return colliders_add(colliders, &shape, &SURFACE_BAMBOO);
 }
 
 /* as thick as it will be when it is grown; it stands there from bamboo_set_day on */
@@ -201,11 +235,10 @@ static void add_shoot(const Planting *planting, Vec2 at_m, uint32_t bits) {
     shoot.leaf_from = 1;
     shoot.ground_m = terrain_height(planting->land.terrain, at_m.x, at_m.y);
     shoot.collider = COLLIDER_NONE;
-    add(planting, &shoot);
+    append(planting->bamboo, &shoot);
 }
 
-static void add(const Planting *planting, const BambooCulm *culm) {
-    Bamboo *bamboo = planting->bamboo;
+static void append(Bamboo *bamboo, const BambooCulm *culm) {
     if (bamboo->count == BAMBOO_MAX) {
         return;
     }
@@ -288,7 +321,7 @@ void bamboo_set_day(Bamboo *bamboo, Colliders *colliders, int32_t day_of_year) {
     bamboo->shoots_stand = stand;
     for (int32_t i = 0; i < bamboo->count; i++) {
         BambooCulm *culm = &bamboo->culms[i];
-        if (!bamboo_is_shoot(culm) || culm->height_m < SHOOT_SOLID_M) {
+        if (!bamboo_is_shoot(culm) || culm->height_m < SHOOT_SOLID_M || culm->cut_m > 0) {
             continue;
         }
         if (stand) {
@@ -325,6 +358,8 @@ static uint32_t planted_hash_of(const Bamboo *bamboo) {
 uint32_t bamboo_hash(const Bamboo *bamboo) {
     const size_t size = (size_t)bamboo->count * sizeof(float);
     uint32_t hash = fnv1a_bytes(bamboo->planted_hash, &bamboo->knocked, sizeof bamboo->knocked);
+    hash = fnv1a_bytes(hash, &bamboo->cuts_hash, sizeof bamboo->cuts_hash);
+    hash = bamboo_parts_hash(bamboo, hash);
     if (bamboo->count > 0) {
         hash = fnv1a_bytes(hash, bamboo->lean_x, size);
         hash = fnv1a_bytes(hash, bamboo->lean_y, size);

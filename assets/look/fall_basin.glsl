@@ -34,7 +34,7 @@ void main() {
     float bent = rough_at(place + vec2(0.11, -0.07) * t, 9.0), phase = r / 0.52 + 2.2 * bent - 1.7 * t;
     float set_ = rough_at(vec2(floor(phase) * 0.77, turn * 0.8), 5.0), crest = pow(0.5 + 0.5 * sin(6.2831853 * phase), 3.0) * smoothstep(0.25, 0.65, set_);
     crest *= exp(-0.24 * r) * smoothstep(0.3, 1.2, r);
-    crest = max(crest, ring_round_her(vPos.xy, vPos.z));
+    crest = max(crest, wave_front(vPos.xy));
     // it breaks on her and runs apart behind her, or she would seem to stand on it: her hem hangs as high as shallow water
     vec2 off_her = vPos.xy - her.xy, runs = normalize(uFall.xy + 0.35 * normalize(off + 1e-3));
     float below = dot(off_her, runs), aside = abs(dot(off_her, vec2(-runs.y, runs.x))), wades = her.w * step(her.z, vPos.z - 0.05);

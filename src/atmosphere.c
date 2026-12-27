@@ -152,18 +152,27 @@ void atmosphere_step(Atmosphere *air, double calendar_day, float dt_s) {
 
 void atmosphere_hold(Atmosphere *air, Regime regime) {
     air->is_held = true;
+    air->holds_cold = false;
     air->held_rain_mm_h = 0;
     enter_hour(air, air->hour, regime);
 }
 
 void atmosphere_hold_rain(Atmosphere *air, float rate_mm_h) {
     air->is_held = true;
+    air->holds_cold = false;
     air->held_rain_mm_h = rate_mm_h;
     enter_hour(air, air->hour, regime_with_rain(rate_mm_h));
 }
 
+void atmosphere_hold_snow(Atmosphere *air, float rate_mm_h, float temp_c) {
+    atmosphere_hold_rain(air, rate_mm_h);
+    air->holds_cold = true;
+    air->held_c = temp_c;
+}
+
 void atmosphere_release(Atmosphere *air) {
     air->is_held = false;
+    air->holds_cold = false;
     air->held_rain_mm_h = 0;
     enter_hour(air, air->hour, regime_of_hour(&air->config, air->hour));
 }
@@ -421,7 +430,7 @@ static Vec2 wind_from(float from_deg, float speed_mps) {
 static void work_out(Atmosphere *air) {
     const float mean_c = climate_on(1 + air->calendar_day).temp_c + air->warmer_c;
     const float swing_c = lerpf(SWING_CLEAR_C, SWING_COVERED_C, air->cloud_cover);
-    air->temp_c = mean_c + swing_c * day_swing(air->calendar_day);
+    air->temp_c = air->holds_cold ? air->held_c : mean_c + swing_c * day_swing(air->calendar_day);
     const float vapour_hpa = air->humidity_at_mean * humidity_saturation_hpa(mean_c);
     air->dew_point_c = fminf(humidity_dew_point_c(vapour_hpa), air->temp_c);
     air->visibility_m = visibility_in(air->rain_rate_mm_h);

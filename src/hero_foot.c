@@ -3,6 +3,7 @@
 #include "hero_mesh.h"
 #include "hero_shape.h"
 
+#define LIES_BELOW 0.6f /* the height of a unit along her back */
 #define FOOT_COLS 12
 #define FOOT_ROWS 14
 #define SOLE_COLS 8
@@ -52,6 +53,10 @@ static const Vec3 THONG[4] = {
     { 0.045f, 0.034f, 0.0160f },
 };
 
+/* the parts of a foot; `in`: 1 or -1, the side of the big toe */
+static void cut_sock(float in);
+static void cut_sole(float in);
+static void cut_thong(float in);
 static void cut_foot(const Vec3 *middles, const Vec2 *halves, int32_t rows, int32_t cols,
                      const FormCut *cut);
 static void share_with_toes(int32_t cols, int32_t rows, const Vec3 *middles);
@@ -61,8 +66,13 @@ static void cut_leg(float from_m, float to_m, float more_m, int32_t rows, uint8_
 void hero_foot_cut(int32_t side) {
     const float in = -side_sign(side); /* the big toe is there */
     cut_leg(LEG[0][0], 0.115f, 0, LEG_ROWS, STUFF_LEGGINGS);
-    cut_leg(SHAFT_TOP_M, 0.050f, 0.003f, SHAFT_ROWS, STUFF_SHIRT);
+    cut_leg(SHAFT_TOP_M, 0.050f, 0.003f, SHAFT_ROWS, STUFF_TABI);
+    cut_sock(in);
+    cut_sole(in);
+    cut_thong(in);
+}
 
+static void cut_sock(float in) {
     Vec3 middles[FOOT_ROWS];
     Vec2 halves[FOOT_ROWS];
     for (int32_t row = 0; row < FOOT_ROWS; row++) {
@@ -74,9 +84,13 @@ void hero_foot_cut(int32_t side) {
         halves[row] = (Vec2){ m[0], m[1] };
     }
     cut_foot(middles, halves, FOOT_ROWS, FOOT_COLS,
-             &(FormCut){ FOOT_COLS, FOOT_ROWS, true, STUFF_SHIRT });
+             &(FormCut){ FOOT_COLS, FOOT_ROWS, true, STUFF_TABI });
     share_with_toes(FOOT_COLS, FOOT_ROWS, middles);
+}
 
+static void cut_sole(float in) {
+    Vec3 middles[SOLE_ROWS];
+    Vec2 halves[SOLE_ROWS];
     for (int32_t row = 0; row < SOLE_ROWS; row++) {
         const float t = 0.5f - 0.5f * cosf(PI_F * (float)row / (SOLE_ROWS - 1));
         const float ahead_m = lerpf(SOLE[0][0], SOLE[SHAPE_COUNT(SOLE) - 1][0], t);
@@ -88,7 +102,11 @@ void hero_foot_cut(int32_t side) {
     cut_foot(middles, halves, SOLE_ROWS, SOLE_COLS,
              &(FormCut){ SOLE_COLS, SOLE_ROWS, true, STUFF_SHOE });
     share_with_toes(SOLE_COLS, SOLE_ROWS, middles);
+}
 
+static void cut_thong(float in) {
+    Vec3 middles[THONG_ROWS];
+    Vec2 halves[THONG_ROWS];
     for (int32_t strap = 0; strap < 2; strap++) {
         for (int32_t row = 0; row < THONG_ROWS; row++) {
             middles[row] = shape_way(THONG, 4, (float)row / (THONG_ROWS - 1));
@@ -164,7 +182,12 @@ void hero_foot_put(FormFitting *fit, int32_t side, const BodyPose *pose) {
     /* the toes alone may point straight down for a moment as she pushes off */
     const Vec3 ahead = vec3_add(vec3_add(way, vec3_scale(toes, 0.5f)),
                                 vec3_scale(pose->axes[TURNS_WITH_PELVIS].fwd, 0.2f));
-    const Vec3 left = { -ahead.y, ahead.x, 0 };
+    Vec3 left = { -ahead.y, ahead.x, 0 };
+    const BodyAxes *hips = &pose->axes[TURNS_WITH_PELVIS];
+    /* they trail behind a swimmer, who lies: not behind one who sits on her heels */
+    if (hips->up.z < LIES_BELOW && vec3_dot(left, hips->left) < 0) {
+        left = vec3_scale(left, -1);
+    }
     const FormFrame thigh = { hip,
                               axes_on_bone(vec3_sub(hip, knee), left),
                               { 0, 0, HIP_HEIGHT_M } };

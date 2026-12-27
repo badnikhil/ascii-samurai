@@ -3,6 +3,7 @@
 #include <math.h>
 
 #include "ground_look.h"
+#include "ground_sea.h"
 
 #define MAP_RIVER_SIDE_M 100 /* the map draws streams that drain a square of this side, 1 ha */
 #define MAP_RIVER_LIFT_ROWS 2.0f

@@ -32,6 +32,8 @@ bool stones_add(Stones *s, Bodies *bodies, Vec3 from, Vec3 vel_mps);
  * the time the throw was charged, plus the thrower's own velocity. The hand is just outside the
  * thrower's body, or nearer when a collider is in the way. */
 void stones_throw(Stones *s, const StoneThrow *how, Bodies *bodies, const Colliders *colliders);
+/* the same for a stone of another size */
+bool stones_add_as(Stones *s, Bodies *bodies, const BodySpawn *size, Vec3 vel_mps);
 uint32_t stones_hash(const Stones *s); /* which bodies they are, not the bodies */
 
 void stones_draw_topdown(const Stones *s, const Bodies *bodies, const ViewFrame *frame,

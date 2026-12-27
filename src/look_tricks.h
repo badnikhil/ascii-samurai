@@ -19,7 +19,31 @@
     TRICK(BLOW, "blow")       /* the arc of her blade and where it met things */    \
     TRICK(TOE, "toe")         /* dim signs sink into black, bright ones stay */    \
     TRICK(CLOUDS, "clouds")   /* their shadows on the land */                      \
-    TRICK(AIR, "air")         /* damp air shines round a lamp */
+    TRICK(AIR, "air")         /* damp air shines round a lamp */                   \
+    TRICK(TREES, "trees")     /* and their shadows */                              \
+    TRICK(SKY, "sky")         /* clouds, sun, moon and stars; off: the plain colours */ \
+    TRICK(SNOW, "snow")       /* what falls and lies in the cold */                \
+    TRICK(RAYS, "rays")       /* what water and wet ground throw back */           \
+    TRICK(RINGS, "rings")     /* waves on the water from whatever touches it */    \
+    TRICK(CATCH, "catch")     /* the koi in her hand, drops, water over the hand */ \
+    TRICK(DEER, "deer")       /* the herd */                                       \
+    TRICK(GRADE, "grade")     /* the colours of the hour over the whole picture */ \
+    TRICK(SKYSHADE, "skyshade") /* dark under eaves and between houses */          \
+    TRICK(THROUGH, "through") /* she is seen through what hides her */             \
+    TRICK(REEDS, "reeds")     /* along still water */                          \
+    TRICK(LEAVES, "leaves")   /* that fall and lie */                          \
+    TRICK(SOFT, "soft")       /* shadows softer the farther off the thing is that throws them */ \
+    TRICK(SKIM, "skim")       /* the drops that a skipped stone throws up */                          \
+    TRICK(CUT, "cut")         /* the house she is in is laid open */                              \
+    TRICK(WET, "wet")         /* people and things in the rain and out of the water */            \
+    TRICK(BACKLIT, "backlit") /* light through leaves, blades, straw and silk */                  \
+    TRICK(CORNERS, "corners") /* dark where things meet, under eaves and brims */                 \
+    TRICK(LENS, "lens")       /* what is nearer or farther than she is goes out of focus */       \
+    TRICK(MOTION, "motion")   /* what is fast draws a streak */                                   \
+    TRICK(MIST, "mist")       /* in damp calm air: over water, in hollows, round lamps */         \
+    TRICK(FIRE, "fire")       /* flames, embers, smoke, and the sparks of a blade */ \
+    TRICK(BOUNCE, "bounce")   /* what is lit lights what is near it */                            \
+    TRICK(SKYLIGHT, "skylight") /* each place gets the colours of the sky that it sees */
 
 /* how much of the 3D picture a card has to do; auto: light on a slow one */
 typedef enum { DETAIL_AUTO, DETAIL_FULL, DETAIL_LIGHT } LookDetail;
@@ -31,12 +55,12 @@ enum {
         LOOK_TRICK_COUNT
 };
 enum {
-#define TRICK(id, name) LOOK_##id = 1 << LOOK_TRICK_BIT_##id,
+#define TRICK(id, name) LOOK_##id = INT64_C(1) << LOOK_TRICK_BIT_##id,
     LOOK_TRICKS(TRICK)
 #undef TRICK
 };
 
 /* "shadow,rim" -> bits; false when a name is none of them */
-bool look_tricks_parse(const char *names, uint32_t *out_bits);
+bool look_tricks_parse(const char *names, uint64_t *out_bits);
 const char *look_trick_name(int32_t index);
 #endif

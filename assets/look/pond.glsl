@@ -13,9 +13,6 @@ in vec3 vPos;
 out vec4 outColour;
 const vec2 CELL_M = vec2(0.066, 0.118);
 
-float swell(vec2 at, float t) { // 0..1, slow: a breath on a garden pond
-    return 0.5 + 0.20 * sin(dot(at, vec2(2.1, 3.7)) - t * 0.9) + 0.17 * sin(dot(at, vec2(-3.3, 5.1)) - t * 1.3) + 0.13 * sin(dot(at, vec2(6.7, 2.3)) - t * 1.7);
-}
 void main() {
     float shore = pond_at(vPos.xy), night = 1.0 - direct.w;
     bool is_puddle = shore > 1.05;
@@ -27,9 +24,8 @@ void main() {
     vec3 way = normalize(vec3(centre, vPos.z) - eye.xyz), from = vec3(way.xy, -way.z); // what it mirrors comes from there
     float wave = swell(centre + mod(origin.xy, 1024.0), screen.w);
 
-    vec3 heaven = sky_colour(from);
-    heaven = mix(heaven / max(luminance(heaven), 1e-3), vec3(0.62, 1.12, 0.98), is_puddle ? 0.15 : 0.78); // the water's own green in it
-    heaven *= mix(0.016, 0.052, direct.w); // a mirror so steep gives little back
+    Heaven sky_ = sky_shown(from, 0.007 * swell_slope(centre + mod(origin.xy, 1024.0), screen.w));
+    vec3 heaven = sky_in_water(sky_, vec3(0.30, 1.16, 1.12), vec3(is_puddle ? 0.10 : 0.45, mix(0.012, 0.030, direct.w), 1.0));
     // the bank on the far side: the way the light came, was there grass in it?
     float bank = 0.0;
     vec2 to = from.xy / length(from.xy);
@@ -40,17 +36,18 @@ void main() {
         bank = max(bank, step(1.02, pond_at(there)) * step(0.2, tuft.r) * smoothstep(-0.05, 0.12, tuft.g * 2.55 - far * from.z / length(from.xy)));
     }
     vec3 mirror = mix(heaven, vec3(0.012, 0.045, 0.022) * (0.4 + 0.9 * luminance(lit_rgb.rgb)), bank * 0.85);
+    float net = is_puddle ? 1.0 : nets(centre, 0.4); // one for each sign: the net of light is in them, hardly in the water between
     float depth = 1.0 - smoothstep(0.35, 1.0, shore); // it is dark in the middle
-    vec3 deep = vec3(0.0022, 0.0085, 0.0095) * mix(0.6, 1.5, direct.w) * mix(1.5, 0.75, depth);
+    vec3 deep = vec3(0.0010, 0.0105, 0.0125) * mix(0.6, 1.5, direct.w) * mix(1.5, 0.75, depth);
     vec3 streak = is_puddle ? lamps_mirrored(vec3(centre, vPos.z), 1.0) : vec3(0.0);
     vec3 lamp = lamp_seen(lamp_on_land(vec3(centre, vPos.z)).x) + fly_lit(vec3(centre, vPos.z));
-    vec3 body = deep + mirror * 0.09 + lamp * 0.0035;
+    vec3 body = deep * mix(1.0, net, 0.2) + mirror * mirror_of(sky_) + lamp * 0.0035;
 
     // every cell has its sign and keeps it; the swell runs through them as light
     int glyph = int[](94, 13, 94, 29, 94, 14, 13, 94)[seed & 7u]; // ~ - ~ = ~ . - ~
     if (bank > 0.5) glyph = int[](92, 7, 1, 92)[seed & 3u];      // | ' ! |
     float light = 0.20 + mix(0.55, 1.5 * wave * wave, direct.w) * (0.6 + 0.8 * unit(hash_u(seed ^ 3u)));
-    vec3 sign_ = (deep * 1.6 + mirror) * light + lamp * 0.022 * wave;
+    vec3 sign_ = (deep * 3.0 * net * net + mirror) * light + lamp * 0.022 * wave;
     float crest = smoothstep(0.80, 0.93, wave + 0.10 * unit(more)) * (1.0 - bank);
     sign_ += heaven * 2.6 * crest;
     if (is_puddle) { // the sky lies in it: a closed blue, and signs where the swell turns them to the light
@@ -65,8 +62,10 @@ void main() {
     float bottom = smoothstep(0.80, 0.99, shore) * step(shore, 1.0) * (1.0 - 0.5 * crest);
     float open;
     vec3 mud = vec3(0.115, 0.085, 0.050) * (0.7 + 0.6 * unit(more)) * ((stage_unlit(vec3(centre, vPos.z + WATER_M), vec3(0.0, 0.0, 1.0), open) + lamp) * 0.55 + 0.06);
+    mud *= net;
     if (unit(hash_u(more)) < bottom * 0.8) { glyph = int[](79, 14, 79, 26)[more & 3u]; sign_ = mix(sign_, mud * 1.5, bottom); } // o . o :
     body = mix(body, mud * 0.16, bottom * 0.7);
+    sign_ = max(sign_, 1.8 * body); // it can be read on any water
 
     // stars stand still in the picture, as far things do; the swell puts them out and lights them again
     const float SKY_CELLS = 40.0; // to a way as long as the eye is high

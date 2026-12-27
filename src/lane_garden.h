@@ -3,6 +3,7 @@
  * open ground between them. Places as in lane_set.h. */
 #ifndef LANE_GARDEN_H
 #define LANE_GARDEN_H
+#include "garden_stones.h" /* scene_duel.c lays them too */
 #include "look_set.h"
 
 #define LANE_FENCE_M 1.0f /* so high */
@@ -22,8 +23,4 @@ typedef struct { /* a field stone at the pond, low enough to step on */
 } ShoreStone;
 int32_t lane_shore(ShoreStone stones[LANE_SHORE_MAX]); /* how many there are */
 void lane_garden_build(LookSet *set);
-/* one of them, for any set: a flat field stone, and a broken one (x, y, half its breadth, height)
- */
-void garden_flat_stone(LookSet *set, Vec3 foot, Vec3 size, int32_t seed);
-void garden_boulder(LookSet *set, Vec4 at_size, int32_t seed);
 #endif

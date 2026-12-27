@@ -3,7 +3,7 @@
 #include "check.h"
 
 #include "clock.h"
-#include "hero_sword_hold.h"
+#include "hero_sword_place.h"
 #include "rng.h"
 #include "rotation.h"
 #include "sim.h"

@@ -59,7 +59,7 @@ bool take(Studio *studio, Change change, uint8_t *out_px) {
                             studio->scene.def->dress };
     look_scene_collect(&studio->look, &from);
     look_blow_collect(&studio->look, &studio->scene.blow, &studio->scene.sim, !change.no_dim);
-    studio->look.tricks_off = change.tricks_off;
+    studio->look.tricks_off = change.tricks_off | (change.no_image ? LOOK_RAYS : 0);
     if (change.all_dark) {
         studio->look.blow.dim = 1;
     }
@@ -95,6 +95,12 @@ bool take(Studio *studio, Change change, uint8_t *out_px) {
     studio->look.fresh_m -= change.fresh_down_m;
     LookWater *water = studio->look.land.water;
     studio->look.land.water = change.no_land ? NULL : water;
+    /* A Radeon keeps the depth of its first picture packed until somebody reads it, a few
+     * millimetres off on large flat ground: a ray in the pond then ends elsewhere. */
+    for (int32_t i = 0; i < 2 && !studio->is_warm; i++) { /* two: the far shadows have every other */
+        glr_draw(&studio->picture);
+    }
+    studio->is_warm = true;
     glr_draw(&studio->picture);
     studio->look.land.water = water;
     studio->look.set.pond = pond;

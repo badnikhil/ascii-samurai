@@ -74,6 +74,7 @@ TEST_F(Lane, fireflies_come_out_on_a_june_evening_round_the_house_and_not_in_it)
 TEST_F(Lane, stone_in_the_pond_stays_in_the_pond) {
     Sim *sim = &fixture->scene.sim;
     const KoiPond *pond = &sim->koi.pond;
+    sim->knocker.is_there = false; /* what it pours makes rings too */
     for (int32_t i = 0; i < 6; i++) {
         const Vec2 way = vec2_rot((Vec2){ 1, 0 }, (float)i);
         const Vec3 hand = { pond->middle_m.x - way.x, pond->middle_m.y - way.y,

@@ -29,9 +29,45 @@ typedef struct { /* what does not change */
     float leaf_from;          /* share of the height where its leaves begin; 1: a young shoot */
     uint32_t seed;
     ColliderId collider; /* COLLIDER_NONE: a shoot she can step over, or one out of season */
+    /* what a blade changed */
+    float cut_m;   /* so high its stump still stands; 0: it is whole */
+    Vec3 cut_face; /* the way square to the cut, upwards */
+    float paid_j;  /* what blades did to the piece that stands, and it still stands */
 } BambooCulm;
 
-typedef struct { /* two culms that struck each other: for the sound */
+#define BAMBOO_PART_STEPS 40
+#define BAMBOO_PART_NODES 8 /* places of a part, evenly from its lower end to its upper one */
+
+/* What was cut off: a chain of weights that bends like the culm it was. bamboo_fall.c moves it. */
+typedef struct {
+    BambooCulm culm; /* as it stood; its cut_m and cut_face are those of the part's lower end */
+    float from, to;  /* shares of the height of that culm */
+    Vec3 top_face;   /* where to < 1: square to the cut there, upwards */
+    Vec2 lean, rate; /* as it was cut */
+    /* Now and a step before, from the foot of the culm: so far from the middle of the world as a
+     * grove is a float knows a place no better than its weight moves it in a short step. */
+    Vec3 at[BAMBOO_PART_NODES], was[BAMBOO_PART_NODES];
+    Vec3 vel[BAMBOO_PART_NODES];
+    Vec3 bent[BAMBOO_PART_NODES]; /* at[i - 1] - 2 at[i] + at[i + 1] when nothing pulls at it */
+    float kg[BAMBOO_PART_NODES], soft[BAMBOO_PART_NODES]; /* m/N against that */
+    float long_m;                                         /* from one place to the next */
+    bool on_stump, is_asleep;
+    int32_t waits_steps; /* it still stands on its stump as if nothing had been */
+    int32_t still_steps;
+    Vec3 still_at[BAMBOO_PART_NODES];    /* where it was when it began to be still */
+    ColliderId steps[BAMBOO_PART_STEPS]; /* what lies on the ground carries her feet */
+    int32_t step_count;
+} BambooPart;
+
+/* So many cut parts at most, on their way down and lying; one more takes the place of the oldest.
+ * It is as many as a minute of steady cutting makes, and each needs the card as much as the living
+ * culm that it was. */
+#define BAMBOO_PARTS 64
+
+typedef enum { BAMBOO_KNOCK, BAMBOO_CUT, BAMBOO_NOTCH, BAMBOO_THUD } BambooBlow;
+
+typedef struct { /* two culms that struck each other, and so on: for the sound */
+    BambooBlow kind;
     Vec3 at_m;
     float speed_mps; /* of the one against the other */
     float radius_m;  /* the mean of the two there */
@@ -62,11 +98,18 @@ typedef struct {
     uint32_t step;
     uint32_t knocked; /* so many so far: the last one is knocks[(knocked - 1) % BAMBOO_KNOCKS] */
     BambooKnock knocks[BAMBOO_KNOCKS];
+    BambooPart parts[BAMBOO_PARTS]; /* the last ones: part n is parts[n % BAMBOO_PARTS] */
+    uint32_t parts_made;
+    uint32_t cuts_hash; /* over all that blades did */
 } Bamboo;
 
 /* Nothing grows where there is no map; the shoots wait for bamboo_set_day. False, with a message,
  * when the memory is not there; then nothing is held. */
 MUST_CHECK bool bamboo_plant(Bamboo *bamboo, MappedLand land, Colliders *colliders, uint32_t seed);
+/* One more culm, whole, for a scene, that hangs over like `rest`; then once bamboo_settle. False
+ * when there is no map or no room. Of the culm all but its collider is given. */
+MUST_CHECK bool bamboo_add(Bamboo *bamboo, const BambooCulm *culm, Vec2 rest, Colliders *colliders);
+void bamboo_settle(Bamboo *bamboo);
 void bamboo_shutdown(Bamboo *bamboo); /* safe on a zeroed one */
 /* The young shoots come in April and are gone in July. */
 void bamboo_set_day(Bamboo *bamboo, Colliders *colliders, int32_t day_of_year);
@@ -96,4 +139,23 @@ static inline float bamboo_radius_m(const BambooCulm *culm, float up_m) {
 static inline float bamboo_aside_m(float height_m, float up_m) {
     return up_m * up_m * up_m / (3 * height_m * height_m);
 }
+static inline int32_t bamboo_parts_count(const Bamboo *bamboo) {
+    return bamboo->parts_made < BAMBOO_PARTS ? (int32_t)bamboo->parts_made : BAMBOO_PARTS;
+}
+static inline void bamboo_note(Bamboo *bamboo, BambooKnock knock) {
+    knock.step = bamboo->step;
+    bamboo->knocks[bamboo->knocked++ % BAMBOO_KNOCKS] = knock;
+}
+static inline Vec3 bamboo_foot(const BambooCulm *culm) {
+    return (Vec3){ culm->x_m, culm->y_m, culm->ground_m };
+}
+static inline Vec3 bamboo_part_at(const BambooPart *part, int32_t node) {
+    return vec3_add(bamboo_foot(&part->culm), part->at[node]);
+}
+/* from its foot: the axis of a culm at the share s of its length, as bamboo.glsl draws it (on_culm)
+ */
+Vec3 bamboo_axis(const BambooCulm *culm, Vec2 lean, float s);
+/* N m^2: how hard it is to bend there; and kg of a metre of it, with leaves */
+float bamboo_stiffness_nm2(const BambooCulm *culm, float s);
+float bamboo_kg_per_m(const BambooCulm *culm, float s);
 #endif

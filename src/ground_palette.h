@@ -69,8 +69,6 @@ typedef struct {
 
 void ground_palette_make(GroundPalette *palette);
 void ground_behind_make(BehindPalette *palette);
-/* the colour of level ground of a material close by, before any light and mark; linear */
-Rgbf ground_paper(GroundMaterial material);
 /* the colour of level ground of that kind on the map, as its cells show it */
 Rgb ground_map_colour(Biome biome);
 #endif

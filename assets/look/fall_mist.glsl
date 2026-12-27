@@ -17,7 +17,7 @@ void main() {
     // haze has no sharp shadows: asked at the corners of a coarse net, four looks each
     vec3 in_map = (to_shadow[1] * vec4(vPos, 1.0)).xyz * 0.5 + 0.5;
     vLit = 0.0;
-    for (int i = 0; i < 4; i++) vLit += 0.25 * textureLod(uShadowFar, vec3(in_map.xy + (vec2(i & 1, i >> 1) - 0.5) * 0.008, in_map.z - 0.0016), 0.0);
+    for (int i = 0; i < 4; i++) vLit += 0.25 * textureLod(uShadowFar, vec3(in_map.xy + (vec2(i & 1, i >> 1) - 0.5) * 0.64 * length(vec3(to_shadow[1][0].x, to_shadow[1][1].x, to_shadow[1][2].x)), in_map.z - 0.0016), 0.0);
     // it thins out towards the walls of the basin (as waterfall_before_face_m), or its sheets would end in lines there
     vec2 off = vPos.xy - uLip.xy, local = vec2(dot(off, uFall.xy), abs(dot(off, vec2(-uFall.y, uFall.x))));
     float back = max(6.3 - local.x, 0.0) / 6.3, beside = local.y / 7.0;
@@ -32,6 +32,7 @@ uniform vec3 uLip;
 uniform vec4 uFall;
 uniform vec2 uStream;
 out vec4 outColour;
+const float SPRAY_WIDE = 6.0; // of the letters
 // the colours of the bow by the angle from the point opposite the sun, degrees: red at 42.4, violet at 40.6; the second
 // one, the other way round, from 50.4 to 53.6 and much paler; between them it is a little darker
 vec3 bow(float angle) {
@@ -67,6 +68,9 @@ void main() {
     colours = mix(vec3(luminance(colours)) * vec3(0.8, 0.95, 1.1), colours, lit_rgb.w); // by the moon it is white
     sprayed *= mix(0.8, 1.0, smoothstep(0.3, 2.5, z));
     seen += colours * sprayed * lit * to_light.w * luminance(lit_rgb.rgb) * mix(0.09, 0.32, lit_rgb.w);
+    // the sheets lie one behind the other: all of them show their signs in the same cells
+    vec2 px = gl_FragCoord.xy, cell = letter_cell(SPRAY_WIDE);
+    seen *= mix(0.6, 2.2, letter_ink(1.5 * letter_level(seen), LETTERS_MIST, px - cell_middle(px, cell), cell));
     outColour = vec4(seen, haze);
     outColour.rgb *= world_left();
 }

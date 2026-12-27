@@ -2,6 +2,8 @@
 
 #include <math.h>
 
+#include "ground_sea.h"
+
 /* How much of a thing's colour comes through the water, red, green and blue: at once behind the
  * surface, and by what that shrinks with every metre below it. The rest is the water's own colour.
  * By eye; real water is clearer, but then nobody would see that she is in it. */

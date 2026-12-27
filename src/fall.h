@@ -20,6 +20,10 @@ typedef struct { /* two joints are never nearer or farther than this */
 } FallRope;
 
 typedef struct {
+    /* Where he began to fall, over the ground: the joints below are counted from there. Friction
+     * moves them by 6 um in a step, and 400 m from the corner of the land a float knows no such
+     * way: there nothing held him, and he slid until he was stopped. */
+    Vec2 origin;
     Vec3 at[JOINT_COUNT], was[JOINT_COUNT]; /* now and FALL_DT_S before */
     FallRope rope[FALL_ROPES_MAX];
     int32_t rope_count;
@@ -36,6 +40,9 @@ typedef struct {
      * that hangs there; 0: nothing did */
     float hit_mps;
     Vec3 hit;
+    /* thrown through the air: until his trunk meets the ground, and so long since then */
+    bool is_thrown, flies;
+    float landed_s;
     bool rests;
 } Fall;
 
@@ -43,6 +50,17 @@ typedef struct {
  * seed says which leg gives first and to which side he turns: three men, three seeds. */
 void fall_begin(Fall *fall, const Skeleton *now, Vec3 push_mps, const BodyBuild *build,
                 uint32_t seed);
+/* After fall_begin, for whoever was in the middle of a movement: each joint goes on with its own
+ * speed as well, and feet that stand stay. */
+void fall_keeps_speed(Fall *fall, const Vec3 mps[JOINT_COUNT]);
+/* Hurled: all of him goes with mps and turns with radps (by the right hand) about his middle. He
+ * flies, reaches for the ground, comes down, slides and rolls on until that is used up. */
+void fall_throw(Fall *fall, const Skeleton *now, Vec3 mps, Vec3 radps, const BodyBuild *build,
+                uint32_t seed);
+/* The same body with its strength back: its joints make for `to`, none faster than most_mps, as far
+ * as bones, joints and the ground let them. Begin it with fall_begin from how he lies. */
+void fall_lead(Fall *fall, const Vec3 to[JOINT_COUNT], float most_mps, Skeleton *body,
+               float ground_m, float dt_s);
 /* one step of the caller's: moves `body`, its joints now become its prev */
 void fall_step(Fall *fall, Skeleton *body, float ground_m, float dt_s);
 #endif

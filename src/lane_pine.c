@@ -1,10 +1,10 @@
 #include "lane_pine.h"
 
 #include <math.h>
-#include <stdlib.h>
 #include <string.h>
 
 #include "hash.h"
+#include "ink_plan.h"
 #include "look_set.h"
 
 #define ROUND 16
@@ -18,28 +18,16 @@
 #define CLOUD_DEEP 0.62f    /* its measure away from the eye against its breadth */
 #define DARK_HALF_M 0.14f   /* the ragged dark behind a spray */
 #define BARK_BEFORE_M 0.08f /* the bark, before its wood: boughs begin inside the trunk */
-/* of the plan of what is taken: as fine as a stroke, or two cross unseen */
-#define PICTURE_CELL_M 0.005f
-#define PICTURE_CELLS 1000
-#define MIDDLE_UP_M 2.2f /* of the tree: there is the middle of the plan */
-#define SPRAY_ROWS 8     /* of a cloud, to each side of its middle */
+#define MIDDLE_UP_M 2.2f    /* of the tree: there is the middle of the plan */
+#define SPRAY_ROWS 8        /* of a cloud, to each side of its middle */
 #define SPRAY_COLS 10
 #define SPOTS_MAX ((2 * SPRAY_ROWS + 1) * (2 * SPRAY_COLS + 1))
-#define TAKEN INT16_MAX
-#define NOTHING INT16_MIN
 
 typedef struct {
     SolidMesh *mesh;
     Vec3 foot, eye, right, up;
-    /* The picture that the camera has of the tree: how near to it the wood is, in millimetres, or
-     * TAKEN by a letter or by a cloud before the ones to come. */
-    int16_t (*nearest)[PICTURE_CELLS];
+    InkPlan plan; /* of the picture that the camera has of the tree */
 } Pine;
-
-typedef struct { /* a stroke of ink in the picture: its middle, half its length, its half breadth */
-    Vec2 at, half_way;
-    float thick;
-} Ink;
 
 typedef struct {
     char letter;
@@ -61,6 +49,32 @@ typedef struct {
     uint32_t seed;
 } CloudSpot;
 
+/* the tree, from its foot: its trunk, a bough, the clouds of needles */
+static const Vec3 TRUNK[TRUNK_ROWS] = { { 0.45f, 0.15f, 3.45f },  { 0.10f, 0.10f, 2.75f },
+                                        { -0.45f, 0.05f, 2.05f }, { -0.50f, 0.0f, 1.45f },
+                                        { -0.10f, 0.0f, 0.80f },  { 0.05f, 0.0f, 0.35f },
+                                        { 0, 0, -0.05f } };
+static const float THICK_M[TRUNK_ROWS] = { 0.04f, 0.075f, 0.10f, 0.12f, 0.14f, 0.17f, 0.25f };
+static const float BOUGH_M[BOUGH_ROWS] = { 0.02f, 0.035f, 0.05f };
+static const struct {
+    Vec3 at;
+    Vec2 half_m;
+    int32_t from; /* the place on the trunk where its bough begins */
+} PADS[CLOUDS] = {
+    /* from the nearest to the eye to the farthest */
+    { { 0.50f, 0.15f, 3.60f }, { 0.75f, 0.30f }, 0 },
+    { { -1.25f, -0.10f, 2.45f }, { 0.85f, 0.26f }, 2 },
+    { { -1.15f, -0.95f, 1.75f }, { 0.65f, 0.20f }, 3 },
+    { { -0.35f, 0.40f, 3.15f }, { 0.70f, 0.24f }, 1 },
+    { { 0.55f, -0.65f, 2.40f }, { 0.70f, 0.22f }, 2 },
+    { { 1.15f, -0.15f, 2.95f }, { 0.75f, 0.24f }, 1 },
+    { { -1.55f, 0.65f, 1.95f }, { 0.65f, 0.20f }, 3 },
+    { { 0.75f, 0.85f, 2.55f }, { 0.75f, 0.22f }, 1 },
+    { { 1.35f, 0.25f, 1.95f }, { 0.60f, 0.18f }, 2 },
+};
+
+static void place_wood(Vec3 foot_m, Vec3 trunk[TRUNK_ROWS], Vec3 boughs[CLOUDS][BOUGH_ROWS]);
+static void add_cloud_dark(Pine *pine, const Cloud *cloud);
 static void add_wood(Pine *pine, const Vec3 *along, const float *thick_m, int32_t rows,
                      uint32_t seed);
 static void take_wood(Pine *pine, Vec3 from, Vec3 to, float thick);
@@ -78,10 +92,6 @@ static void add_dark(Pine *pine, const CloudSpot *spot, uint32_t seed);
 static void add_sign(Pine *pine, const Sign *sign);
 static void put_letter(Pine *pine, const Sign *sign, float half_wide_m);
 static Ink ink_of(const Pine *pine, const Sign *sign);
-static bool is_free(const Pine *pine, const Ink *ink, float near_m);
-static void take(Pine *pine, const Ink *ink, float near_m, int16_t mark);
-static bool covers(const Ink *ink, int32_t ix, int32_t iy);
-static void cells_of(const Ink *ink, int32_t out_low[2], int32_t out_high[2]);
 static Vec2 in_picture(const Pine *pine, Vec3 pos);
 static float nearness(const Pine *pine, Vec3 pos);
 
@@ -89,50 +99,18 @@ static float nearness(const Pine *pine, Vec3 pos);
  * its place in the picture first; what stands behind goes where there is still room for a whole
  * letter. */
 void pine_grow(SolidMesh *mesh, Vec3 foot_m) {
-    static const Vec3 TRUNK[TRUNK_ROWS] = { { 0.45f, 0.15f, 3.45f },  { 0.10f, 0.10f, 2.75f },
-                                            { -0.45f, 0.05f, 2.05f }, { -0.50f, 0.0f, 1.45f },
-                                            { -0.10f, 0.0f, 0.80f },  { 0.05f, 0.0f, 0.35f },
-                                            { 0, 0, -0.05f } };
-    static const float THICK_M[TRUNK_ROWS] = { 0.04f, 0.075f, 0.10f, 0.12f, 0.14f, 0.17f, 0.25f };
-    static const float BOUGH_M[BOUGH_ROWS] = { 0.02f, 0.035f, 0.05f };
-    static const struct {
-        Vec3 at;
-        Vec2 half_m;
-        int32_t from; /* the place on the trunk where its bough begins */
-    } PADS[CLOUDS] = {
-        /* from the nearest to the eye to the farthest */
-        { { 0.50f, 0.15f, 3.60f }, { 0.75f, 0.30f }, 0 },
-        { { -1.25f, -0.10f, 2.45f }, { 0.85f, 0.26f }, 2 },
-        { { -1.15f, -0.95f, 1.75f }, { 0.65f, 0.20f }, 3 },
-        { { -0.35f, 0.40f, 3.15f }, { 0.70f, 0.24f }, 1 },
-        { { 0.55f, -0.65f, 2.40f }, { 0.70f, 0.22f }, 2 },
-        { { 1.15f, -0.15f, 2.95f }, { 0.75f, 0.24f }, 1 },
-        { { -1.55f, 0.65f, 1.95f }, { 0.65f, 0.20f }, 3 },
-        { { 0.75f, 0.85f, 2.55f }, { 0.75f, 0.22f }, 1 },
-        { { 1.35f, 0.25f, 1.95f }, { 0.60f, 0.18f }, 2 },
-    };
     Pine pine = { .mesh = mesh, .foot = foot_m };
     pine.eye = look_to_eye();
     pine.right = look_picture_right();
     pine.up = vec3_cross(pine.eye, pine.right);
-    pine.nearest = malloc(PICTURE_CELLS * sizeof *pine.nearest);
-    if (!pine.nearest) {
+    if (!ink_plan_init(&pine.plan)) {
         mesh->left_out++;
         return;
     }
-    for (int32_t i = 0; i < PICTURE_CELLS * PICTURE_CELLS; i++) {
-        pine.nearest[i / PICTURE_CELLS][i % PICTURE_CELLS] = NOTHING;
-    }
     Vec3 trunk[TRUNK_ROWS], boughs[CLOUDS][BOUGH_ROWS];
-    for (int32_t i = 0; i < TRUNK_ROWS; i++) {
-        trunk[i] = vec3_add(foot_m, TRUNK[i]);
-    }
+    place_wood(foot_m, trunk, boughs);
     add_wood(&pine, trunk, THICK_M, TRUNK_ROWS, 700);
     for (int32_t i = 0; i < CLOUDS; i++) {
-        const Vec3 pad = vec3_add(foot_m, PADS[i].at), root = trunk[PADS[i].from];
-        boughs[i][0] = pad;
-        boughs[i][1] = vec3_add(vec3_lerp(pad, root, 0.5f), (Vec3){ 0, 0, -0.1f });
-        boughs[i][2] = root;
         add_wood(&pine, boughs[i], BOUGH_M, BOUGH_ROWS, 720 + (uint32_t)i);
     }
     /* letters hide by their order: the bark, the dark behind the needles, the needles */
@@ -140,20 +118,37 @@ void pine_grow(SolidMesh *mesh, Vec3 foot_m) {
     for (int32_t i = 0; i < CLOUDS; i++) {
         add_bark(&pine, boughs[i], BOUGH_M, BOUGH_ROWS, 720 + (uint32_t)i);
     }
+    Cloud clouds[CLOUDS];
     for (int32_t i = 0; i < CLOUDS; i++) {
-        const Cloud cloud = { boughs[i][0], PADS[i].half_m, 710 + (uint32_t)i };
-        add_cushion(&pine, &cloud);
-        CloudSpot spots[SPOTS_MAX];
-        const int32_t count = cloud_spots(&pine, &cloud, spots);
-        for (int32_t k = 0; k < count; k++) {
-            add_dark(&pine, &spots[k], spots[k].seed);
-        }
+        clouds[i] = (Cloud){ boughs[i][0], PADS[i].half_m, 710 + (uint32_t)i };
+        add_cloud_dark(&pine, &clouds[i]);
     }
     for (int32_t i = 0; i < CLOUDS; i++) {
-        const Cloud cloud = { boughs[i][0], PADS[i].half_m, 710 + (uint32_t)i };
-        add_cloud(&pine, &cloud);
+        add_cloud(&pine, &clouds[i]);
     }
-    free(pine.nearest);
+    ink_plan_shutdown(&pine.plan);
+}
+
+/* each bough from its cloud to the trunk, hanging a little */
+static void place_wood(Vec3 foot_m, Vec3 trunk[TRUNK_ROWS], Vec3 boughs[CLOUDS][BOUGH_ROWS]) {
+    for (int32_t i = 0; i < TRUNK_ROWS; i++) {
+        trunk[i] = vec3_add(foot_m, TRUNK[i]);
+    }
+    for (int32_t i = 0; i < CLOUDS; i++) {
+        const Vec3 pad = vec3_add(foot_m, PADS[i].at), root = trunk[PADS[i].from];
+        boughs[i][0] = pad;
+        boughs[i][1] = vec3_add(vec3_lerp(pad, root, 0.5f), (Vec3){ 0, 0, -0.1f });
+        boughs[i][2] = root;
+    }
+}
+
+static void add_cloud_dark(Pine *pine, const Cloud *cloud) {
+    add_cushion(pine, cloud);
+    CloudSpot spots[SPOTS_MAX];
+    const int32_t count = cloud_spots(pine, cloud, spots);
+    for (int32_t k = 0; k < count; k++) {
+        add_dark(pine, &spots[k], spots[k].seed);
+    }
 }
 
 /* the dark round of the wood; along: from its thin end to its thick one */
@@ -187,7 +182,7 @@ static void take_wood(Pine *pine, Vec3 from, Vec3 to, float thick) {
         const Ink shape = { in_picture(pine, at),
                             { vec3_dot(half_way, pine->right), vec3_dot(half_way, pine->up) },
                             thick };
-        take(pine, &shape, near_m, (int16_t)(1000 * near_m));
+        ink_plan_take(&pine->plan, &shape, near_m, (int16_t)(1000 * near_m));
     }
 }
 
@@ -314,7 +309,7 @@ static void add_cloud(Pine *pine, const Cloud *cloud) {
     }
     for (int32_t i = 0; i < count; i++) {
         const Ink all = { in_picture(pine, spots[i].on), { 0, 0 }, DARK_HALF_M };
-        take(pine, &all, nearness(pine, spots[i].on), TAKEN);
+        ink_plan_take(&pine->plan, &all, nearness(pine, spots[i].on), INK_TAKEN);
     }
 }
 
@@ -416,8 +411,8 @@ static void add_dark(Pine *pine, const CloudSpot *spot, uint32_t seed) {
 static void add_sign(Pine *pine, const Sign *sign) {
     const Ink ink = ink_of(pine, sign);
     const float near_m = nearness(pine, sign->pos);
-    if (is_free(pine, &ink, near_m)) {
-        take(pine, &ink, near_m, TAKEN);
+    if (ink_plan_is_free(&pine->plan, &ink, near_m)) {
+        ink_plan_take(&pine->plan, &ink, near_m, INK_TAKEN);
         put_letter(pine, sign, 0.25f * sign->tall_m);
     }
 }
@@ -465,57 +460,7 @@ static Ink ink_of(const Pine *pine, const Sign *sign) {
     const Vec2 at = in_picture(pine, sign->pos);
     return (Ink){ { at.x, at.y + up * sign->tall_m },
                   vec2_scale((Vec2){ sinf(turn), cosf(turn) }, half_long * sign->tall_m),
-                  fmaxf(thick * sign->tall_m, 0.5f * PICTURE_CELL_M) };
-}
-
-/* nothing there is nearer than near_m */
-static bool is_free(const Pine *pine, const Ink *ink, float near_m) {
-    const int32_t near_mm = (int32_t)(1000 * near_m);
-    int32_t low[2], high[2];
-    cells_of(ink, low, high);
-    for (int32_t iy = low[1]; iy <= high[1]; iy++) {
-        for (int32_t ix = low[0]; ix <= high[0]; ix++) {
-            if (pine->nearest[iy][ix] > near_mm && covers(ink, ix, iy)) {
-                return false;
-            }
-        }
-    }
-    return true;
-}
-
-/* what is nearer keeps its place */
-static void take(Pine *pine, const Ink *ink, float near_m, int16_t mark) {
-    const int32_t near_mm = (int32_t)(1000 * near_m);
-    int32_t low[2], high[2];
-    cells_of(ink, low, high);
-    for (int32_t iy = low[1]; iy <= high[1]; iy++) {
-        for (int32_t ix = low[0]; ix <= high[0]; ix++) {
-            if (pine->nearest[iy][ix] < near_mm && covers(ink, ix, iy)) {
-                pine->nearest[iy][ix] = mark;
-            }
-        }
-    }
-}
-
-static bool covers(const Ink *ink, int32_t ix, int32_t iy) {
-    const float half = 0.5f * PICTURE_CELLS;
-    const Vec2 off = { ((float)ix + 0.5f - half) * PICTURE_CELL_M - ink->at.x,
-                       ((float)iy + 0.5f - half) * PICTURE_CELL_M - ink->at.y };
-    const float square = vec2_dot(ink->half_way, ink->half_way);
-    const float along = square > 0 ? clampf(vec2_dot(off, ink->half_way) / square, -1, 1) : 0;
-    return vec2_len(vec2_sub(off, vec2_scale(ink->half_way, along))) <= ink->thick;
-}
-
-/* the first and the last cell that it can touch, both on the plan */
-static void cells_of(const Ink *ink, int32_t out_low[2], int32_t out_high[2]) {
-    const float middle[2] = { ink->at.x, ink->at.y };
-    const float half[2] = { fabsf(ink->half_way.x) + ink->thick,
-                            fabsf(ink->half_way.y) + ink->thick };
-    for (int32_t i = 0; i < 2; i++) {
-        const float last = PICTURE_CELLS - 1, from = 0.5f * PICTURE_CELLS;
-        out_low[i] = (int32_t)clampf((middle[i] - half[i]) / PICTURE_CELL_M + from, 0, last);
-        out_high[i] = (int32_t)clampf((middle[i] + half[i]) / PICTURE_CELL_M + from, 0, last);
-    }
+                  fmaxf(thick * sign->tall_m, 0.5f * INK_PLAN_CELL_M) };
 }
 
 /* metres to the right and up from the middle of the tree */

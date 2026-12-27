@@ -8,6 +8,7 @@
 
 #include "fireflies.h"
 #include "koi.h"
+#include "koi_catch.h"
 #include "mat4.h"
 #include "vec.h"
 
@@ -31,11 +32,19 @@ typedef enum {             /* the names that breeders give the colours; as in ko
 #define LOOK_FLY_LIGHT_COLS 128 /* the lit square of ground round her, in LOOK_FLY_LIGHT_CELL_M */
 #define LOOK_FLY_LIGHT_CELL_M 0.25f
 
+typedef struct { /* her hand in the water, and what it takes out of it */
+    bool has_fish;
+    LookKoi fish; /* at: from the origin, z too */
+    Vec4 nose;    /* unit: the way it points */
+    Vec4 drops[CATCH_WATER_DROPS]; /* place from the origin; w: size */
+    int32_t drop_count;
+    Vec4 dip; /* the water over her hand: x, y, radius, how much of it; 0: none */
+} LookCatch;
+
 typedef struct {
+    LookCatch taken;
     LookKoi koi[KOI_MAX]; /* the deepest first */
     int32_t koi_count;
-    Vec4 rings[KOI_RINGS]; /* place from the origin, age in seconds, strength */
-    int32_t ring_count;
     Vec4 flies[FIREFLIES_MAX]; /* place from the origin; w: glow 0..1. Only those that glow */
     int32_t fly_count;
     Vec2 light_first_m; /* south-west corner of the lit square, from the origin */

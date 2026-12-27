@@ -18,6 +18,8 @@ typedef struct {   /* a hand, for the picture; the skeleton ends in a line from 
     BodyAxes axes; /* fwd along the fingers, up out of the palm (hero_hand.h) */
     float two;     /* 0 all of it at rest .. 1 index and middle finger out, the others shut */
     float nips;    /* and those two: 0 apart .. 1 on a blade between them */
+    float cups;    /* 0 flat .. 1 as one holds water or a fish */
+    float grips;   /* 1: it is on the hilt instead, wherever that is */
 } SitHand;
 
 typedef struct {
@@ -39,6 +41,9 @@ typedef struct {
     Vec3 off;        /* how it lay between them then, against how it should; dies away */
     Vec3 off_turn;
     SitHand hand[SIDE_COUNT], hand_prev[SIDE_COUNT];
+    float hands_left; /* she gets up: so much they still are as she had them, 1 .. 0 */
+    float hat_off, hat_off_prev; /* 0 on her head .. 1 on the floor at her left */
+    Vec3 hat, hat_prev;          /* where it is on that way: as the middle of the skull under it */
 } HeroSit;
 
 void hero_sit_down(HeroSit *sit, Vec3 at, float heading_rad);
@@ -49,6 +54,10 @@ void hero_sit_step(HeroSit *sit, Skeleton *body, ThrownKatana *katana, float dt_
 void hero_sit_eyes(HeroSit *sit, float open, float in_s);
 void hero_sit_look(HeroSit *sit, float left_rad, float in_s); /* only her head turns */
 void hero_sit_bow(HeroSit *sit, float rad, float in_s);
+/* 0..1: how much her hands are those of `hand` */
+static inline float hero_sit_hands(const HeroSit *sit) {
+    return !sit ? 0 : sit->sits ? 1 : sit->hands_left;
+}
 SitHand hero_sit_hand_at(const HeroSit *sit, int32_t side, float alpha);
 uint32_t hero_sit_hash(const HeroSit *sit);
 #endif

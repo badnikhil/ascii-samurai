@@ -20,13 +20,14 @@ typedef struct {
     Grid hud;
     GlrFrame picture;
     bool gl_open;
+    bool is_warm; /* it has drawn once: see take() */
 } Studio;
 
 /* two pictures; too large for the stack */
 extern uint8_t whole[FB_W * FB_H * 3], other[FB_W * FB_H * 3];
 
 typedef struct { /* what differs from the scene's own picture */
-    uint32_t tricks_off;
+    uint64_t tricks_off;
     bool no_pond, no_lamps, no_image, no_land, no_dim;
     void (*edit)(LookScene *); /* does this to what is drawn */
     float fresh_down_m; /* the level beside her is told so much too low */

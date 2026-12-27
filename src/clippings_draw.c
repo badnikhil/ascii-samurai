@@ -1,5 +1,6 @@
 #include "clippings_draw.h"
 
+#include "clock.h"
 #include "vec.h"
 
 #define MAP_CPM 2.0f      /* below this many cells per metre it is a map, which shows none */

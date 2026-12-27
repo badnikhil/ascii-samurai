@@ -5,6 +5,7 @@
  * world is one row (surface_uniform), by default SURFACE_HARD_SOIL. */
 #ifndef SURFACE_H
 #define SURFACE_H
+#include <stdbool.h>
 #include <stdint.h>
 
 #include "vec.h"
@@ -26,10 +27,17 @@ typedef struct {
 extern const SurfaceProps SURFACE_HARD_SOIL;
 extern const SurfaceProps SURFACE_SHORT_GRASS;
 extern const SurfaceProps SURFACE_WOOD;
+extern const SurfaceProps SURFACE_BAMBOO; /* a hollow culm */
 extern const SurfaceProps SURFACE_STONE;
 
 /* every point of the world is `props`, which must outlive the query */
 SurfaceQuery surface_uniform(const SurfaceProps *props);
+
+/* it can be cut, and for less than solid wood: only its wall is there. A culm that is notched needs
+ * still less. */
+static inline bool surface_is_hollow(const SurfaceProps *of) {
+    return of->cut_j_per_m2 > 0 && of->cut_j_per_m2 < SURFACE_WOOD.cut_j_per_m2;
+}
 
 /* inline: sampled per contact by the body step. x, y finite, metres. */
 static inline uint8_t surface_material_at(const SurfaceQuery *q, float x, float y) {

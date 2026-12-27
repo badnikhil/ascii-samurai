@@ -98,7 +98,6 @@ static const Rgb SPECK_COLOUR = { 176, 186, 214 };
 #define METEOR_MAX_S 0.8f
 #define METEOR_MIN_RAD 0.26f
 #define METEOR_MAX_RAD 0.52f
-#define METEOR_TAIL 0.4f /* of its path, behind the head */
 #define METEOR_MAGNITUDE 1.0f
 #define METEOR_START_LOW_RAD 0.6f /* where it lights up: this high to so high, */
 #define METEOR_START_HIGH_RAD 1.1f
@@ -110,9 +109,6 @@ static const Rgb SPECK_COLOUR = { 176, 186, 214 };
 #define STAR_DEPTH_M 1e9f
 #define BLOCK 256 /* stars worked on at once */
 
-typedef struct { /* rows of the turn from the axes of Stars to x east, y north, z up */
-    float east[3], north[3], up[3];
-} SkyTurn;
 typedef struct { /* of the arrays of Stars; end is not in it */
     int32_t begin, end;
 } StarRange;
@@ -132,11 +128,6 @@ typedef struct { /* the stars of a block that stand on the screen, packed to the
     float brightness[BLOCK + 1];
 } Sighted;
 
-typedef struct {
-    Vec3 from, to; /* where its path begins and ends */
-    float head; /* how far along the path it is: 0 to 1; its tail follows until 1 + METEOR_TAIL */
-} Meteor;
-
 static void add_naked_eye_stars(Stars *stars, Rng *rng);
 static void add_specks(Stars *stars, Rng *rng, uint32_t cloud_seed);
 static float nth_magnitude(float brighter_stars);
@@ -146,7 +137,6 @@ static Vec3 equatorial_of_galactic(float longitude_rad, float sin_latitude);
 static void store(Stars *stars, int32_t i, Vec3 toward, Cell look);
 static char glyph_of(float magnitude);
 static Rgb star_colour(float magnitude, float decile);
-static SkyTurn sky_turn_at(double sidereal_angle_rad);
 static StarFrame star_frame_of(StarTime time, const ViewFrame *frame);
 static void draw_stars(const Stars *stars, const StarFrame *f, StarRange range, Grid *sky);
 static inline float edge_fade(const StarFrame *f, ScreenPos at);
@@ -154,7 +144,6 @@ static void sight_block(const Stars *stars, const StarFrame *f, StarRange block,
 static void light_block(const StarFrame *f, Sighted *seen);
 static inline float brightness_above(float magnitudes);
 static void draw_meteor(const Stars *stars, const StarFrame *f, double real_s, Grid *sky);
-static Meteor meteor_at(const Stars *stars, double real_s);
 static Vec3 at_altitude_azimuth(float altitude_rad, float azimuth_rad);
 
 void stars_init(Stars *stars, uint32_t seed) {
@@ -292,7 +281,7 @@ static Rgb star_colour(float magnitude, float decile) {
 }
 
 /* celestial_direction written as a matrix: the same turn for every star */
-static SkyTurn sky_turn_at(double sidereal_angle_rad) {
+SkyTurn stars_turn_at(double sidereal_angle_rad) {
     const float sin_turn = (float)sin(sidereal_angle_rad),
                 cos_turn = (float)cos(sidereal_angle_rad);
     const float sin_site = (float)sin(SITE_LATITUDE_RAD), cos_site = (float)cos(SITE_LATITUDE_RAD);
@@ -303,7 +292,7 @@ static SkyTurn sky_turn_at(double sidereal_angle_rad) {
 
 static StarFrame star_frame_of(StarTime time, const ViewFrame *frame) {
     const double ticks = time.real_s * (double)TWINKLE_HZ, tick = floor(ticks);
-    StarFrame f = { .turn = sky_turn_at(time.sidereal_angle_rad),
+    StarFrame f = { .turn = stars_turn_at(time.sidereal_angle_rad),
                     .sky = sky_frame_of(frame),
                     .limiting_magnitude = time.limiting_magnitude,
                     .twinkle_part = (float)(ticks - tick) };
@@ -405,7 +394,7 @@ static inline float brightness_above(float magnitudes) {
 
 /* A line of glyphs, one per cell, from the head back along the path, fading towards the tail. */
 static void draw_meteor(const Stars *stars, const StarFrame *f, double real_s, Grid *sky) {
-    const Meteor meteor = meteor_at(stars, real_s);
+    const Meteor meteor = stars_meteor_at(stars, real_s);
     const float above_limit = f->limiting_magnitude - METEOR_MAGNITUDE;
     if (meteor.head <= 0 || meteor.head >= 1 + METEOR_TAIL || above_limit <= 0) {
         return;
@@ -426,7 +415,7 @@ static void draw_meteor(const Stars *stars, const StarFrame *f, double real_s, G
 }
 
 /* Everything about it is hashed from the number of its span, so nothing has to be remembered. */
-static Meteor meteor_at(const Stars *stars, double real_s) {
+Meteor stars_meteor_at(const Stars *stars, double real_s) {
     const double span = floor(real_s / METEOR_EVERY_S);
     const float into_span_s = (float)(real_s - span * METEOR_EVERY_S);
     float chance[6];

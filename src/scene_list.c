@@ -23,27 +23,46 @@
     SCENE(windtunnel) \
     /*  5 agents decide */ \
     SCENE(slope) \
+    SCENE(deer) \
+    SCENE(villagers) \
     /*  6 bodies */ \
     SCENE(pins) \
     /*  7 hero body */ \
     SCENE(hero) \
     SCENE(slash) \
     SCENE(duel) \
+    SCENE(fight) \
+    SCENE(exchange) \
     SCENE(bandits) \
     SCENE(bones) \
     /*  8 vegetation */ \
     SCENE(meadow) \
     SCENE(bamboo) \
+    SCENE(trees) \
+    SCENE(forest) \
+    SCENE(bamboocut) \
     /*  9 precipitation */ \
     /* 10 water */ \
     SCENE(waterfall) \
+    SCENE(knocker) \
+    SCENE(lantern) \
+    SCENE(koi) \
+    SCENE(swim) \
+    SCENE(lake) \
     /* 11 ground */ \
     /* 12 fire */ \
+    SCENE(fire) \
     /* 13 objects */ \
+    SCENE(skim) \
     /* 14 particles */ \
     SCENE(fireflies) \
+    SCENE(leaves) \
     /* 15 light sources */ \
     SCENE(lane) \
+    SCENE(lanterns) \
+    SCENE(snowlane) \
+    SCENE(whetstone) \
+    SCENE(house) \
     /* 16 camera, views */ \
     /* clang-format on */
 

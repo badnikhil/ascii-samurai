@@ -1,9 +1,13 @@
 #include "scene.h"
+#include "whet_view.h"
 
 #define FALL_SEEN_FROM_M 31.0f
 #define FALL_UP_SHARE \
     0.42f /* of the height of the picture, straight up: she stands in its lower third */
+#define THROW_SEEN_FROM_M 42.0f
+#define THROW_PAST_HER 0.34f /* metres for each that it steps back */
 #define TIME_SCALE_COUNT 3
+#define PACE_OF_SKY_WATCHING 0.06f /* of the usual one */
 
 static const float ZOOM_FACTOR[ZOOM_STEPS] = { 1.0f, 0.5f, 2.0f }; /* default, wide, close */
 /* what the time scale key cycles through: real time, the default, a game day in 2.4 minutes */
@@ -37,7 +41,10 @@ static void apply_view_keys(Scene *s, const Input *in);
 static void apply_debug_keys(Scene *s, const Input *in);
 static Input seen_from_camera(const Scene *s, const Input *in);
 static Vec3 look_at_the_fall(Scene *s);
+static Vec3 look_along_the_throw(Scene *s, Vec3 seen);
 static void orbit_her(Scene *s, const Input *in);
+static void choose_distance(Scene *s, const Input *in);
+static void slow_the_clock(Scene *s);
 static void apply_clock_keys(Scene *s, const Input *in);
 static void next_rain(Scene *s);
 static float next_time_scale(float time_scale);
@@ -63,9 +70,23 @@ bool scene_init(Scene *s, const SceneConfig *config) {
     s->map = false;
     s->lacks_world_view = false;
     s->orbit = orbit_start(s->sim.world.ents[s->marker].pos);
+    s->breath = (CameraBreath){ 0 };
+    s->slowed_time_scale = -1; /* none yet */
     s->blow = (Blow){ 0 };
+    s->leaves = leaves_make();
+    if (!s->leaves) {
+        sim_shutdown(&s->sim);
+        return false;
+    }
     s->debug_layers = s->def->debug_layers;
-    s->chose_distance = false;
+    s->chose_distance = s->def->seen_from.z > 0;
+    if (s->chose_distance) {
+        const Vec3 from = s->def->seen_from;
+        s->orbit.yaw_rad = from.x * PI_F / 180;
+        s->orbit.held_pitch = from.y * PI_F / 180;
+        s->orbit.distance_m = s->orbit.prev_distance_m = s->orbit.wanted_m = from.z;
+    }
+    s->is_at_work = false;
     go_to_place(s, 0);
     if (s->def->placed) {
         s->def->placed(&s->sim);
@@ -75,6 +96,8 @@ bool scene_init(Scene *s, const SceneConfig *config) {
 }
 
 void scene_shutdown(Scene *s) {
+    leaves_free(s->leaves);
+    s->leaves = NULL;
     sim_shutdown(&s->sim);
 }
 
@@ -84,7 +107,11 @@ void scene_step(Scene *s, const Input *in) {
     const Input turned = seen_from_camera(s, in);
     sim_step(&s->sim, &turned);
     blow_step(&s->blow, &s->sim);
+    if (scene_is_world_view(s)) {
+        leaves_step(s->leaves, &s->sim);
+    }
     orbit_her(s, in);
+    slow_the_clock(s);
     const Entity *m = &s->sim.world.ents[s->marker];
     camera_step(&s->camera, s->view, &s->sim.terrain, m);
     eye_step(&s->eye, sim_sky(&s->sim), SIM_DT_S);
@@ -115,6 +142,10 @@ void scene_set_look_ahead(Scene *s, int32_t percent_of_screen) {
     s->camera.look_ahead = (float)percent_of_screen / 100;
 }
 
+void scene_set_camera_breath(Scene *s, CameraBreathWish wish) {
+    s->breath.wish = wish;
+}
+
 void scene_run_steps(Scene *s, InputState *input, int32_t steps) {
     for (int32_t i = 0; i < steps; i++) {
         Input in;
@@ -142,6 +173,11 @@ bool scene_go_to_fall(Scene *s, Vec2 off_m) {
     }
     stand_her_at(s, vec2_add(waterfall_shore(&s->sim.waterfall), off_m));
     return true;
+}
+
+void scene_hold_snow(Scene *s, float rate_mm_h, float temp_c) {
+    sim_hold_snow(&s->sim, rate_mm_h, temp_c);
+    s->eye = eye_used_to(sim_sky(&s->sim));
 }
 
 void scene_hold_rain(Scene *s, float rate_mm_h) {
@@ -275,6 +311,12 @@ static Input seen_from_camera(const Scene *s, const Input *in) {
         out.move = orbit_to_ground(&s->orbit, in->move);
         out.aim = orbit_to_ground(&s->orbit, in->aim);
     }
+    if (whetstone_runs(&s->sim.whetstone)) { /* a key goes along the stone or across it */
+        const float quarter = PI_F / 2, heading = s->sim.whetstone.heading_rad;
+        const float turned = scene_is_world_view(s) ? s->orbit.yaw_rad - quarter : 0;
+        const float off = roundf((heading - turned) / quarter) * quarter;
+        out.move = vec2_rot(in->move, heading - off);
+    }
     return out;
 }
 
@@ -292,16 +334,72 @@ static Vec3 look_at_the_fall(Scene *s) {
     return seen;
 }
 
+/* While she throws a flat stone the camera steps back and looks past her over the water: the whole
+ * way of the stone is in the picture, and she stands at its edge. */
+static Vec3 look_along_the_throw(Scene *s, Vec3 seen) {
+    Vec2 way;
+    if (!skim_is_watched(&s->sim.skim, &way)) {
+        return seen;
+    }
+    s->orbit.least_m = s->chose_distance ? 0 : THROW_SEEN_FROM_M;
+    const float past_m = THROW_PAST_HER * fmaxf(s->orbit.distance_m - s->orbit.wanted_m, 0);
+    return (Vec3){ seen.x + past_m * way.x, seen.y + past_m * way.y, seen.z };
+}
+
 static void orbit_her(Scene *s, const Input *in) {
-    if (scene_is_world_view(s)) {
-        orbit_move_in(&s->orbit, in->wheel);
+    if (whet_view_step(s)) {
+        return;
     }
-    if (in->wheel != 0) {
-        s->chose_distance = true; /* from now on it stays where he puts it */
-    } else if (in->pressed[ACT_ZOOM]) {
-        s->chose_distance = s->orbit.stage != 0; /* back at the usual one the fall may move it */
+    choose_distance(s, in);
+    if (s->sim.duel.runs || s->sim.exchange.runs) {
+        camera_breath_stop(&s->breath);
+        const DuelView view = s->sim.duel.runs ? duel_view(&s->sim.duel, &s->sim.terrain)
+                                               : exchange_view(&s->sim.exchange);
+        const Orbit to = { .yaw_rad = view.yaw_rad,
+                           .held_pitch = view.pitch_rad,
+                           .wanted_m = view.distance_m,
+                           .follow = view.at };
+        orbit_watch(&s->orbit, &to, view.per_s, SIM_DT_S);
+        return;
     }
-    orbit_step(&s->orbit, look_at_the_fall(s), SIM_DT_S);
+    if (!s->chose_distance) {
+        camera_breath_step(&s->breath, &s->sim);
+    }
+    s->orbit.nearer = s->breath.nearer;
+    s->orbit.prev_kick = s->orbit.kick;
+    s->orbit.kick = camera_breath_kick(&s->breath, s->blow.breath_steps);
+    s->orbit.looks_up = in->held[ACT_LOOK_UP] && scene_is_world_view(s);
+    orbit_keep_clear(&s->orbit, &s->sim.terrain, &s->sim.colliders);
+    orbit_step(&s->orbit, look_along_the_throw(s, look_at_the_fall(s)), SIM_DT_S);
+}
+
+/* Our days last 24 minutes: the sun would set in seconds before the eyes of whoever looks up at it.
+ * While he does, the hours nearly stand; the wind and all that moves go on. */
+static void slow_the_clock(Scene *s) {
+    SimClock *clock = &s->sim.clock;
+    if (clock->time_scale != s->slowed_time_scale) { /* somebody else has set it */
+        s->usual_time_scale = clock->time_scale;
+    }
+    const float up = s->orbit.up > 0.001f ? fminf(s->orbit.up, 1) : 0;
+    s->slowed_time_scale = s->usual_time_scale * (1 - (1 - PACE_OF_SKY_WATCHING) * up);
+    clock_set_time_scale(clock, s->slowed_time_scale);
+}
+
+/* What he chooses stays; only back at the usual distance may the camera move by itself again. */
+static void choose_distance(Scene *s, const Input *in) {
+    if (!scene_is_world_view(s) || (in->wheel == 0 && !in->pressed[ACT_ZOOM])) {
+        return;
+    }
+    camera_breath_stop(&s->breath);
+    if (in->wheel == 0) {
+        s->chose_distance = s->orbit.stage != 0;
+        return;
+    }
+    if (!s->chose_distance) {
+        s->orbit.wanted_m = s->orbit.distance_m; /* a click goes from what he sees */
+    }
+    s->chose_distance = true;
+    orbit_move_in(&s->orbit, in->wheel);
 }
 
 /* The debug keys that change the world. They come with a step's Input like any other key, so a

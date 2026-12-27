@@ -12,6 +12,7 @@
 typedef struct {
     Rng rng; /* no two steps are quite alike */
     bool is_down[SIDE_COUNT], is_flat[SIDE_COUNT];
+    bool man_is_down[FIGHTERS_MAX][SIDE_COUNT]; /* of those who fight her */
     float falls_mps; /* in the air: how fast she came down in the last step */
     int32_t scrape_in_steps;
 } Footsteps;

@@ -15,8 +15,14 @@
 
 typedef struct { /* over level ground */
     float walk_mps, run_mps;
-    float sprint_mps; /* no faster than run_mps: she does not sprint */
+    float sprint_mps;   /* no faster than run_mps: she does not sprint */
+    float turn_about_s; /* a turn about, from a walk; 0: as fast as a small one */
 } HeroPace;
+
+typedef struct { /* her flash step (flash_step.h) */
+    float way_m;  /* 0: she cannot */
+    float rest_s; /* from one to the next */
+} FlashPace;
 
 typedef struct {
     Vec3 pos; /* the point on the ground (or in the air) between her feet */

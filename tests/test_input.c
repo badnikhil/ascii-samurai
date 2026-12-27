@@ -1,16 +1,15 @@
-#include "check.h"
-
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
-#include <string.h>
+
+#include "check.h"
 
 #include "input.h"
+#include "input_fixture.h"
 #include "input_script.h"
 #include "scene.h"
 #include "timestep.h"
 
-#define EPS 1e-5f
 #define TAP_COUNT 100
 #define TAPPED_KEY KEY_Z /* zoom: the scene counts its presses, three to a cycle */
 #define TAPPED_ACTION ACT_ZOOM
@@ -49,128 +48,13 @@ typedef struct {
     int32_t zoom;                                   /* the scene's, after every press */
 } LoopTally;
 
-typedef struct {
-    InputState *state; /* with the default keys */
-} DefaultKeys;
-
-static bool default_keys_setup(DefaultKeys *fixture);
-static void default_keys_teardown(DefaultKeys *fixture);
 static Vec3 marker_walk(Scene *scene, InputState *state, Key key);
-static InputState *default_state(void);
-static InputState *state_with_deadzone(float deadzone);
-static Input take_step(InputState *state);
 static int32_t take_steps_counting_presses(InputState *state, Action action, int32_t steps);
 static int32_t fill_taps(KeyEvent *events, double hold_s);
 static LoopTally run_loop(double display_hz, double duration_s, KeyScript script);
 static void check_taps_seen_once(double display_hz);
 
 FIXTURE(DefaultKeys, default_keys_setup, default_keys_teardown)
-
-TEST(every_action_has_its_own_name) {
-    bool named = true;
-    for (int32_t action = 0; action < ACT_COUNT; action++) {
-        const char *name = input_action_name((Action)action);
-        named = named && name && name[0] && input_action_from_name(name) == (Action)action;
-    }
-    CHECK(named);
-    CHECK(input_action_from_name("nosuchaction") == ACT_COUNT);
-}
-
-TEST(default_keys) {
-    InputConfig config;
-    input_config_defaults(&config);
-    const uint8_t *of = config.action_of_key;
-    CHECK_INT(of[KEY_D], ACT_MOVE_EAST);
-    CHECK_INT(of[KEY_A], ACT_MOVE_WEST);
-    CHECK_INT(of[KEY_W], ACT_MOVE_NORTH);
-    CHECK_INT(of[KEY_S], ACT_MOVE_SOUTH);
-    CHECK_INT(of[KEY_RIGHT], ACT_MOVE_EAST);
-    CHECK_INT(of[KEY_UP], ACT_MOVE_NORTH);
-    CHECK_INT(of[KEY_SPACE], ACT_JUMP);
-    CHECK_INT(of[KEY_J], ACT_ATTACK);
-    CHECK_INT(of[KEY_K], ACT_SHEATHE);
-    CHECK_INT(of[KEY_E], ACT_INTERACT);
-    CHECK_INT(of[KEY_F], ACT_THROW);
-    CHECK_INT(of[KEY_C], ACT_CROUCH);
-    CHECK_INT(of[KEY_X], ACT_SIT);
-    CHECK_INT(of[KEY_ESCAPE], ACT_PAUSE);
-    CHECK_INT(of[KEY_PAD_START], ACT_PAUSE);
-    CHECK_INT(of[KEY_TAB], ACT_COUNT);
-    CHECK_INT(of[KEY_LSHIFT], ACT_RUN);
-    CHECK_INT(of[KEY_RSHIFT], ACT_RUN);
-    CHECK_INT(of[KEY_G], ACT_COUNT);
-    CHECK_INT(of[KEY_NONE], ACT_COUNT);
-}
-
-TEST(every_key_name_reads_back) {
-    static const struct {
-        Key key;
-        const char *name;
-    } KEYS[] = {
-#define KEY(id, name) { KEY_##id, name },
-        INPUT_KEYS(KEY)
-#undef KEY
-    };
-    bool reads_back = true;
-    for (size_t i = 0; i < sizeof KEYS / sizeof KEYS[0]; i++) {
-        InputConfig parsed, only_this_key;
-        memset(&only_this_key, 0, sizeof only_this_key);
-        memset(only_this_key.action_of_key, ACT_COUNT, sizeof only_this_key.action_of_key);
-        parsed = only_this_key;
-        only_this_key.action_of_key[KEYS[i].key] = ACT_JUMP;
-        reads_back =
-            reads_back && input_config_parse(&parsed, "key_jump", KEYS[i].name) &&
-            !memcmp(parsed.action_of_key, only_this_key.action_of_key, sizeof parsed.action_of_key);
-    }
-    CHECK(sizeof KEYS / sizeof KEYS[0] == KEY_COUNT - 1);
-    CHECK(reads_back);
-}
-
-TEST(rebinding_replaces_and_takes_keys) {
-    InputConfig config;
-    input_config_defaults(&config);
-    const uint8_t *of = config.action_of_key;
-    CHECK(input_config_parse(&config, "key_jump", "j,pad_b"));
-    CHECK_INT(of[KEY_J], ACT_JUMP);
-    CHECK_INT(of[KEY_PAD_B], ACT_JUMP);
-    CHECK_INT(of[KEY_SPACE], ACT_COUNT);
-    CHECK_INT(of[KEY_PAD_A], ACT_COUNT);
-    CHECK_INT(of[KEY_PAD_X], ACT_ATTACK); /* attack lost J and kept its other key */
-    CHECK(input_config_parse(&config, "key_sit", "none"));
-    CHECK_INT(of[KEY_X], ACT_COUNT);
-    CHECK_INT(of[KEY_PAD_LSTICK], ACT_COUNT);
-}
-
-TEST(bad_binding_is_rejected) {
-    InputConfig config, untouched;
-    input_config_defaults(&config);
-    untouched = config;
-    CHECK(!input_config_parse(&config, "key_fly", "f"));
-    CHECK(!input_config_parse(&config, "jump", "f"));
-    CHECK(!input_config_parse(&config, "key_jump", "hyperspace"));
-    CHECK(!input_config_parse(&config, "key_jump", ""));
-    CHECK(!input_config_parse(&config, "key_jump", "j,"));
-    CHECK(!input_config_parse(&config, "key_jump", ",j"));
-    CHECK(!input_config_parse(&config, "key_jump", "J"));
-    CHECK(!input_config_parse(&config, "key_jump", "j,hyperspace"));
-    CHECK(!memcmp(&config, &untouched, sizeof config));
-}
-
-TEST(bad_key_list_puts_the_default_keys_back) {
-    InputConfig config;
-    input_config_defaults(&config);
-    const uint8_t *of = config.action_of_key;
-    CHECK(input_config_parse(&config, "key_jump", "j"));
-    CHECK(!input_config_parse(&config, "key_jump", "u,hyperspace"));
-    CHECK_INT(of[KEY_SPACE], ACT_JUMP);
-    CHECK_INT(of[KEY_PAD_A], ACT_JUMP);
-    CHECK_INT(of[KEY_J], ACT_COUNT);
-    CHECK_INT(of[KEY_U], ACT_COUNT);
-    CHECK_INT(of[KEY_W], ACT_MOVE_NORTH);
-    CHECK(input_config_parse(&config, "key_attack", "space"));
-    CHECK(!input_config_parse(&config, "key_fly", "space"));
-    CHECK_INT(of[KEY_SPACE], ACT_ATTACK);
-}
 
 TEST_F(DefaultKeys, key_down_is_pressed_for_one_step) {
     InputState *state = fixture->state;
@@ -252,7 +136,7 @@ TEST_F(DefaultKeys, second_key_of_an_action_adds_no_edge) {
 
 TEST_F(DefaultKeys, unbound_key_does_nothing) {
     InputState *state = fixture->state;
-    input_key_down(state, KEY_G);
+    input_key_down(state, KEY_H);
     input_key_down(state, KEY_NONE);
     Input in = take_step(state);
     bool anything = false;
@@ -260,7 +144,7 @@ TEST_F(DefaultKeys, unbound_key_does_nothing) {
         anything = anything || in.held[action] || in.pressed[action] || in.released[action];
     }
     CHECK(!anything);
-    input_key_up(state, KEY_G);
+    input_key_up(state, KEY_H);
     input_key_up(state, KEY_NONE);
 }
 
@@ -413,133 +297,6 @@ TEST_F(DefaultKeys, playing_replaces_the_keys_from_its_first_step) {
     input_script_shutdown(&tape);
 }
 
-TEST_F(DefaultKeys, diagonal_move_is_normalised) {
-    InputState *state = fixture->state;
-    input_key_down(state, KEY_D);
-    Vec2 east = take_step(state).move;
-    input_key_down(state, KEY_W);
-    Vec2 north_east = take_step(state).move;
-    CHECK_NEAR(east.x, 1.0f, 0.0);
-    CHECK_NEAR(east.y, 0.0f, 0.0);
-    CHECK_NEAR(hypotf(north_east.x, north_east.y), 1.0f, EPS);
-    CHECK_NEAR(north_east.x, north_east.y, EPS);
-    CHECK(north_east.x > 0.0f);
-}
-
-TEST_F(DefaultKeys, opposite_keys_cancel) {
-    InputState *state = fixture->state;
-    input_key_down(state, KEY_A);
-    input_key_down(state, KEY_D);
-    input_key_down(state, KEY_S);
-    Vec2 move = take_step(state).move;
-    CHECK_NEAR(move.x, 0.0f, 0.0);
-    CHECK_NEAR(move.y, -1.0f, 0.0);
-}
-
-TEST(stick_deadzone_and_full_travel) {
-    InputState *state = state_with_deadzone(0.2f);
-    REQUIRE(state != NULL);
-    input_pad_axis(state, PAD_AXIS_MOVE_EAST, 0.15f);
-    Vec2 resting = take_step(state).move;
-    input_pad_axis(state, PAD_AXIS_MOVE_EAST, 0.6f);
-    Vec2 half = take_step(state).move;
-    input_pad_axis(state, PAD_AXIS_MOVE_EAST, 1.0f);
-    input_pad_axis(state, PAD_AXIS_MOVE_NORTH, 1.0f);
-    Vec2 corner = take_step(state).move;
-    CHECK_NEAR(resting.x, 0.0f, 0.0);
-    CHECK_NEAR(resting.y, 0.0f, 0.0);
-    CHECK_NEAR(half.x, 0.5f, EPS); /* (0.6 - 0.2) / (1 - 0.2) */
-    CHECK_NEAR(hypotf(corner.x, corner.y), 1.0f, EPS);
-    input_destroy(state);
-}
-
-/* 0 / 0 if the dead-zone test let a length of exactly 0 through */
-TEST(centred_stick_is_no_move_at_dead_zone_zero) {
-    InputState *state = state_with_deadzone(0.0f);
-    REQUIRE(state != NULL);
-    Input in = take_step(state);
-    CHECK_NEAR(in.move.x, 0.0f, 0.0);
-    CHECK_NEAR(in.move.y, 0.0f, 0.0);
-    CHECK_NEAR(in.aim.x, 1.0f, 0.0);
-    CHECK_NEAR(in.aim.y, 0.0f, 0.0);
-    input_destroy(state);
-}
-
-TEST_F(DefaultKeys, stick_and_keys_stay_inside_unit_length) {
-    InputState *state = fixture->state;
-    input_pad_axis(state, PAD_AXIS_MOVE_EAST, 1.0f);
-    input_key_down(state, KEY_D);
-    Vec2 move = take_step(state).move;
-    CHECK_NEAR(move.x, 1.0f, EPS);
-    CHECK_NEAR(move.y, 0.0f, 0.0);
-}
-
-TEST_F(DefaultKeys, aim_keeps_the_last_move_direction) {
-    InputState *state = fixture->state;
-    Vec2 at_start = take_step(state).aim;
-    input_key_down(state, KEY_W);
-    Vec2 moving = take_step(state).aim;
-    input_key_up(state, KEY_W);
-    take_step(state);
-    Vec2 stopped = take_step(state).aim;
-    input_pad_axis(state, PAD_AXIS_MOVE_EAST, -0.6f);
-    Vec2 slow_west = take_step(state).aim;
-    CHECK_NEAR(at_start.x, 1.0f, 0.0);
-    CHECK_NEAR(at_start.y, 0.0f, 0.0);
-    CHECK_NEAR(moving.x, 0.0f, 0.0);
-    CHECK_NEAR(moving.y, 1.0f, 0.0);
-    CHECK_NEAR(stopped.x, 0.0f, 0.0);
-    CHECK_NEAR(stopped.y, 1.0f, 0.0);
-    CHECK_NEAR(slow_west.x, -1.0f, EPS);
-    CHECK_NEAR(slow_west.y, 0.0f, 0.0);
-}
-
-TEST_F(DefaultKeys, throw_charge_counts_held_steps) {
-    InputState *state = fixture->state;
-    const int32_t held_steps = 30;
-    CHECK_NEAR(take_step(state).throw_charge_s, 0.0f, 0.0);
-    input_key_down(state, KEY_F);
-    Input in = take_step(state);
-    CHECK_NEAR(in.throw_charge_s, SIM_DT_S, EPS);
-    for (int32_t i = 1; i < held_steps; i++) {
-        in = take_step(state);
-    }
-    CHECK_NEAR(in.throw_charge_s, 0.5f, EPS);
-    input_key_up(state, KEY_F);
-    in = take_step(state);
-    CHECK(in.released[ACT_THROW]);
-    CHECK_NEAR(in.throw_charge_s, 0.5f, EPS);
-    CHECK_NEAR(take_step(state).throw_charge_s, 0.0f, 0.0);
-}
-
-TEST_F(DefaultKeys, trigger_has_hysteresis) {
-    InputState *state = fixture->state;
-    input_pad_axis(state, PAD_AXIS_RTRIGGER, 0.5f);
-    CHECK(!take_step(state).held[ACT_RUN]);
-    input_pad_axis(state, PAD_AXIS_RTRIGGER, 0.7f);
-    CHECK(take_step(state).pressed[ACT_RUN]);
-    input_pad_axis(state, PAD_AXIS_RTRIGGER, 0.5f);
-    CHECK(take_step(state).held[ACT_RUN]);
-    input_pad_axis(state, PAD_AXIS_RTRIGGER, 0.3f);
-    CHECK(take_step(state).released[ACT_RUN]);
-}
-
-TEST_F(DefaultKeys, pad_disconnect_releases_only_the_pad) {
-    InputState *state = fixture->state;
-    input_key_down(state, KEY_PAD_A);
-    input_key_down(state, KEY_W);
-    input_pad_axis(state, PAD_AXIS_MOVE_EAST, 1.0f);
-    input_pad_axis(state, PAD_AXIS_RTRIGGER, 1.0f);
-    take_step(state);
-    input_pad_disconnect(state);
-    Input in = take_step(state);
-    CHECK(in.released[ACT_JUMP]);
-    CHECK(in.released[ACT_RUN]);
-    CHECK_NEAR(in.move.x, 0.0f, 0.0);
-    CHECK(in.held[ACT_MOVE_NORTH]);
-    CHECK_NEAR(in.move.y, 1.0f, 0.0);
-}
-
 TEST(no_press_lost_at_144_hz) {
     check_taps_seen_once(144.0);
 }
@@ -601,15 +358,6 @@ TEST(move_keys_mean_the_same_in_both_flat_views) {
     }
 }
 
-static bool default_keys_setup(DefaultKeys *fixture) {
-    fixture->state = default_state();
-    return fixture->state != NULL;
-}
-
-static void default_keys_teardown(DefaultKeys *fixture) {
-    input_destroy(fixture->state);
-}
-
 /* holds `key` for a second of steps and waits until she stands; returns how far she came */
 static Vec3 marker_walk(Scene *scene, InputState *state, Key key) {
     const Vec3 from = scene->sim.world.ents[scene->marker].pos;
@@ -619,25 +367,6 @@ static Vec3 marker_walk(Scene *scene, InputState *state, Key key) {
     scene_run_steps(scene, state, WALK_STEPS);
     const Vec3 to = scene->sim.world.ents[scene->marker].pos;
     return (Vec3){ to.x - from.x, to.y - from.y, to.z - from.z };
-}
-
-static InputState *default_state(void) {
-    InputConfig config;
-    input_config_defaults(&config);
-    return input_create(&config);
-}
-
-static InputState *state_with_deadzone(float deadzone) {
-    InputConfig config;
-    input_config_defaults(&config);
-    config.stick_deadzone = deadzone;
-    return input_create(&config);
-}
-
-static Input take_step(InputState *state) {
-    Input in;
-    input_take_step(state, SIM_DT_S, &in);
-    return in;
 }
 
 static int32_t take_steps_counting_presses(InputState *state, Action action, int32_t steps) {

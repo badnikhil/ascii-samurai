@@ -3,17 +3,24 @@
 uniform int uPass;
 out vec3 vPos;
 out float vUnder; // so far under the finer ring
+out float vSnow;  // how deep it lies there
 void main() {
     bool hole;
     vPos = land_point(hole, vUnder);
+    vSnow = uPass == 0 && has_snow() ? snow_depth(vPos.xy, normal_at(vPos.xy, 0.7)) * smoothstep(1.0, 1.15, pond_at(vPos.xy)) : 0.0;
+    vPos.z += vSnow;
     gl_Position = (uPass == 0 ? to_screen : to_shadow[uPass - 1]) * vec4(vPos, 1.0);
     if (hole) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
 }
+#elif defined DEPTH_ONLY
+void main() {} // its depth is all: for the shadow maps
 #else
 in vec3 vPos;
-in float vUnder;
-uniform int uPass;
+in float vUnder, vSnow;
 out vec4 outColour;
+vec3 snow_over(vec3 seen, vec2 at, vec3 stage, float open, float mark, uint seed) { // at: a place of the world
+    return vSnow <= 0.0 ? seen : mix(seen, snow_seen(snow_light(stage, open, vec3(0.0, 0.0, 1.0)), vec2(mark, unit(hash_u(seed)))), snow_white(vSnow, at));
+}
 
 // What colour the land is where people keep it (scene lane). The wild land goes by its material: wild_land.glsl.
 // aside: the grass is looked up this far off, so that a field ends in single letters.
@@ -35,7 +42,6 @@ vec3 ground_albedo(vec2 xy, float height, vec3 normal, vec2 aside, out float gra
 }
 
 void main() {
-    if (uPass != 0) { outColour = vec4(1.0); return; }
     if (vUnder > 0.0 && flood.y > 0.0) { // seen through a puddle of the ring above, where the water belongs
         vec3 up_ = eye.xyz - vPos;
         if (puddle_at(vPos.xy + up_.xy * (vUnder / up_.z)) > 0.0) discard;
@@ -56,12 +62,22 @@ void main() {
     // The rows run across the picture and lie on the land: the camera never turns, so they stand still
     // under her feet and are upright letters all the same.
     vec2 across = right.xy, ahead = normalize(fwd.xy);
-    float size = exp2(max(ceil(log2(length(eye.xyz - her.xyz) * screen.y / screen.z / 9.0)), 0.0));
+    float size = exp2(max(ceil(log2(eye.w * screen.y / screen.z / 9.0)), 0.0));
     vec2 cell_m = vec2(COL_M, ROW_M / max(-fwd.z, 0.2)) * size;
     vec2 abs_xy = vPos.xy + mod(origin.xy, 1024.0);
     vec2 grid = vec2(dot(abs_xy, across), dot(abs_xy, ahead)) / cell_m;
+    grid.y += unit(hash_at(ivec2(int(floor(grid.x)), 0), 78u)); // each column at its own height, or the garden is a ruled page
     vec2 cell = floor(grid), at = grid - cell;
     uint seed = hash_at(ivec2(cell), 77u);
+    float snow_mark = ink_at(one_of((seed & 4u) == 0u ? FOUR(11, 94, 26, 13) : FOUR(88, 94, 10, 11), seed), vec2(at.x, 1.0 - at.y)); // + ~ : - and x ~ * +
+    if (vSnow > 0.0 && snow_white(vSnow, along) > 0.99) { // PERF: closed: all that is dear is under it
+        if (pond_at(vPos.xy) < 1.0) discard;
+        float open_sky;
+        vec3 light = stage_unlit(vPos, normal_at(vPos.xy, 0.7), open_sky);
+        light += (lamp_seen(lamp_on_land(vPos).x) + fly_lit(vPos)) * mix(0.35, 1.0, open_sky);
+        outColour = vec4((BLACK + snow_seen(snow_light(light, open_sky, vec3(0.0, 0.0, 1.0)), vec2(snow_mark, unit(hash_u(seed))))) * world_left(), 1.0);
+        return;
+    }
     vec2 aside = (0.5 - at) * cell_m;
     vec2 centre = vPos.xy + across * aside.x + ahead * aside.y;
     vec3 pos = vec3(centre, height_at(centre)), normal = normal_at(centre, 0.7);
@@ -93,22 +109,27 @@ void main() {
         uint kind = hash_u(seed ^ 11u);
         bool is_needle = unit(kind) < 0.10 && moss < 0.5;
         float crumb = float(moss > 0.5 ? int[](2, 5, 7, 2)[kind >> 9 & 3u] : is_needle ? int[](15, 60, 13, 15)[kind >> 9 & 3u] : int[](14, 26, 7, 14, 12, 14, 27, 26)[kind >> 9 & 7u]); // " % ' "   / \ - /   . : ' . , . ; :
-        vec3 what = moss > 0.5 ? vec3(0.050, 0.098, 0.030) : is_needle ? vec3(0.21, 0.115, 0.045) : vec3(0.120, 0.082, 0.052);
-        float mark = ink_at(crumb, clamp(in_letter, 0.0, 1.0)) * step(abs(in_letter.y - 0.5), 0.5) * bare;
-        // the soil itself has no cells: its drifts and shadows run smoothly under the signs
-        vec2 here = vPos.xy + origin.xy;
-        float drift = 0.5 + 0.25 * sin(here.x * 1.9 + 1.7 * sin(here.y * 0.9)) + 0.25 * sin(here.y * 2.3 + 1.3 * sin(here.x * 1.1));
-        vec3 soil = mix(vec3(0.0105, 0.0070, 0.0046), vec3(0.0055, 0.0090, 0.0044), smoothstep(0.50, 0.80, drift)) * mix(0.40, 1.0, smoothstep(0.1, 0.9, open)); // under the grass it goes on, darker
-        float by_day = mix(1.25, 1.0, shade_rgb.w); // or the toe takes the soil away
+        vec3 what = moss > 0.5 ? vec3(0.036, 0.104, 0.022) : is_needle ? vec3(0.21, 0.115, 0.045) : vec3(0.134, 0.079, 0.042);
+        float ink_here = ink_at(crumb, clamp(in_letter, 0.0, 1.0)) * step(abs(in_letter.y - 0.5), 0.5), mark = ink_here * bare;
+        // the soil has one colour under each sign
+        vec3 soil = mix(vec3(0.0118, 0.0067, 0.0038), vec3(0.0042, 0.0095, 0.0034), smoothstep(0.50, 0.80, patch_)) * mix(0.40, 1.0, smoothstep(0.1, 0.9, open)); // under the grass it goes on, darker
+        // By lamp and moon the garden is black under few signs. By day it is earth and moss like any other, or a garden at
+        // three in the afternoon is night: the toe takes away what is so dark.
+        float sunny = lit_rgb.w * smoothstep(0.50, 0.85, horizon.w), by_day = 1.0 + 0.25 * lit_rgb.w * (1.0 - shade_rgb.w);
+        soil *= mix(1.0, 3.3, sunny);
+        what *= mix(1.0, 3.2, sunny);
+        mark = max(mark, sunny * 0.75 * ink_here); // under short grass one sees the ground too, and it is of signs
         // the lamps shine under the stand of grass that hides sun and moon, and are asked once for soil and signs
         vec3 lamps = (lamp_seen(lamp_on_land(vPos).x) + fly_lit(vPos)) * mix(0.35, 1.0, open_);
-        vec3 fall = (stage + lamps) * by_day + 0.16, fall_here = (stage_unlit(vPos, normal, open_) * mix(0.25, 1.0, stand_shade(vPos.xy, 0.0)) + lamps) * by_day + 0.16;
+        vec3 fall = (stage + lamps) * by_day + 0.16 * horizon.w;
         float dark = mix(1.0, 0.55, water.x) * (1.0 - band);
-        outColour = vec4((BLACK + (soil * fall_here + what * mark * (0.45 + 0.55 * unit(hash_u(kind))) * fall) * dark + gleam * (0.02 + 0.5 * mark)) * world_left(), 1.0);
+        vec3 seen = (soil + what * mark * (0.45 + 0.55 * unit(hash_u(kind)))) * fall * dark + gleam * (0.02 + 0.5 * mark);
+        outColour = vec4((BLACK + snow_over(seen, along, stage_unlit(vPos, normal, open_) + lamps, open_, snow_mark, seed)) * world_left(), 1.0);
         return;
     }
     colour *= mix(1.0, 0.55, water.x) * (1.0 - band);
     colour += gleam * 1.8 / max(stage * mix(0.75, 1.35, level) + 0.14, 0.05);
-    outColour = vec4((BLACK + colour * (stage * mix(0.75, 1.35, level) + 0.14) * ink * mix(GROUND_BY_DAY, 1.0, shade_rgb.w)) * world_left(), 1.0);
+    vec3 seen = colour * (stage * mix(0.75, 1.35, level) + 0.14 * horizon.w) * ink * mix(GROUND_BY_DAY, 1.0, shade_rgb.w);
+    outColour = vec4((BLACK + snow_over(seen, along, stage_of(vPos, normal), open_, snow_mark, seed)) * world_left(), 1.0);
 }
 #endif

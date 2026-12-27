@@ -201,6 +201,10 @@ static void smooth_shoulder(BanditFigure *f, int32_t first, int32_t side) {
         const float up_m = vec3_dot(off, chest->up);
         const float share = shape_smooth(shoulder_m + 0.045f, shoulder_m - 0.030f, out_m) *
                             shape_smooth(0, 0.12f, up_m);
+        if (share <= 0) {
+            vertex->normal = vec3_norm(vertex->normal);
+            continue;
+        }
         const float ahead = vec3_dot(off, chest->fwd) / (0.10f * 0.10f);
         const float beside = vec3_dot(off, chest->left) / (0.17f * 0.17f);
         const Vec3 trunk = vec3_norm(

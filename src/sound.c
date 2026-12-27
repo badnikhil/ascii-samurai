@@ -13,8 +13,9 @@
 /* beds and filters are worked out anew so often; in between the levels glide */
 #define TICK_SAMPLES 64
 #define TICK_S (TICK_SAMPLES * DT_S)
-#define BED_GLIDE_S 0.04f   /* two steps of the simulation: no step is heard */
-#define FADE_S 0.12f        /* of the whole, for pause, focus and volume */
+#define BED_GLIDE_S 0.04f /* two steps of the simulation: no step is heard */
+#define FADE_S 0.12f      /* of the whole, for pause, focus and volume */
+#define HUSH_FADE_S 0.02f
 #define SILENT_PA 2e-6f     /* a tenth of the faintest sound that anybody hears */
 #define VOICE_ENDS_PA 1e-4f /* 14 dB, 16 dB under the still air that is always heard */
 #define CUT_FADE_S 0.003f   /* a voice that gives way does not click */
@@ -65,7 +66,7 @@ SoundStrike *sound_step_add(SoundStep *step) {
 
 void sound_mix(Sound *sound, float *out_stereo, int32_t frames) {
     take_posts(sound);
-    const float fades = 1 - kept_per_sample(FADE_S);
+    const float fades = 1 - kept_per_sample(FADE_S), hushes = 1 - kept_per_sample(HUSH_FADE_S);
     for (int32_t i = 0; i < frames; i++) {
         if (sound->until_tick == 0) {
             glide_all(sound);
@@ -76,11 +77,13 @@ void sound_mix(Sound *sound, float *out_stereo, int32_t frames) {
         mix_beds(sound, ears);
         mix_voices(sound, ears);
         sound->loudness += (sound->wanted_loudness - sound->loudness) * fades;
+        sound->hushed += (sound->wanted_hushed - sound->hushed) * hushes;
+        const float scale = (1 - sound->hushed) / FULL_SCALE_PA;
         if (sound->wanted_loudness == 0 && sound->loudness < LOUDNESS_ENDS) {
             sound->loudness = 0;
         }
         for (int32_t ear = 0; ear < SOUND_CHANNELS; ear++) {
-            *out_stereo++ = limited(ears[ear] / FULL_SCALE_PA) * sound->loudness;
+            *out_stereo++ = limited(ears[ear] * scale) * sound->loudness;
         }
     }
 }
@@ -100,6 +103,7 @@ static void take_posts(Sound *sound) {
     while (sound->taken != posted) {
         const SoundStep *step = &sound->queue[sound->taken % SOUND_QUEUE_STEPS];
         sound->wanted_loudness = step->loudness;
+        sound->wanted_hushed = step->hushed;
         memcpy(sound->wanted, step->bed, sizeof sound->wanted);
         for (int32_t i = 0; i < step->strike_count; i++) {
             start_strike(sound, &step->strikes[i]);

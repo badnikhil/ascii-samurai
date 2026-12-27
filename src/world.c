@@ -127,7 +127,7 @@ void entity_step(Entity *e, const EntitySurroundings *around, float dt_s) {
 /* On the terrain the feet follow it at once. Onto a thing and off it the weight is lifted and let
  * down at the climber's own rate, and never sinks into the ground. */
 static void step_over(Entity *e, const Room *room, const Terrain *terrain, float dt_s) {
-    const float ground_m = terrain_height(terrain, e->pos.x, e->pos.y);
+    const float ground_m = terrain_height(terrain, e->pos.x, e->pos.y) - e->sunk_m;
     const float gap_m = e->pos.z - room->floor_m;
     const bool steps =
         room->floor_m > ground_m || e->off_floor_m != 0 || stood_on_a_thing(e, terrain);
@@ -275,7 +275,8 @@ static bool is_beside(const Entity *e, const Shape *s) {
 /* The floor is the terrain or the top of a collider under her feet, the ceiling the lowest
  * underside over her head. */
 static Room room_for(const Entity *e, const EntitySurroundings *around) {
-    Room room = { terrain_height(around->terrain, e->pos.x, e->pos.y), INFINITY, false };
+    Room room = { terrain_height(around->terrain, e->pos.x, e->pos.y) - e->sunk_m, INFINITY,
+                  false };
     ColliderId near[NEAR_COLLIDERS_MAX];
     int32_t count = colliders_query_circle(around->colliders, (Vec2){ e->pos.x, e->pos.y },
                                            e->radius_m, near, NEAR_COLLIDERS_MAX);
@@ -325,6 +326,9 @@ static uint32_t entity_hash(uint32_t hash, const Entity *e) {
     if (e->step_m > 0) {
         const float steps[] = { e->step_m, e->climb_mps, e->off_floor_m, e->lifts_mps };
         hash = fnv1a_bytes(hash, steps, sizeof steps);
+    }
+    if (e->sunk_m > 0) {
+        hash = fnv1a_bytes(hash, &e->sunk_m, sizeof e->sunk_m);
     }
     return fnv1a_bytes(hash, &e->grounded, sizeof e->grounded);
 }

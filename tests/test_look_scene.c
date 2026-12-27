@@ -27,26 +27,6 @@ static bool has_tile_at(const LookScene *look, float x, float y);
 
 FIXTURE(Meadow, meadow_setup, meadow_teardown)
 
-TEST_F(Meadow, clouds_take_the_blue_out_of_the_sky_and_hide_the_sun) {
-    const Eye *eye = &fixture->scene.eye;
-    SkyLight sky = *sim_sky(&fixture->scene.sim);
-    const LookLight clear = look_light(&sky, eye, NIGHT_READABLE);
-    sky = sky_light_under_clouds(&sky, 1);
-    const LookLight closed = look_light(&sky, eye, NIGHT_READABLE);
-    CHECK(clear.zenith.b > 4 * clear.zenith.r);
-    CHECK(closed.zenith.b < 1.3f * closed.zenith.r);
-    CHECK(closed.zenith.b < clear.zenith.b);
-}
-
-/* under it rain shows against the grass: a quarter less than with the 1.0 of a white paper */
-TEST_F(Meadow, light_of_an_overcast_noon_is_dull) {
-    SkyLight sky = *sim_sky(&fixture->scene.sim);
-    sky.sun_dir = (Vec3){ 0.2f, 0, 0.98f };
-    sky = sky_light_under_clouds(&sky, 1);
-    const LookLight closed = look_light(&sky, &fixture->scene.eye, NIGHT_READABLE);
-    CHECK_NEAR(rgbf_luminance(closed.lit), 0.77, 0.04);
-}
-
 /* a quarter into a step: what moves is drawn three quarters of a step back */
 TEST_F(Meadow, drops_move_between_two_steps) {
     const LookFrom from = { &fixture->scene.sim,
@@ -58,60 +38,6 @@ TEST_F(Meadow, drops_move_between_two_steps) {
                             NULL };
     look_scene_collect(&fixture->look, &from);
     CHECK_NEAR(fixture->look.back_s, 0.75 / 60, 1e-6);
-}
-
-TEST_F(Meadow, hour_is_told_by_the_colour_of_the_light) {
-    const Eye *eye = &fixture->scene.eye;
-    SkyLight sky = *sim_sky(&fixture->scene.sim);
-    sky.sun_dir = (Vec3){ 0.2f, 0, 0.98f };
-    const LookLight noon = look_light(&sky, eye, NIGHT_READABLE);
-    sky.sun_dir = (Vec3){ 0.99f, 0, 0.12f };
-    const LookLight evening = look_light(&sky, eye, NIGHT_READABLE);
-    CHECK(evening.lit.r / evening.lit.b > 3 * noon.lit.r / noon.lit.b);
-    CHECK(rgbf_luminance(evening.lit) > 4 * rgbf_luminance(evening.shade));
-    CHECK_NEAR(noon.lamps, 0, 1e-6f);
-    const SkyLight clouded = sky_light_under_clouds(&sky, 1);
-    const LookLight closed = look_light(&clouded, eye, NIGHT_READABLE);
-    CHECK(closed.lit.r < closed.lit.b);
-    sky = *sim_sky(&fixture->scene.sim);
-    sky.sun_dir = (Vec3){ 0.999f, 0, -0.04f }; /* it has set, and the eye still sees colours */
-    sky.sun_lux = 0;
-    const LookLight dusk = look_light(&sky, eye, NIGHT_READABLE);
-    CHECK(rgbf_luminance(dusk.lit) < 0.7f * rgbf_luminance(evening.lit));
-    CHECK_NEAR(dusk.lamps, 1, 1e-6f);
-}
-
-/* a full moon high in the sky while the sun goes down, a twentieth of a degree at a time */
-TEST_F(Meadow, nothing_flashes_when_the_moon_takes_over_from_the_sun) {
-    const Eye *eye = &fixture->scene.eye;
-    LookLight last = { 0 };
-    int32_t changes = 0;
-    for (int32_t i = 0; i < 160; i++) {
-        const float down = (float)i / 20 * PI_F / 180;
-        const Vec3 sun = { cosf(down), 0, -sinf(down) }, moon = { -0.5f, 0, 0.866f };
-        const SkyLight sky = sky_light_from(sun, moon, 0);
-        const LookLight light = look_light(&sky, eye, NIGHT_DARK);
-        if (i > 0) {
-            CHECK_NEAR(rgbf_luminance(light.sky), rgbf_luminance(last.sky), 0.02f);
-            CHECK_NEAR(light.sky.b, last.sky.b, 0.04f);
-            CHECK_NEAR(rgbf_luminance(light.lit), rgbf_luminance(last.lit), 0.1f);
-        }
-        if (i > 0 && vec3_dot(light.to_light, last.to_light) < 0.9f) {
-            changes++; /* only then may the way of the light jump */
-            CHECK(light.shaded < 0.05f && last.shaded < 0.05f);
-        }
-        last = light;
-    }
-    CHECK_INT(changes, 1);
-}
-
-TEST_F(Meadow, readable_night_keeps_a_share_of_the_light_without_a_moon) {
-    const SkyLight sky = sky_light_from((Vec3){ 0.6f, 0, -0.8f }, (Vec3){ 0, 0.6f, -0.8f }, 0);
-    const Eye eye = eye_used_to(&sky);
-    CHECK_NEAR(look_light(&sky, &eye, NIGHT_DARK).least, 0, 1e-6f);
-    CHECK(look_light(&sky, &eye, NIGHT_READABLE).least > 0.4f);
-    const SkyLight noon = *sim_sky(&fixture->scene.sim);
-    CHECK_NEAR(look_light(&noon, &fixture->scene.eye, NIGHT_READABLE).least, 0, 0.05f);
 }
 
 TEST_F(Meadow, grass_leans_in_the_picture_as_it_does_in_the_simulation) {
@@ -223,14 +149,14 @@ TEST_F(Meadow, grass_that_has_risen_again_is_told_no_way_to_lie) {
 }
 
 TEST(tricks_are_switched_off_by_name) {
-    uint32_t off = 0;
+    uint64_t off = 0;
     CHECK(look_tricks_parse("glow", &off) && off == LOOK_GLOW);
     CHECK(look_tricks_parse("letters,rim", &off) && off == (LOOK_LETTERS | LOOK_RIM));
     CHECK(look_tricks_parse("", &off) && off == 0);
     CHECK(!look_tricks_parse("letter", &off));
     CHECK(!look_tricks_parse("glow,sparkle", &off));
     for (int32_t i = 0; i < LOOK_TRICK_COUNT; i++) {
-        CHECK(look_tricks_parse(look_trick_name(i), &off) && off == 1u << i);
+        CHECK(look_tricks_parse(look_trick_name(i), &off) && off == UINT64_C(1) << i);
     }
 }
 

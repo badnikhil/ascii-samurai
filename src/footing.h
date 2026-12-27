@@ -15,6 +15,7 @@ typedef enum {
     FOOTING_PEBBLES,
     FOOTING_WOOD,
     FOOTING_WATER, /* over a bed of whatever */
+    FOOTING_SNOW,
     FOOTING_KINDS
 } FootingKind;
 

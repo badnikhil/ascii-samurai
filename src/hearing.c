@@ -7,6 +7,12 @@
  * is flat below some 300 Hz and falls by 6 dB an octave above (reviews of hearing aids in wind);
  * that corner is an eddy's rate, so it goes with the speed. That it is 300 Hz at just this speed is
  * an assumption. */
+#define HUSH_S 0.25f /* before the great ring */
+#define HUSHED 0.96f
+#define END_HUSHED 0.8f
+#define END_HUSHES_IN_S 0.35f
+#define END_HUSH_S 2.0f /* after the click: they have come down */
+#define END_COMES_BACK_S 3.0f
 #define WIND_TABLE_MPS 4.47f
 #define WIND_TABLE_PA 0.352f
 #define WIND_POWER 2.27f
@@ -75,7 +81,60 @@ void hearing_init(Hearing *hearing, const Sim *sim) {
     footsteps_init(&hearing->steps, sim);
     sword_sounds_init(&hearing->sword, sim);
     stone_sounds_init(&hearing->stones, sim);
+    bamboo_sounds_init(&hearing->bamboo, sim);
+    skim_sounds_init(&hearing->skim, &sim->skim, sim_seed(sim));
     bandit_sounds_init(&hearing->bandits, sim);
+    deer_sounds_init(&hearing->deer, sim);
+    fight_sounds_init(&hearing->fight, sim_seed(sim));
+    koi_sounds_init(&hearing->koi, &sim->koi_catch, sim_seed(sim) + 5);
+    whet_sounds_init(&hearing->whet, sim_seed(sim));
+    lamp_sounds_init(&hearing->lamps, sim_seed(sim) + 6, sim_time_s(sim));
+}
+
+/* From her leap until they lie, all else is almost silent; what is struck in it is heard as ever.
+ */
+static float end_hushes(const FightTale *tale) {
+    if (tale->beat == BEAT_LEAP) {
+        return END_HUSHED * clampf(tale->beat_s / END_HUSHES_IN_S, 0, 1);
+    }
+    if (tale->beat == BEAT_ALL_FALL) {
+        return END_HUSHED * clampf(1 - (tale->beat_s - END_HUSH_S) / END_COMES_BACK_S, 0, 1);
+    }
+    return tale->beat > BEAT_LEAP ? END_HUSHED : 0;
+}
+
+static void hear_the_end(FightSounds *sounds, const Duel *duel, const Ears *ears, SoundStep *out) {
+    const FightTale *tale = &duel->tale;
+    if (tale->beat == BEAT_LEAP && tale->dash_s > 0 && tale->dash_s <= SIM_DT_S) {
+        fight_sounds_leap(sounds, duel->fight.all[tale->of[BANDIT_KINDS]].hips, ears, out);
+    }
+    out->hushed = end_hushes(tale);
+    for (int32_t i = 0; i < out->strike_count; i++) {
+        SoundSides *gain = &out->strikes[i].gain;
+        gain->left /= 1 - out->hushed;
+        gain->right /= 1 - out->hushed;
+    }
+}
+
+/* What met rings; her power presses on the ears; and before the great one goes out from her
+ * everything falls silent. */
+static void hear_fight(FightSounds *sounds, const Duel *duel, const Ears *ears, SoundStep *out) {
+    const FightTale *tale = &duel->tale;
+    fight_sounds_hear(sounds, &duel->fight, ears, out);
+    const TaleSign *sign = &tale->sign;
+    const bool is_hers = tale->beat < BEAT_LEAP; /* later it is only the air of those who fall */
+    if (is_hers &&
+        (sign->kind == SIGN_CRACK || sign->kind == SIGN_RING || sign->kind == SIGN_WAVE)) {
+        const float hard = (sign->kind == SIGN_CRACK ? 0.7f : 1.0f) * sign->hard;
+        fight_sounds_power(sounds, sign->at, hard, ears, out);
+    }
+    if (tale->beat == BEAT_ALL_ON_HER) {
+        const float left_s = ALL_PRESS_S - tale->beat_s;
+        out->hushed = left_s < HUSH_S ? HUSHED : 0;
+    }
+    if (tale->beat >= BEAT_LEAP) {
+        hear_the_end(sounds, duel, ears, out);
+    }
 }
 
 void hearing_step(Hearing *hearing, const HearingFrom *from, SoundStep *out) {
@@ -87,15 +146,40 @@ void hearing_step(Hearing *hearing, const HearingFrom *from, SoundStep *out) {
     fall_sound_hear(&water, &ears, &out->bed[SOUND_BED_FALL_ROAR], &out->bed[SOUND_BED_FALL_HISS]);
     /* the last ones are left out when a step is full */
     sword_sounds_hear(&hearing->sword, from->sim, &ears, out);
+    bamboo_sounds_hear(&hearing->bamboo, from->sim, &ears, out);
     const GrassMown *mown = &from->sim->grass.mown;
     sword_sounds_mow(&hearing->sword, mown->at, mown->shoots, &ears, out);
+    whet_sounds_hear(&hearing->whet, &from->sim->whetstone, &ears, out);
     footsteps_hear(&hearing->steps, from->sim, from->paved_at, &ears, out);
     bandit_sounds_hear(&hearing->bandits, from->sim, from->paved_at, &ears, out);
     stone_sounds_hear(&hearing->stones, from->sim, from->paved_at, &ears, out);
+    const LampsHeard lamps = { &from->sim->lamp_orders, &from->sim->terrain,
+                               sim_time_s(from->sim) };
+    lamp_sounds_hear(&hearing->lamps, &lamps, &ears, out);
+    koi_sounds_hear(&hearing->koi, &from->sim->koi_catch, &ears, out);
+    deer_sounds_hear(&hearing->deer, from->sim, from->paved_at, &ears, out);
+    skim_sounds_hear(&hearing->skim, &from->sim->skim, &ears, out);
+    const FlashStep *flash = &from->sim->flash;
+    if (flash_is_now(flash)) {
+        fight_sounds_flash(&hearing->fight, flash->from, flash->to, &ears, out);
+    }
+    if (from->sim->duel.runs) {
+        const ThrownKatana *thrown = &from->sim->thrown;
+        if (duel_opening_catches(&from->sim->duel.opening, &from->sim->sit)) {
+            fight_sounds_fingers(&hearing->fight, katana_tip(&thrown->pose), 1, &ears, out);
+        }
+        if (duel_opening_drops(&from->sim->duel.opening)) {
+            fight_sounds_earth(&hearing->fight, thrown->pose.guard, 1, &ears, out);
+        }
+        hear_fight(&hearing->fight, &from->sim->duel, &ears, out);
+    }
 }
 
 Ears hearing_ears(const HearingFrom *from) {
     const Sim *sim = from->sim;
+    if (from->ears_at) {
+        return (Ears){ *from->ears_at, from->screen_right };
+    }
     Vec3 at = sim->gait.body.joint[JOINT_HEAD];
     if (sim->hero_entity == SIM_NO_HERO) {
         at = (Vec3){ 0.5f * sim->terrain.last_x_m, 0.5f * sim->terrain.last_y_m, 0 };
@@ -109,7 +193,7 @@ static void hear_wind(const HearingFrom *from, const Ears *ears, SoundBed *out) 
     const Sim *sim = from->sim;
     const float height_m = ears->at.z - terrain_height(&sim->terrain, ears->at.x, ears->at.y);
     const float share = wind_height_factor(height_m, WIND_ROUGHNESS_SHORT_GRASS_M);
-    const Vec3 goes = sim_hero_motion(sim).vel;
+    const Vec3 goes = from->ears_at ? (Vec3){ 0 } : sim_hero_motion(sim).vel;
     const Vec2 past = vec2_sub(vec2_scale(wind_at_ref(&sim->wind, ears->at.x, ears->at.y), share),
                                vec2_scale((Vec2){ goes.x, goes.y }, OWN_WIND_NOTICED));
     const float speed_mps = fmaxf(vec2_len(past), WIND_CALM_MPS);

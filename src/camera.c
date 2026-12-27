@@ -3,6 +3,7 @@
 #include <math.h>
 
 #include "clock.h"
+#include "spring.h"
 
 /* All springs are critically damped: the fastest that never swing past their target. */
 #define FOLLOW_PER_S 6.0f /* 2 % of the way left after 1 s */
@@ -16,7 +17,6 @@
 static float zoom_step(CameraRig *c);
 static Vec2 lead_for(Vec2 vel_mps);
 static float part_of_full_speed(float speed_mps);
-static void spring_step(float *value, float *rate, float target, float omega_per_s);
 static CameraPose pose_at(const CameraRig *c, float alpha);
 static Camera camera_of(const CameraRig *c, const CameraShot *shot, float cells_per_metre);
 
@@ -60,12 +60,12 @@ void camera_step(CameraRig *c, ViewKind view, const Terrain *terrain, const Enti
         kick_mps.y = lead.y = 0;
     }
     rate->slip_m = vec2_add(rate->slip_m, kick_mps);
-    spring_step(&now->slip_m.x, &rate->slip_m.x, 0, FOLLOW_PER_S);
-    spring_step(&now->slip_m.y, &rate->slip_m.y, 0, FOLLOW_PER_S);
-    spring_step(&now->lead.x, &rate->lead.x, lead.x, FOLLOW_PER_S);
-    spring_step(&now->lead.y, &rate->lead.y, lead.y, FOLLOW_PER_S);
-    spring_step(&now->lift, &rate->lift, 0, FOLLOW_PER_S);
-    spring_step(&now->ground_m, &rate->ground_m, ahead_m, GROUND_PER_S);
+    spring_step(&now->slip_m.x, &rate->slip_m.x, 0, FOLLOW_PER_S, SIM_DT_S);
+    spring_step(&now->slip_m.y, &rate->slip_m.y, 0, FOLLOW_PER_S, SIM_DT_S);
+    spring_step(&now->lead.x, &rate->lead.x, lead.x, FOLLOW_PER_S, SIM_DT_S);
+    spring_step(&now->lead.y, &rate->lead.y, lead.y, FOLLOW_PER_S, SIM_DT_S);
+    spring_step(&now->lift, &rate->lift, 0, FOLLOW_PER_S, SIM_DT_S);
+    spring_step(&now->ground_m, &rate->ground_m, ahead_m, GROUND_PER_S, SIM_DT_S);
     now->cells_per_metre = zoom_step(c);
 }
 
@@ -96,14 +96,6 @@ static Vec2 lead_for(Vec2 vel_mps) {
 
 static float part_of_full_speed(float speed_mps) {
     return clampf(speed_mps / CAMERA_LOOK_AHEAD_SPEED_MPS, -1, 1);
-}
-
-/* one step of the exact solution, so it is stable at any stiffness */
-static void spring_step(float *value, float *rate, float target, float omega_per_s) {
-    float decay = expf(-omega_per_s * SIM_DT_S), away = *value - target;
-    float pull = (*rate + omega_per_s * away) * SIM_DT_S;
-    *value = target + (away + pull) * decay;
-    *rate = (*rate - omega_per_s * pull) * decay;
 }
 
 static CameraPose pose_at(const CameraRig *c, float alpha) {

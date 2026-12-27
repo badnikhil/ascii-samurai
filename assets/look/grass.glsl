@@ -4,10 +4,12 @@
 // where it lies.
 // A blade tapers and goes from a nearly black root to a light tip, so that a tuft covers the feet of the one
 // behind it. A third of the tufts arch out of one foot, and in drifts these carry seed heads of small signs.
-// Between them low_grass (common.glsl) covers the ground. The wind moves the tips, the roots stay. Where she
+// Between them low_grass (meadow.glsl) covers the ground. The wind moves the tips, the roots stay. Where she
 // trod they lie the way she went and gleam.
 // from the line of a blade to the edge of its ink, in lengths of a sign
 float ink_reach(float near) { return mix(0.17, 0.24, near); }
+// no ink is farther than this beside the bend of a blade, in lengths of a sign; and a pixel more
+float ink_beside(bool lies, float near) { return lies ? 0.18 : mix(0.07, 0.16, near); }
 const float PLUME_FROM = 0.62, PLUME_WIDE = 0.055; // from there up it is seed head; half its breadth; in lengths of the blade
 #ifdef VERTEX
 layout(location = 0) in vec2 aTile;
@@ -28,7 +30,7 @@ flat out float vNear; // 0: signs that the eye joins to a line, 1: signs that it
 const float TILE_M = 2.0;
 const uint TUFTS = 49u; // on a tile; fewer blades make all of them thinner, and none is lost
 const float FAR_READ_M = 16.0, READ_M = 8.0; // from the eye: on this way the signs come out one by one
-const float MOON_ON_TIPS = 8.0; // by night the light is on the tips and the ground stays black
+const float MOON_ON_TIPS = 13.0; // by night the light is on the tips and the ground stays black
 const uint NET = 7u;    // squares along a side of the tile
 const float UP_TO_RAD = 0.95; // off upright: a storm lays it no flatter, or nothing would stand
 
@@ -59,8 +61,13 @@ void main() {
     vec4 ground = meadow_at(at);
     if (unit(most) > min(tuft.r * 3.0, 1.0) * mix(0.45, 1.0, ground.w) || tuft.g < 0.012 || pond_at(xy) < 1.02) return;
 
+    // when time is short, far blades go one after the other, from every tuft, or the field would be bald; those that
+    // stay are larger. Each shrinks into the ground, none is there and then not
+    float kept = 1.0 - 0.72 * (1.0 - quality[QUALITY_FAR]) * smoothstep(9.0, 20.0, there.w);
+    float left = clamp((kept * 1.15 - unit(hash_u(seed ^ 0x71u))) / 0.15, 0.0, 1.0);
+    if (left <= 0.0) return;
     // how high: the tuft by its place, the blade in one of four storeys, the outer ones lower
-    float tall = max(tuft.g * 2.55, 0.09) * mix(0.50, 1.15, unit(hash_u(clump ^ 5u))) * mix(0.75, 1.05, ground.w) * mix(1.0, 1.25, arching);
+    float tall = max(tuft.g * 2.55, 0.09) * mix(0.50, 1.15, unit(hash_u(clump ^ 5u))) * mix(0.75, 1.05, ground.w) * mix(1.0, 1.25, arching) * left;
     vRise = mix(1.0, 0.72, out_) * mix(0.42, 1.0, unit(hash_u(most)));
     float long_ = tall * vRise;
     // where none lie, b says how much was cut off: the blades end evenly there, those that reached so far
@@ -101,6 +108,12 @@ void main() {
     if (is_down && unit(hash_u(seed ^ 0x7cu)) > mix(0.50, 1.0, middle_)) return;
     if (is_down) long_ *= mix(0.45 + 0.35 * middle_, 1.0, unit(hash_u(seed ^ 0x7du)));
     if (is_down) lean = way_of(trod.b * 6.2831853 * 255.0 / 256.0 + mix(1.3, 0.60, middle_) * (unit(hash_u(seed ^ 0x78u)) - 0.5)) * mix(0.75, 1.42, sqrt(unit(hash_u(seed ^ 0x7bu))));
+    float under = has_snow() ? snow_depth(xy, vec3(0.0, 0.0, 1.0)) : 0.0, load = 0.0;
+    if (under > 0.0) { // it bends what still looks out of it, and buries the rest
+        load = clamp(under / max(tall, 0.05), 0.0, 1.0);
+        if (long_ < under * 1.15) return;
+        lean = lean * (1.0 - 0.6 * load) + (splay * 1.1 + 0.7 * (vec2(unit(hash_u(seed ^ 0x57u)), unit(hash_u(seed ^ 0x58u))) - 0.5)) * load;
+    }
     float off = length(lean);
     vec3 reach = vec3(lean / max(off, 1e-4) * sin(off), cos(off)) * long_;
     vec3 root = vec3(xy, height_at(xy) - 0.01), top = root + reach;
@@ -118,7 +131,7 @@ void main() {
     vec2 up_ = line / px, side = vec2(up_.y, -up_.x);
     // Letters grow more slowly than the picture does, so close by there are more of them. Their number
     // hangs on the blade and the distance, not on how it leans: in the wind it stays the same.
-    float per_m = screen.z / foot.w, letter_px = clamp(12.0 * pow(per_m / 140.0, 0.67), 8.0, 30.0) * uBigger;
+    float per_m = screen.z / foot.w, letter_px = clamp(12.0 * pow(per_m / 140.0, 0.67), 8.0, 30.0) * uBigger / sqrt(kept);
     if (!is_down) letter_px *= mix(1.0, 0.75, vNear);
     float letters = max((is_down ? px * (is_wavy(most) ? 1.9 : 0.8) : long_ * per_m * 0.72) / letter_px, is_down ? 1.0 : mix(1.0, 2.8, vNear));
     float seen_px = max(px, 0.8 * letter_px); // one letter at least
@@ -147,8 +160,8 @@ void main() {
     vFirst = mix(0.15 + 0.85 * unit(hash_u(vSeed)), 1.0, vNear);
 
     // it bends to one side, so its ground reaches there only: empty pixels are what costs time here
-    float room = ink_reach(vNear) * mix(1.0, 1.3, vNear) * px / letters + 1.0;
-    if (vPlume > 0.0) room = max(room, PLUME_WIDE * 1.4 * px + 2.0);
+    float room = ink_beside(is_down, vNear) * px / letters + 1.75;
+    if (vPlume > 0.0) room = max(0.31 * px / letters + 1.0, PLUME_WIDE * 1.4 * px + 2.0);
     vec2 swing = vec2(min(min(vKinks.z, vKinks.w), 0.0), max(max(vKinks.z, vKinks.w), 0.0)) * mix(1.0, 1.15, vNear);
     vAt = vec2(corner.x < 0.0 ? swing.x - room : swing.y + room, corner.y);
     gl_Position = corner.y > 0.5 ? tip : foot;
@@ -158,7 +171,7 @@ void main() {
     colour *= mix(0.80, 1.20, unit(hash_u(clump ^ 9u)));
     // few in the light, most in the shade of the others
     float luck = unit(hash_u(seed ^ 0x95u));
-    colour *= mix(0.45, 1.50, luck * luck) * mix(0.62, 1.30, ground.w) * mix(1.0, 1.25, lit_rgb.w);
+    colour *= catches(luck, mix(0.45, 1.50, luck * luck)) * mix(0.62, 1.30, ground.w) * mix(1.0, 1.25, lit_rgb.w);
     if (is_down) { // the moon runs along a blade that lies across its light, as along a hair
         vGlyph = -2.0;
         vec3 half_way = normalize(to_light.xyz + normalize(eye.xyz - root));
@@ -167,14 +180,22 @@ void main() {
         colour = colour * mix(1.3, 0.90, lit_rgb.w) + vec3(0.10, 0.17, 0.17) * 1.3 * gleam * (luck < 0.50 ? 0.35 : luck < 0.85 ? 0.9 : 2.6);
     }
     float open;
-    vec3 light = stage_unlit(mix(root, top, 0.7), normalize(vec3(0.0, 0.0, 1.0) + to_light.xyz * lit_rgb.w), open) * mix(0.42, 1.0, stand_shade(xy, long_ * 0.8));
+    vec3 light = stage_unlit(mix(root, top, 0.7), normalize(vec3(0.0, 0.0, 1.0) + to_light.xyz * lit_rgb.w * to_light.w - vec3(normalize(fwd.xy), 0.0) * (1.0 - to_light.w)), open) * mix(0.42, 1.0, stand_shade(xy, long_ * 0.8));
     // a blade has no side: whatever way the lamp stands, some of it faces there
     vec3 lamps = (lamp_seen(lamp_on_land(root).y) + fly_lit(root)) * mix(0.35, 1.0, open);
     light += lamps;
     float wave_light = gust_light(crest);
-    vColour = colour * (on_grass(light, is_down ? 0.4 : 0.25) * 1.25 + 0.12) * wave_light * mix(1.0, counts.w != 0 ? 0.90 : 1.0, lit_rgb.w); // in the lane a step back by day
+    vColour = colour * (on_grass(light, 0.80) * 1.25 + 0.12 * horizon.w) * wave_light * mix(1.0, counts.w != 0 ? 0.90 : 1.0, lit_rgb.w); // in the lane a step back by day
     vColour += luminance(colour) * lamps * 2.2; // green gives little of so red a light back, its wax and dry tips do
-    vTips = mix(colour, luminance(colour) * GOLDEN, max(GOLD, 0.30 + 0.50 * smoothstep(0.05, 0.45, (light.r - light.b) / max(light.r, 1e-3)))) * (light * mix(MOON_ON_TIPS, 2.5, lit_rgb.w) + 0.10) * wave_light * mix(0.6, 1.0, unit(hash_u(seed ^ 0x62u)));
+    vTips = mix(colour, luminance(colour) * GOLDEN, max(GOLD, 0.30 * mix(1.0, 0.1 + 0.9 * smoothstep(0.60, 0.90, horizon.w), lit_rgb.w) + 0.50 * smoothstep(0.05, 0.45, (light.r - light.b) / max(light.r, 1e-3)))) * (light * mix(MOON_ON_TIPS, 2.5, lit_rgb.w) + 0.10 * horizon.w) * wave_light * mix(0.6, 1.0, unit(hash_u(seed ^ 0x62u)));
+    vTips += luminance(colour) * 7.0 * west_on_tips() * open; // dry tips take the red of the west
+    vec3 through = through_leaf(3.0 * colour, top, luminance(light), vec3(0.0)); // a meadow is all edges: against a low sun it burns
+    vColour += 0.7 * through;
+    vTips += 1.4 * through;
+    if (under > 0.0) { // dead straw of winter, white where it carries snow
+        vColour = mix(vColour, luminance(vColour) * vec3(1.55, 1.10, 0.58), 0.75);
+        vTips = unit(hash_u(seed ^ 0x59u)) < 0.35 + 0.5 * load ? snow_light(light, open, vec3(0.0, 0.0, 1.0)) * 1.3 : luminance(vTips) * vec3(1.40, 1.05, 0.62);
+    }
     if (is_cut) vTips = vec3(0.52, 0.62, 0.31) * (light + 0.05) * mix(0.35, 1.0, luck); // the inside of a stem, as the stubs of low_grass
 }
 #else
@@ -203,26 +224,30 @@ float aside_at(float up_) {
 // where one sign ends and the next begins, counted from the tip: not evenly, and smaller to the tip
 float border_at(float nth) { return vFirst + nth + (vNear <= 0.0 ? 0.0 : 0.36 * vNear * (unit(hash_u(vSeed ^ uint(int(nth) + 7) * 0x85ebca6bu)) - 0.5)); }
 float crowd() { return mix(1.0, 0.74, vNear); }
+// small signs that point up and out from the stalk, each whole in its cell; head: 0 its foot .. 1 its tip
+void draw_seed_head(float head) {
+    float beside = vAt.x - aside_at(vAt.y), row = floor(head * vPlume), row_px = vLine.z * (1.0 - PLUME_FROM) / vPlume;
+    float broad = PLUME_WIDE * vLine.z * (0.35 + sin(3.1416 * pow((row + 0.5) / vPlume, 0.65))); // slender at both ends
+    float col_px = row_px * 0.62, shift = 0.5 * mod(row, 2.0), col = floor(beside / col_px + shift);
+    float middle = (col + 0.5 - shift) * col_px;
+    uint own = hash_at(ivec2(int(row), int(col)), vSeed);
+    if (abs(middle) > broad || unit(own) > 0.90) discard;
+    vec2 in_cell = vec2(beside - middle, (fract(head * vPlume) - 0.5) * row_px);
+    float out_ = clamp(middle / max(broad, 1.0), -1.0, 1.0) * 0.55, units = 34.0 / row_px;
+    in_cell = vec2(in_cell.x * cos(out_) - in_cell.y * sin(out_), in_cell.x * sin(out_) + in_cell.y * cos(out_));
+    const uint SEED = FOUR(7, 92, 12, 73); // ' | , i
+    const float MIDDLE[4] = float[](14.5, 28.0, 37.0, 24.0);
+    vec2 in_ = vec2(12.0 + in_cell.x * units, MIDDLE[own & 3u] - in_cell.y * units) / vec2(24.0, 48.0);
+    if (abs(in_.x - 0.5) > 0.5 || abs(in_.y - 0.5) > 0.5) discard;
+    float seed_ink = smoothstep(0.06, 0.40, textureLod(uGlyphs, vec3(in_, one_of(SEED, own)), log2(units) - 0.5).r);
+    if (seed_ink < 0.1) discard;
+    vec3 silver = (max(luminance(vTips), 0.02) * 1.7 + 0.03) * mix(vec3(1.0), vTips / max(luminance(vTips), 1e-3), 0.25);
+    outColour = vec4((min(silver * mix(0.40, 1.25, unit(hash_u(own))), vec3(0.75)) + BLACK) * world_left(), seed_ink);
+}
 void main() {
     float head = (vAt.y - PLUME_FROM) / (1.0 - PLUME_FROM);
-    if (vPlume > 0.0 && head > 0.0) { // small signs that point up and out from the stalk, each whole in its cell
-        float beside = vAt.x - aside_at(vAt.y), row = floor(head * vPlume), row_px = vLine.z * (1.0 - PLUME_FROM) / vPlume;
-        float broad = PLUME_WIDE * vLine.z * (0.35 + sin(3.1416 * pow((row + 0.5) / vPlume, 0.65))); // slender at both ends
-        float col_px = row_px * 0.62, shift = 0.5 * mod(row, 2.0), col = floor(beside / col_px + shift);
-        float middle = (col + 0.5 - shift) * col_px;
-        uint own = hash_at(ivec2(int(row), int(col)), vSeed);
-        if (abs(middle) > broad || unit(own) > 0.90) discard;
-        vec2 in_cell = vec2(beside - middle, (fract(head * vPlume) - 0.5) * row_px);
-        float out_ = clamp(middle / max(broad, 1.0), -1.0, 1.0) * 0.55, units = 34.0 / row_px;
-        in_cell = vec2(in_cell.x * cos(out_) - in_cell.y * sin(out_), in_cell.x * sin(out_) + in_cell.y * cos(out_));
-        const uint SEED = FOUR(7, 92, 12, 73); // ' | , i
-        const float MIDDLE[4] = float[](14.5, 28.0, 37.0, 24.0);
-        vec2 in_ = vec2(12.0 + in_cell.x * units, MIDDLE[own & 3u] - in_cell.y * units) / vec2(24.0, 48.0);
-        if (abs(in_.x - 0.5) > 0.5 || abs(in_.y - 0.5) > 0.5) discard;
-        float seed_ink = smoothstep(0.06, 0.40, textureLod(uGlyphs, vec3(in_, one_of(SEED, own)), log2(units) - 0.5).r);
-        if (seed_ink < 0.1) discard;
-        vec3 silver = (max(luminance(vTips), 0.02) * 1.7 + 0.03) * mix(vec3(1.0), vTips / max(luminance(vTips), 1e-3), 0.25);
-        outColour = vec4((min(silver * mix(0.40, 1.25, unit(hash_u(own))), vec3(0.75)) + BLACK) * world_left(), seed_ink);
+    if (vPlume > 0.0 && head > 0.0) {
+        draw_seed_head(head);
         return;
     }
     // Which of its letters is here: they are counted from the tip, so that only the one in the dark at
@@ -230,7 +255,7 @@ void main() {
     bool is_wavy = (vSeed & 1024u) != 0u;
     float letters = vLine.w;
     // most pixels are beside the blade: out with them before the work begins
-    if (!(vPlume > 0.0 && vAt.y > PLUME_FROM) && abs(vAt.x - aside_at(vAt.y)) > (vGlyph < -1.5 ? 0.18 : mix(0.07, 0.16, vNear)) * vLine.z / letters + 1.0) discard;
+    if (!(vPlume > 0.0 && vAt.y > PLUME_FROM) && abs(vAt.x - aside_at(vAt.y)) > ink_beside(vGlyph < -1.5, vNear) * vLine.z / letters + 1.0) discard;
     float down = clamp(1.0 - vAt.y, 0.0, 1.0);
     down = (vNear > 0.0 ? pow(down, crowd()) : down) * letters;
     float nth = max(floor(down - vFirst + 0.5), 0.0);

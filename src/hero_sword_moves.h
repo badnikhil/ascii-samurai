@@ -11,6 +11,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#include "skeleton.h"
 #include "vec.h"
 
 #define RAD_PER_DEG (PI_F / 180)
@@ -54,8 +55,23 @@ typedef enum {
     MOVE_SHEATHE,
     MOVE_LOW_CUT,    /* level, below her knees, from her right */
     MOVE_LOW_RETURN, /* and back, as one mows */
+    /* only when she learnt them (hero_sword_learn.h): SWORD_MOVES has nothing for them */
+    MOVE_LEFT_CUT,     /* aslant as the falling cut, from her left shoulder */
+    MOVE_OVERHEAD_CUT, /* straight down */
+    MOVE_HIGH_PARRY,   /* the blade high and across before her */
     MOVE_COUNT
 } SwordMoveId;
+
+typedef struct { /* how the sword is held: axes.fwd to the tip, axes.up out of the edge */
+    Vec3 base;
+    BodyAxes axes;
+} SwordHold;
+
+#define MOMENT_S (1.0f / 120)
+typedef struct {    /* recorded: it stands for the first channels, SWORD_ARM to SWORD_LEAN */
+    SwordHold hold; /* against her chest */
+    float pelvis_rad, chest_rad, lean;
+} SwordMoment;
 
 typedef struct { /* her hands go forward: so far from the middle of her, and from when until when */
     float far_m, from_s, to_s;
@@ -72,11 +88,14 @@ typedef struct {
     float over_s;   /* so long after it began `then` comes by itself; itself: she stays */
     SwordMoveId then;
     SwordMoveId next; /* what the attack key gives after it */
+    float lands_s;    /* above 0: then her right foot comes down ahead, unless a key carries her */
     float step_m;     /* she steps so far forward as it begins, if she stands */
     SwordReach reach;
     /* Not 0: the plane is level however she bends, and so far below her shoulders. The point then
      * hangs lower than the hands, by this share of the blade's length. */
     float hands_low_m, point_low;
+    const SwordMoment *moment; /* NULL, or one for every MOMENT_S since the move began */
+    int32_t moments;
 } SwordMove;
 
 extern const SwordMove SWORD_MOVES[MOVE_COUNT];

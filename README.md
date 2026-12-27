@@ -50,13 +50,16 @@ screen, and S is towards you. In the 3D view W is away from the camera, which al
 | Space | A | jump | `jump` |
 | J | X | draw the sword and cut; again for the next cut | `attack` |
 | K | Y | shake the blood off the blade and put it away | `sheathe` |
-| E | B | interact (no use yet) | `interact` |
+| E | B | at the house of the lane: slide its door open or shut, inside kneel down by the fire; at the water: pick up a loose stone (hold and let go F: it skips); at a river after dark: set a lantern on it; at a garden pond: sharpen the sword | `interact` |
 | F | right shoulder | throw a stone the way you last walked; hold for up to a second to throw harder | `throw` |
 | C | left shoulder | hold it and press J: one low level cut, for grass; alone it does nothing yet | `crouch` |
-| X | left stick click | sit (no use yet) | `sit` |
+| X | left stick click | at the door and the fire of the house: the same | `sit` |
+| B | | bow, standing and with the sword away; people near her and the tame deer bow back | `bow` |
+| G | | flash step: at once some three metres on, the way she is turned; again after 0.6 s; not in the air or in deep water | `flash` |
 | V | Back | switch view: top-down / side / 3D | `view` |
 | Mouse wheel | | 3D view: nearer, farther; Z changes between the usual distance and a close one | |
 | Z | right stick click | zoom, cycling the zoom from the settings (20 m across by default) -> twice as wide -> twice as close -> back | `zoom` |
+| Q (hold) | left trigger (hold) | 3D view: the camera sinks behind her and looks up to the sky; let go and it comes back | `look_up` |
 | M | | map: the whole island from above, and back; what grows where, the paths and nine numbered places, with a legend; a height line every 10 m; a red mark with a blinking frame shows where she is; always in the light of noon | `map` |
 | F1 | | debug HUD, cycles off / compact (fps + frame ms, top right) / full panel (frame, CPU, GPU, view, world, key legend) | `debug_hud` |
 | F11 | | toggle fullscreen | `fullscreen` |
@@ -120,7 +123,10 @@ on the screen at any display rate. The camera is no part of the simulation.
 ## The 3D view
 
 The third view (V, or `--view world`) looks down on the same world from high above, always the same way, and glides
-after her; W is up on the screen. Everything in it is made of characters on black: those of the ground stand in level
+after her; W is up on the screen. The camera comes nearer while her sword is out or once she has stood for four
+seconds, goes back while she runs, and gives a little at a hard blow (`camera_near`, `camera_far` and `blow_kick`, also in
+the settings screen; 0 switches each off). It never turns. After a turn of the mouse wheel it stays where you put it,
+until Z brings it back to the usual distance. Everything in it is made of characters on black: those of the ground stand in level
 rows, those of her clothes lie on the cloth and move with it, and the light picks each of them. `--scene lane` is a
 corner of a village by night, made for this view.
 
@@ -129,6 +135,8 @@ On still, mild June evenings fireflies come out over the grass, most of them nea
 
     ./game --scene lane --view world --start 172:10.5       # koi by day
     ./game --scene fireflies --view world                   # a meadow on a June evening
+    ./game --scene fire --view world                        # a campfire and torches at night
+    ./play fog                                              # mist over the river at sunrise
 
 | Option | Meaning |
 |---|---|
@@ -138,7 +146,11 @@ On still, mild June evenings fireflies come out over the grass, most of them nea
 | `--turn DEGREES` | with `--orbit`: go round her, degrees a second |
 | `--look-off NAME[,NAME...]` | leave out parts of the picture, to see what each does; a wrong name lists them |
 | `--film FILE` | with `--headless`: write every frame to FILE as PPM pictures, for example a pipe to ffmpeg; slow time after a hard blow is in it |
+| `--depth_of_field 0` | everything in the 3D view is sharp; else what is much nearer or farther than she is goes out of focus, as through a lens at f/1.4; also in the settings screen |
+| `--motion_blur 0` | nothing fast draws a streak in the 3D view; also in the settings screen |
+| `--hat 0` | she goes without her straw hat in the 3D view; also in the settings screen |
 | `--blow_dim 0`, `--blow_slow 0` | a hard blow does not darken the world, does not slow time; also in the settings screen |
+| `--camera_near N`, `--camera_far N`, `--blow_kick 0` | how much nearer and farther the camera goes by itself, in %; no push at a hard blow |
 
 The shaders are in `assets/look/` and are read when the game starts.
 
@@ -180,6 +192,12 @@ is the blow against solid things, and `src/cut.h` what the blade swept over in a
 `./game --scene bones` the same with her skeleton instead of her body, the left arm and leg in red. Z twice shows her
 close.
 
+On the island an old man with a stick, a woman with a basket and a farmer with a carrying pole live on the paths round
+the village (`src/villagers.h`). They walk as she does on bodies of their own, stand, work a little, make room, look at
+her, bow back (B) and step away from the drawn sword; run into one and he stumbles, but nobody can be hurt.
+`./game --scene villagers --debug --view world` puts the three beside her: keys 1 to 4 let them walk, stand, work, and
+change day and night.
+
 ## How she moves
 
 She has the weight of a grown woman, 55 kg, and only what her feet can push against the ground moves her. She answers
@@ -194,7 +212,8 @@ she gets up as far as her speed carries her and slips back. In the air nothing p
 her a little, and what she runs into feels her weight and she feels its.
 
 `walk_speed=1.35`, `run_speed=4.5` and `sprint_speed=6.5` are her speeds in m/s; the settings screen has them too, and a
-sprint no faster than the run turns it off. The full panel (F1) shows how fast she goes. `./game --scene slope --debug`
+sprint no faster than the run turns it off. `turn_time=0.55` is how many seconds she takes to turn about; 0 is the
+quickest. The full panel (F1) shows how fast she goes. `./game --scene slope --debug`
 has ramps of 10, 20, 30 and 40 degrees (F5 to F8), and key 1 throws a stone at her.
 
 ## The island
@@ -372,6 +391,7 @@ On the island it may be cloudy at any of these hours; the scene `meadow` is alwa
     ./game --scene meadow --start 172:18.5    # day 172 at 18:30; sunset follows in three quarters of a real minute
     ./game --scene meadow --start 187:0       # full moon, midnight
     ./game --scene waterfall --view world --start 186:15.3    # a river falls over basalt columns; a rainbow in the spray
+    ./game --scene deer --view world           # a herd at dawn: stand still, B, and one bows back; run, and they flee
     ./game --scene waterfall --view world --start 320:15.2    # the same in low sun
     ./game --scene meadow --start 172:0       # no moon
     ./game --scene meadow --start 172:0 --night readable
@@ -399,7 +419,12 @@ keep them off what is below (`rain_add_cover`; so far the house and the pine of 
 things), and the eaves drip. Drops over a millimetre burst where they land. `rain_rate_at` says how hard it rains on a
 spot, `landings` which drops came down last. The 3D view shows a sample of its own (`assets/look/rain.glsl`): far more
 and finer drops, made on the graphics card from the rate, the slant and the map of what they fall on. In frost (below
-0.5 C) no drops fall, not even with `--rain` or the key R; snow is not drawn.
+0.5 C) no drops fall, not even with `--rain` or the key R: it snows.
+
+`src/snow.c` says how deep the snow lies at any place of the island: the same fall everywhere, thawed by the warmth of
+the air and by the sun, first on slopes that face south and last in the shade of a house; roofs keep it off what is
+below, wind piles it into drifts. A clock that leaps gets the snow of the weeks before it. Her feet leave prints, which
+fill as it goes on snowing, and creak in the cold. The 3D view alone shows it (`assets/look/snow.glsl`).
 
 `src/puddles.c` keeps the water on the ground, one number for each cell of 25 cm. Rain wets the ground, what is more
 runs to where the ground is lower and stands there, soaks in by the kind of soil (sand takes all of it, trodden earth
@@ -409,6 +434,7 @@ are darker and shine towards a lamp, puddles mirror the house, the lamps and the
 feet; grass hides the water below it.
 
     ./game --scene lane --view world --start 200:19.2 --rain 4     # steady rain at dusk; 1 is light, 20 a downpour
+    ./game --view world --place village:9.5:22.5 --start 25:17.2 --snow 2   # the village in snow at dusk (./play snow)
     ./game --scene meadow --view world --debug                     # R: more rain, and none after the hardest
     ./game --scene bamboo --view world --debug                     # the grove; F5 to F8: places, keys 1 to 4: the wind
 

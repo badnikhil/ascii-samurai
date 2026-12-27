@@ -1,14 +1,14 @@
 // The village: flat faces of wood, thatch, paper and stone. A letter belongs to its place on its face; on every
 // face they are counted so that whole ones fit. Farther away one letter stands where four stood.
 const int DARK = 0, TIMBER = 1, BOARDS = 2, THATCH = 3, THATCH_END = 4, BUNDLE = 5, PLASTER = 6, PAPER = 7, DOOR = 8;
-const int TILE = 9, BLOCK = 10, SOIL = 11, LEAF = 12, FISH = 13, RED = 14, CANE = 15, WHITE = 16, LOGS = 17, STEP = 18; // as FaceStuff
+const int TILE = 9, BLOCK = 10, SOIL = 11, LEAF = 12, FISH = 13, RED = 14, CANE = 15, WHITE = 16, LOGS = 17, STEP = 18, ON_RIBS = 19; // as FaceStuff
 #ifdef VERTEX
 layout(location = 0) in vec3 aAboveLeft;
 layout(location = 1) in vec3 aAboveRight;
 layout(location = 2) in vec3 aBelowLeft;
 layout(location = 3) in vec3 aBelowRight;
 layout(location = 4) in uvec2 aCount; // letters across and down at the usual distance
-layout(location = 5) in uvec2 aKind;  // stuff, glow
+layout(location = 5) in uvec3 aKind;  // stuff, glow, 1 + the lamp behind it
 layout(location = 6) in uint aSeed;
 uniform vec3 uFrom; // the middle of the village
 uniform int uPass;  // 0 the picture, 1 + n shadow map n
@@ -19,6 +19,11 @@ flat out vec2 vSize, vCount;
 flat out float vGlow;
 flat out int vStuff;
 flat out uint vSeed;
+out vec2 vSides; // how far in from its left and its right end, metres
+float in_from(vec3 at, vec3 above, vec3 below, vec3 way) { // the ends of a roof slant
+    vec3 end = normalize(below - above);
+    return dot(at - above, normalize(way - end * dot(way, end)));
+}
 void main() {
     vec3 corner[4] = vec3[](aAboveLeft, aAboveRight, aBelowLeft, aBelowRight);
     const int WHICH[6] = int[](0, 2, 1, 1, 2, 3);
@@ -34,12 +39,20 @@ void main() {
     vSize = vec2(max(length(above), length(below)), length(down));
     vCount = vec2(aCount);
     vStuff = int(aKind.x);
-    vGlow = float(aKind.y) / 255.0;
+    vGlow = float(aKind.y) / 255.0 * (aKind.z == 0u ? 1.0 : lamp_state[aKind.z - 1u].w);
     vSeed = aSeed;
+    vSides = vec2(in_from(at, corner[0], corner[2], vAcross), in_from(at, corner[1], corner[3], -vAcross));
     vPos = at + uFrom;
+    if (uPass == 0 && has_snow()) { // it lies on the roofs like a quilt, and its edge is seen at the eaves
+        bool is_top = vNormal.z > 0.30 && (vStuff == THATCH || vStuff == TILE || vStuff == BUNDLE), is_end = vStuff == THATCH_END && WHICH[gl_VertexID % 6] < 2;
+        float on = is_top ? snow_on_thing(vPos, vNormal, true) : is_end ? snow_lies.x : 0.0;
+        vPos.z += on;
+        if (is_end) vAt.y -= on;
+    }
     gl_Position = (uPass == 0 ? to_screen : to_shadow[max(uPass, 1) - 1]) * vec4(vPos, 1.0);
     // a wall or roof that turns its back to the eye is behind its own house; small things are open, or have two sides
     if (uPass == 0 && vSize.x * vSize.y > 0.6 && dot(vNormal, eye.xyz - vPos) < 0.0) gl_Position = vec4(0.0, 0.0, -9.0, 1.0);
+    if (uPass != 0 && vStuff == STEP) gl_Position = vec4(0.0, 0.0, -9.0, 1.0); // its round form is cut out of a square, and that would be its shadow
 }
 #else
 in vec3 vPos;
@@ -49,11 +62,12 @@ flat in vec2 vSize, vCount;
 flat in float vGlow;
 flat in int vStuff;
 flat in uint vSeed;
+in vec2 vSides;
 uniform int uPass;
 out vec4 outColour;
 // the materials of the house in the lane (MADE_OF in things.glsl), so that all houses are of one country
 const vec3 WOOD_IS = vec3(0.50, 0.33, 0.20), BEAM_IS = vec3(0.24, 0.17, 0.14), PLASTER_IS = vec3(0.86, 0.82, 0.74), TILE_IS = vec3(0.24, 0.30, 0.46);
-const vec3 STRAW_IS = vec3(0.70, 0.54, 0.26), STONE_IS = vec3(0.42, 0.43, 0.48), RED_IS = vec3(0.62, 0.07, 0.05), BAMBOO_IS = vec3(0.48, 0.50, 0.20);
+const vec3 STRAW_IS = vec3(0.78, 0.54, 0.19), STONE_IS = vec3(0.42, 0.43, 0.48), RED_IS = vec3(0.62, 0.07, 0.05), BAMBOO_IS = vec3(0.42, 0.53, 0.14);
 const vec3 SHOJI_IS = vec3(0.92, 0.88, 0.76), SHOJI_DARK = vec3(0.95, 0.27, 0.045), SHOJI_HOT = vec3(1.60, 0.92, 0.38); // by day; lit from behind
 const vec3 NIGHT_BODY = vec3(0.0009, 0.0010, 0.0018);
 
@@ -98,32 +112,52 @@ Letter letter_of(vec2 cell, vec2 count, vec2 at_m, uint seed) {
     if (vStuff == PLASTER) return Letter(eight_of(LIME, seed), PLASTER_IS, 0.75 * uneven);
     if (vStuff == TILE) return vSize.y - at_m.y < 0.17 ? Letter(16.0, TILE_IS, 1.5) : Letter(53.0, TILE_IS, uneven); // 0 at the eaves, U
     if (vStuff == BLOCK) return is_edge && abs(vNormal.z) > 0.7 ? Letter(29.0, STONE_IS, 1.5) : Letter(eight_of(WORN, seed), STONE_IS, mix(0.45, 1.0, other * other));
-    if (vStuff == SOIL) return Letter(eight_of(CLODS, seed), vec3(0.42, 0.28, 0.17), mix(0.45, 1.0, other));
+    if (vStuff == SOIL) return Letter(eight_of(CLODS, seed), vec3(0.46, 0.27, 0.14), mix(0.45, 1.0, other));
     if (vStuff == LOGS) return Letter(one_of(LOG_ENDS, seed), WOOD_IS, 1.2 * uneven);
     if (vStuff == RED) return Letter(is_long ? 29.0 : (seed & 3u) == 0u ? 40.0 : 92.0, RED_IS, 1.35 * uneven);
     if (vStuff == CANE) return Letter(is_long ? 29.0 : 92.0, mix(BAMBOO_IS, STRAW_IS, 0.6 * unit(vSeed)), 1.0);
     if (vStuff == LEAF) return Letter(one_of(GREEN, vSeed), mix(vec3(0.16, 0.38, 0.10), vec3(0.36, 0.62, 0.20), unit(hash_u(vSeed))), 1.0);
     if (vStuff == FISH) return Letter((seed & 1u) == 0u ? 8.0 : 9.0, vec3(0.74, 0.78, 0.84), 1.5 * uneven); // ( ) : scales
-    if (vStuff == WHITE) return Letter(58.0, vec3(0.95, 0.95, 0.92), 1.2); // Z
+    if (vStuff == WHITE) return Letter((vSeed & 1u) == 0u ? 28.0 : 30.0, vec3(0.95, 0.95, 0.92), 1.2); // < >: folded paper
     return Letter(0.0, vec3(0.10, 0.10, 0.13), 0.5);
 }
 
 // a sheet of paper behind thin bars; the light stands low in the room
 vec3 paper(vec2 dx_m, vec2 dy_m, vec3 stage) {
-    float px_m = length(dy_m) + 1e-5, day = 1.0 - lamps_left();
+    float px_m = length(dy_m) + 1e-5, day = 1.0 - paper_lit(0u);
     vec2 panes = max(floor(vSize / max(vec2(0.42, 0.36), 13.0 * px_m) + 0.5), 1.0), pane_m = vSize / panes;
     vec2 pane = floor(vAt / pane_m), in_m = vAt - pane * pane_m, bar_m = vec2(max(0.018, 0.9 * px_m));
     vec2 clear_m = pane_m - 2.0 * bar_m, letters = max(floor(clear_m / max(vec2(0.066, 0.100), vec2(4.5, 8.0) * px_m) + 0.5), 1.0);
     vec2 q = (in_m - bar_m) / clear_m * letters, cell = floor(q);
-    vec3 fill = mix(max(vec3(0.060, 0.016, 0.003) * vGlow, NIGHT_BODY), vec3(0.20, 0.18, 0.14) * 0.8, day);
+    vec3 fill = mix(max(vec3(0.110, 0.032, 0.006) * vGlow, NIGHT_BODY), vec3(0.20, 0.18, 0.14) * 0.8, day);
     if (any(lessThan(in_m, bar_m)) || any(greaterThan(in_m, pane_m - bar_m))) return BEAM_IS * stage * 0.10;
     uint seed = hash_at(ivec2(cell + pane * 8.0), vSeed);
     vec2 share = (pane * pane_m + (cell + 0.5) / letters * clear_m) / vSize - vec2(0.5, 0.65);
     float tone = 0.35 + 0.85 * exp(-1.6 * dot(share, share));
-    vec3 lit = mix(SHOJI_DARK, SHOJI_HOT, clamp(tone - 0.2, 0.0, 1.0)) * tone * 0.74 * vGlow;
+    vec3 lit = mix(SHOJI_DARK, SHOJI_HOT, clamp(tone - 0.2, 0.0, 1.0)) * tone * 0.80 * vGlow;
     vec3 sign = mix(max(lit, SHOJI_IS * stage * 0.25), SHOJI_IS * (0.86 + 0.14 * stage) * 0.42, day);
     float ink = glyph_ink(eight_of(PANE, seed), q - cell, dx_m / clear_m * letters, dy_m / clear_m * letters, 0.5); // 8 & @ #
     return mix(fill, sign, ink);
+}
+
+// Paper on ribs of bamboo: rows of = and -, and on it, painted dark, a crest: three leaves in a ring. The signs are too
+// small and too even to be read as text.
+vec3 paper_on_ribs(vec2 dx_m, vec2 dy_m, vec3 stage) {
+    float px_m = length(dy_m) + 1e-5, day = 1.0 - paper_lit(0u);
+    vec2 cells = max(floor(vSize / max(vec2(0.0165, 0.0230), vec2(4.0, 6.0) * px_m) + 0.5), 1.0), q = vAt / vSize * cells, cell = floor(q);
+    vec2 at = ((cell + 0.5) / cells - 0.5) * vSize;
+    float r = length(at), leaf = cos(1.5 * atan(at.x, at.y)), big = 0.115 * step(12.0, cells.x);
+    bool is_ring = r < big && r > big * 0.80, is_leaf = r > big * 0.10 && r < big * 0.68 * abs(leaf);
+    bool is_rib = mod(cell.y, 3.0) < 0.5;
+    float tone = 0.45 + 0.75 * exp(-14.0 * dot(at, at)); // the flame is behind the middle
+    vec3 hot = mix(SHOJI_DARK, SHOJI_HOT, clamp(tone - 0.2, 0.0, 1.0)) * tone * 1.10 * vGlow;
+    vec3 fill = mix(max(hot * 0.42, NIGHT_BODY), vec3(0.20, 0.18, 0.14) * 0.8, day);
+    vec3 plain = mix(max(hot, SHOJI_IS * stage * 0.20), SHOJI_IS * 0.40, day) * (is_rib ? 0.55 : 1.0);
+    vec3 paint = mix(max(vec3(0.30, 0.035, 0.012) * vGlow, RED_IS * stage * 0.16), RED_IS * 0.25, day);
+    bool is_crest = is_ring || is_leaf;
+    float sign = is_crest ? (is_ring ? 79.0 : 10.0) : is_rib ? 29.0 : 13.0; // o * = -
+    float ink = glyph_ink(sign, q - cell, dx_m / vSize * cells, dy_m / vSize * cells, 0.5);
+    return mix(is_crest ? paint * 0.35 : fill, is_crest ? paint : plain, ink);
 }
 
 // a flat stone, worn: a line of signs along its rim, a few thrown inside
@@ -146,14 +180,37 @@ vec4 flat_stone(vec2 dx_m, vec2 dy_m, vec3 stage) {
     uint seed = hash_at(ivec2(floor(q)), vSeed);
     float any = unit(seed), moss = smoothstep(0.55, 0.8, 0.5 + 0.5 * sin(at.x * 3.0 + own * 9.0) * sin(at.y * 2.6 + own * 17.0));
     float ink = glyph_ink(eight_of(WORN, seed >> 8u), fract(q), dx_m / step_m, dy_m / step_m, 0.3);
-    vec3 sign = mix(paint, vec3(0.24, 0.34, 0.08) * stage, moss) * mix(0.30, 1.0, any * any);
+    vec3 sign = mix(paint, vec3(0.19, 0.36, 0.05) * stage, moss) * mix(0.30, 1.0, any * any);
     return vec4(mix(paint * 0.10, sign, ink), 1.0);
 }
 
+// Snow on a roof. x: how far a place lies inside the edge of the snow, metres, below 0 where it is bare; y: how high
+// the snow is there. It breaks off at the eaves in an uneven rim, some of it has slid off, and it is thick low down.
+float along_eaves(vec2 at_m) { return dot(vPos.xy + origin.xy - vAcross.xy * (vAt.x - at_m.x), normalize(vAcross.xy)); } // the same for the roof and its cut edge
+// how far from a slab that has slid off, from a torn line down to the eaves; below 0 in it. low: metres over the eaves
+float beside_slid(float along, float low) {
+    float lot = floor(along / 2.7);
+    uint own = hash_at(ivec2(int(lot), int(vAcross.x * 9.0 + 40.0)), 91u + uint(int(vAcross.y * 9.0 + 40.0)));
+    if (unit(own) > mix(0.16, 0.42, snow.y)) return 3.0;
+    float wide = mix(0.30, 0.80, chance(own, 0u)), middle = (lot + 0.5 + 0.3 * (chance(own, 8u) - 0.5)) * 2.7, tall = mix(0.35, 1.70, chance(own, 16u));
+    float torn = rough_at(vec2(along, low), 6.3) - 0.5, off = abs(along - middle);
+    return length(max(vec2(off - wide - 0.35 * torn, low - tall - 0.7 * torn + 0.35 * off * off), 0.0)) + min(max(off - wide - 0.35 * torn, low - tall - 0.7 * torn + 0.35 * off * off), 0.0);
+}
+float broken_off(float along) { return 0.42 * smoothstep(0.60, 0.72, rough_at(vec2(along, 3.7), 34.0) + 0.10 * (rough_at(vec2(along, 9.1), 5.0) - 0.5)); } // here and there the rim itself is gone
+vec2 roof_snow(vec2 at_m, float deep) {
+    vec2 to = at_m - vAt;
+    float along = along_eaves(at_m), low = vSize.y - at_m.y, free = 3.0;
+    if (vStuff == TILE || vSides.x + vSides.y < vSize.x - 0.3) free = min(low - broken_off(along) + 0.12, beside_slid(along, low)); // the upper part of a slope is a rectangle and has no eaves
+    float ends = min(vSides.x + to.x, vSides.y - to.x), thick = deep * mix(0.75, 1.35, smoothstep(vSize.y, 0.0, low));
+    vec2 on_roof = vec2(along, low);
+    float high = thick * (1.0 - exp(-max(free, 0.0) / 0.09)) * (1.0 - 0.55 * exp(-max(ends, 0.0) / 0.16)); // blown thin over the edges
+    high += 0.26 * rough_at(on_roof, 23.0) + 0.055 * rough_at(on_roof + 4.0, 6.3) + 0.012 * sin(at_m.y * 10.1 + 5.0 * rough_at(on_roof, 13.0)); // and the old straw under it is not even
+    return vec2(free, high);
+}
 // No `discard`: with it the card could not leave out what is behind something. What is cut out has alpha 0.
 void main() {
     if (uPass != 0) { outColour = vec4(1.0); return; }
-    float size = exp2(clamp(0.5 * ceil(2.0 * log2(length(eye.xyz - her.xyz) * screen.y / screen.z / 9.0)), -1.5, 5.0));
+    float size = exp2(clamp(0.5 * ceil(2.0 * log2(eye.w * screen.y / screen.z / 9.0)), -1.5, 5.0));
     vec2 count = max(floor(vCount / size + 0.5), 1.0), step_m = vSize / count;
     vec2 q = vAt / step_m, dx_m = dFdx(vAt), dy_m = dFdy(vAt);
     if (vStuff == THATCH || vStuff == THATCH_END || vStuff == SOIL || vStuff == BLOCK) q.x += unit(hash_at(ivec2(floor(q.y), 5), vSeed)); // no columns
@@ -161,24 +218,49 @@ void main() {
     vec3 middle = vPos + vAcross * to_middle.x + vDown * to_middle.y;
     vec3 normal = dot(vNormal, eye.xyz - vPos) < 0.0 ? -vNormal : vNormal;
     vec3 stage = stage_of(middle + normal * 0.03, normal);
-    stage += mix(vec3(0.10, 0.12, 0.16), vec3(0.62, 0.60, 0.57), lit_rgb.w) * (0.35 + 0.65 * abs(dot(normal, fwd.xyz))); // the side to the eye is never quite black
+    stage += mix(vec3(0.10, 0.12, 0.16), vec3(0.62, 0.60, 0.57) * horizon.w, lit_rgb.w) * (0.35 + 0.65 * abs(dot(normal, fwd.xyz))); // the side to the eye is never quite black
+    if (vStuff == ON_RIBS) { outColour = vec4(paper_on_ribs(dx_m, dy_m, stage) * world_left(true), 1.0); return; }
     if (vStuff == PAPER) { outColour = vec4(paper(dx_m, dy_m, stage) * world_left(true), 1.0); return; }
     if (vStuff == STEP) {
         outColour = flat_stone(dx_m, dy_m, stage) * vec4(vec3(world_left()), 1.0);
+        outColour.rgb = water_on_thing(false, outColour.rgb, vPos, normal, unit(hash_at(ivec2(floor(vAt / 0.08)), vSeed)));
         return;
     }
+    uint flake = hash_at(ivec2(cell), vSeed ^ 77u);
+    bool is_roof = (vStuff == THATCH || vStuff == TILE) && vNormal.z > 0.30;
+    float on = vStuff == LEAF || vStuff == FISH || vStuff == DARK || vStuff == THATCH_END ? 0.0 : snow_on_thing(vPos, normal, is_roof || vStuff == BUNDLE), slid = 1.0;
+    bool is_white = on > 0.0 && snow_white(on, to_world(vPos.xy)) > 0.5;
+    if (is_white && is_roof) {
+        const float STEP_M = 0.05;
+        vec2 at_m = vAt + to_middle, here = roof_snow(at_m, on), aside = roof_snow(at_m + vec2(STEP_M, 0.0), on), below = roof_snow(at_m + vec2(0.0, STEP_M), on); // one light for each sign
+        is_white = here.x > 0.0;
+        normal = normalize(vNormal - (vAcross * (aside.y - here.y) + vDown * (below.y - here.y)) / STEP_M);
+        slid = 1.0 - 0.6 * smoothstep(0.30, 0.0, -here.x); // bare straw in the shade of the slab beside it
+    }
+    if (vStuff == THATCH_END && has_snow() && vNormal.z > -0.7) { // a cushion that hangs over the edge, thick here and thin there
+        float along = along_eaves(vAt), gone = max(broken_off(along) * 4.0, smoothstep(0.10, -0.05, beside_slid(along, 0.0)));
+        float hangs = mix(min(snow_lies.x, 0.20) * (0.15 + 1.1 * smoothstep(0.30, 0.70, rough_at(vec2(along, 5.7), 11.0)) + 0.25 * (rough_at(vec2(along, 1.7), 2.7) - 0.5)), -1.0, min(gone, 1.0));
+        is_white = vAt.y < hangs;
+        normal = normalize(mix(normal, vec3(0.0, 0.0, 1.0), smoothstep(hangs, hangs - 0.10, vAt.y)));
+    }
     Letter letter = letter_of(cell, count, (cell + 0.5) * step_m, hash_at(ivec2(cell), vSeed));
+    if (is_white) letter.glyph = snow_sign(flake);
     vec2 in_cell = q - cell;
     if (vStuff == THATCH) in_cell.y = (in_cell.y - 0.5) * 0.80 + 0.5; // straw runs on
     float ink = glyph_ink(letter.glyph, in_cell, dx_m / step_m, dy_m / step_m, 0.35);
-    vec3 seen = letter.colour * letter.bright * stage * mix(1.0, 0.62, lit_rgb.w);
+    vec3 seen = letter.colour * letter.bright * stage * mix(1.0, 0.62, lit_rgb.w) * slid;
     if (vStuff == THATCH || vStuff == TILE || vStuff == BUNDLE) seen *= mix(0.50, 0.80, lit_rgb.w); // wide surfaces: they outshine neither her nor the windows
+    seen = water_on_thing(vStuff != TILE && vStuff != BLOCK && vStuff != PLASTER, seen, middle, normal, unit(hash_u(flake)));
     if (vStuff == LEAF || vStuff == WHITE) {
         outColour = vec4(seen * world_left(), ink < 0.05 ? 0.0 : ink);
         return;
     }
+    if (is_white) {
+        outColour = vec4(snow_seen(snow_light(stage_of(middle + vNormal * 0.03, normal), 1.0, normal), vec2(ink, unit(hash_u(flake)))) * world_left(), 1.0);
+        return;
+    }
     // closed: the thing itself, dark, light above and darker at its sides
-    vec3 body = letter.colour * stage * mix(0.022, 0.042, lamps_left()) * mix(0.55, 1.0, abs(normal.z));
+    vec3 body = letter.colour * stage * mix(0.042, 0.022, lit_rgb.w) * mix(0.55, 1.0, abs(normal.z));
     if (vStuff == FISH) body = letter.colour * stage * 0.10; // pale: it is told from the grass by its form
     outColour = vec4(mix(max(body, NIGHT_BODY), seen, ink) * world_left(), 1.0);
 }

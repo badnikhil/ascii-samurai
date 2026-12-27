@@ -14,6 +14,7 @@
 #define SWING_POWER 3.0f     /* the pressure goes with U^3 */
 /* TASTE: how loud a cut is whose tip goes this fast, a good one of hers */
 #define SWING_TABLE_MPS 23.0f
+#define SWING_MOST_MPS 28.0f /* no arm is faster; hers in the fight would drown its own blow */
 #define SWING_TONE_DB 60.0f
 #define SWING_NOISE_DB 67.0f
 #define SWING_FROM_MPS 6.0f /* 35 dB less: not heard */
@@ -23,7 +24,9 @@
 /* Steel along wood: the blade goes in and out on its back. */
 #define SLIDE_FROM_MPS 0.1f
 #define SLIDE_TABLE_MPS 2.0f
-#define SLIDE_MAX_MPS 5.0f
+#define SLIDE_MAX_MPS 3.0f
+#define SLIDE_POWER 1.7f     /* put away slowly it is soft, drawn fast it hisses */
+#define TIP_LEAVES_M 0.14f   /* the less of it is inside, the less there is to rub */
 #define GUARD_MEETS_M 0.006f /* so near its mouth the collar of the blade wedges in it */
 /* As she runs the blade still works in its sheath, by up to 14 mm: that makes no sound. */
 #define WELL_OUT_M 0.05f
@@ -57,7 +60,7 @@ static const float BLADE_DB[BLADE_MODES] = { 62, 63, 61, 57 };
 /* All levels TASTE: no measurements of any of these were found. */
 /* clang-format off */
 static const StruckSound
-    SLIDE       = {    0, 0.010f,  0, 0.008f, 0.020f, 54, { 1800, 7500, 20000 } },
+    SLIDE       = {    0, 0.010f,  0, 0.008f, 0.020f, 66, { 1200, 6500, 20000 } },
     GUARD_CLICK = { 2300, 0.010f, 60, 0.000f, 0.004f, 62, { 2000, 9000, 48000 } },
     GUARD_KNOCK = {  430, 0.016f, 60, 0.001f, 0.010f, 54, {  300, 2500, 48000 } },
     WOOD_HIT    = {  230, 0.040f, 70, 0.001f, 0.022f, 70, {  300, 3200, 48000 } },
@@ -138,7 +141,9 @@ static void hear_sheath(SwordSounds *sounds, const HeroSword *sword, const Ears 
         return;
     }
     if (slides_mps > SLIDE_FROM_MPS) {
-        add(sounds, &SLIDE, slides_mps / SLIDE_TABLE_MPS, mouth, ears, out);
+        const float inside = clampf((BLADE_M - out_m) / TIP_LEAVES_M, 0, 1);
+        add(sounds, &SLIDE, inside * powf(slides_mps / SLIDE_TABLE_MPS, SLIDE_POWER), mouth, ears,
+            out);
     }
     if (out_m <= GUARD_MEETS_M) {
         sounds->is_out = false;
@@ -159,7 +164,7 @@ static void hear_swing(SwordSounds *sounds, const SwordSweep *sweep, const Ears 
     const float across_m = lerpf(BLADE_THICK_M, BLADE_WIDE_M, flat_on);
     const float eddies_hz = STROUHAL * sweep->tip_mps / across_m;
     /* a wider wake is a stronger one */
-    const float level = powf(sweep->tip_mps / SWING_TABLE_MPS, SWING_POWER) *
+    const float level = powf(fminf(sweep->tip_mps, SWING_MOST_MPS) / SWING_TABLE_MPS, SWING_POWER) *
                         sqrtf(across_m / BLADE_THICK_M) * struck_varied(&sounds->rng, 0.1f);
     *puff = (SoundStrike){ .rise_s = SWING_RISE_S,
                            .tone_pa = level * sqrtf(2) * struck_pascals(SWING_TONE_DB),
@@ -182,6 +187,9 @@ static void hear_blow(SwordSounds *sounds, const Sim *sim, const Ears *ears, Sou
         return;
     }
     const Collider *thing = colliders_get(&sim->colliders, strike->collider);
+    if (surface_is_hollow(&thing->surface)) { /* bamboo_sounds.c: no steel rings in it */
+        return;
+    }
     const FootingKind kind = footing_of_surface(&thing->surface);
     if (kind == FOOTING_WOOD) {
         hear_wood(sounds, &thing->shape, strike, ears, out);

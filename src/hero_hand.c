@@ -42,10 +42,10 @@ typedef struct {
     float closed[3];
 } Finger;
 static const Finger FINGER[FINGERS] = {
-    { { 0.081f, 0.0265f }, 0.071f, 0.0084f, 2, { 10, 20, 10 }, { 52, 84, 50 } },
-    { { 0.085f, 0.0085f }, 0.078f, 0.0086f, 0, { 16, 26, 14 }, { 54, 86, 50 } },
-    { { 0.082f, -0.0095f }, 0.072f, 0.0082f, -1, { 21, 30, 16 }, { 56, 86, 50 } },
-    { { 0.075f, -0.0262f }, 0.057f, 0.0073f, -3, { 27, 32, 18 }, { 58, 84, 48 } },
+    { { 0.081f, 0.0265f }, 0.071f, 0.0084f, 2, { 20, 30, 14 }, { 52, 84, 50 } },
+    { { 0.085f, 0.0085f }, 0.078f, 0.0086f, 0, { 28, 36, 18 }, { 54, 86, 50 } },
+    { { 0.082f, -0.0095f }, 0.072f, 0.0082f, -1, { 34, 40, 20 }, { 56, 86, 50 } },
+    { { 0.075f, -0.0262f }, 0.057f, 0.0073f, -3, { 39, 42, 22 }, { 58, 84, 48 } },
 };
 static const float BONE_SHARE[3] = { 0.46f, 0.30f, 0.24f }; /* of a finger */
 /* the thumb from its root in the ball of the hand, at rest and closed over the fingers */
@@ -61,6 +61,8 @@ static const Vec3 THUMB_CLOSED[4] = {
     { 0.058f, 0.031f, 0.044f },
     { 0.064f, 0.010f, 0.055f },
 };
+#define SINEWS 1.5f
+#define CUPPED 0.42f /* of a fist: fingers up round what lies in the hand */
 #define THUMB_RADIUS_M 0.0098f
 /* the middle of what a closed hand holds */
 #define GRIP_AHEAD_M 0.070f
@@ -70,11 +72,13 @@ static const Vec3 THUMB_CLOSED[4] = {
 #define RIGHT_TURNS_MOST_RAD (0.5f * PI_F)
 
 static void finger_points(const Finger *finger, float out, float closed, Vec3 *points);
-static Finger finger_laid(int32_t nth, const HandLaid *laid);
+static Finger finger_laid(int32_t nth, const HandPose *pose, const BodyAxes *hand);
 static void palm_points(float out, Vec3 *points, float *shares);
-static void digit_points(int32_t side, const HandPose *pose, int32_t nth, Vec3 *points);
+static void digit_points(int32_t side, const HandPose *pose, const BodyAxes *hand, int32_t nth,
+                         Vec3 *points);
 static FormFrame arm_frame(const FormFrame *hand, const HandPose *pose);
 static void thumb_points(float out, float closed, Vec3 *points);
+static FormFrame gripping_frame(int32_t side, const HandPose *pose);
 static FormFrame open_frame(int32_t side, const HandPose *pose);
 static FormFrame closed_frame(int32_t side, const HandPose *pose, const HandGrip *grip);
 static FormFrame turned_between(const FormFrame *from, const FormFrame *to, float share,
@@ -123,7 +127,7 @@ void hero_hand_put(FormFitting *fit, int32_t side, const HandPose *pose) {
     form_put_between(fit, &hand, &arm);
     Vec3 points[FINGER_ROWS * FINGER_COLS];
     for (int32_t i = 0; i <= FINGERS; i++) {
-        digit_points(side, pose, i, points);
+        digit_points(side, pose, &hand.axes, i, points);
         for (int32_t k = 0; k < FINGER_ROWS * FINGER_COLS; k++) {
             points[k] = form_frame_point(&hand, points[k]);
         }
@@ -141,7 +145,7 @@ void hero_hand_net(int32_t side, const HandPose *pose, int32_t nth, HandNet *out
     if (is_palm) {
         palm_points(side_sign(side), out->points, shares);
     } else {
-        digit_points(side, pose, nth - 1, out->points);
+        digit_points(side, pose, &hand.axes, nth - 1, out->points);
     }
     for (int32_t i = 0; i < out->cols * out->rows; i++) {
         out->points[i] = vec3_lerp(form_frame_point(&hand, out->points[i]),
@@ -150,11 +154,13 @@ void hero_hand_net(int32_t side, const HandPose *pose, int32_t nth, HandNet *out
 }
 
 /* a finger, or the thumb after the last of them, in the frame of the hand */
-static void digit_points(int32_t side, const HandPose *pose, int32_t nth, Vec3 *points) {
-    const float out = side_sign(side), held = fmaxf(pose->grip.weight, pose->other.weight);
+static void digit_points(int32_t side, const HandPose *pose, const BodyAxes *hand, int32_t nth,
+                         Vec3 *points) {
+    const float out = side_sign(side), free = 1 - pose->laid.weight;
+    const float held = fmaxf(pose->grip.weight, pose->other.weight) * free;
     const float closed = shape_smooth(CLOSES_FROM, 1, held);
     if (nth < FINGERS) {
-        const Finger finger = finger_laid(nth, &pose->laid);
+        const Finger finger = finger_laid(nth, pose, hand);
         finger_points(&finger, out, closed, points);
     } else {
         thumb_points(out, fmaxf(closed, 0.9f * pose->laid.two), points);
@@ -173,15 +179,20 @@ static FormFrame arm_frame(const FormFrame *hand, const HandPose *pose) {
                         { 0, 0, 0 } };
 }
 
-/* On her thigh the fingers are nearly flat. Two of them out hold a blade as thick as a finger-nail
+/* The sinews of the fingers run over the wrist: a loose hand bent back curls them, one that hangs
+ * opens them. On her thigh they are nearly flat. Two of them out hold a blade as thick as a nail
  * is wide between their middle bones; before that they are a hand's gap apart. The others shut. */
-static Finger finger_laid(int32_t nth, const HandLaid *laid) {
-    static const float FLAT[3] = { 5, 13, 8 }, OUT[3] = { 1, 5, 3 };
+static Finger finger_laid(int32_t nth, const HandPose *pose, const BodyAxes *hand) {
+    static const float FLAT[3] = { 9, 19, 11 }, OUT[3] = { 1, 5, 3 };
     static const float APART[2] = { 11, -8 }, NIPS[2] = { 2.2f, -0.9f };
+    const HandLaid *laid = &pose->laid;
+    const float bent_back = vec3_dot(vec3_norm(vec3_sub(pose->wrist, pose->elbow)), hand->up);
+    const float curls = clampf(1 + SINEWS * bent_back, 0.4f, 1.7f);
     Finger finger = FINGER[nth];
     for (int32_t i = 0; i < 3; i++) {
-        finger.open[i] = lerpf(finger.open[i], FLAT[i], laid->weight);
+        finger.open[i] = lerpf(finger.open[i] * curls, FLAT[i], laid->weight);
         finger.open[i] = lerpf(finger.open[i], nth < 2 ? OUT[i] : FINGER[nth].closed[i], laid->two);
+        finger.open[i] = lerpf(finger.open[i], FINGER[nth].closed[i], CUPPED * laid->cups);
     }
     if (nth < 2) {
         finger.spread = lerpf(finger.spread, lerpf(APART[nth], NIPS[nth], laid->nips), laid->two);
@@ -237,15 +248,21 @@ static void thumb_points(float out, float closed, Vec3 *points) {
     mesh_net_round(rings, FINGER_ROWS, FINGER_COLS, points);
 }
 
+/* A hand that is laid somewhere stays there as far as `laid` says, whatever else it is at. */
 FormFrame hero_hand_frame(int32_t side, const HandPose *pose) {
+    const FormFrame frame = gripping_frame(side, pose);
+    if (pose->laid.weight <= 0) {
+        return frame;
+    }
+    const FormFrame laid = { pose->wrist, pose->laid.axes, { 0, 0, 0 } };
+    return turned_between(&frame, &laid, pose->laid.weight, PI_F);
+}
+
+static FormFrame gripping_frame(int32_t side, const HandPose *pose) {
     const float on_grip = clampf(pose->grip.weight, 0, 1);
     const float on_other = clampf(pose->other.weight, 0, 1);
     const float held = fminf(on_grip + on_other, 1);
     const FormFrame open = open_frame(side, pose);
-    if (held == 0 && pose->laid.weight > 0) {
-        const FormFrame laid = { pose->wrist, pose->laid.axes, { 0, 0, 0 } };
-        return turned_between(&open, &laid, pose->laid.weight, PI_F);
-    }
     if (held == 0) {
         return open;
     }

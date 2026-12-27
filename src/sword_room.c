@@ -3,7 +3,7 @@
 #include <math.h>
 
 #include "blade_strike.h"
-#include "hero_sword_hold.h"
+#include "hero_sword_place.h"
 #include "rotation.h"
 
 #define KEEPS_OFF_M 0.03f /* on guard */
@@ -48,17 +48,22 @@ float sword_guard_raise(const HeroSword *sword, const Skeleton *body, const Coll
  * cut waits there for the blow */
 static float begins_off_m(const HeroSword *sword, const Skeleton *body, const Colliders *colliders,
                           Begin at) {
-    const SwordMove *move = &SWORD_MOVES[at.move];
+    const SwordMove *move = hero_sword_move(sword, at.move);
     const float *key = move->keys[0].channel;
     /* her chest will have turned about the upright */
-    const Vec3 turn = { 0, 0, key[SWORD_CHEST] * RAD_PER_DEG - sword->channel[SWORD_CHEST] };
+    const float chest_rad =
+        move->moment ? move->moment[0].chest_rad : key[SWORD_CHEST] * RAD_PER_DEG;
+    const Vec3 turn = { 0, 0, chest_rad - sword->channel[SWORD_CHEST] };
     const BodyAxes chest = body_axes_from(rotation_apply(turn, body->chest.left),
                                           rotation_apply(turn, body->chest.up));
-    const SwordHold hold = hero_sword_move_hold(
-        move,
-        (SwordPlace){ move->from_deg * RAD_PER_DEG, key[SWORD_ARM] * RAD_PER_DEG, key[SWORD_REACH],
-                      key[SWORD_BLADE] * RAD_PER_DEG + at.raise_rad },
-        &chest, &sword->ground);
+    const SwordHold hold =
+        move->moment
+            ? hero_sword_first_hold(move, at.raise_rad)
+            : hero_sword_move_hold(move,
+                                   (SwordPlace){ move->from_deg * RAD_PER_DEG,
+                                                 key[SWORD_ARM] * RAD_PER_DEG, key[SWORD_REACH],
+                                                 key[SWORD_BLADE] * RAD_PER_DEG + at.raise_rad },
+                                   &chest, &sword->ground);
     Vec3 from = hero_shoulders_middle(body);
     if (move->hands_low_m > 0) { /* and she will have gone down */
         from.z -= key[SWORD_SINK] - sword->channel[SWORD_SINK];

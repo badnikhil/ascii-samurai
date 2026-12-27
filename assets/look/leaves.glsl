@@ -1,0 +1,96 @@
+// Fallen and falling leaves (leaves.h): each is one letter that lies in the leaf and turns with it. Thin as it is,
+// light goes through: with the sun behind it a leaf shines in its own colour.
+uniform int uPass; // 0 the picture, 1 + n shadow map n
+#ifdef VERTEX
+layout(location = 0) in vec3 aAt;     // its middle, in the world
+layout(location = 1) in vec4 aAlong;  // from its stalk to its tip; which half is left
+layout(location = 2) in vec4 aNormal; // out of its face; its length, 1: 127 mm
+layout(location = 3) in vec4 aLook;   // the root of its colour; its sign
+out vec2 vAt;
+flat out vec3 vColour;
+flat out float vGlyph;
+flat out float vHalf;
+const float LEAST_PX = 11.0; // smaller letters are dust
+
+void main() {
+    vec2 corner = vec2(gl_VertexID & 1, gl_VertexID >> 1) * 2.0 - 1.0;
+    vec3 pos = aAt - origin.xyz, along = normalize(aAlong.xyz), normal = normalize(aNormal.xyz);
+    gl_Position = to_screen * vec4(pos, 1.0);
+    vAt = vec2(0.0); vColour = vec3(0.0); vGlyph = 0.0; vHalf = 0.0;
+    // when time is short fewer lie there; those that go shrink first
+    float left = 1.0 - 8.0 * max(unit(hash_u(floatBitsToUint(aAt.x) ^ floatBitsToUint(aAt.y))) - mix(0.55, 1.13, quality[QUALITY_SMALL]), 0.0);
+    if (aAlong.w > 0.0) left = 1.0;
+    if (left <= 0.0 || any(greaterThan(abs(gl_Position.xy), vec2(1.04 * gl_Position.w)))) { // most of them: no light for these
+        gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+        return;
+    }
+    if (uPass > 0) { // its shadow: the letter itself, in the plane of the leaf, only of those that fly
+        float tall_m = aNormal.w * 0.127 * 2.2;
+        vAt = vec2(corner.x, -corner.y) * 0.5 + 0.5;
+        vGlyph = floor(aLook.w * 255.0 + 0.5);
+        gl_Position = to_shadow[uPass - 1] * vec4(pos + (cross(along, normal) * corner.x * 0.25 + along * corner.y * 0.5) * tall_m, 1.0);
+        return;
+    }
+    vec3 way = pos - eye.xyz, across = cross(along, normal);
+    float off_m = length(way), px = off_m / screen.z;
+    // the letter fills half of its cell. One right before the lens would hide the picture
+    float kept = round(aAlong.w * 127.0);
+    vHalf = kept < -11.0 ? -1.0 : kept > 31.0 ? 1.0 : 0.0; // LEAF_HALF, LEAF_FREE
+    float free = clamp((kept - vHalf * 42.0) / 20.0, 0.0, 1.0);
+    // in the air it takes the whole sun, on the ground it lies among others and blades: so one sees which fly
+    float tall = max(aNormal.w * 0.127 * 2.0, LEAST_PX * px) * mix(1.0, 1.2, free) * left * smoothstep(0.0, 0.14, aNormal.w); // a leaf that is left out shrinks
+    tall *= smoothstep(0.28, 0.45, off_m / max(length(her.xyz - eye.xyz), 1.0));
+    vAt = vec2(corner.x, -corner.y) * 0.5 + 0.5;
+    vGlyph = floor(aLook.w * 255.0 + 0.5);
+
+    vec3 to_eye = -way / off_m;
+    if (dot(normal, to_eye) < 0.0) normal = -normal; // the side one sees
+    float sun = dot(normal, to_light.xyz);
+    vec3 facing = sun < 0.0 ? -normal : normal;
+    vec3 colour = aLook.rgb * aLook.rgb;
+    vec3 light = vec3(0.0), at = pos + vec3(0.0, 0.0, 0.04), out_ = normalize(facing + vec3(0.0, 0.0, 0.6));
+    if (gl_VertexID > 1) { // PERF: only the last corner of each of the two triangles gives its colour
+        float open, day = lit_rgb.w * lit_rgb.w; // in the dusk it goes before the sky does
+        vec3 hour = stage_unlit(at, out_, open);
+        // by moonlight it is as dark as the grass it lies on, and has hardly a colour; a lamp gives it back
+        hour = mix(vec3(luminance(hour)) * vec3(0.20, 0.23, 0.30), hour, day) * mix(0.65, 1.0, to_light.w); // nor does it shine in the dusk
+        colour = mix(mix(vec3(luminance(colour)), colour, 0.35), colour, day);
+        light = hour;
+        vec3 lamps = (lamp_light(at, out_) + fly_lit(at)) * mix(0.35, 1.0, open);
+        colour = mix(colour, aLook.rgb * aLook.rgb, clamp(4.0 * luminance(lamps), 0.0, 1.0));
+        light += lamps;
+    }
+    // through the leaf comes its own colour twice, warmer; off its face a little of the light itself
+    float through = sun < 0.0 ? to_light.w * lit_rgb.w : 0.0;
+    colour = mix(colour, colour * colour * vec3(1.5, 1.25, 0.7) + 0.35 * colour, through);
+    float gleam = sun > 0.0 ? pow(max(dot(reflect(-to_light.xyz, normal), to_eye), 0.0), 12.0) * to_light.w * lit_rgb.w : 0.0;
+    vColour = light * (colour * 1.15 + 0.22 * gleam) + 0.10 * colour * shade_rgb.rgb;
+    float in_sun = smoothstep(0.3, 0.9, luminance(light) / max(luminance(lit_rgb.rgb), 1e-3)) * to_light.w * lit_rgb.w;
+    vColour *= mix(0.72, mix(0.90, 1.40, in_sun), free); // brighter in the air only where the sun strikes it
+    // she stays the brightest, and a leaf is no ember: from here on the glow takes red and gold for a flame
+    vColour *= min(1.0, mix(0.50, 0.27, smoothstep(0.0, 0.10, shade_rgb.w)) / max(luminance(vColour), 1e-3));
+
+    pos += (across * corner.x * 0.25 + along * corner.y * 0.5) * tall;
+    gl_Position = to_screen * vec4(pos, 1.0);
+    gl_Position.z -= nearer_z(0.03, gl_Position.w); // half of a letter that lies would be in the ground
+}
+#else
+in vec2 vAt;
+flat in vec3 vColour;
+flat in float vGlyph;
+flat in float vHalf;
+out vec4 outColour;
+void main() {
+    if (uPass > 0) {
+        if (textureLod(uGlyphs, vec3(vAt, vGlyph), 2.0).r < 0.10) discard; // the leaf round its letter
+        outColour = vec4(1.0);
+        return;
+    }
+    // the body of the leaf: a dark seam round the letter parts it from what is under it
+    float raw = texture(uGlyphs, vec3(vAt, vGlyph), 0.6).r, sharp = clamp(fwidth(raw) * 0.7, 0.08, 0.5);
+    float ink = smoothstep(0.36 - sharp, 0.36 + sharp, raw), dark = smoothstep(0.01, 0.12, raw) * 0.8;
+    float cover = max(ink, dark);
+    if (cover < 0.05 || vHalf * (vAt.x - 0.5) < 0.0) discard;
+    outColour = vec4(vColour * (0.12 + 0.88 * ink / cover) * world_left(), cover);
+}
+#endif

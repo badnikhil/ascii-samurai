@@ -24,30 +24,69 @@ vec3 with_toe(vec3 seen) {
     level *= sqrt(level);
     return seen * level / (level + 1.0) * (1.0 + 1.0 / (kept * sqrt(kept)));
 }
+// The colours of the hour (look_light.c). What is warm keeps its own colour among cool shadows, and white stays white.
+vec3 graded(vec3 seen) {
+    float level = luminance(seen), most = max(max(seen.r, max(seen.g, seen.b)), 1e-5), least = min(seen.r, min(seen.g, seen.b));
+    float warm = clamp((seen.r - seen.b) / most, 0.0, 1.0), white = smoothstep(0.25, 0.80, level) * (1.0 - smoothstep(0.15, 0.50, (most - least) / most));
+    vec3 tint = mix(mix(dims.rgb, vec3(1.0), 0.75 * warm), brights.rgb, smoothstep(0.03, 0.35, level));
+    // never less than 0.6 of what it was: a weak blue in strong green would be the small rest of two like numbers, all
+    // rounding, and could grow while the world goes dark
+    return max(mix(vec3(level), seen, dims.w), 0.6 * seen) * mix(tint, vec3(1.0), white) * exp2(-brights.w * (1.0 - smoothstep(0.10, 0.70, level)));
+}
 in vec2 vUv;
 flat in vec4 vEyes[2];
-uniform sampler2D uPicture, uGlow;
+uniform sampler2D uPicture, uGlow, uHerForm;
+uniform sampler2DMS uDepth;
+const float GLOW_ON_HER = 0.35; // the rest would veil her: she stands clear before a glow
 out vec4 outColour;
-void main() {
-    vec3 seen = texture(uPicture, vUv).rgb;
-    if (has(GLOW)) {
-        vec2 half_texel = 0.5 / vec2(textureSize(uGlow, 0));
-        vec3 glow = vec3(0.0);
-        for (int tap = 0; tap < 4; tap++)
-            glow += textureLod(uGlow, vUv + (vec2(tap & 1, tap >> 1) * 2.0 - 1.0) * half_texel, 0.0).rgb * 0.18 / 4.0;
-        for (int i = 0; i < 2; i++) {
-            float off = distance(vUv * screen.xy, vEyes[i].xy) / vEyes[i].z;
-            float z = vEyes[i].z, off2 = off * off;
-            vec3 far = EYE_LIGHT * (0.42 * exp(-1.6 * off2) + 0.040 * exp(-0.15 * off2));
-            vec3 between = EYE_LIGHT * vec3(0.55, 0.90, 1.0) * (0.30 * exp(-3.2 * off2) + 0.022 * exp(-0.30 * off2)); // the eyes are 1.8 z apart: two lights, not one
-            vec3 near = EYE_LIGHT * (0.130 * exp(-2.4 * off2) + 0.014 * exp(-0.35 * off2));
-            glow += vEyes[i].w * mix(mix(far, between, smoothstep(5.0, 7.0, z)), near, smoothstep(7.0, 22.0, z));
-        }
-        seen += glow * mix(0.03, 1.0, shade_rgb.w); // a glow belongs to the dark
+vec3 halo_at(vec2 px) { // of lamps and all that is bright
+    vec2 uv = px / screen.xy, half_texel = 0.5 / vec2(textureSize(uGlow, 0));
+    vec3 glow = vec3(0.0);
+    for (int tap = 0; tap < 4; tap++)
+        glow += textureLod(uGlow, uv + (vec2(tap & 1, tap >> 1) * 2.0 - 1.0) * half_texel, 0.0).rgb * 0.26 / 4.0;
+    return has(GRADE) ? glow * brights.rgb : glow;
+}
+vec3 eye_light_at(vec2 px) {
+    vec3 glow = vec3(0.0);
+    for (int i = 0; i < 2; i++) {
+        float z = vEyes[i].z, off = distance(px, vEyes[i].xy) / z, off2 = off * off;
+        vec3 far = EYE_LIGHT * 0.34 * exp(-7.0 * off2); // a point: with a halo her whole face shone from afar
+        vec3 between = EYE_LIGHT * vec3(0.55, 0.90, 1.0) * (0.24 * exp(-5.5 * off2) + 0.006 * exp(-0.9 * off2)); // the eyes are 1.8 z apart: two lights, not one
+        vec3 near = EYE_LIGHT * (0.110 * exp(-3.4 * off2) + 0.008 * exp(-0.8 * off2));
+        glow += vEyes[i].w * mix(mix(far, between, smoothstep(5.0, 7.0, z)), near, smoothstep(7.0, 22.0, z));
     }
-    vec2 off = (vUv - 0.5) * vec2(1.0, 0.8);
-    seen *= 1.0 - 0.45 * dot(off, off);
-    seen *= 1.25;
+    return glow;
+}
+const float HALO_WIDE = 6.0, EYE_WIDE = 5.0; // of the letters
+// The eye itself is no halo: what shines on it stays, and so does a glow no wider than a letter.
+vec3 eye_glow(vec2 px) {
+    float off = min(distance(px, vEyes[0].xy) / vEyes[0].z, distance(px, vEyes[1].xy) / vEyes[1].z);
+    if (off > 3.0) return vec3(0.0); // PERF: nothing of it can be seen so far away
+    vec2 cell = letter_cell(EYE_WIDE);
+    vec3 here = eye_light_at(px);
+    float halo = smoothstep(0.20, 0.27, off) * smoothstep(1.0, 2.0, vEyes[0].z / cell.x);
+    return mix(here, in_letters(eye_light_at(cell_middle(px, cell)), LETTERS_GLOW, px, cell), halo);
+}
+void main() {
+    vec2 px = vUv * screen.xy, off = (vUv - 0.5) * vec2(1.0, 0.8);
+    float shown = 1.25 * (1.0 - 0.45 * dot(off, off));
+    vec3 seen = max(texture(uPicture, vUv).rgb * shown, 0.0);
+    // Before any glow is added: a world that goes dark under a glow that stays would else turn towards the glow's
+    // colour, and that one would get brighter.
+    if (has(GRADE)) seen = graded(seen);
+    if (has(GLOW)) {
+        // The signs round a light take it on, the black between them hardly; over that a few sparks.
+        vec2 cell = letter_cell(HALO_WIDE), middle = cell_middle(px, cell);
+        vec3 glow = 1.6 * halo_at(px) * mix(0.25, 1.0, smoothstep(0.004, 0.060, luminance(seen)));
+        bool is_hers = is_somebody(uHerForm, uDepth, px);
+        if (!is_hers && unit(hash_at(ivec2(middle / cell), 91u)) < 0.10) {
+            vec3 there = halo_at(middle);
+            glow += 3.0 * there * letter_ink(letter_level(there), LETTERS_GLOW, px - middle, cell);
+        }
+        if (is_hers) glow *= GLOW_ON_HER;
+        glow /= 1.0 + 1.5 * luminance(seen) / shown; // round a light, not over its own letters
+        seen += shown * (glow + eye_glow(px)) * mix(1.0, 1.4, lit_rgb.w);
+    }
     if (has(TOE)) seen = with_toe(max(seen, 0.0));
     seen = seen * (1.0 + seen / 9.0) / (1.0 + seen * 0.85);
     float noise = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));

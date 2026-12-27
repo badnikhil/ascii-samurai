@@ -8,10 +8,7 @@
 #include "grass_bodies.h"
 #include "grass_growth.h"
 #include "grass_wind.h"
-
-/* PERF: built twice, the loader takes the AVX2 copy where the CPU has it; the bits are the same.
- * grass_step 0.125 -> 0.062 ms (make bench, 2026-12-23) */
-#define ROW_CLONES __attribute__((target_clones("avx2", "default")))
+#include "row_clones.h"
 
 /* a tuft this close to its target and this slow is put at rest: no denormals, and no last wobble */
 #define STILL_LEAN_RAD 2e-4f
@@ -189,7 +186,8 @@ static void step_row(const Grass *grass, int32_t iy, GroundRect rect, float dt_s
  * 6 Hz).
  * A tuft that reaches the ground stops there: the lean is mirrored back inside the limit.
  * PERF: grass_step 0.55 -> 0.12 ms vectorised (make bench, 49k tufts, 2026-12-23), which gcc does
- * only with the fields as restrict parameters, not out of a struct, and with -fno-trapping-math. */
+ * only with the fields as restrict parameters, not out of a struct, and with -fno-trapping-math;
+ * 0.125 -> 0.062 ms with ROW_CLONES. */
 ROW_CLONES static void sway_row(float *restrict lean_x, float *restrict lean_y,
                                 float *restrict rate_x, float *restrict rate_y,
                                 const float *restrict target_x, const float *restrict target_y,

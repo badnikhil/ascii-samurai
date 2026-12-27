@@ -1,0 +1,44 @@
+#include "sim_folk.h"
+
+#include "village_posts.h"
+
+VillagersAround sim_folk_around(Sim *sim) {
+    const bool is_there = sim->hero_entity != SIM_NO_HERO;
+    return (VillagersAround){
+        .ground = { &sim->terrain, &sim->colliders },
+        .bodies = &sim->bodies,
+        .her = { .pos = is_there ? sim->world.ents[sim->hero_entity].pos : (Vec3){ 0, 0, 0 },
+                 .is_there = is_there,
+                 .armed = is_there && sim->sword.move != MOVE_SHEATHED,
+                 .bows = sim->bow.hold_s > 0 && sim->bow.depth > 0.3f },
+        .walk = sim->walk,
+        .ways = &sim->ways,
+        .village = &sim->village,
+        .calendar_day = clock_calendar_day(&sim->clock),
+        .rain_mm_h = sim->rain.rate_mm_h,
+        .sun_z = sim->sky.sun_dir.z,
+        .lamps = &sim->lamp_orders,
+        .now_s = sim_time_s(sim),
+        .dt_s = SIM_DT_S,
+    };
+}
+
+bool sim_add_villager(Sim *sim, const VillagerSpawn *spawn) {
+    const VillagersAround around = sim_folk_around(sim);
+    return villagers_add(&sim->villagers, spawn, &around);
+}
+
+void sim_people_village(Sim *sim, int32_t most) {
+    village_posts_place(&sim->village, sim_land(sim), &sim->colliders);
+    village_ways_make(&sim->ways, &sim->village, sim_land(sim), &sim->colliders);
+    for (int32_t i = 0, count = 0; i < sim->village.house_count && count < most; i++) {
+        const int32_t home = village_spot_of(&sim->ways, SPOT_HOME, i, 0);
+        if (home < 0) {
+            continue;
+        }
+        const VillagerSpawn one = { .kind = (VillagerKind)(count % VILLAGER_KINDS),
+                                    .at_m = sim->ways.spot[home].at_m,
+                                    .house = i + 1 };
+        count += sim_add_villager(sim, &one);
+    }
+}

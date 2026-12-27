@@ -230,10 +230,6 @@ void ground_behind_make(BehindPalette *palette) {
     }
 }
 
-Rgbf ground_paper(GroundMaterial material) {
-    return LOOKS[material].paper;
-}
-
 Rgb ground_map_colour(Biome biome) {
     const Rgbf paper = rgbf_scaled(LOOKS[GROUND_ON_MAP + biome].paper, MAP_GAIN);
     return (Rgb){ srgb(paper.r), srgb(paper.g), srgb(paper.b) };

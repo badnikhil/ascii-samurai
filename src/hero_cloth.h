@@ -34,14 +34,26 @@ typedef struct {
     Vec3 origin;    /* what its places are counted from: a whole metre near her */
     bool is_seated; /* the hakama lies over her folded legs and on the floor: other pleats lie open
                      */
+    float risen;    /* 0 .. 1: so far that has gone over to how it hangs when she stands */
     float floor_m;  /* on what she sits, metres in the world */
+    float bed_lower_m; /* so much lower than the ground is the bed she swims over */
     Shock shock;    /* a gust of its own */
+    bool tail_low;  /* her tail flies up no higher than the brim of her hat */
 } HeroCloth;
 
 /* puts everything on and lets it settle in still air */
 void hero_cloth_dress(HeroCloth *outfit, const Skeleton *body);
 /* the same for one who sits on her heels (hero_sit.h) */
 void hero_cloth_dress_seated(HeroCloth *outfit, const Skeleton *body, float floor_m);
+/* She gets up: what was cut for sitting goes this share of what is left on its way to what hangs
+ * from her when she stands. Once a step, at last with 1. */
+void hero_cloth_stand_up(HeroCloth *outfit, float share);
+/* the way back: she goes down on her heels on a floor so high */
+void hero_cloth_sit_down(HeroCloth *outfit, float share, float floor_m);
+/* 0 .. 1: how much of it is as she sits */
+static inline float hero_cloth_seated(const HeroCloth *outfit) {
+    return outfit->is_seated ? 1 - outfit->risen : 0;
+}
 /* one step, after that of the body */
 void hero_cloth_step(HeroCloth *outfit, const Skeleton *body, const WindField *wind,
                      const Terrain *terrain, float dt_s);

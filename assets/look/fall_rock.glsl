@@ -37,7 +37,7 @@ float lit_on_rock(vec3 pos, vec3 normal) {
     float lit = 1.0;
     if (all(greaterThan(at, vec3(0.02))) && all(lessThan(at, vec3(0.98)))) lit = shadow_tap(uShadowNear, vec3(at.xy, at.z - 0.0006));
     at = (to_shadow[1] * vec4(pos + normal * 0.07, 1.0)).xyz * 0.5 + 0.5;
-    float far = air.z > 0.0 ? textureLod(uShadowFar, vec3(at.xy, at.z - 0.0016), 0.0) : shadow_tap(uShadowFar, vec3(at.xy, at.z - 0.0016)); // the light picture: one look
+    float far = IS_LIGHT ? textureLod(uShadowFar, vec3(at.xy, at.z - 0.0016), 0.0) : shadow_tap(uShadowFar, vec3(at.xy, at.z - 0.0016)); // the light picture: one look
     return mix(1.0, min(lit, far), has(SHADOW) ? to_light.w : 0.0);
 }
 float bump(float x, float half_) { return smoothstep(half_, 0.0, abs(x)); }
@@ -110,7 +110,7 @@ void main() {
     if (wet > 0.03) {
     vec3 way = normalize(vPos - eye.xyz), back = reflect(way, normalize(normal + 0.25 * vec3(worn.y - 0.5, patches - 0.5, 0.0)));
     float glint = pow(max(dot(back, to_light.xyz), 0.0), 14.0) * lit * to_light.w, sky_in = 0.05 + 0.4 * pow(1.0 + min(dot(way, normal), 0.0), 3.0);
-    float trickle = air.z > 0.0 ? 0.3 : smoothstep(0.52, 0.60, rough_at(vec2(dot(place, right.xy) * 2.2, vPos.z * 0.30 + 0.55 * screen.w), 4.1));
+    float trickle = IS_LIGHT ? 0.3 : smoothstep(0.52, 0.60, rough_at(vec2(dot(place, right.xy) * 2.2, vPos.z * 0.30 + 0.55 * screen.w), 4.1));
     seen += wet * (1.0 - 0.6 * moss) * worn.x * open_ * (less_orange(lit_rgb.rgb) * (0.55 * glint + 0.10 * trickle * lit) + sky_colour(vec3(back.xy, abs(back.z))) * sky_in * 0.35) * mix(1.6, 1.0, lit_rgb.w);
     }
     // thin threads of water find their way down some of the faces

@@ -1,0 +1,86 @@
+# The last lantern, in the snow: dusk, the way through the village to the torii. She comes out of the
+# dark behind the houses, the lanterns light as she reaches them, she goes past the camera, they go
+# out from the near one to the far one and the snow fills her prints.
+scene snowlane
+place village 0 0
+picture 1080 1920
+seed 7
+time 25 18.05
+snow 2 -1.5
+wind 0.8 0.2
+lens 36
+lead 3
+length 22
+dry
+
+eye 0  1.0 6.1 1.5   8.9 19.8 2.3
+
+pace 1.35
+start 22.3 30.8
+go 18.4 28.2
+go 13 24.1
+go 9.5 20.9
+go 6.9 17.5
+go 4.9 14.2
+go 3.6 10.8
+go 3.0 7.0
+go 2.6 1
+
+# every lamp of the village is dark
+out -3  11.525 -6.116
+out -3  14.384 -8.489
+out -3  20.551 -6.597
+out -3  -6.514 -17.127
+out -3  -4.077 -19.745
+out -3  -12.060 6.411
+out -3  -6.442 6.455
+out -3  -5.370 9.987
+out -3  -16.707 9.568
+out -3  11.024 10.570
+out -3  18.091 12.252
+out -3  7.501 14.648
+out -3  -0.324 14.916
+out -3  4.489 18.623
+out -3  13.892 -21.788
+out -3  -2.376 -33.198
+out -3  -32.297 -0.292
+out -3  -26.869 -0.767
+out -3  7.795 27.234
+out -3  5.649 33.068
+out -3  3.389 24.031
+out -3  -23.863 -26.331
+out -3  -20.648 -22.014
+out -3  25.682 -27.565
+out -3  30.366 -23.362
+out -3  12.135 25.127
+out -3  13.803 23.132
+out -3  8.003 20.498
+out -3  6.248 12.364
+out -3  2.829 10.210
+
+# one after the other, as she reaches them
+light by:2.0  13.803 23.132
+light by:2.0  12.135 25.127
+light by:6.4  7.795 27.234
+light by:1.6  8.003 20.498
+light by:3.0  4.489 18.623
+light by:2.6  7.501 14.648
+light by:2.2  6.248 12.364
+light by:1.6  2.829 10.210
+
+# she turns to the next one, and it answers
+look by:3.4  8.003 20.498 1.9
+look by:4.6  7.501 14.648 1.8
+look by:3.0  2.829 10.210 1.8
+ahead 16.7
+
+out 19.10  2.829 10.210
+out 19.30  6.248 12.364
+out 19.50  7.501 14.648
+out 19.70  4.489 18.623
+out 19.90  8.003 20.498
+out 20.10  7.795 27.234
+out 20.30  12.135 25.127
+out 20.50  13.803 23.132
+
+fill 19 2.8

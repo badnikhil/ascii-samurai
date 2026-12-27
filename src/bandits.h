@@ -7,6 +7,7 @@
 
 #include "fall.h"
 #include "hero_sword.h"
+#include "shock.h"
 #include "skeleton.h"
 #include "sword_drop.h"
 #include "terrain.h"
@@ -59,6 +60,7 @@ typedef struct {
     Fall fall[BANDIT_KINDS];
     SwordDrop drop[BANDIT_KINDS][SIDE_COUNT];
     bool drops[BANDIT_KINDS][SIDE_COUNT]; /* they are out of his hands */
+    Shock shock;                          /* a gust in their cloth */
     BanditKnock knock[KNOCKS_MAX];        /* a new one replaces the oldest */
     int32_t knocks;                       /* so many in all */
     struct {                              /* of what hangs on each: its ends in the world */
@@ -72,6 +74,9 @@ typedef struct {
  * at once: QUICK is down first, HEAVY last. */
 void bandits_fall(Bandits *bandits, int32_t which, Vec3 push_mps, uint32_t seed);
 /* after whoever directs them has set their pose of this step */
+/* something of him met the ground in this step: dust, and a thud. bandits_step does it for those
+ * it moves itself */
+void bandits_come_down(Bandits *bandits, int32_t which, Vec3 at, float mps);
 void bandits_step(Bandits *bandits, const Terrain *terrain, Vec2 wind_mps, float dt_s);
 
 /* the lengths to bend his limbs by */
@@ -83,4 +88,8 @@ float bandit_hilt_m(BanditKind kind);
 float bandit_curve_m(BanditKind kind, float along_m);
 /* where a sword is that lies in THROWER's sheath: guard on the mouth, edge up */
 KatanaPose bandit_sheathed(const Bandit *bandit);
+/* that sheath in his sash, for whoever sets his joints; before it, sheath is that of the step
+ * before
+ */
+void bandits_wear_sheath(Bandit *man);
 #endif

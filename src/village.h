@@ -32,6 +32,9 @@
 #define VILLAGE_BUCKETS 2
 #define VILLAGE_BUCKET_HALF_M 0.17f
 #define VILLAGE_BUCKET_TALL_M 0.30f
+#define VILLAGE_POSTS_MAX 8
+#define VILLAGE_POST_UP_M 2.35f
+#define VILLAGE_POST_HALF_M 0.05f
 #define VILLAGE_FENCES_MAX (VILLAGE_PLOTS_MAX * 5)
 #define VILLAGE_SQUARE_M 6.5f /* so far round the middle nothing is built but the well */
 #define VILLAGE_REACH_M 48.0f /* everything of it lies within */
@@ -85,6 +88,11 @@ typedef struct {
     Vec2 from_m, to_m;
 } Fence;
 
+typedef struct { /* a paper lantern on the arm of a post */
+    Vec2 foot_m;
+    float arm_rad; /* the way of the arm, from east to north */
+} LanternPost;
+
 typedef struct {
     bool is_there;
     Vec2 middle_m;
@@ -103,6 +111,8 @@ typedef struct {
     Plot bench, cart; /* on the square; the cart is long along x */
     bool has_torii;
     Plot torii;                              /* the way goes through along y */
+    LanternPost posts[VILLAGE_POSTS_MAX]; /* none but where a scene has set them up */
+    int32_t post_count;
     ColliderId first_collider, end_collider; /* its own: from the first up to the end */
 } Village;
 

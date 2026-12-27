@@ -28,6 +28,9 @@
 #define BARE_ROUND_WAY_M 1.1f
 
 static void add_house(const House *house, Colliders *colliders);
+static void add_well(const Village *village, const Terrain *t, Colliders *colliders);
+static void add_long_thing(const Plot *plot, float tall_m, const Terrain *t, Colliders *colliders);
+static void add_torii(const Plot *torii, const Terrain *t, Colliders *colliders);
 static void add_parts(const House *house, const Terrain *t, Colliders *colliders);
 static void add_row(Vec2 from, Vec2 to, Shape post,
                     const SurfaceProps *surface, Colliders *colliders);
@@ -141,38 +144,48 @@ void village_add_colliders(Village *village, const Terrain *t, Colliders *collid
                  plot_to_world(rack, (Vec2){ rack->half_m.x, 0 }), &pole, t, colliders);
     }
     if (village->has_well) {
-        const Shape well = shape_post((Vec3){ 0, 0, 0 }, village->well.half_m.x, WELL_TALL_M);
-        add_line(village->well.at_m, village->well.at_m, &well, t, colliders);
-        const Shape bucket =
-            shape_post((Vec3){ 0, 0, 0 }, VILLAGE_BUCKET_HALF_M, VILLAGE_BUCKET_TALL_M);
-        for (int32_t i = 0; i < VILLAGE_BUCKETS; i++) {
-            const Vec2 at = village_bucket_m(village, i);
-            add_line(at, at, &bucket, t, colliders);
-        }
+        add_well(village, t, colliders);
     }
     if (village->has_bench) {
-        const Plot *bench = &village->bench;
-        const Shape seat = shape_post((Vec3){ 0, 0, 0 }, bench->half_m.y, BENCH_TALL_M);
-        add_line(plot_to_world(bench, (Vec2){ bench->half_m.y - bench->half_m.x, 0 }),
-                 plot_to_world(bench, (Vec2){ bench->half_m.x - bench->half_m.y, 0 }), &seat, t,
-                 colliders);
+        add_long_thing(&village->bench, BENCH_TALL_M, t, colliders);
     }
     if (village->has_cart) {
-        const Plot *cart = &village->cart;
-        const Shape bed = shape_post((Vec3){ 0, 0, 0 }, cart->half_m.y, CART_TALL_M);
-        add_line(plot_to_world(cart, (Vec2){ cart->half_m.y - cart->half_m.x, 0 }),
-                 plot_to_world(cart, (Vec2){ cart->half_m.x - cart->half_m.y, 0 }), &bed, t,
-                 colliders);
+        add_long_thing(&village->cart, CART_TALL_M, t, colliders);
     }
     if (village->has_torii) {
-        const Shape post = shape_post((Vec3){ 0, 0, 0 }, TORII_POST_M, TORII_TALL_M);
-        for (int32_t side = -1; side <= 1; side += 2) {
-            const Vec2 foot =
-                plot_to_world(&village->torii, (Vec2){ (float)side * village->torii.half_m.x, 0 });
-            add_line(foot, foot, &post, t, colliders);
-        }
+        add_torii(&village->torii, t, colliders);
     }
     village->end_collider = colliders->id_end;
+}
+
+/* and the buckets beside it */
+static void add_well(const Village *village, const Terrain *t, Colliders *colliders) {
+    const Shape well = shape_post((Vec3){ 0, 0, 0 }, village->well.half_m.x, WELL_TALL_M);
+    add_line(village->well.at_m, village->well.at_m, &well, t, colliders);
+    const Shape bucket =
+        shape_post((Vec3){ 0, 0, 0 }, VILLAGE_BUCKET_HALF_M, VILLAGE_BUCKET_TALL_M);
+    for (int32_t i = 0; i < VILLAGE_BUCKETS; i++) {
+        const Vec2 at = village_bucket_m(village, i);
+        add_line(at, at, &bucket, t, colliders);
+    }
+}
+
+/* a bench, the bed of a cart: posts in a row, as thick as it is wide */
+static void add_long_thing(const Plot *plot, float tall_m, const Terrain *t,
+                           Colliders *colliders) {
+    const Shape shape = shape_post((Vec3){ 0, 0, 0 }, plot->half_m.y, tall_m);
+    add_line(plot_to_world(plot, (Vec2){ plot->half_m.y - plot->half_m.x, 0 }),
+             plot_to_world(plot, (Vec2){ plot->half_m.x - plot->half_m.y, 0 }), &shape, t,
+             colliders);
+}
+
+static void add_torii(const Plot *torii, const Terrain *t, Colliders *colliders) {
+    const Shape post = shape_post((Vec3){ 0, 0, 0 }, TORII_POST_M, TORII_TALL_M);
+    for (int32_t side = -1; side <= 1; side += 2) {
+        const Vec2 foot =
+            plot_to_world(torii, (Vec2){ (float)side * torii->half_m.x, 0 });
+        add_line(foot, foot, &post, t, colliders);
+    }
 }
 
 /* the walls all round, and the open floor before the front, on which she can jump */
