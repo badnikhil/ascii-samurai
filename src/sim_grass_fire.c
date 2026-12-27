@@ -100,7 +100,7 @@ static void warm_her(Sim *sim) {
 /* Alone it runs from flames; under her it only stops before them (horse_go.c). */
 static void frighten_horse(Sim *sim) {
     Horse *horse = &sim->horse;
-    if (!horse->is_there || horse->mood == HORSE_RIDDEN || horse->alarm > CALM_BELOW) {
+    if (!horse->is_there || ride_carries(&sim->ride) || horse->alarm > CALM_BELOW) {
         return;
     }
     const Vec2 off = grass_fire_way_off(&sim->grass_fire, horse_at(horse), HORSE_FEARS_M);

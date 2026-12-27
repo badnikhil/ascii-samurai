@@ -103,6 +103,7 @@ Input ride_steer(Ride *ride, Horse *horse, const Input *in, float dt_s) {
     left.pressed[ACT_ATTACK] = in->pressed[ACT_ATTACK] && ride->state == RIDE_SITS;
     left.held[ACT_ATTACK] = in->held[ACT_ATTACK] && ride->state == RIDE_SITS;
     left.pressed[ACT_SHEATHE] = in->pressed[ACT_SHEATHE];
+    left.held[ACT_CALL_RAIN] = in->held[ACT_CALL_RAIN] && ride->state == RIDE_SITS;
     HorseRein *rein = &horse->rein;
     if (ride->state != RIDE_SITS) {
         rein->pace = 0;
