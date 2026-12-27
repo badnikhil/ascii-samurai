@@ -442,15 +442,14 @@ void main() {
     Lit lit = lit_place(not_shaded, pos, form);
     float wet = max(smoothstep(-0.14, -0.02, water.x), kind == WET_SAND ? mix(0.35, 0.85, smoothstep(0.34, 0.06, z - origin.w)) : 0.0);
     wet = max(wet, rained.x);
-    vec4 low = vec4(0.0); // the low layer of the meadow, up to its edge
+    vec4 low = vec4(-1.0); // the low layer of the meadow, up to its edge
     if (!HAS_WATER || !is_wet && kind != ROCK && kind != SAND && kind != WET_SAND) low = low_grass(xy, cell, Slow(vGround, vSlow.x, vSlow.y, vSlow.z, vShade), stage_facing(Lit(lit.not_shaded, lit.open, lit.from_sky, lit.lamps / low_grass_gain(lawn_of(tuft_at(xy, vec2(0.0))))), form));
     vec4 large = vec4(-1.0), small = vec4(-1.0); // stones of the bank
     if (!IS_PLAIN && !is_wet && (kind == PEBBLES || (water.x > -0.8 && kind != ROCK && water.w > -0.3))) { // they lie over the rim of the bank
         large = bank_stone(place, vec2(0.0), 0.95, 0.42, 63u);
         if (large.x < 0.0) small = bank_stone(place, vec2(4.0), 0.36, 0.75, 62u);
     }
-    // the dear part, the ground itself, only where it is seen: not under closed grass or a stone
-    bool is_hidden = low.a > 0.97 || max(large.x, small.x) >= 0.0;
+    bool is_hidden = max(large.x, small.x) >= 0.0; // PERF: under a stone nobody sees the ground itself, the dear part
     bool may_be_yard = yards.z > 0.0 && !is_hidden && (kind == EARTH || kind == TRODDEN);
     Yard yard = may_be_yard ? yard_frayed(xy, place) : NO_YARD;
     vec3 seen = is_hidden ? vec3(0.0) : lit_ground(xy, place, yard.is_there ? TRODDEN : kind, yard.is_there ? 0.5 : -water.w, wet, is_wet, lit, frays); // 0.5: no ruts of its own
@@ -458,7 +457,7 @@ void main() {
     if (is_wet) {
         seen *= mix(1.0, nets(top, water.x), not_shaded) * 1.5 * kind_signs(place, px_m, kind);
         seen = under_clouds(water_over(water, top, stone, lit, seen, px_m, way_in), xy);
-    } else if (low.a <= 0.97) {
+    } else {
         if (!is_hidden) {
             vec2 at = xy + origin.xy; // a carpet of straw: it ends in tongues and islands, not along a line
             float frayed = 0.5 * sin(at.x * 2.3 + 1.7 * sin(at.y * 1.9)) + 0.3 * sin(at.y * 4.1 + 1.5 * sin(at.x * 3.7)) + 0.2 * sin(at.x * 8.3 + 2.0 * sin(at.y * 6.1));
@@ -467,7 +466,8 @@ void main() {
             seen = mix(seen, luminance(seen) * vec3(1.65, 1.28, 0.66), fallen);
             float sign_ = fallen > 0.5 ? one_of(FOUR(15, 60, 13, 29), cell.own) : soil_sign(kind, place, cell); // straw: / backslash - =
             vec3 green = ground_green() * less_orange(stage_facing(lit, up)) * mix(MOON_GAIN, DAY_GAIN + 0.2, lit_rgb.w);
-            seen = yard.is_there ? yard_ground(yard, seen, cell, sign_, place, green) : land_shown(seen, cell, land_ink(cell, sign_));
+            if (low.a >= 0.0) seen = mix(LAND_PAPER * mix(seen, 0.5 * low.rgb, 0.35), low.rgb, low.a);
+            else seen = yard.is_there ? yard_ground(yard, seen, cell, sign_, place, green) : land_shown(seen, cell, land_ink(cell, sign_));
         }
         vec3 light = less_orange(stage_facing(lit, up)) * mix(MOON_GAIN, DAY_GAIN + 0.2, lit_rgb.w);
         if (!IS_PLAIN && max(large.x, small.x) > -0.45) {
@@ -485,7 +485,6 @@ void main() {
             seen = mix(seen, (vec3(0.02, 0.05, 0.065) + vec3(0.22, 0.32, 0.38) * smoothstep(0.50, 0.58, drawn)) * light_here * mark.x, in_it);
         }
     }
-    seen = mix(seen, low.rgb, low.a);
     if (!IS_PLAIN && stone.x > -0.45) seen = boulder_over(seen, to_world(top), stone, RIVER_STONE_M, vec3(0.0), cell, 0.85); // its shade
     if (HAS_CRACKS && !is_wet) {
         vec2 crack = cracked(xy, px_m);

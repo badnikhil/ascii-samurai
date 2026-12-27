@@ -110,7 +110,7 @@ float catches(float own, float by_day) { return mix(by_day, 0.05 + 15.0 * pow(ow
 float gust_light(float crest) { return (1.0 + 1.6 * max(crest, 0.0)) * mix(0.80, 1.0, smoothstep(-0.15, 0.25, crest)); }
 
 // The low layer of a meadow: wherever grass grows a cell of the ground has a green sign in place of one of the soil. It thins
-// out over half a metre into bare earth. a: 1 where there is one.
+// out over half a metre into bare earth. a: how much ink is there; below 0: no such sign.
 // slow: what changes over metres only, from slow_of() at the corners of the ground's mesh, or it is worked out
 // anew in every pixel; stage: the light there (stage_of).
 struct Slow { vec4 ground; float crest, clumps, drift, shade; };
@@ -126,10 +126,10 @@ float lawn_of(vec4 tuft) { return 1.0 - smoothstep(0.10, 0.40, tuft.g * 2.55); }
 vec4 low_grass(vec2 xy, LandCell cell, Slow slow, vec3 stage) {
     const uint STROKES[2] = uint[](FOUR(15, 92, 12, 60), FOUR(86, 7, 15, 89)); // / | , \ and v ' / y
     const uint STUBS = FOUR(7, 7, 92, 12), CLOVER = FOUR(5, 6, 10, 6); // ' ' | , and % & * &
-    const float PAPER = 0.08, INK = 1.25;
+    const float INK = 1.25;
     uint more = hash_u(cell.own), most = hash_u(more);
     vec4 tuft = tuft_at(xy, (vec2(chance(more, 0u), chance(more, 8u)) - 0.5) * 0.9);
-    if (chance(more, 16u) > smoothstep(0.02, 0.18, tuft.r) * step(0.004, tuft.g)) return vec4(0.0);
+    if (chance(more, 16u) > smoothstep(0.02, 0.18, tuft.r) * step(0.004, tuft.g)) return vec4(-1.0);
     float lawn = lawn_of(tuft), cut = tuft.a > 0.0 ? 0.0 : smoothstep(0.12, 0.35, tuft.b); // where nothing lies, b is the share cut off
     bool is_stub = chance(more, 24u) < 0.65 * cut; // the light end of a cut blade, seen from above
     bool is_clover = !is_stub && cut < 0.5 && slow.drift > 0.70 && chance(most, 8u) < (slow.drift - 0.70) * 4.0 && lawn > 0.3;
@@ -144,5 +144,5 @@ vec4 low_grass(vec2 xy, LandCell cell, Slow slow, vec3 stage) {
     float ink = land_ink(cell, one_of(is_stub ? STUBS : is_clover ? CLOVER : STROKES[most >> 2 & 1u], most));
     vec3 light = stage * mix(0.45, 1.0, IS_LIGHT ? slow.shade : stand_shade(xy, 0.05));
     vec3 tips = luminance(colour) * 0.55 * (1.0 - 0.7 * lawn) * west_on_tips(); // short grass has hardly any
-    return vec4((colour * (on_grass(light, 0.80) * low_grass_gain(lawn) + 0.12 * horizon.w) + tips) * mix(PAPER, INK, ink), 1.0);
+    return vec4((colour * (on_grass(light, 0.80) * low_grass_gain(lawn) + 0.12 * horizon.w) + tips) * INK, ink);
 }

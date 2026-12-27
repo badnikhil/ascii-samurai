@@ -6,9 +6,9 @@
 #include "glr_gl.h"
 #include "glr_programs.h"
 
-#define BLADES_ON_A_TILE 1300.0f /* at full cover */
+#define BLADES_ON_A_TILE 1000.0f /* at full cover */
 #define LYING_ON_A_TILE 1.25f    /* so many times as many where they lie */
-#define BLADES_MAX 1625          /* the two multiplied; their corners fit 16 bits */
+#define BLADES_MAX 1250          /* the two multiplied; their corners fit 16 bits */
 #define ALL_BLADES_M 8.0f        /* a picture higher than this has fewer and broader ones */
 
 static struct {

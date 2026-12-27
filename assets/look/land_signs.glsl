@@ -38,5 +38,5 @@ float land_ink(LandCell cell, float glyph) {
     return step(abs(cell.at.x - 0.5), 0.5) * step(abs(cell.at.y - 0.5), 0.40) * smoothstep(0.10, 0.50, textureLod(uGlyphs, vec3(cell.at, glyph), cell.lod).r);
 }
 // ground: its colour in the light there. The sign carries it, and the paper has what is left.
-const float LAND_PAPER = 0.25, LAND_INK = 1.7;
+const float LAND_PAPER = 0.20, LAND_INK = 1.7;
 vec3 land_shown(vec3 ground, LandCell cell, float ink) { return ground * mix(LAND_PAPER, LAND_INK * mix(0.65, 1.35, chance(cell.own, 8u)), ink); }
