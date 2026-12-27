@@ -61,17 +61,9 @@ void main() {
         return;
     }
     float band = water.x * 0.75 * smoothstep(-0.30, 0.0, in_m) * (1.0 - 0.4 * caught); // soaked: darkest where the water begins
-    // The rows run across the picture and lie on the land: the camera never turns, so they stand still
-    // under her feet and are upright letters all the same.
-    vec2 across = right.xy, ahead = normalize(fwd.xy);
-    float size = exp2(max(ceil(log2(eye.w * screen.y / screen.z / 9.0)), 0.0));
-    vec2 cell_m = vec2(COL_M, ROW_M / max(-fwd.z, 0.2)) * size;
-    vec2 abs_xy = vPos.xy + mod(origin.xy, 1024.0);
-    vec2 grid = vec2(dot(abs_xy, across), dot(abs_xy, ahead)) / cell_m;
-    grid.y += unit(hash_at(ivec2(int(floor(grid.x)), 0), 78u)); // each column at its own height, or the garden is a ruled page
-    vec2 cell = floor(grid), at = grid - cell;
-    uint seed = hash_at(ivec2(cell), 77u);
-    float snow_mark = ink_at(one_of((seed & 4u) == 0u ? FOUR(11, 94, 26, 13) : FOUR(88, 94, 10, 11), seed), vec2(at.x, 1.0 - at.y)); // + ~ : - and x ~ * +
+    LandCell cell = land_cell(vPos, vec2(0.0), 1.0, 77u);
+    uint seed = cell.own;
+    float snow_mark = land_ink(cell, one_of((seed & 4u) == 0u ? FOUR(11, 94, 26, 13) : FOUR(88, 94, 10, 11), seed)); // + ~ : - and x ~ * +
     if (vSnow > 0.0 && snow_white(vSnow, along) > 0.99) { // PERF: closed: all that is dear is under it
         if (pond_at(vPos.xy) < 1.0) discard;
         float open_sky;
@@ -80,8 +72,7 @@ void main() {
         outColour = vec4((BLACK + snow_seen(snow_light(light, open_sky, vec3(0.0, 0.0, 1.0)), vec2(snow_mark, unit(hash_u(seed))))) * world_left(), 1.0);
         return;
     }
-    vec2 aside = (0.5 - at) * cell_m;
-    vec2 centre = vPos.xy + across * aside.x + ahead * aside.y;
+    vec2 centre = vPos.xy + cell.aside;
     vec3 pos = vec3(centre, height_at(centre)), normal = normal_at(centre, 0.7);
     float grassy;
     vec3 earth = ground_albedo(centre, pos.z, normal, (vec2(unit(seed), unit(hash_u(seed))) - 0.5) * 0.4, grassy);
@@ -95,9 +86,7 @@ void main() {
     float level = clamp(lit * (0.62 + 0.45 * patch_) + 0.30 * (unit(seed) - 0.5), 0.0, 0.999);
     // calm and dark, a dot here and there
     float glyph = unit(hash_u(seed ^ 3u)) > 0.10 ? 0.0 : (seed & 3u) == 0u ? 7.0 : 14.0; // ' .
-    vec2 in_letter = vec2(at.x, (1.0 - at.y - 0.14) / 0.72); // black between the rows
-    float ink = ink_at(glyph, clamp(in_letter, 0.0, 1.0)) * step(abs(in_letter.y - 0.5), 0.5);
-    ink *= 1.0 - step(0.35, grassy); // the grass stands on black
+    float ink = land_ink(cell, glyph) * (1.0 - step(0.35, grassy)); // the grass stands on black
     if (pond_at(vPos.xy) < 1.0) discard; // pond.glsl
     vec3 gleam = water.x == 0.0 ? vec3(0.0) : water.x * lamps_mirrored(pos, 0.0); // wet earth is dark, and shines towards a lamp
     if (counts.w != 0) { // trodden earth, browner and lighter than the water: crumbs, moss in drifts, fallen needles
@@ -105,14 +94,14 @@ void main() {
         float moss = smoothstep(0.52, 0.80, patch_ + 0.35 * (unit(seed) - 0.5)), open = 0.0;
         for (int i = 0; i < 4; i++) { // the map knows cells only: a frayed edge out of four looks at it
             vec2 look = vec2(float(i & 1), float(i >> 1)) * 0.7 - 0.35 + 0.22 * sin(patch_at.yx * vec2(5.3, 4.1) + float(i));
-            open += 0.25 - 0.25 * smoothstep(0.05, 0.6, textureLod(uTuftMap, (vPos.xy + look - map.xy) / map.zw, 0.0).r);
+            open += 0.25 - 0.25 * smoothstep(0.05, 0.6, textureLod(uTuftMap, (centre + look - map.xy) / map.zw, 0.0).r);
         }
         float bare = step(0.5, open + 0.5 * (unit(hash_u(kind_)) - 0.5));
         uint kind = hash_u(seed ^ 11u);
         bool is_needle = unit(kind) < 0.10 && moss < 0.5;
         float crumb = float(moss > 0.5 ? int[](2, 5, 7, 2)[kind >> 9 & 3u] : is_needle ? int[](15, 60, 13, 15)[kind >> 9 & 3u] : int[](14, 26, 7, 14, 12, 14, 27, 26)[kind >> 9 & 7u]); // " % ' "   / \ - /   . : ' . , . ; :
         vec3 what = moss > 0.5 ? vec3(0.036, 0.104, 0.022) : is_needle ? vec3(0.21, 0.115, 0.045) : vec3(0.134, 0.079, 0.042);
-        float ink_here = ink_at(crumb, clamp(in_letter, 0.0, 1.0)) * step(abs(in_letter.y - 0.5), 0.5), mark = ink_here * bare;
+        float ink_here = land_ink(cell, crumb), mark = ink_here * bare;
         // the soil has one colour under each sign
         vec3 soil = mix(vec3(0.0118, 0.0067, 0.0038), vec3(0.0042, 0.0095, 0.0034), smoothstep(0.50, 0.80, patch_)) * mix(0.40, 1.0, smoothstep(0.1, 0.9, open)); // under the grass it goes on, darker
         // By lamp and moon the garden is black under few signs. By day it is earth and moss like any other, or a garden at
@@ -122,11 +111,11 @@ void main() {
         what *= mix(1.0, 3.2, sunny);
         mark = max(mark, sunny * 0.75 * ink_here); // under short grass one sees the ground too, and it is of signs
         // the lamps shine under the stand of grass that hides sun and moon, and are asked once for soil and signs
-        vec3 lamps = (lamp_seen(lamp_on_land(vPos).x) + fly_lit(vPos)) * mix(0.35, 1.0, open_);
+        vec3 lamps = (lamp_seen(lamp_on_land(pos).x) + fly_lit(pos)) * mix(0.35, 1.0, open_);
         vec3 fall = (stage + lamps) * by_day + 0.16 * horizon.w;
         float dark = mix(1.0, 0.55, water.x) * (1.0 - band);
         vec3 seen = (soil + what * mark * (0.45 + 0.55 * unit(hash_u(kind)))) * fall * dark + gleam * (0.02 + 0.5 * mark);
-        if (burns.x > 0.0) seen = burnt_over(seen, vPos.xy, px_m, fall);
+        if (burns.x > 0.0) seen = burnt_over(seen, centre, cell, fall);
         float far_m = length(vPos - eye.xyz), by_grass = smoothstep(0.4 * GRASS_ENDS_M, GRASS_ENDS_M, far_m);
         if (by_grass > 0.0) { // where no blades are drawn any more the meadow goes on as signs of the screen, up to the sky
             vec2 cell = letter_cell(7.0);

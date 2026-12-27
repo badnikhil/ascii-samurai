@@ -91,7 +91,7 @@ void main() {
 uniform sampler2DMS uPicture; // as it was drawn
 uniform sampler2D uGlow; // what FIND found: how open, how far off
 uniform float uShade;    // so much of the shade is laid on, 0..1
-const float SAME = 0.004;     // a neighbour that much nearer or farther, by the distance of the place, is something else
+const float SAME = 0.012;     // a neighbour that much nearer or farther, by the distance of the place, is something else; with less, flat ground is striped
 void main() {
     ivec2 px = ivec2(gl_FragCoord.xy);
     float far = far_at(px), open = 1e-4, sum = 1e-4; // where no neighbour is like it: open
