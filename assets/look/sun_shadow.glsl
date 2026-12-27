@@ -6,7 +6,7 @@ const float SOFTEST_M = 0.055;  // half the breadth at most
 const float SOFTEST_IN_GROVE_M = 0.012; // or the shadows of bamboo leaves, 2 cm wide, melt into patches
 const int FINDS = 8, LOOKS = 10;
 uniform sampler2D uFallen; // where leaves of bamboo lie, a point for each metre of the land
-const float LEAST_WORK = 0.4; // of the looks and the breadth, when time is short
+const float LEAST_WORK = 0.3; // of the looks and the breadth, when time is short
 const float LEAST_OFF_M = 0.012; // from the surface, or it would shade itself
 
 float shadow_tap(sampler2DShadow map, vec3 at) {

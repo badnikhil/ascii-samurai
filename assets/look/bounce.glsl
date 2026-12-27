@@ -122,7 +122,7 @@ void main() {
     vec2 px = floor(vUv * screen.xy) + 0.5;
     float far = seen_m(uDepth, px);
     vec3 at = place_at(px), normal = normal_there(px, at), sum = vec3(0.0);
-    float sky = (is_somebody(uHerForm, uDepth, px) ? mix(9.6, 1.0, to_light.w) : 1.6) * vSkyGain * sky_open(at + before_wall(normal)); // the rays reach 5 m: a house higher up is in that
+    float sky = (is_somebody(uHerForm, uDepth, px) ? mix(3.2, 1.0, to_light.w) : 1.6) * vSkyGain * sky_open(at + before_wall(normal)); // the rays reach 5 m: a house higher up is in that
     int rays = 1 + int(3.0 * max(2.0 * quality[QUALITY_BLUR] - 1.0, 0.0) + 0.5); // fewer when time is short, as the corners
     for (int i = 0; i < rays; i++) {
         float z = 2.0 * roll() - 1.0, turn = 6.2831853 * roll();

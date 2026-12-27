@@ -21,9 +21,11 @@ static struct {
     Vec3 corner;                    /* of the grid, in cells of the world */
     Vec3 corner_was[BOUNCE_LAYERS]; /* when each layer was drawn */
     int32_t next_layer;
+    bool is_filled; /* the grid, in the picture before: it is the turn of the rays */
 } B;
 
 static void fill_grid(const LookScene *look);
+static void send_rays(void);
 static void draw_layer(int32_t layer);
 static bool target_init(GLuint texture, GLuint *fbo, int32_t width, int32_t height);
 static void linear(GLenum kind, GLint wrap);
@@ -80,9 +82,20 @@ void glr_bounce_draw(const LookScene *look) {
     if ((look->tricks_off & LOOK_BOUNCE) && (look->tricks_off & LOOK_SKYLIGHT)) {
         return;
     }
+    /* PERF: when time is short the grid is filled in one picture and the rays are sent in the next */
+    const bool is_short = quality_first_half(look->quality.of[QUALITY_BLUR]) <= 0;
     glr_unit_activate(UNIT_LIGHT_GRID);
     glBindTexture(GL_TEXTURE_3D, B.grid);
-    fill_grid(look);
+    if (!is_short || !B.is_filled) {
+        fill_grid(look);
+    }
+    if (!is_short || B.is_filled) {
+        send_rays();
+    }
+    B.is_filled = !B.is_filled;
+}
+
+static void send_rays(void) {
     glViewport(0, 0, B.width, B.height);
     glBindFramebuffer(GL_FRAMEBUFFER, B.fresh_fbo);
     glr_program_use(PROGRAM_BOUNCE_GATHER, PASS_PICTURE);

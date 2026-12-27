@@ -63,7 +63,7 @@ void main() {
 
     // when time is short, far blades go one after the other, from every tuft, or the field would be bald; those that
     // stay are larger. Each shrinks into the ground, none is there and then not
-    float kept = 1.0 - 0.6 * (1.0 - quality[QUALITY_FAR]) * smoothstep(9.0, 20.0, there.w);
+    float kept = 1.0 - 0.72 * (1.0 - quality[QUALITY_FAR]) * smoothstep(9.0, 20.0, there.w);
     float left = clamp((kept * 1.15 - unit(hash_u(seed ^ 0x71u))) / 0.15, 0.0, 1.0);
     if (left <= 0.0) return;
     // how high: the tuft by its place, the blade in one of four storeys, the outer ones lower
