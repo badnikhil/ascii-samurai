@@ -153,8 +153,10 @@ vec3 paper(vec2 dx_m, vec2 dy_m, vec3 stage) {
 vec3 paper_on_ribs(vec2 dx_m, vec2 dy_m, vec3 stage) {
     float px_m = length(dy_m) + 1e-5, day = 1.0 - paper_lit(0u);
     vec2 cells = max(floor(vSize / max(vec2(0.0200, 0.0300), vec2(6.0, 9.0) * px_m) + 0.5), 1.0), q = vAt / vSize * cells, cell = floor(q);
-    vec2 at = ((cell + 0.5) / cells - 0.5) * vSize;
-    float r = length(at), leaf = cos(1.5 * atan(at.x, at.y)), big = 0.115 * step(12.0, cells.x);
+    // the crest has a finer net of its own, or its few large signs were no crest
+    vec2 fine = max(floor(vSize / max(vec2(0.0165, 0.0230), vec2(4.0, 6.0) * px_m) + 0.5), 1.0), fine_q = vAt / vSize * fine;
+    vec2 at = ((floor(fine_q) + 0.5) / fine - 0.5) * vSize;
+    float r = length(at), leaf = cos(1.5 * atan(at.x, at.y)), big = 0.115 * step(12.0, fine.x);
     bool is_ring = r < big && r > big * 0.80, is_leaf = r > big * 0.10 && r < big * 0.68 * abs(leaf);
     bool is_rib = mod(cell.y, 3.0) < 0.5;
     float tone = 0.45 + 0.75 * exp(-14.0 * dot(at, at)); // the flame is behind the middle
@@ -163,9 +165,10 @@ vec3 paper_on_ribs(vec2 dx_m, vec2 dy_m, vec3 stage) {
     vec3 plain = mix(max(1.3 * hot, SHOJI_IS * stage * 0.55), SHOJI_IS * 0.55, day) * (is_rib ? 0.70 : 1.0);
     vec3 paint = mix(max(vec3(0.30, 0.035, 0.012) * vGlow, RED_IS * stage * 0.16), RED_IS * 0.25, day);
     bool is_crest = is_ring || is_leaf;
+    if (is_crest) { q = fine_q; cells = fine; }
     float sign = is_crest ? (is_ring ? 79.0 : 10.0) : is_rib ? 29.0 : one_of(FOUR(26, 94, 11, 27), hash_at(ivec2(cell), vSeed)); // o * = and : ~ + ;
-    float ink = glyph_ink(sign, q - cell, dx_m / vSize * cells, dy_m / vSize * cells, 0.5);
-    vec3 seen = mix(is_crest ? paint * 0.25 : fill, is_crest ? 1.5 * paint : plain, ink);
+    float ink = glyph_ink(sign, fract(q), dx_m / vSize * cells, dy_m / vSize * cells, 0.5);
+    vec3 seen = mix(is_crest ? paint * 0.35 : fill, is_crest ? paint : plain, ink);
     if (vStuff != TORN) return seen;
     // a tear runs up from the lower edge, in rags; a few ribs still cross it
     float along = floor(q.x / 2.0), beside = abs((q.x / cells.x) - mix(0.25, 0.75, unit(vSeed)));

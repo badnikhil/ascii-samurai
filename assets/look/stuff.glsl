@@ -310,7 +310,7 @@ float ground_of(int stuff, float light) {
     if (is_skin(stuff)) return 0.11;
     if (stuff == HAIR || stuff == TAIL || stuff == BANDIT_HAIR) return 0.25;
     if (is_robe(stuff)) return mix(0.12, 0.34, smoothstep(0.15, 0.95, light)); // close silk: its folds are seen between the signs
-    if (stuff == BLADE) return 0.22;
+    if (stuff == BLADE) return 0.24;
     if (stuff == BANDIT_STEEL || stuff == BANDIT_LACQUER || stuff == BANDIT_MASK) return 0.80;
     if (is_folk(stuff) || is_bandit(stuff)) return mix(0.22, 0.52, smoothstep(0.15, 0.80, light)); // closed cloth: its folds are seen between the signs
     if (stuff == TABI) return mix(0.22, 0.42, smoothstep(0.15, 0.85, light));
@@ -352,7 +352,7 @@ bool is_hat_ring(vec2 cell) { return int(cell.y) % 3 == 2; }
 // moves and the light goes over it. What falls has signs that fall with it: rows of x and = read as knitting.
 float glyph_for(int stuff, vec2 cell, int part) {
     if (stuff == HAT) return is_hat_ring(cell) ? 29.0 : (int(cell.x) + int(cell.y) & 1) == 0 ? 15.0 : 60.0; // = and / backslash: plaited
-    if (stuff == BLADE) return one_of(FOUR(15, 92, 60, 1), hash_at(ivec2(cell), 77u)); // / | backslash !
+    if (stuff == BLADE) return 92.0; // |
     if (is_robe(stuff) || is_bandit_cloth(stuff)) return (int(cell.x) + int(cell.y) & 3) < 2 ? 15.0 : 60.0; // the plait: strokes that lean one way and the other
     uint seed = hash_at(ivec2(cell) + ivec2(0, part * 512), 77u);
     const float FALLING[8] = float[](15.0, 60.0, 1.0, 8.0, 9.0, 73.0, 17.0, 92.0); // / \ ! ( ) i 1 |

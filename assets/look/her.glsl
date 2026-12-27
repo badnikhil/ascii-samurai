@@ -112,7 +112,12 @@ Sheet letters(vec3 weave, float tall_m, vec2 dWx, vec2 dWy) {
         glyph = snow_sign(hash_at(ivec2(cell), 31u));
         light = vec4(mix(vec3(0.55, 0.66, 0.90), vec3(0.95, 0.98, 1.05), lit_rgb.w) * mix(0.75, 1.0, light.a), 1.0);
     }
-    return Sheet(light.rgb, glyph_ink(glyph, (q - cell - 0.5) / vec2(1.0, vStuff == BLADE ? 0.82 : 1.08) + 0.5, dx, dy, light.a));
+    vec2 at = (q - cell - 0.5) / vec2(1.0, 1.08) + 0.5;
+    if (vStuff == BLADE) { // a line of | along the edge that touch each other, twice as broad as in the font: steel. The back stays dark
+        float from_edge = cell.x < 0.5 ? q.x : 2.0 - q.x;
+        at = vec2(0.5 + 0.6 * (from_edge - 0.30), 0.5 + 0.80 * (q.y - cell.y - 0.5));
+    }
+    return Sheet(light.rgb, glyph_ink(glyph, at, dx, dy, light.a));
 }
 void main() {
 #ifndef WHOLE
