@@ -302,7 +302,7 @@ static void add_channel(LookScene *look, const Channel *channel, ChannelLook how
         }
         const uint32_t own = hash2_u32(nth, 3, channel->seed);
         const Vec3 aside = vec3_norm(vec3_cross(way, look->camera.fwd));
-        for (int32_t i = -how.strands; i <= how.strands; i++) { /* the middle one is the brightest */
+        for (int32_t i = -how.strands; i <= how.strands; i++) { /* the middle one brightest */
             const float off_m = (float)i * STRANDS_APART * high_m;
             add_letter(look,
                        (BlowLetter){ .pos = vec3_add(middle, vec3_scale(aside, off_m)),
