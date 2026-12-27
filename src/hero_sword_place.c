@@ -1,5 +1,7 @@
 #include "hero_sword_place.h"
 
+#include "hero_hat.h"
+#include "hero_shape.h"
 #include "hero_sword_axes.h"
 
 /* the sheath in her sash at the left hip, (forward, left, up) from the pelvis, turning with it: as
@@ -17,7 +19,16 @@ static const Vec3 EDGE_FLAT = { 0.48f, 0.87f, 0 };
 #define FEELS_SLOPE_M 0.5f
 #define FOLLOWS_SLOPE 0.364f
 
+#define OVER_HAT_M 0.05f    /* the blade passes so far over it */
+#define HAT_FEELS_M 0.06f   /* and begins to give way so much earlier */
+#define UNDER_BRIM_M 0.18f  /* what is so far under its rim does not come through it */
+#define HAT_ROUNDS 6
+#define HAT_LOOKS 16 /* places along the blade */
+#define HANDS_LIFT 0.6f /* of the way that the blade is missing; the rest is a turn of her wrists */
+
+static float missing_over_hat(const FormFrame *hat, Vec3 at);
 static SwordHold hold_in_line(const HeroSword *sword, const Skeleton *body);
+
 static SwordHold hold_raised(SwordHold hold, float raise_rad);
 
 SwordHold hero_sword_wanted_hold(const HeroSword *sword, const Skeleton *body) {
@@ -131,6 +142,43 @@ static SwordHold hold_raised(SwordHold hold, float raise_rad) {
     hold.axes = axes_turned(&hold.axes, (Vec3){ 0, -raise_rad, 0 });
     hold.base = vec3_add(palm, vec3_scale(hold.axes.fwd, RIGHT_GRIP_M));
     return hold;
+}
+
+SwordHold hero_sword_over_hat(const Skeleton *body, SwordHold hold) {
+    const FormFrame skull = { body->joint[JOINT_HEAD], body->head, { 0, 0, 0 } };
+    const FormFrame hat = hero_hat_frame(&skull, NULL, 0);
+    for (int32_t round = 0; round < HAT_ROUNDS; round++) {
+        float sum = 0, lift_m = 0, turn_rad = 0; /* means: what misses most counts most */
+        for (int32_t i = 0; i <= HAT_LOOKS; i++) {
+            const float along_m = BLADE_M * (float)i / HAT_LOOKS;
+            const float missing_m = missing_over_hat(
+                &hat, vec3_add(hold.base, vec3_scale(hold.axes.fwd, along_m)));
+            const float from_hand_m = along_m + RIGHT_GRIP_M;
+            sum += missing_m;
+            lift_m += missing_m * missing_m * HANDS_LIFT;
+            turn_rad += missing_m * missing_m * (1 - HANDS_LIFT) / fmaxf(from_hand_m, 0.2f);
+        }
+        if (sum <= 0) {
+            break;
+        }
+        const Vec3 palm = vec3_sub(hold.base, vec3_scale(hold.axes.fwd, RIGHT_GRIP_M));
+        const Vec3 up_from_blade = vec3_cross(hold.axes.fwd, hat.axes.up);
+        hold.axes = axes_turned(&hold.axes, vec3_scale(up_from_blade, turn_rad / sum));
+        hold.base = vec3_add(vec3_add(palm, vec3_scale(hold.axes.fwd, RIGHT_GRIP_M)),
+                             vec3_scale(hat.axes.up, lift_m / sum));
+    }
+    return hold;
+}
+
+/* metres that a place of the blade has to rise */
+static float missing_over_hat(const FormFrame *hat, Vec3 at) {
+    const Vec3 in_hat = against(&hat->axes, vec3_sub(at, hat->at));
+    const float out_m = hypotf(in_hat.x, in_hat.y), rim_up_m = HAT_APEX_M - HAT_DEEP_M;
+    const float deep_m = HAT_APEX_M - hero_hat_down_m(out_m) + OVER_HAT_M + HAT_FEELS_M - in_hat.z;
+    const float missing_m =
+        shape_smooth(0, HAT_FEELS_M, deep_m) * fmaxf(deep_m - 0.5f * HAT_FEELS_M, 0);
+    return missing_m * shape_smooth(HAT_RADIUS_M + 0.10f, HAT_RADIUS_M, out_m) *
+           shape_smooth(rim_up_m - UNDER_BRIM_M, rim_up_m, in_hat.z);
 }
 
 Vec3 hero_shoulders_middle(const Skeleton *body) {

@@ -25,8 +25,7 @@
 #define ARM_LEAST_M 0.12f
 #define ARM_OUT_MAX_RAD 0.6f
 #define ARM_LOOKS 4
-#define HAND_EASES 0.12f
-#define HAND_EASES_RADPS 1.3f
+#define OTHER_HAND_LATER_S 1.7f
 #define LOOSE_LAG 0.45f /* the strands at her temples follow the head by so much less */
 
 static BodyPose knees_drawn_in(const BodyPose *pose, float seated);
@@ -224,7 +223,7 @@ static HandPose hand_pose(const HeroFigure *her, const BodyPose *pose, int32_t s
                            .wrist = wrist,
                            .tip = tip,
                            .chest = &pose->axes[TURNS_WITH_CHEST],
-                           .grip = { fist, hilt, 1 },
+                           .grip = { fist, hilt, 1, { 0, 0, 0 } },
                            .laid = laid };
     }
     if (hero_sit_hands(her->sit) > 0) {
@@ -232,15 +231,17 @@ static HandPose hand_pose(const HeroFigure *her, const BodyPose *pose, int32_t s
         laid = (HandLaid){ hand.axes, hero_sit_hands(her->sit) * (1 - hand.grips), hand.two,
                            hand.nips, hand.cups };
     }
+    const BodyAxes held = hero_sword_at(sword, alpha).axes;
+    const Vec3 across = rotation_apply(vec3_scale(held.fwd, sword->grip_rad), held.up);
     return (HandPose){ pose->joint[JOINT_ELBOW + side],
                        wrist,
                        tip,
                        &pose->axes[TURNS_WITH_CHEST],
-                       { fist, hero_sword_at(sword, alpha).axes.fwd, on_hilt },
+                       { fist, held.fwd, on_hilt, across },
                        { vec3_add(fist, vec3_scale(to_tip, SHEATH_GRIP_M * on_mouth)),
-                         vec3_scale(to_tip, -1), on_mouth },
+                         vec3_scale(to_tip, -1), on_mouth, { 0, 0, 0 } },
                        laid,
-                       HAND_EASES * sinf(HAND_EASES_RADPS * her->gait->lives_s + 2 * (float)side) };
+                       her->gait->lives_s + OTHER_HAND_LATER_S * (float)side };
 }
 
 /* on what it reached (skeleton_reach) */

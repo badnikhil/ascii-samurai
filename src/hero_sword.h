@@ -28,6 +28,9 @@
 #define SWORD_MASS_KG 1.1f
 #define SWORD_BALANCE_M 0.14f /* its centre of mass, ahead of the guard */
 
+/* HeroSword.grip_rad for a cut: her wrist is the least bent on guard */
+#define CUTS_GRIP_RAD 0.44f
+
 #define SWORD_TRAIL_STEPS 31 /* half a second */
 /* A cut has 82 to 136 J. When she turns round under one the speed of her body adds to it, but not
  * to the blow. */
@@ -82,6 +85,7 @@ typedef struct {
     SwordHold held, held_before;
     Vec3 way, way_rate, turn, turn_rate;
     SwordGround ground;
+    float grip_rad;   /* how her fingers go over the hilt: so far round it from the edge */
     float left_busy;  /* 0..1: her left hand is off the sheath, at something else; set outside */
     float raised_rad; /* the point, on guard, above where the table has it */
     float kick;       /* 1/s; see PRESS_KICK */

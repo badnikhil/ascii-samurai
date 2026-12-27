@@ -9,6 +9,7 @@ typedef struct { /* what a hand is at, as far as `weight` 0..1 */
     Vec3 at;     /* the middle of the fist */
     Vec3 way;    /* unit: along the handle, to the side of the thumb */
     float weight;
+    Vec3 across; /* the way her fingers go over it, which stays as she took it; 0: as her forearm */
 } HandGrip;
 
 typedef struct { /* laid somewhere, not hanging: `axes` as those of hero_hand_frame */
@@ -22,7 +23,7 @@ typedef struct {
     const BodyAxes *chest;
     HandGrip grip, other; /* it opens on its way from the one to the other */
     HandLaid laid;        /* for a hand that grips nothing */
-    float eases;          /* so much more its loose fingers are bent, as a share: they live */
+    float lives_s;        /* on this clock its loose fingers curl and let go; 0: they are still */
 } HandPose;
 
 void hero_hand_cut(int32_t side);

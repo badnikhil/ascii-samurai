@@ -60,6 +60,7 @@ void hero_sword_put_on(HeroSword *sword, const Skeleton *body) {
     sword->moves = moves;
     sword->gather_s = hero_sword_move(sword, MOVE_SHEATHED)->gather_s;
     sword->pace = 1;
+    sword->grip_rad = CUTS_GRIP_RAD;
     sword->ground.up = (Vec3){ 0, 0, 1 };
     sword->inside = COLLIDER_NONE;
     sword->steps_since_strike = SWORD_TRAIL_STEPS;
@@ -252,10 +253,11 @@ static SwordMoveId wished(const HeroSword *sword, bool running) {
  * away along the way of least jerk (Bollo 2018 calls it inertialization). */
 void hero_sword_begin(HeroSword *sword, SwordMoveId id, float kick) {
     const SwordMove *move = hero_sword_move(sword, id);
-    float first[SWORD_CHANNELS];
-    posture(move, 0, first);
     sword->gather_s = fmaxf(move->gather_s, LEAST_JERK_PEAK * hero_sword_turn_s(sword, id));
-    sword->began_s = sword->time_s = move->gather_s - sword->gather_s;
+    const float is_there_s = move->reaches_s * clampf(sword->channel[SWORD_RIGHT], 0, 1);
+    sword->began_s = sword->time_s = move->gather_s - sword->gather_s + is_there_s;
+    float first[SWORD_CHANNELS];
+    posture(move, sword->time_s, first);
     sword->kick = kick / sword->gather_s;
     for (int32_t i = 0; i < SWORD_CHANNELS; i++) {
         sword->left_over[i] = sword->channel[i] - first[i];

@@ -235,10 +235,15 @@ static Vec3 vec3_left_over(const HeroSword *sword, Vec3 at_first, Vec3 rate) {
 }
 
 static void set_in_world(HeroSword *sword, const Skeleton *body) {
-    sword->axes = axes_from_within(&body->chest, &sword->held.axes);
-    const Vec3 base =
-        vec3_add(hero_shoulders_middle(body), body_axes_vector(&body->chest, sword->held.base));
-    place(sword, body, base);
+    SwordHold hold = {
+        vec3_add(hero_shoulders_middle(body), body_axes_vector(&body->chest, sword->held.base)),
+        axes_from_within(&body->chest, &sword->held.axes)
+    };
+    if (sword->moves) {
+        hold = hero_sword_over_hat(body, hold);
+    }
+    sword->axes = hold.axes;
+    place(sword, body, hold.base);
     sword->sheath = hero_sword_sheath_now(sword, body);
 }
 

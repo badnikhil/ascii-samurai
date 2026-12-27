@@ -88,6 +88,7 @@ typedef struct {
     float over_s;   /* so long after it began `then` comes by itself; itself: she stays */
     SwordMoveId then;
     SwordMoveId next; /* what the attack key gives after it */
+    float reaches_s;  /* so long her hand is on its way to the hilt; one that is there need not */
     float lands_s;    /* above 0: then her right foot comes down ahead, unless a key carries her */
     float step_m;     /* she steps so far forward as it begins, if she stands */
     SwordReach reach;

@@ -226,14 +226,14 @@ static HandPose hand_pose(const BanditFigure *f, int32_t side) {
         const Frame sword = sword_frame(f, whose);
         const float hilt_m = bandit_hilt_m(man->kind);
         pose.grip = (HandGrip){ nearest(&sword, 0.05f - hilt_m, -0.055f, fist), sword.axes.fwd,
-                                man->grip[side] };
+                                man->grip[side], { 0, 0, 0 } };
     }
     if (side == SIDE_LEFT && man->kind == BANDIT_THROWER && man->on_mouth > 0) {
         const Vec3 way = vec3_norm(man->sheath.to_tip);
         pose.other =
             (HandGrip){ vec3_add(vec3_lerp(man->sheath_prev.mouth, man->sheath.mouth, f->alpha),
                                  vec3_scale(way, SHEATH_GRIP_M)),
-                        vec3_scale(way, -1), man->on_mouth };
+                        vec3_scale(way, -1), man->on_mouth, { 0, 0, 0 } };
     }
     return pose;
 }
