@@ -32,6 +32,7 @@ uniform vec3 uLip;
 uniform vec4 uFall;
 uniform vec2 uStream;
 out vec4 outColour;
+const float SPRAY_WIDE = 6.0; // of the letters
 // the colours of the bow by the angle from the point opposite the sun, degrees: red at 42.4, violet at 40.6; the second
 // one, the other way round, from 50.4 to 53.6 and much paler; between them it is a little darker
 vec3 bow(float angle) {
@@ -67,6 +68,9 @@ void main() {
     colours = mix(vec3(luminance(colours)) * vec3(0.8, 0.95, 1.1), colours, lit_rgb.w); // by the moon it is white
     sprayed *= mix(0.8, 1.0, smoothstep(0.3, 2.5, z));
     seen += colours * sprayed * lit * to_light.w * luminance(lit_rgb.rgb) * mix(0.09, 0.32, lit_rgb.w);
+    // the sheets lie one behind the other: all of them show their signs in the same cells
+    vec2 px = gl_FragCoord.xy, cell = letter_cell(SPRAY_WIDE);
+    seen *= mix(0.6, 2.2, letter_ink(1.5 * letter_level(seen), LETTERS_MIST, px - cell_middle(px, cell), cell));
     outColour = vec4(seen, haze);
     outColour.rgb *= world_left();
 }
