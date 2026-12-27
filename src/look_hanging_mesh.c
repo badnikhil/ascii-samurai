@@ -3,6 +3,7 @@
 #include <math.h>
 #include <string.h>
 
+#include "hanging_cut.h"
 #include "hash.h"
 #include "physics_constants.h"
 
@@ -18,6 +19,10 @@
 #define ZIGZAG_M 0.055f
 #define DRIPS_FROM_WET 0.3f /* less water than this stays in the cloth */
 #define DROP_WIDE_M 0.035f
+#define SCRAP_M 0.075f
+#define SCRAP_WHIRLS_RADPS 5.0f
+#define SCRAP_GLOWS_S 0.7f
+#define SCRAP_GOES_S 0.5f /* it gets smaller at the end */
 #define DROP_HANGS 0.6f /* of its time, before it falls */
 
 typedef struct { /* a piece of cloth, finer than its nodes */
@@ -30,6 +35,8 @@ static void add_sheet(const HungMesher *mesher, int32_t piece, const FineSheet *
                       HungStuff stuff);
 static void add_paper(const HungMesher *mesher, int32_t piece, const FineSheet *sheet);
 static void add_drops(const HungMesher *mesher, const ClothPiece *piece);
+static Vec2 burnt_at(const HungMesher *mesher, int32_t piece, Vec2 share);
+static float share_burnt(const HungCloth *hung);
 static void add_tube(const HungMesher *mesher, const Vec3 *path, int32_t count, float radius_m,
                      HungStuff stuff);
 static void add_rod(const HungMesher *mesher, Vec3 a, Vec3 b, float radius_m, HungStuff stuff);
@@ -184,10 +191,37 @@ static void add_sheet(const HungMesher *mesher, int32_t piece, const FineSheet *
         const Vec2 share = what->kind == HANGING_BANNER ? (Vec2){ v, u } : (Vec2){ u, v };
         vertex.place_m = hanging_cloth_place(mesher->hung, piece, share);
         vertex.edge_m = vec2_sub(vertex.place_m, breadth.corner_m);
+        vertex.burnt = burnt_at(mesher, piece, share);
         vertex.pos = sheet->pos[i];
         vertex.normal = sheet->normal[i];
         to->vertices[to->vertex_count++] = vertex;
     }
+}
+
+/* HungVertex.burnt at a place of a piece; share: across its threads and along them */
+static Vec2 burnt_at(const HungMesher *mesher, int32_t piece, Vec2 share) {
+    const HungCloth *hung = mesher->hung;
+    const HungPart *part = &hung->parts[piece];
+    const int32_t threads = threads_of(hung, &hung->cloth.pieces[piece]);
+    const float at = share.x * (float)(threads - 1);
+    const int32_t left = at < (float)(threads - 2) ? (int32_t)at : threads - 2;
+    float fire[2];
+    for (int32_t i = 0; i < 2; i++) {
+        fire[i] = part->burns[left + i] ? 1 : part->is_charred[left + i] ? 0.5f : 0;
+    }
+    const float end_m = hanging_cloth_place(hung, piece, (Vec2){ share.x, 1 }).y;
+    return (Vec2){ end_m - hanging_cloth_place(hung, piece, share).y,
+                   lerpf(fire[0], fire[1], at - (float)left) };
+}
+
+/* of the cloth that is held */
+static float share_burnt(const HungCloth *hung) {
+    const int32_t threads = threads_of(hung, &hung->cloth.pieces[0]);
+    float burnt = 0;
+    for (int32_t k = 0; k < threads; k++) {
+        burnt += hung->parts[0].is_charred[k] ? (1 - hung->parts[0].to[k]) / (float)threads : 0;
+    }
+    return burnt;
 }
 
 /* cut and folded so that each leaf hangs beside the one above it */
@@ -247,6 +281,35 @@ static void add_drops(const HungMesher *mesher, const ClothPiece *piece) {
     }
 }
 
+void hung_mesh_add_scraps(LookHangings *to, Vec3 origin, Vec3 eye) {
+    for (int32_t i = 0; i < SCRAPS_MAX; i++) {
+        const Scrap *scrap = &to->scraps.all[i];
+        if (scrap->left_s <= 0 || !add_quads(to, 2, 2)) {
+            continue;
+        }
+        const Vec3 at = vec3_sub(scrap->at_m, origin), way = vec3_norm(vec3_sub(eye, at));
+        const Vec3 right = vec3_norm(vec3_cross((Vec3){ 0, 0, 1 }, way));
+        const Vec3 up = vec3_cross(way, right);
+        const float turn = SCRAP_WHIRLS_RADPS * scrap->age_s + (float)(scrap->own & 7u);
+        const float glows = expf(-scrap->age_s / SCRAP_GLOWS_S);
+        const float size_m = SCRAP_M * fminf(scrap->left_s / SCRAP_GOES_S, 1);
+        HungVertex vertex = { .normal = way,
+                              .size_m = { 1, 1 },
+                              .stuff = HUNG_SCRAP,
+                              .wet = (uint8_t)(UINT8_MAX * glows),
+                              .own = (uint8_t)scrap->own,
+                              .far_m = 1 };
+        for (int32_t corner = 0; corner < 4; corner++) {
+            vertex.place_m = (Vec2){ (float)(corner % 2), (float)(corner / 2) };
+            const Vec2 off = vec2_rot((Vec2){ size_m * (vertex.place_m.x - 0.5f),
+                                              size_m * (0.5f - vertex.place_m.y) },
+                                      turn);
+            vertex.pos = vec3_add(at, vec3_add(vec3_scale(right, off.x), vec3_scale(up, off.y)));
+            to->vertices[to->vertex_count++] = vertex;
+        }
+    }
+}
+
 static void add_rod(const HungMesher *mesher, Vec3 a, Vec3 b, float radius_m, HungStuff stuff) {
     const Vec3 path[2] = { a, b };
     add_tube(mesher, path, 2, radius_m, stuff);
@@ -263,6 +326,7 @@ static void add_tube(const HungMesher *mesher, const Vec3 *path, int32_t count, 
         return;
     }
     HungVertex vertex = vertex_of(mesher, stuff);
+    vertex.burnt.y = share_burnt(mesher->hung);
     vertex.size_m = (Vec2){ TAU_F * radius_m, vec3_len(vec3_sub(path[count - 1], path[0])) };
     for (int32_t i = 0; i < count * (TUBE_SIDES + 1); i++) {
         const float share = (float)(i % (TUBE_SIDES + 1)) / TUBE_SIDES, turn = TAU_F * share;

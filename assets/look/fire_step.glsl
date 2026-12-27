@@ -11,7 +11,8 @@ uniform vec3 uMoved; // so far the origin has moved since the last step
 uniform int uStep, uBursts;
 uniform vec4 uSpot[GRASS_SPOTS]; // place; how long its flames are when it burns best, or below 0: how hot its embers are
 uniform float uSpotSteams;
-uniform vec4 uSpotBurns[GRASS_SPOTS / 4]; // four in each
+uniform vec4 uSpotIs[GRASS_SPOTS / 2]; // two in each: how much it burns, how far from its middle flames stand
+vec2 spot_is(int spot) { return (spot & 1) == 0 ? uSpotIs[spot >> 1].xy : uSpotIs[spot >> 1].zw; }
 uniform int uSpots;
 const float FLAMES_OF_SPOT = 3500.0, SMOKE_OF_SPOT = 1000.0, EMBERS_OF_SPOT = 40.0; // so many places each may fill: a small fire is as dense as a large one
 uniform int uNewFrom; // from 0 on: only the fires from that one on burn, the others and the sparks wait
@@ -55,8 +56,8 @@ void main() {
         kind = nth < GRASS_SMOKE ? SMOKES : nth < GRASS_SMOKE + GRASS_FLAME ? FLAMES : EMBERS;
         f = left > 0.0 ? int(abs(aGoes.w)) : int(any() * float(uSpots));
         fire = uSpot[f];
-        is = vec4(f < uSpots ? uSpotBurns[f >> 2][f & 3] : 0.0, uSpotSteams, 0.0, 0.0);
-        stands_m = 0.26; // all over its cell
+        is = vec4(f < uSpots ? spot_is(f).x : 0.0, uSpotSteams, 0.0, 0.0);
+        stands_m = spot_is(f).y;
         float embers = max(-fire.w, 0.0); // it has no flames left
         if (embers > 0.0) is.x = 0.0;
         tall = max(fire.w, 0.0) * is.x;

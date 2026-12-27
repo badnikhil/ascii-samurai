@@ -1,7 +1,8 @@
 /* hanging: cloth that hangs in the world and is held there: a split curtain in a doorway, a tall
  * banner on a pole that bends, washing on a rod, the rope of a shrine with its papers. The cloth
  * itself is cloth.h; here is what each thing is cut from and how heavy, what holds it, the wind of
- * a yard, the rain in it, her body, round which it parts, and her blade, which cuts it in two.
+ * a yard, the rain in it, her body, round which it parts, her blade, which cuts it in two, and fire
+ * (hanging_burn.h).
  *
  * Only the picture asks for it: nothing here pushes her or is part of the hash. */
 #ifndef HANGING_H
@@ -11,6 +12,7 @@
 
 #include "cloth.h"
 #include "cut.h"
+#include "flames.h"
 #include "skeleton.h"
 #include "terrain.h"
 #include "vec.h"
@@ -50,6 +52,9 @@ typedef struct {
     int32_t breadth;
     float from[HANGING_THREADS_MAX], to[HANGING_THREADS_MAX];
     float cut_at[HANGING_THREADS_MAX]; /* where the blade is through them so far; below 0: not */
+    /* of their lower ends: at 1 one catches; it burns now; fire has been there */
+    float heat[HANGING_THREADS_MAX];
+    bool burns[HANGING_THREADS_MAX], is_charred[HANGING_THREADS_MAX];
 } HungPart;
 
 typedef struct { /* one that moves */
@@ -58,6 +63,8 @@ typedef struct { /* one that moves */
     Cloth cloth;
     HungPart parts[CLOTH_PIECES_MAX]; /* of each piece of the cloth */
     float wet;                        /* 0..1 */
+    bool burns;                       /* any of it */
+    int32_t fire_steps;               /* so long flames have been about */
     /* the end of a banner's pole, off where it stands in still air, and the same a step ago */
     Vec2 tip_m, tip_prev_m, tip_mps;
     float swing_rad, swing_prev_rad, swing_radps; /* of the rope about the line of its ends */
@@ -72,6 +79,7 @@ typedef struct { /* what it hangs in */
     bool has_hat;
     const Vec3 *stick;    /* what she wears at her side: both ends a step ago, both now; or NULL */
     const CutSweep *cut;  /* her blade in this step, or NULL: it cuts nothing */
+    const Flames *flames; /* or NULL. They need the land */
 } HangingAir;
 
 /* It hangs straight down, and then for so many steps in this wind: what is in the picture at once
@@ -96,6 +104,8 @@ typedef struct {
 } Breadth;
 /* the breadth a piece is of */
 Breadth hanging_breadth(const HungCloth *hung, int32_t piece);
+/* so many nodes a thread of that piece has when all of it is there */
+int32_t hanging_nodes_whole(const HungCloth *hung, int32_t piece);
 /* the feet of its poles on the ground, from none to two of them */
 int32_t hanging_feet(const Hanging *what, Vec2 out[2]);
 #endif

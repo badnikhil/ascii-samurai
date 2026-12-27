@@ -4,6 +4,7 @@
 #include <string.h>
 
 #define LEAST_PART 0.06f /* of a thread: nearer to its end nothing is cut off */
+#define LEAST_NODES 3    /* of a thread */
 
 static bool cut_threads(HungCloth *hung, int32_t piece, const CutSweep *sweep);
 static void part_in_two(HungCloth *hung, int32_t piece);
@@ -96,6 +97,8 @@ static void part_in_two(HungCloth *hung, int32_t piece) {
     }
     for (int32_t k = 0; k < HANGING_THREADS_MAX; k++) {
         upper.cut_at[k] = lower.cut_at[k] = hung->parts[piece].cut_at[k] = -1;
+        upper.heat[k] = 0; /* fire goes off with the lower part */
+        upper.burns[k] = upper.is_charred[k] = false;
     }
     if (along < 3 || was.cloth.piece_count == CLOTH_PIECES_MAX ||
         was.cloth.node_count + threads > CLOTH_NODES_MAX) {
@@ -110,5 +113,30 @@ static void part_in_two(HungCloth *hung, int32_t piece) {
         } else {
             carry_over(hung, &was, i, &was.parts[i], nodes_along(hung, &was.cloth.pieces[i]));
         }
+    }
+}
+
+/* how much of its threads there is, of all of it 1 */
+static float share_left(const HungPart *part, int32_t threads) {
+    float sum = 0;
+    for (int32_t k = 0; k < threads; k++) {
+        sum += part->to[k] - part->from[k];
+    }
+    return sum / (float)threads;
+}
+
+void hanging_shorten(HungCloth *hung, const HungPart *parts) {
+    const HungCloth was = *hung;
+    memset(&hung->cloth, 0, sizeof hung->cloth);
+    for (int32_t i = 0; i < was.cloth.piece_count; i++) {
+        const ClothPiece *piece = &was.cloth.pieces[i];
+        const float left = share_left(&parts[i], threads_of(&was, piece));
+        if (piece->held_rows == 0 && left < LEAST_PART) {
+            continue;
+        }
+        const int32_t links = (int32_t)ceilf(left * (float)(hanging_nodes_whole(&was, i) - 1));
+        const int32_t most = nodes_along(&was, piece);
+        const int32_t along = links + 1 < LEAST_NODES ? LEAST_NODES : links + 1;
+        carry_over(hung, &was, i, &parts[i], along < most ? along : most);
     }
 }

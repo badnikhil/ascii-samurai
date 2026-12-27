@@ -4,9 +4,12 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "hanging_cut.h"
+#include "hash.h"
 #include "look_hanging_mesh.h"
 #include "look_scene.h"
 #include "sim.h"
+#include "sim_grass_fire.h"
 
 #define WAKE_M 20.0f /* well outside the picture of the farthest camera */
 #define STAYS_AWAKE_M \
@@ -15,16 +18,18 @@
 #define HISTORY_STEPS 120
 #define FINE_TO_M 24.0f /* so far from the eye the mesh is finer than the nodes, at full quality */
 #define FINE_LEAST_M 6.0f
+#define SCRAPS_PER_STEP 0.045f /* from each thread that burns */
 #define STEPS_MOST 8 /* in one picture; more is a jump in time */
 
 static void find_all(LookHangings *hangings, const LookScene *look, const LookFrom *from);
 static void choose_awake(LookHangings *hangings, const LookScene *look, const Sim *sim,
                          bool is_jump);
-static HangingAir air_of(const Sim *sim);
+static HangingAir air_of(const Sim *sim, const Flames *flames);
 static int32_t finer_at(const LookScene *look, float far_m);
 static bool is_under_roof(const LookScene *look, const HungCloth *hung);
 static bool sweep_of(const HeroSword *sword, int32_t back, CutSweep *out);
 static void move_all(LookHangings *hangings, const Sim *sim, int32_t steps);
+static void throw_scraps(LookHangings *hangings, const HungCloth *hung, uint32_t step);
 static bool is_in_picture(const LookScene *look, const Hanging *what);
 
 bool look_hangings_init(LookHangings *hangings) {
@@ -76,6 +81,7 @@ void look_hangings_collect(LookScene *look, const LookFrom *from) {
             hung_mesh_add(&mesher);
         }
     }
+    hung_mesh_add_scraps(hangings, look->origin, look->camera.eye);
 }
 
 static int32_t finer_at(const LookScene *look, float far_m) {
@@ -148,7 +154,7 @@ static void choose_awake(LookHangings *hangings, const LookScene *look, const Si
         hangings->which[i] = next < hangings->count ? next : -1;
         if (next < hangings->count) {
             const Hanging *what = &hangings->all[next];
-            const HangingAir air = air_of(sim);
+            const HangingAir air = air_of(sim, NULL);
             hanging_wake(&hangings->awake[i], what, &air,
                          far_m[next] < IN_SIGHT_M ? HISTORY_STEPS : 0);
             next++;
@@ -156,8 +162,11 @@ static void choose_awake(LookHangings *hangings, const LookScene *look, const Si
     }
 }
 
-static HangingAir air_of(const Sim *sim) {
-    return (HangingAir){ .wind = &sim->wind, .land = &sim->terrain, .wet = sim->wetness.open.soft };
+static HangingAir air_of(const Sim *sim, const Flames *flames) {
+    return (HangingAir){ .wind = &sim->wind,
+                         .land = &sim->terrain,
+                         .wet = sim->wetness.open.soft,
+                         .flames = flames };
 }
 
 /* the way of her blade in one of the last steps; back: 0 the newest */
@@ -183,6 +192,7 @@ static void move_all(LookHangings *hangings, const Sim *sim, int32_t steps) {
     const Vec3 sheath[2] = { vec3_sub(worn.mouth, vec3_scale(worn.to_tip, HILT_M)),
                              vec3_add(worn.mouth, vec3_scale(worn.to_tip, BLADE_M)) };
     const Vec3 *was_sheath = hangings->had_her ? hangings->her_sheath : sheath;
+    const Flames flames = sim_flames(sim);
     const bool knows_way = hangings->had_her && steps > 1;
     for (int32_t k = 0; k < steps; k++) {
         Vec3 stick[4]; /* both ends before this step, both after it */
@@ -198,7 +208,7 @@ static void move_all(LookHangings *hangings, const Sim *sim, int32_t steps) {
             }
         }
         CutSweep cut;
-        HangingAir air = air_of(sim);
+        HangingAir air = air_of(sim, &flames);
         air.body = has_her ? &body : NULL;
         air.has_hat = sim->hero_has_hat;
         air.stick = stick;
@@ -206,8 +216,10 @@ static void move_all(LookHangings *hangings, const Sim *sim, int32_t steps) {
         for (int32_t i = 0; i < HANGINGS_AWAKE_MAX; i++) {
             if (hangings->which[i] >= 0) {
                 hanging_step(&hangings->awake[i], &air, SIM_DT_S);
+                throw_scraps(hangings, &hangings->awake[i], hangings->step + (uint32_t)k);
             }
         }
+        scraps_step(&hangings->scraps, &sim->wind, &sim->terrain, SIM_DT_S);
     }
     if (steps == 0 && hangings->had_her) {
         return;
@@ -215,6 +227,19 @@ static void move_all(LookHangings *hangings, const Sim *sim, int32_t steps) {
     memcpy(hangings->her_joints, now, sizeof hangings->her_joints);
     memcpy(hangings->her_sheath, sheath, sizeof sheath);
     hangings->had_her = has_her;
+}
+
+static void throw_scraps(LookHangings *hangings, const HungCloth *hung, uint32_t step) {
+    for (int32_t i = 0; i < hung->cloth.piece_count && hung->burns; i++) {
+        const ClothPiece *piece = &hung->cloth.pieces[i];
+        for (int32_t k = 0; k < threads_of(hung, piece); k++) {
+            const uint32_t dice = hash2_u32(k + 8 * i, (int32_t)step, hung->what.seed);
+            if (hung->parts[i].burns[k] && hash_unit(0, 0, dice) < SCRAPS_PER_STEP) {
+                const int32_t end = node_on(hung, piece, k, nodes_along(hung, piece) - 1);
+                scraps_throw(&hangings->scraps, vec3_add(hung->origin, hung->cloth.pos[end]));
+            }
+        }
+    }
 }
 
 /* or so little outside that its shadow may fall into it */

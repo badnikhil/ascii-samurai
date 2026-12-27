@@ -23,8 +23,9 @@ void glr_hanging_init(void) {
     glVertexAttribPointer(3, 2, GL_FLOAT, GL_FALSE, size, FIELD(edge_m));
     glVertexAttribPointer(4, 2, GL_FLOAT, GL_FALSE, size, FIELD(size_m));
     glVertexAttribIPointer(5, 4, GL_UNSIGNED_BYTE, size, FIELD(stuff)); /* and wet, own, far_m */
+    glVertexAttribPointer(6, 2, GL_FLOAT, GL_FALSE, size, FIELD(burnt));
 #undef FIELD
-    for (GLuint i = 0; i < 6; i++) {
+    for (GLuint i = 0; i < 7; i++) {
         glEnableVertexAttribArray(i);
     }
     glBindVertexArray(0);

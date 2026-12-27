@@ -36,6 +36,10 @@ bool sim_light_grass(Sim *sim, Vec2 at_m, bool with_oil) {
     return grass_fire_light(&sim->grass_fire, &around, at_m, with_oil);
 }
 
+Flames sim_flames(const Sim *sim) {
+    return (Flames){ .grass = &sim->grass_fire, .wind_mps = sim->wind.mean_mps };
+}
+
 static GrassFireAround around_of(Sim *sim) {
     return (GrassFireAround){ .terrain = &sim->terrain,
                               .wind = &sim->wind,

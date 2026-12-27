@@ -6,6 +6,7 @@
 
 #include "clock.h"
 #include "cloth_body.h"
+#include "hanging_burn.h"
 #include "hanging_cut.h"
 #include "hero_hat.h"
 #include "noise.h"
@@ -178,6 +179,10 @@ Breadth hanging_breadth(const HungCloth *hung, int32_t piece) {
     const Cut *cut = breadth_of(hung, &hung->parts[piece]);
     return (Breadth){ { cut->middle_m - 0.5f * cut->wide_m, 0 }, { cut->wide_m, cut->long_m } };
 }
+int32_t hanging_nodes_whole(const HungCloth *hung, int32_t piece) {
+    const Cut *cut = breadth_of(hung, &hung->parts[piece]);
+    return hanging_lies_on_side(hung) ? cut->cols : cut->rows;
+}
 
 void hanging_wake(HungCloth *hung, const Hanging *what, const HangingAir *air, int32_t steps) {
     memset(hung, 0, sizeof *hung);
@@ -195,6 +200,7 @@ void hanging_wake(HungCloth *hung, const Hanging *what, const HangingAir *air, i
     HangingAir alone = *air;
     alone.body = NULL;
     alone.cut = NULL;
+    alone.flames = NULL;
     for (int32_t i = 0; i < steps; i++) {
         hanging_step(hung, &alone, SIM_DT_S);
     }
@@ -287,6 +293,7 @@ void hanging_step(HungCloth *hung, const HangingAir *air, float dt_s) {
     }
     hanging_cut(hung, air->cut);
     hung->wet = air->wet * hung->what.open;
+    hanging_burn(hung, air);
     cloth->soaked = HOLDS_WATER * hung->wet;
     cloth_begin_step(cloth);
     feel_wind(hung, air);

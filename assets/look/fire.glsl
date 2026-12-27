@@ -6,7 +6,8 @@ uniform vec4 uFire[FIRES_SHOWN], uFireIs[FIRES_SHOWN];
 uniform vec4 uSpot[GRASS_SPOTS]; // of a fire in the grass, as in fire_step.glsl
 uniform float uSpotSteams;
 uniform int uSpots;
-uniform vec4 uSpotBurns[GRASS_SPOTS / 4]; // four in each
+uniform vec4 uSpotIs[GRASS_SPOTS / 2]; // two in each: how much it burns, how far from its middle flames stand
+vec2 spot_is(int spot) { return (spot & 1) == 0 ? uSpotIs[spot >> 1].xy : uSpotIs[spot >> 1].zw; }
 uniform float uBack; // the picture is so long before the last step
 out vec2 vOff;       // -1 .. 1 to the right and up
 flat out vec4 vColour;
@@ -33,7 +34,7 @@ void main() {
         kind = nth < GRASS_SMOKE ? SMOKES : nth < GRASS_SMOKE + GRASS_FLAME ? FLAMES : EMBERS;
         f = int(abs(aGoes.w));
         fire = uSpot[f];
-        is = vec4(uSpotBurns[f >> 2][f & 3], uSpotSteams, 0.0, 0.0);
+        is = vec4(spot_is(f).x, uSpotSteams, 0.0, 0.0);
         tall = max(fire.w, 0.0) * is.x;
     }
     vec2 half_m; // of the sign
