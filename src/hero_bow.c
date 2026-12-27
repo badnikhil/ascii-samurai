@@ -7,8 +7,9 @@
 #define BELOW_S 0.7f
 /* of the way from hip to knee, upright and all the way down; over the bone: thigh and hakama */
 #define PALM_FROM 0.18f
-#define PALM_TO 0.62f
-#define ON_THIGH_M 0.095f
+#define PALM_TO 0.76f
+#define ON_THIGH_M 0.080f
+#define ROUND_THIGH 0.35f /* her fingers bend with it */
 #define LIES_BY 0.65f /* of the way down: there her palms lie on her thighs */
 
 void hero_bow_begin(HeroBow *bow) {
@@ -35,13 +36,14 @@ float hero_bow_hands(const HeroBow *bow, Skeleton *body) {
         const float down = lerpf(PALM_FROM, PALM_TO, bow->depth);
         const Vec3 on_thigh = vec3_add(vec3_scale(thigh, down), vec3_scale(out, ON_THIGH_M));
         const Vec3 wrist = vec3_sub(vec3_add(hip, on_thigh), vec3_scale(fingers, 0.5f * HAND_M));
-        const Vec3 elbow = { -0.8f, 0.45f * side_sign(side), 0 };
+        const Vec3 elbow = { -0.4f, 0, -1 };
         skeleton_reach(body, side,
                        &(ArmGoal){ .wrist = wrist,
                                    .fingers = fingers,
                                    .pole = body_axes_vector(&body->pelvis, elbow),
                                    .share = share,
-                                   .palm = vec3_scale(out, -1) });
+                                   .palm = vec3_scale(out, -1),
+                                   .cups = ROUND_THIGH });
     }
     return share;
 }

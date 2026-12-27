@@ -25,6 +25,8 @@
 #define ARM_LEAST_M 0.12f
 #define ARM_OUT_MAX_RAD 0.6f
 #define ARM_LOOKS 4
+#define HAND_EASES 0.12f
+#define HAND_EASES_RADPS 1.3f
 #define LOOSE_LAG 0.45f /* the strands at her temples follow the head by so much less */
 
 static BodyPose knees_drawn_in(const BodyPose *pose, float seated);
@@ -237,7 +239,8 @@ static HandPose hand_pose(const HeroFigure *her, const BodyPose *pose, int32_t s
                        { fist, hero_sword_at(sword, alpha).axes.fwd, on_hilt },
                        { vec3_add(fist, vec3_scale(to_tip, SHEATH_GRIP_M * on_mouth)),
                          vec3_scale(to_tip, -1), on_mouth },
-                       laid };
+                       laid,
+                       HAND_EASES * sinf(HAND_EASES_RADPS * her->gait->lives_s + 2 * (float)side) };
 }
 
 /* on what it reached (skeleton_reach) */

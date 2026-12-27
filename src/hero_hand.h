@@ -22,6 +22,7 @@ typedef struct {
     const BodyAxes *chest;
     HandGrip grip, other; /* it opens on its way from the one to the other */
     HandLaid laid;        /* for a hand that grips nothing */
+    float eases;          /* so much more its loose fingers are bent, as a share: they live */
 } HandPose;
 
 void hero_hand_cut(int32_t side);

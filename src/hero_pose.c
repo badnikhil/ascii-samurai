@@ -15,10 +15,18 @@
 #define WALK_KNEE_GIVE_M 0.005f   /* a walking knee is never quite straight */
 #define HAKAMA_LOWER_M 0.025f     /* TASTE: walking as recorded, but on softer knees */
 #define BREATH_S 3.6f
-#define BREATH_LEAN 0.03f     /* TASTE: the breast comes up with every breath, */
-#define BREATH_LIFTS_M 0.012f /* and the shoulders with it */
-#define GLANCE_RAD 0.24f      /* TASTE: standing, she looks from one side to the other */
-#define GLANCE_S 9.0f
+#define BREATH_LEAN 0.04f     /* TASTE: the breast comes up with every breath, */
+#define BREATH_LIFTS_M 0.016f /* and the shoulders with it */
+#define GLANCE_RAD 0.44f      /* TASTE: standing, she looks from one side to the other */
+#define GLANCE_S 7.0f
+#define GLANCE_ON_GUARD 0.3f /* of it: she keeps him in sight */
+#define BREAST_FOLLOWS 0.22f /* of the glance, so much later: */
+#define BREAST_LATER_S 0.35f
+/* Her weight goes over to one leg: that hip comes up, her shoulders tilt the other way, and her
+ * head stays over her feet. For every metre that her hips go aside: */
+#define HIP_COMES_UP_RAD 2.0f
+#define SHOULDERS_TILT_RAD 1.5f
+#define SPINE_LEANS_BACK 1.5f /* tangent */
 #define TURN_SINK 0.11f    /* metres per radian: her knees give as she turns on them */
 #define HIPS_LEAD 0.35f    /* of what the breast does in a turn */
 #define RUN_LOWER_M 0.065f /* the hips as a running foot comes down, against standing */
@@ -61,9 +69,9 @@ static const ArmSwing WALK_ARM = { -0.10f, 0.40f, 0.22f, 0.36f, 0.17f, 0.11f };
 static const ArmSwing PUSH_ARM = { -0.80f, 0, 2.60f, 0, 0.17f, 0.05f };
 static const ArmSwing RUN_ARM = { -0.30f, 0.66f, 1.35f, 0.35f, 0.26f, 0.42f };
 
-static void go_by_recorded(const HeroGait *gait, WalkMoment *swing);
+static float go_by_recorded(const HeroGait *gait, WalkMoment *swing);
 static float breath(const HeroGait *gait);
-static float glance_rad(const HeroGait *gait);
+static float glance_rad(const HeroGait *gait, float lives_s);
 static float vault_m(const BodyBuild *build, float step_m);
 static float bounce_m(float step_phase, Stride stride);
 static void pose_leg(HeroGait *gait, int32_t side);
@@ -100,7 +108,9 @@ void hero_pose_trunk(HeroGait *gait, Vec3 at, Stride stride) {
                          .chest_roll = -CHEST_ROLL_RAD * over_left * walk,
                          .sway_m = PELVIS_SWAY_M * over_left * walk };
     if (gait->walk) {
-        go_by_recorded(gait, &swing);
+        const float aside_m = go_by_recorded(gait, &swing);
+        const Vec2 left = { -facing.y, facing.x };
+        lean = vec2_add(lean, vec2_scale(left, -SPINE_LEANS_BACK * aside_m));
         lean = vec2_add(lean, gait->sways);
         lean = vec2_add(lean, vec2_scale(facing, -BREATH_LEAN * breath(gait)));
     }
@@ -117,7 +127,7 @@ void hero_pose_trunk(HeroGait *gait, Vec3 at, Stride stride) {
                             gait->heading_rad + chest_yaw, chest_roll);
 
     Vec3 head_up = { lean.x * HEAD_LEAN_SHARE + bow.x, lean.y * HEAD_LEAN_SHARE + bow.y, 1 };
-    const float looks = gait->heading_rad + gait->look_rad + glance_rad(gait);
+    const float looks = gait->heading_rad + gait->look_rad + glance_rad(gait, gait->lives_s);
     const float back = tanf(gait->look_up_rad);
     head_up.x -= back * cosf(looks);
     head_up.y -= back * sinf(looks);
@@ -132,8 +142,9 @@ void hero_pose_trunk(HeroGait *gait, Vec3 at, Stride stride) {
                 at.y + facing.x * sway_m - facing.y * back_m, at.z + hips_m };
 }
 
-/* what of the swing is a walker's becomes the recorded one */
-static void go_by_recorded(const HeroGait *gait, WalkMoment *swing) {
+/* what of the swing is a walker's becomes the recorded one; returns how far to her left her hips
+ * are as she stands */
+static float go_by_recorded(const HeroGait *gait, WalkMoment *swing) {
     const WalkMoment real = hero_walk_at(gait->walk, gait->phase);
     const float share = hero_gait_recorded(gait), full = gait->vigour;
     swing->pelvis_yaw = lerpf(swing->pelvis_yaw, full * real.pelvis_yaw, share);
@@ -145,24 +156,30 @@ static void go_by_recorded(const HeroGait *gait, WalkMoment *swing) {
     const WalkMoment idle = hero_rest_at(gait->walk, gait->lives_s);
     const float rests = (1 - full) * gait->settled * (1 - 0.5f * gait->stance.steady);
     swing->pelvis_yaw += rests * idle.pelvis_yaw + HIPS_LEAD * gait->leads_rad;
-    swing->pelvis_roll += rests * idle.pelvis_roll;
-    swing->chest_yaw += rests * idle.chest_yaw + gait->leads_rad;
-    swing->chest_roll += rests * idle.chest_roll;
-    swing->sway_m += rests * idle.sway_m;
+    const float aside_m = rests * idle.sway_m;
+    swing->pelvis_roll += rests * idle.pelvis_roll + HIP_COMES_UP_RAD * aside_m;
+    swing->chest_yaw += rests * idle.chest_yaw + gait->leads_rad +
+                        BREAST_FOLLOWS * glance_rad(gait, gait->lives_s - BREAST_LATER_S);
+    swing->chest_roll += rests * idle.chest_roll - SHOULDERS_TILT_RAD * aside_m;
+    swing->sway_m += aside_m;
+    return aside_m;
 }
 
-/* -1 out .. 1 in; only who learnt from people breathes */
+/* -1 out .. 1 in, deeper with the sword drawn; only who learnt from people breathes */
 static float breath(const HeroGait *gait) {
-    return gait->walk ? sinf(TAU_F * gait->lives_s / BREATH_S) * (1 - gait->vigour) : 0;
+    return gait->walk ? sinf(TAU_F * gait->lives_s / BREATH_S) * (1 - gait->vigour) *
+                            (1 + 0.5f * gait->stance.steady)
+                      : 0;
 }
 
 /* a look to one side, held, and to the other: eyes and head go in jumps, not evenly */
-static float glance_rad(const HeroGait *gait) {
+static float glance_rad(const HeroGait *gait, float lives_s) {
     if (!gait->walk) {
         return 0;
     }
-    const float to_left = shape_smooth(-0.35f, 0.35f, sinf(TAU_F * gait->lives_s / GLANCE_S));
-    return GLANCE_RAD * (to_left - 0.5f) * gait->settled * (1 - gait->stance.steady);
+    const float to_left = shape_smooth(-0.35f, 0.35f, sinf(TAU_F * lives_s / GLANCE_S));
+    return GLANCE_RAD * (to_left - 0.5f) * gait->settled *
+           lerpf(1, GLANCE_ON_GUARD, gait->stance.steady);
 }
 
 Vec3 hero_pose_hip(const HeroGait *gait, int32_t side) {

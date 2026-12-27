@@ -42,10 +42,10 @@ typedef struct {
     float closed[3];
 } Finger;
 static const Finger FINGER[FINGERS] = {
-    { { 0.081f, 0.0265f }, 0.071f, 0.0084f, 2, { 20, 30, 14 }, { 52, 84, 50 } },
-    { { 0.085f, 0.0085f }, 0.078f, 0.0086f, 0, { 28, 36, 18 }, { 54, 86, 50 } },
-    { { 0.082f, -0.0095f }, 0.072f, 0.0082f, -1, { 34, 40, 20 }, { 56, 86, 50 } },
-    { { 0.075f, -0.0262f }, 0.057f, 0.0073f, -3, { 39, 42, 22 }, { 58, 84, 48 } },
+    { { 0.081f, 0.0265f }, 0.071f, 0.0084f, 2, { 22, 33, 16 }, { 52, 84, 50 } },
+    { { 0.085f, 0.0085f }, 0.078f, 0.0086f, 0, { 31, 40, 21 }, { 54, 86, 50 } },
+    { { 0.082f, -0.0095f }, 0.072f, 0.0082f, -1, { 38, 45, 24 }, { 56, 86, 50 } },
+    { { 0.075f, -0.0262f }, 0.057f, 0.0073f, -3, { 44, 48, 26 }, { 58, 84, 48 } },
 };
 static const float BONE_SHARE[3] = { 0.46f, 0.30f, 0.24f }; /* of a finger */
 /* the thumb from its root in the ball of the hand, at rest and closed over the fingers */
@@ -187,7 +187,7 @@ static Finger finger_laid(int32_t nth, const HandPose *pose, const BodyAxes *han
     static const float APART[2] = { 11, -8 }, NIPS[2] = { 2.2f, -0.9f };
     const HandLaid *laid = &pose->laid;
     const float bent_back = vec3_dot(vec3_norm(vec3_sub(pose->wrist, pose->elbow)), hand->up);
-    const float curls = clampf(1 + SINEWS * bent_back, 0.4f, 1.7f);
+    const float curls = clampf(1 + SINEWS * bent_back, 0.4f, 1.35f) + pose->eases;
     Finger finger = FINGER[nth];
     for (int32_t i = 0; i < 3; i++) {
         finger.open[i] = lerpf(finger.open[i] * curls, FLAT[i], laid->weight);
