@@ -12,6 +12,6 @@
 bool glr_corners_init(int32_t width, int32_t height); /* of the picture, pixels */
 void glr_corners_shutdown(void);
 /* Darkens that picture by what UNIT_DEPTH says; samples: what the picture was made of. Uses
- * UNIT_GLOW. */
+ * UNIT_GLOW and UNIT_PICTURE. */
 void glr_corners_draw(const LookScene *look, GLuint picture_fbo, GLuint samples);
 #endif

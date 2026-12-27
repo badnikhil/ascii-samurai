@@ -21,15 +21,17 @@ uniform sampler2D uGlow; // what COPY made, and the same coarser and coarser
 const float REACH_M = 2.2;  // what stands farther off darkens nothing
 const float MOST_PX = 200.0;
 const int MOST_WAYS = 4, LEAST_WAYS = 2, STEPS = 4;
-const float LEAST_RISE = 0.10; // a sine: what is flatter than this is the ground itself, or its grass
+const float LEAST_RISE = 0.07; // a sine: what is flatter than this is the ground itself, or its grass
 // the place that is seen at a point of the copy, from the eye: right, up, and away from it
 vec3 place_at(vec2 at, float lod) {
-    float far = textureLod(uGlow, at / vec2(textureSize(uGlow, 0)), lod).r;
+    vec2 size = vec2(textureSize(uGlow, 0));
+    at = clamp(at, vec2(0.5), size - 0.5);
+    float far = textureLod(uGlow, at / size, lod).r;
     return vec3((2.0 * at - 0.5 * screen.xy) / screen.z * far, far);
 }
 vec3 nearer(vec3 a, vec3 b) { return abs(a.z) < abs(b.z) ? a : b; }
 void main() {
-    vec2 at = gl_FragCoord.xy;
+    vec2 at = clamp(gl_FragCoord.xy, vec2(1.5), vec2(textureSize(uGlow, 0)) - 1.5); // with a neighbour on each side
     vec3 here = place_at(at, 0.0);
     outColour = vec4(1.0, here.z, 0.0, 0.0);
     if (here.z > 0.5 * ORBIT_FAR_M) return; // the sky
@@ -56,7 +58,7 @@ void main() {
 #else
 uniform sampler2DMS uPicture; // as it was drawn
 uniform sampler2D uGlow; // what FIND found: how open, how far off
-const float STRENGTH = 3.2;   // by eye, a power
+const float STRENGTH = 5.0;   // by eye, a power
 const float SAME_M = 0.15;    // a neighbour that far before or behind is something else
 void main() {
     ivec2 px = ivec2(gl_FragCoord.xy);
