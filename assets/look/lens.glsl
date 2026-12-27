@@ -113,8 +113,8 @@ vec3 discs_in_letters(sampler2D discs, vec3 smooth_, vec2 px, float radius, int 
     vec4 disc = closed(discs, cell_middle(px, cell), radius);
     return in_letters(disc.a > 0.01 ? light_of(disc) : smooth_, LETTERS_DISC, px, cell); // else the middle of the cell lies on something sharp
 }
-vec3 out_of_focus(sampler2D discs, vec4 disc, vec2 px, float radius) {
-    float radius_1080 = radius * 1080.0 / screen.y, size = clamp(log2(radius_1080 / 4.0), 0.0, 1.99);
+vec3 out_of_focus(sampler2D discs, vec4 disc, vec2 px, float radius, float size) { // size: of the letters, 0 .. 2
+    float radius_1080 = radius * 1080.0 / screen.y;
     int first = int(size);
     vec3 smooth_ = light_of(disc);
     vec3 letters = mix(discs_in_letters(discs, smooth_, px, radius, first), discs_in_letters(discs, smooth_, px, radius, first + 1),
@@ -131,8 +131,9 @@ void main() {
     float reach = textureLod(uNearest, vUv, 0.0).r;
     vec4 far = closed(uFar, px, abs(measured.a)), near = closed(uNear, px, reach);
     vec3 light = developed(measured.rgb);
-    if (far.a > 0.01 && blurred > 0.0) light = mix(light, out_of_focus(uFar, far, px, abs(measured.a)), blurred);
-    if (near.a > 0.01) light = mix(light, out_of_focus(uNear, near, px, reach), near.a);
+    float size = clamp(log2(abs(measured.a) * 270.0 / screen.y), 0.0, 1.99); // the larger the discs, the larger the letters
+    if (far.a > 0.01 && blurred > 0.0) light = mix(light, out_of_focus(uFar, far, px, abs(measured.a), size), blurred);
+    if (near.a > 0.01) light = mix(light, out_of_focus(uNear, near, px, reach, 1.0), near.a);
     outColour = on_screen(light, gl_FragCoord.xy);
 }
 #endif
