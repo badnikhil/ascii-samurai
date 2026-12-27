@@ -30,6 +30,7 @@ uniform vec3 uCorner; // of the grid, in cells of the world
 const vec3 CELLS = vec3(BOUNCE_CELLS, BOUNCE_CELLS, BOUNCE_LAYERS);
 uint seed = hash_at(ivec2(gl_FragCoord.xy), floatBitsToUint(screen.w)); // another one in each picture, the same while time stands
 float roll() { seed = hash_u(seed + 0x9e3779b9u); return unit(seed); }
+vec3 vivid(vec3 colour) { return max(mix(vec3(luminance(colour)), colour, 1.5), 0.0); } // by eye: it is the colour one should see, not more light
 
 #ifdef GRID
 uniform sampler2D uPicture;
@@ -37,13 +38,15 @@ uniform vec3 uLastCorner;
 uniform float uLayer;
 const int TRIES = 6;
 const float NEW_SHARE = 0.12, FORGETS = 0.0005; // a picture; what nobody sees any more fades in some ten seconds
-const float BRIGHTEST = 1.2; // a flame is small: its light comes from lamps.glsl
+// By eye: colours are thrown on more strongly than they are, dim ones most, or nobody sees it. What is bright is held:
+// snow under a bench would light itself brighter and brighter, and the light of a flame comes from lamps.glsl already.
+const float STRENGTH = 40.0, HELD = 20.0;
 void main() {
     vec3 slot = vec3(floor(gl_FragCoord.xy), uLayer), cell = uCorner + mod(slot - uCorner, CELLS); // the grid wraps, so nothing moves in it when she walks
     bool is_known = all(greaterThanEqual(cell, uLastCorner)) && all(lessThan(cell, uLastCorner + CELLS));
     outColour = is_known ? texelFetch(uLightGrid, ivec3(slot), 0) * (1.0 - FORGETS) : vec4(0.0);
-    vec4 sum = vec4(0.0);
-    float seen = 0.0;
+    vec3 sum = vec3(0.0);
+    float seen = 0.0, filled = 0.0, weights = 1e-4;
     for (int i = 0; i < TRIES; i++) {
         vec3 at = (cell + vec3(roll(), roll(), roll())) * BOUNCE_CELL_M - origin.xyz;
         vec4 there = to_screen * vec4(at, 1.0);
@@ -54,17 +57,20 @@ void main() {
         seen += 1.0;
         if (behind_m < -0.5 * BOUNCE_CELL_M) continue; // empty
         vec3 colour = textureLod(uPicture, px / screen.xy, 0.0).rgb;
-        if (is_somebody(uHerForm, uDepth, px)) colour *= lit_rgb.w; // by night her light is for the eye alone and lights nothing
-        sum += vec4(colour * min(1.0, BRIGHTEST / max(luminance(colour), 1e-3)), 1.0);
+        if (is_somebody(uHerForm, uDepth, px)) colour *= 0.3 * lit_rgb.w; // she is drawn brighter than the land, and by night by a light for the eye alone
+        // The mean of what shines, not of the place: the black between letters is no dark ground.
+        float level = luminance(colour);
+        sum += vivid(colour) * level * STRENGTH / (1.0 + HELD * level);
+        weights += level;
+        filled += 1.0;
     }
-    if (seen > 0.0) outColour = mix(outColour, sum / seen, is_known ? NEW_SHARE : 1.0);
+    if (seen > 0.0) outColour = mix(outColour, vec4(sum / weights, 1.0) * filled / seen, is_known ? NEW_SHARE : 1.0);
 }
 #endif
 
 #ifdef GATHER
 const float REACH_M = 5.0, OFF_M = 1.3 * BOUNCE_CELL_M; // a ray begins so far off, or it meets its own place
 const int STEPS = 14;
-const float LETTERS_LEAVE = 6.0; // a surface is letters on black and throws back about a sixth of what a closed one would
 vec3 way_to(vec2 px) { return normalize(fwd.xyz + (right.xyz * (px.x - 0.5 * screen.x) + up.xyz * (px.y - 0.5 * screen.y)) / screen.z); }
 vec3 place_at(vec2 px) { return eye.xyz + way_to(px) * seen_m(uDepth, px); }
 vec3 nearer(vec3 a, vec3 b) { return dot(a, a) < dot(b, b) ? a : b; }
@@ -92,8 +98,8 @@ vec3 light_along(vec3 at, vec3 ray) {
         light += free * met.rgb;
         free *= 1.0 - met.a;
     }
-    light *= has(BOUNCE) ? LETTERS_LEAVE : 0.0;
-    return has(SKYLIGHT) && ray.z > 0.0 ? light + free * vSkyGain * sky_colour(ray) : light;
+    light *= float(has(BOUNCE));
+    return has(SKYLIGHT) && ray.z > 0.0 ? light + free * vSkyGain * vivid(sky_colour(ray)) : light;
 }
 void main() {
     vec2 px = floor(vUv * screen.xy) + 0.5;
