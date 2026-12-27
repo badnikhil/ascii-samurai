@@ -89,7 +89,7 @@ void main() {
     }
     vec3 dark = vec3(0.0009, 0.0010, 0.0018); // as deep water: nothing is blacker
     vec3 seen = dark + vColour * vLight * (uWood > 0.5 ? 0.018 : 0.010);
-    float whole = 1.0, coarser = exp2(max(ceil(log2(LEAST_CELL_PX / (CELL_M[2] * vPxPerM))), 0.0));
+    float whole = 1.0, coarser = vFilled == 0.0 ? 1.0 : exp2(max(ceil(log2(LEAST_CELL_PX / (CELL_M[2] * vPxPerM))), 0.0));
     for (int net = 0; net < (vFilled > 0.0 ? 3 : 2) && uWood < 0.5; net++) {
         float c = cos(TURN[net]), s = sin(TURN[net]), cell_m = CELL_M[net] * coarser;
         vec2 at = mat2(c, s, -s, c) * vPlane / cell_m + vOwn * 50.0, cell = floor(at);

@@ -28,8 +28,8 @@ static const float RANGE_ALL_M[SIGN_RANGES] = { 0, 46, 140, 260 };
 /* PERF: flowers are many and pale, and may wear the larger signs sooner, most when time is short;
  * and from here on a coarse ball will do under them */
 #define BLOSSOM_LOOKS_FARTHER 2.0f
-#define BLOSSOM_LEAST_WORK 2.8f
-#define BLOSSOM_MERGES_SOONER 2.2f
+#define BLOSSOM_LEAST_WORK 3.4f
+#define BLOSSOM_MERGES_SOONER 3.0f
 #define BLOSSOM_COARSE_M 26.0f
 #define CAST_TWIG_M 0.020f /* a cherry in bloom throws no sharp shadow of what is thinner */
 #define FAR_LEAST_WORK \

@@ -73,10 +73,10 @@ static const Row ROWS[] = {
 #define PROP_FROM_TRUNK_M 1.5f
 
 #define LAMP_STRENGTH 4.0f /* it reaches up into the crowns */
-#define LANTERNS 8 /* PERF: whatever a lamp may light asks each of them */
-static const Vec2 LANTERNS_M[LANTERNS] = { { -26.6f, 7.5f }, { -20.6f, 4.35f }, { -14.8f, 7.5f },
-                                           { -5.9f, 7.55f }, { 1.6f, 4.35f },   { 8.4f, 7.5f },
-                                           { 15.0f, 4.35f }, { -7.2f, -4.4f } };
+#define LANTERNS 7 /* PERF: whatever a lamp may light asks each of them */
+static const Vec2 LANTERNS_M[LANTERNS] = { { -20.6f, 4.35f }, { -14.8f, 7.5f }, { -5.9f, 7.55f },
+                                           { 1.6f, 4.35f },   { 8.4f, 7.5f },   { 15.0f, 4.35f },
+                                           { -7.2f, -4.4f } };
 
 static void setup(Sim *sim);
 static bool tree_at(int32_t row, int32_t nth, Tree *out);
