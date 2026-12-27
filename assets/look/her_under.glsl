@@ -212,7 +212,7 @@ void main() {
     tone *= others;
     gleam *= others;
     // Beside a lamp the lamp leads: warm on its side, and her own steps back.
-    vec3 lamps = 1.4 * lamp_light(vPos, normal) * others;
+    vec3 lamps = 1.4 * (lamp_light(vPos, normal) + lamp_thrown_back(vPos)) * others;
     float lamp_lit = clamp(luminance(lamps), 0.0, 1.0);
     if (is_robe(vStuff)) lamps = mix(vec3(luminance(lamps)), lamps, 0.95) * mix(0.35, 1.0, fold) * 1.7 / (1.0 + 2.0 * luminance(lamps)); // or white silk beside a fire is one flat patch, the colour of her skin
     tone *= 1.0 - 0.45 * smoothstep(0.02, 0.35, lamp_lit);
