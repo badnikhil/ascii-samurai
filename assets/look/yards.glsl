@@ -34,15 +34,15 @@ float snow_trodden(vec2 xy, vec2 place, float deep) {
 vec3 ground_green() { return mix(vec3(0.042, 0.125, 0.105), vec3(0.075, 0.165, 0.034), lit_rgb.w); }
 // ground: its colour in the light there, without signs; sign_: that of bare earth in this cell; green: grass in the light there
 vec3 yard_ground(Yard yard, vec3 ground, LandCell cell, float sign_, vec2 place, vec3 green) {
-    // feet and brooms make it light and smooth, with a little grit; where nobody walks it is darker and rough
-    ground *= mix(0.70, 1.62, smoothstep(0.10, 0.75, yard.walked)) * mix(1.0, 1.12, yard.swept);
+    // feet and brooms make it light and smooth; where nobody walks it is darker. The edge is short: a way is seen at a glance
+    ground *= mix(0.62, 2.10, smoothstep(0.22, 0.50, yard.walked)) * mix(1.0, 1.12, yard.swept);
     if (chance(cell.own, 16u) < smoothstep(0.10, 0.60, yard.swept)) { // the strokes lie in fans, each round the feet of who swept there
         vec2 fan = floor(place / 2.3);
         float turn = 0.9 * (unit(hash_at(ivec2(fan), 141u)) - 0.5) + (mod(fan.x + fan.y, 2.0) < 0.5 ? 0.6 : 2.2);
         vec2 way = vec2(cos(turn), sin(turn)), from = place - (fan + 0.5) * 2.3 + 2.4 * way;
-        vec2 ahead = rows_ahead(), stroke = normalize(vec2(-from.y, from.x));
+        vec2 ahead = normalize(fwd.xy), stroke = normalize(vec2(-from.y, from.x));
         float lean = dot(stroke, ahead) * sign(dot(stroke, vec2(ahead.y, -ahead.x))); // -1 upright to the left .. 0 across .. 1 upright to the right
-        sign_ = abs(lean) < 0.35 ? 13.0 : lean > 0.0 ? 15.0 : 60.0; // - / backslash
+        sign_ = abs(lean) < 0.25 + 0.20 * chance(cell.own, 24u) ? 13.0 : lean > 0.0 ? 15.0 : 60.0; // - / backslash
     }
     // the wheels of the cart, a pace apart, worn in here and there, with a rim that they have pushed up
     float off = abs(yard.cart_m - 0.60), worn = smoothstep(0.30, 0.52, rough_at(place + 21.0, 13.0)) * 0.6 + 0.4;
