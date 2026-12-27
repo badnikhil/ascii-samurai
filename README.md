@@ -56,6 +56,7 @@ screen, and S is towards you. In the 3D view W is away from the camera, which al
 | X | left stick click | at the door and the fire of the house: the same | `sit` |
 | B | | bow, standing and with the sword away; people near her and the tame deer bow back | `bow` |
 | G | | flash step: at once some three metres on, the way she is turned; again after 0.6 s; not in the air or in deep water | `flash` |
+| U (hold) | | she holds her sword straight up to the sky and calls the rain: a gust, the clouds close, a bolt comes down to her blade and it pours; it rains on for 15 s after she lowers it. Let go before the bolt and the clouds go again | `call_rain` |
 | V | Back | switch view: top-down / side / 3D | `view` |
 | Mouse wheel | | 3D view: nearer, farther; Z changes between the usual distance and a close one | |
 | Z | right stick click | zoom, cycling the zoom from the settings (20 m across by default) -> twice as wide -> twice as close -> back | `zoom` |
@@ -93,7 +94,7 @@ A game key that you bind to a debug action (`key_debug_pause=w`) does nothing in
 | [ ] | an hour back / forward | `debug_hour_back` `debug_hour_forward` |
 | - = | a day back / forward | `debug_day_back` `debug_day_forward` |
 | T | time scale of the calendar: 60 (default) -> 600 -> 1 -> 60 | `debug_time_scale` |
-| R | rain: light (1 mm an hour), steady (4), a downpour (20), none; each comes within 20 seconds | `debug_rain` |
+| R | rain: light (1 mm an hour), steady (4), a downpour (20), none; each comes within 20 seconds, the clouds first | `debug_rain` |
 | F5 to F8 | go to the scene's places, as many as it has | `debug_place_1` to `debug_place_4` |
 | 1 to 4 | the scene's own keys, if it has any | `debug_scene_1` to `debug_scene_4` |
 

@@ -12,6 +12,7 @@
 #include "biomes.h"
 #include "bodies.h"
 #include "grass_bodies.h"
+#include "grass_fire.h"
 #include "hero_motion.h"
 #include "horse_gait.h"
 #include "horse_way.h"
@@ -70,6 +71,7 @@ typedef struct {
 typedef struct { /* what a step reads of the rest of the world; borrowed */
     MappedLand land;
     const Colliders *colliders;
+    const GrassFire *fire; /* or NULL */
     const Entity *her; /* NULL: nobody is there */
     bool she_cuts;
     Vec2 wind_mps;

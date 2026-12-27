@@ -18,6 +18,7 @@
 #include "sim_flash.h"
 #include "sim_folk.h"
 #include "sim_grass.h"
+#include "sim_grass_fire.h"
 #include "sim_hero.h"
 #include "sim_lantern.h"
 #include "sim_koi.h"
@@ -122,6 +123,9 @@ bool sim_init_with_terrain(Sim *sim, const SimConfig *config, int32_t posts_x, i
         goto fail;
     }
     /* 12 fire */
+    if (!grass_fire_init(&sim->grass_fire, &sim->ground)) {
+        goto fail;
+    }
     /* 13 objects */
     /* 14 particles */
     if (!clippings_init(&sim->clippings)) {
@@ -142,6 +146,7 @@ void sim_shutdown(Sim *sim) {
     clippings_shutdown(&sim->clippings);
     /* 13 objects */
     /* 12 fire */
+    grass_fire_shutdown(&sim->grass_fire);
     /* 11 ground */
     bamboo_snow_shutdown(&sim->bamboo_snow);
     snow_shutdown(&sim->snow);
@@ -208,6 +213,7 @@ void sim_step(Sim *sim, const Input *in) {
     if (!sim->whetstone.has_blade) {
         hero_sword_step(&sim->sword, in, sim->gait.running || ride_carries(&sim->ride), SIM_DT_S);
     }
+    sim_rain_call_step(sim);
     sim_flash_step(sim, in);
     const Entity hero_before = sim_hero_apply_input(sim, in, &surface);
     sim_hero_step_bow(sim, in);
@@ -289,6 +295,7 @@ void sim_step(Sim *sim, const Input *in) {
     /* 12 fire */
     fires_tend(&sim->fires, sim->sky.sun_dir.z, false);
     fires_step(&sim->fires, sim->rain.rate_mm_h, SIM_DT_S);
+    sim_grass_fire_step(sim);
     /* 13 objects */
     sim_skim_step(sim);
     sim_wood_step(sim);
@@ -398,7 +405,8 @@ uint32_t sim_hash(const Sim *sim) {
      * hashes stand */
     const uint32_t base = sim_horse_hash(sim, fnv1a_bytes(FNV1A_OFFSET_BASIS, parts, sizeof parts));
     const uint32_t hash = wood_hash(&sim->wood, storm_hash(base, &sim->storm));
-    return lamp_orders_hash(fires_hash(hash, &sim->fires), &sim->lamp_orders);
+    const uint32_t fires = grass_fire_hash(fires_hash(hash, &sim->fires), &sim->grass_fire);
+    return rain_call_hash(lamp_orders_hash(fires, &sim->lamp_orders), &sim->rain_call);
 }
 
 uint32_t sim_seed(const Sim *sim) {
@@ -503,6 +511,7 @@ static void fireflies_live(Sim *sim) {
         .land = sim_land(sim),
         .grass = &sim->grass,
         .pond = &sim->koi.pond,
+        .fire = &sim->grass_fire,
         .colliders = &sim->colliders,
     };
     fireflies_step(&sim->fireflies, &around, SIM_DT_S);

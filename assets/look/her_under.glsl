@@ -187,6 +187,7 @@ void main() {
             float off = 0.71 * (vPlace.y - 0.5) - 0.40 * dot(along, normalize(normalize(mix(key, to_light.xyz, leads)) + to_eye)); // metres
             float at_edge = smoothstep(1.5, 0.7, 6.0 * min(vPlace.x, 1.0 - vPlace.x));
             gleam += fresh.w * (3.4 * at_edge * exp(-off * off / 0.00035) + 0.45 * exp(-off * off / 0.018)) * mix(1.0, not_shaded, leads) * mix(0.6, 1.0, hour);
+            gleam += (3.0 + 5.0 * at_edge) * by_bolt(); // all of it throws a bolt back
         }
     }
     vec3 on_water = water_on(vStuff, colour, vPos, normal, vPlace, vWeave, wet, clings, not_shaded);

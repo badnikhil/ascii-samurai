@@ -214,6 +214,11 @@ void main() {
         vTips = unit(hash_u(seed ^ 0x59u)) < 0.35 + 0.5 * load ? snow_light(light, open, vec3(0.0, 0.0, 1.0)) * 1.3 : luminance(vTips) * vec3(1.40, 1.05, 0.62);
     }
     if (is_cut) vTips = vec3(0.52, 0.62, 0.31) * (light + 0.05) * mix(0.35, 1.0, luck); // the inside of a stem, as the stubs of low_grass
+    vec2 burnt = burnt_at(root.xy);
+    if (burnt.x + burnt.y > 0.0) { // charred from below, its tip still alight
+        vColour *= 1.0 - 0.92 * smoothstep(0.0, 0.35, burnt.x + burnt.y);
+        vTips = mix(vTips * (1.0 - smoothstep(0.0, 0.5, burnt.x)), GLOWING * mix(0.3, 1.0, luck), smoothstep(0.1, 0.6, burnt.y));
+    }
     float night_edge = mix(mix(0.15, 1.0, ends), 1.0, lit_rgb.w);
     vColour *= night_edge;
     vTips *= night_edge;

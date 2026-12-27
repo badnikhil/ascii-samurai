@@ -21,7 +21,9 @@ static const StruckSound
     CHOP  = { 310, 0.045f, 68, 0.001f, 0.025f, 66, {  300, 2600, 48000 } }, /* the board */
     SOIL  = {  85, 0.070f, 68, 0.003f, 0.050f, 66, {  100,  800, 48000 } },
     BOARD = { 240, 0.050f, 64, 0.001f, 0.015f, 60, {  250, 2200, 48000 } }, /* that lands */
-    KNOCK = { 380, 0.060f, 64, 0.000f, 0.012f, 60, {  400, 3500, 48000 } }; /* wood on wood */
+    KNOCK = { 380, 0.060f, 64, 0.000f, 0.012f, 60, {  400, 3500, 48000 } }, /* wood on wood */
+    FRAME = {  95, 0.090f, 74, 0.001f, 0.070f, 72, {  180, 3200, 48000 } }, /* of a lantern, breaks */
+    FLARE = {   0, 0.010f,  0, 0.060f, 0.350f, 70, {   70,  700,  3000 } }; /* its oil */
 /* clang-format on */
 
 static void add(WoodSounds *sounds, const StruckSound *sound, const WoodKnock *knock,
@@ -50,6 +52,10 @@ void wood_sounds_hear(WoodSounds *sounds, const Sim *sim, const Ears *ears, Soun
             add(sounds, &BOARD, knock, hit, ears, out);
             break;
         case WOOD_KNOCK: add(sounds, &KNOCK, knock, hit, ears, out); break;
+        case WOOD_BURST:
+            add(sounds, &FRAME, knock, 1, ears, out);
+            add(sounds, &FLARE, knock, 1, ears, out);
+            break;
         }
     }
 }

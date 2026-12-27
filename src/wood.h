@@ -63,7 +63,10 @@ typedef struct {
     Timber timber;
     bool is_parted; /* the last blow went through it */
     bool has_flame; /* the lantern of a post, */
+    bool snaps;         /* the arm of a post, at snaps_at: it hit its stump with it */
+    Vec3 snaps_at;      /* along its own axes */
     int32_t torn_steps; /* until it hits the ground: 0, then since when */
+    float charred; /* 0 .. 1: by the grass that burns under it (sim_grass_fire.c) */
     Vec3 edges[WOOD_EDGES_MAX]; /* places along its long edges, between the corners */
     int32_t edge_count;
 
@@ -84,10 +87,11 @@ typedef struct {
 } WoodPiece;
 
 typedef enum {
-    WOOD_BITE, /* the blade goes on through it, a step of it */
-    WOOD_CUT,  /* it is through */
-    WOOD_THUD, /* on the ground */
-    WOOD_KNOCK /* on wood */
+    WOOD_BITE,  /* the blade goes on through it, a step of it */
+    WOOD_CUT,   /* it is through */
+    WOOD_THUD,  /* on the ground */
+    WOOD_KNOCK, /* on wood */
+    WOOD_BURST  /* a burning lantern on the ground: it breaks and its oil goes up */
 } WoodKnockKind;
 
 typedef struct { /* for the sound and the dust */
@@ -189,6 +193,8 @@ void wood_tell(Wood *wood, const WoodKnock *knock);
 /* of the posts `old`, on which the whole thing stood, so much as this piece still fills */
 void wood_stand_blocks(const Wood *wood, WoodPiece *piece, const ColliderId *old, int32_t count,
                        Colliders *colliders);
+/* for a new piece; the oldest goes when there is no room */
+WoodPiece *wood_next_place(Wood *wood, Colliders *colliders);
 /* What lies is a floor of low posts for her; they are taken away when it moves again. */
 void wood_lay_blocks(const Wood *wood, WoodPiece *piece, const WoodAround *around);
 void wood_take_blocks(WoodPiece *piece, Colliders *colliders);

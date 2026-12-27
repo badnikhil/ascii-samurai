@@ -10,7 +10,7 @@
 #define TUBE_SIDES 8
 #define TUBE_RINGS_MAX 15
 #define ROD_M 0.022f
-#define POLE_M 0.027f
+#define POLE_M 0.030f
 #define ROPE_M 0.045f
 #define CORD_M 0.012f
 #define CORD_LONG_M 0.55f /* up into the roof */

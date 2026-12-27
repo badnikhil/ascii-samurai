@@ -55,6 +55,7 @@ static void add_piece(VillageLook *look, const WoodPiece *piece, Vec3 from, floa
         FacePart *part = &look->parts[look->part_count++];
         *part = piece->faces[i];
         part->face.lamp = lamp;
+        part->charred = piece->charred;
         if (part->face.stuff == FACE_TORN) {
             const int32_t open = piece->torn_steps < TEARS_STEPS ? piece->torn_steps : TEARS_STEPS;
             part->face.solid = (uint8_t)(open * UINT8_MAX / TEARS_STEPS);

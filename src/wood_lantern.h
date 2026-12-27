@@ -8,4 +8,7 @@
  * `origin` is Wood.origin. */
 void wood_lantern_press(WoodPiece *piece, Vec3 origin, const Terrain *terrain);
 void wood_lantern_tear(WoodPiece *piece);
+/* The arms of lantern posts that hit their stump hard with it (WoodPiece.snaps) break off beside
+ * the post. Else its top would hang there by the arm, upright beside the stump. */
+void wood_lantern_break_arms(Wood *wood, const WoodAround *around);
 #endif

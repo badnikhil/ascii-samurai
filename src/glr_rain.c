@@ -12,6 +12,7 @@
 #define SLANTS_M 3.0f /* a drop may be so far beside its square */
 #define DOWNPOUR_MM_H 20.0f
 #define MORE_SIGNS_POWER 0.17f /* by eye: harder rain has more signs */
+#define FIRST_DROPS_MM_H 1.0f  /* below it they are single ones */
 #define FAR_FROM_MM_H 7.0f
 #define FROM_ABOVE 0.6f /* sine of 37 degrees: steeper than that it is the usual rain */
 #define LEVEL_LEAST 0.3f
@@ -53,6 +54,7 @@ static void draw_part(uint32_t program, Part part, int32_t count);
 static void draw_tiles(uint32_t program, const LookScene *look, float share);
 static void draw_drips(uint32_t program, const LookScene *look);
 static void draw_feet(uint32_t program, const LookScene *look);
+static float how_many(float rate_mm_h);
 static bool is_over(const Rain *rain);
 static float leaves_drips(const RainCover *crown);
 static bool is_in_picture(const LookScene *look, Vec2 corner_m);
@@ -72,7 +74,7 @@ void glr_rain_init(void) {
 
 void glr_rain_draw(uint32_t program, const LookScene *look, float share) {
     const float rate = look->rain->rate_mm_h;
-    const float much = fminf(powf(rate / DOWNPOUR_MM_H, MORE_SIGNS_POWER), 1.4f);
+    const float much = how_many(rate);
     glUseProgram(program);
     glBindVertexArray(R.vao);
     if (!look->rain->has_map || is_over(look->rain)) {
@@ -93,6 +95,12 @@ void glr_rain_draw(uint32_t program, const LookScene *look, float share) {
     draw_tiles(program, look, share);
     draw_part(program, ON_HER, (int32_t)ceilf(MOST[ON_HER] * much));
     draw_part(program, PASSING, (int32_t)(MOST[PASSING] * much));
+}
+
+/* 1: as in a downpour */
+static float how_many(float rate_mm_h) {
+    const float begins = fminf(rate_mm_h / FIRST_DROPS_MM_H, 1);
+    return begins * fminf(powf(rate_mm_h / DOWNPOUR_MM_H, MORE_SIGNS_POWER), 1.4f);
 }
 
 /* nothing falls, drips or splashes any more */
@@ -204,7 +212,7 @@ static void draw_tiles(uint32_t program, const LookScene *look, float share) {
     const float near = USUAL_M / vec3_len(vec3_sub(look->camera.eye, look->about));
     const float kept = lerpf(LEAST_KEPT, 1, look->quality.of[QUALITY_SMALL]);
     const float signs = kept * share * fminf(near < 1 ? near * near : powf(near, 1.5f), NEAR_MOST);
-    const float much = signs * fminf(powf(rate / DOWNPOUR_MM_H, MORE_SIGNS_POWER), 1.4f);
+    const float much = signs * how_many(rate);
     /* looking level one sees through three times as much rain as from the usual camera: as many
      * signs as there would close the view like a wall */
     const float in_air = much * clampf(-look->camera.fwd.z / FROM_ABOVE, LEVEL_LEAST, 1);

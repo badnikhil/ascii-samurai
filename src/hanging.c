@@ -37,10 +37,10 @@
 #define GATHERED \
     0.96f /* a breadth hangs from a little less rod than it is wide: it never lies flat */
 
-/* A pole of bamboo, 5 cm across and hollow: how stiff its end is and how fast it swings. E of dry
+/* A pole of bamboo, 6 cm across and hollow: how stiff its end is and how fast it swings. E of dry
  * culms 15 GPa; the mass that swings is a quarter of the pole's and the cloth's. */
-#define POLE_EI_NM2 1950.0f
-#define POLE_SWINGS_KG 1.2f
+#define POLE_EI_NM2 5600.0f
+#define POLE_SWINGS_KG 1.5f
 #define POLE_DAMPING 0.07f          /* of the critical */
 #define STREAMING_COEFFICIENT 0.15f /* a flag along the wind still pulls so much (Hoerner 1965) */
 #define BAR_UNDER_TOP_M 0.12f

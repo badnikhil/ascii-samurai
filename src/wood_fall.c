@@ -29,6 +29,7 @@
 #define HER_RADIUS_M 0.2f
 #define HER_TALL_M 1.6f
 #define THUD_LEAST_NS 1.5f /* kg m/s at once */
+#define ARM_SNAPS_NS 8.0f  /* TASTE: the arm of a post that is caught by its stump */
 #define THUD_AGAIN_STEPS 8 /* a harder one is told at once */
 #define FRAME_HOLDS_N 700.0f /* TASTE: the frame of a paper lantern yields under more */
 #define PRESSED_DENT_M 0.07f /* as DENT_M: a corner that is pressed flat is broad */
@@ -448,9 +449,14 @@ static void end(Falling *of, Wood *wood, const WoodAround *around) {
                                       .at_m = at,
                                       .to_m = far_end_of(wood, piece, at, around->terrain),
                                       .hard = of->met_ns });
+        if (of->met_wood && of->met_ns > ARM_SNAPS_NS) {
+            piece->snaps = true;
+            piece->snaps_at = wood_to_piece(piece, of->met_at);
+        }
         if (piece->has_flame && piece->torn_steps == 0 && !of->met_wood) {
             piece->torn_steps = 1;
             wood_lantern_tear(piece);
+            wood_tell(wood, &(WoodKnock){ .kind = WOOD_BURST, .at_m = at, .hard = of->met_ns });
         }
         piece->quiet_steps = 0;
         piece->told_ns = of->met_ns;

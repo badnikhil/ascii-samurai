@@ -69,6 +69,7 @@ typedef enum {
     ACT_BOW,
     ACT_FLASH,
     ACT_WHISTLE,
+    ACT_CALL_RAIN,
     ACT_PAUSE,
     ACT_VIEW,
     ACT_ZOOM,
@@ -88,6 +89,7 @@ typedef enum {
     ACT_DEBUG_DAY_FORWARD,
     ACT_DEBUG_TIME_SCALE,
     ACT_DEBUG_RAIN,
+    ACT_DEBUG_FIRE,
     ACT_DEBUG_PLACE_1, /* the scene's places, SCENE_PLACES of them */
     ACT_DEBUG_PLACE_2,
     ACT_DEBUG_PLACE_3,

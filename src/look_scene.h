@@ -25,6 +25,7 @@
 #include "look_flash.h"
 #include "look_folk.h"
 #include "look_grass.h"
+#include "look_grass_fire.h"
 #include "look_hanging.h"
 #include "look_house.h"
 #include "look_lamps.h"
@@ -130,6 +131,7 @@ typedef struct LookScene {
     LookWet *wet;   /* owned: the cells of grass.awake */
     float mirror_m; /* the height of the still water that shows what stands round it */
     bool has_mirror, is_wet, has_puddles; /* a pond, a lake or puddles; anything; puddles */
+    bool is_burnt; /* some of the ground near her */
     LookClippings clippings;
     LookTile *tiles; /* owned */
     int32_t tile_count, near_tiles; /* those after the second all lie beyond GRASS_FAR_M */
@@ -160,6 +162,7 @@ typedef struct LookScene {
     float mist; /* 0 clear .. 1 as thick as it gets */
     float back_s;  /* so long before the end of the step is the moment of the picture */
     LookFires fires;
+    LookGrassFire grass_fire;
     LookFlash flash;
     LookStorm storm;
     bool has_soft_lightning; /* the setting */

@@ -4,6 +4,9 @@
 
 #define SQUASHED_M 0.45f /* TASTE: what is higher over the ground keeps its form */
 #define PRESSED_LEAST_M 0.004f
+#define ARM_FROM_M 0.02f      /* what is so far beside the post is its arm, */
+#define ARM_PARTS_MAX 4
+#define BREAKS_BESIDE_M 0.01f /* and there it breaks */
 
 typedef struct { /* along the axes of the piece */
     Vec3 up;
@@ -11,6 +14,7 @@ typedef struct { /* along the axes of the piece */
 } Pressed;
 
 static Vec3 pressed(const Pressed *by, Vec3 at);
+static int32_t break_arm(const WoodPiece *from, WoodPiece *out);
 
 /* ponytail: its weight and its sides (WoodSide) stay those of the whole lantern */
 void wood_lantern_press(WoodPiece *piece, Vec3 origin, const Terrain *terrain) {
@@ -55,4 +59,46 @@ void wood_lantern_tear(WoodPiece *piece) {
             face->stuff = FACE_TORN;
         }
     }
+}
+
+void wood_lantern_break_arms(Wood *wood, const WoodAround *around) {
+    for (int32_t i = 0; i < wood_count(wood); i++) {
+        WoodPiece *piece = &wood->pieces[i];
+        const bool snaps = piece->snaps;
+        piece->snaps = false;
+        if (!snaps || around->village->props[piece->prop].what != &VILLAGE_LANTERN_POST) {
+            continue;
+        }
+        const WoodPiece from = *piece;
+        WoodPiece parts[ARM_PARTS_MAX];
+        const int32_t count = break_arm(&from, parts);
+        for (int32_t k = 0; k < count && count > 1; k++) {
+            parts[k].was_at = parts[k].at;
+            parts[k].was_axes = parts[k].axes;
+            parts[k].vel_mps = from.vel_mps;
+            *(k == 0 ? piece : wood_next_place(wood, around->colliders)) = parts[k];
+        }
+    }
+}
+
+/* returns how many pieces it leaves; less than two: it was not hit on the arm */
+static int32_t break_arm(const WoodPiece *from, WoodPiece *out) {
+    WoodBoard post = { 0 }; /* the beam that her blade went through */
+    for (int32_t b = 0; b < from->board_count; b++) {
+        for (int32_t i = from->boards[b].first; i < from->boards[b].end; i++) {
+            post = from->sides[i].is_fresh ? from->boards[b] : post;
+        }
+    }
+    const Vec3 hit = from->snaps_at;
+    for (int32_t i = post.first; i < post.end; i++) {
+        const WoodSide *side = &from->sides[i];
+        const bool is_upright = fabsf(side->plane.out.z) < 0.1f;
+        if (is_upright && plane_over(&side->plane, hit) > ARM_FROM_M) {
+            const float back_m = plane_over(&side->plane, hit) - BREAKS_BESIDE_M;
+            const Vec3 beside = vec3_sub(hit, vec3_scale(side->plane.out, back_m));
+            const Plane plane = { side->plane.out, side->plane.off_m + BREAKS_BESIDE_M };
+            return wood_split(from, &(WoodPlane){ plane, &beside, 1 }, out, ARM_PARTS_MAX);
+        }
+    }
+    return 0;
 }

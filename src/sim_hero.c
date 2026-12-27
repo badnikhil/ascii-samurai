@@ -229,6 +229,7 @@ void sim_hero_body_step(Sim *sim, const FallWater *water) {
         skim_pose_stance(&sim->skim.pose, sim->walk, &sim->gait.stance);
         sim_house_lean(sim, &sim->gait.stance);
         lift_feet_from_snow(sim, hero);
+        hero_shy_look(&sim->shy, &sim->gait);
         hero_gait_step(&sim->gait, &motion, &(EntitySurroundings){ &sim->terrain, &sim->colliders },
                        SIM_DT_S);
         feet_splash(sim, stood);
@@ -250,8 +251,10 @@ void sim_hero_body_step(Sim *sim, const FallWater *water) {
         knocker_hand_reach(&sim->knocker_hand, &sim->knocker, &sim->gait.body);
         skim_pose_arms(&sim->skim.pose, sim->walk, &sim->gait.body, sim->skim.wanted.at);
         const float bows = hero_bow_hands(&sim->bow, &sim->gait.body);
-        sim->sword.left_busy =
-            fmaxf(sim->sword.left_busy, fmaxf(bows, skim_pose_left(&sim->skim.pose)));
+        const bool is_free = sim->sword.left_busy == 0 && bows == 0;
+        const float shies = is_free ? hero_shy_reach(&sim->shy, &sim->gait.body) : 0;
+        sim->sword.left_busy = fmaxf(fmaxf(sim->sword.left_busy, shies),
+                                     fmaxf(bows, skim_pose_left(&sim->skim.pose)));
         katana_step(&sim->thrown, SIM_DT_S);
         bandits_step(&sim->bandits, &sim->terrain, sim->wind.mean_mps, SIM_DT_S);
         sim_house_pose(sim);

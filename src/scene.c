@@ -1,4 +1,5 @@
 #include "scene.h"
+#include "sim_grass_fire.h"
 #include "whet_view.h"
 
 #define FALL_SEEN_FROM_M 31.0f
@@ -11,6 +12,8 @@
 #define THROW_PAST_HER 0.34f /* metres for each that it steps back */
 #define TIME_SCALE_COUNT 3
 #define PACE_OF_SKY_WATCHING 0.06f /* of the usual one */
+
+#define LIGHTS_BEFORE_HER_M 1.2f
 
 static const float ZOOM_FACTOR[ZOOM_STEPS] = { 1.0f, 0.5f, 2.0f }; /* default, wide, close */
 /* what the time scale key cycles through: real time, the default, a game day in 2.4 minutes */
@@ -42,6 +45,7 @@ static void stand_her_at(Scene *s, Vec2 at_m);
 static ViewKind shown_view(const Scene *s, ViewKind view);
 static void apply_view_keys(Scene *s, const Input *in);
 static void apply_debug_keys(Scene *s, const Input *in);
+static void light_before_her(Scene *s);
 static Input seen_from_camera(const Scene *s, const Input *in);
 static Vec3 look_at_the_fall(Scene *s);
 static Vec3 look_along_the_throw(Scene *s, Vec3 seen);
@@ -431,6 +435,9 @@ static void apply_debug_keys(Scene *s, const Input *in) {
     if (in->pressed[ACT_DEBUG_RAIN]) {
         next_rain(s);
     }
+    if (in->pressed[ACT_DEBUG_FIRE]) {
+        light_before_her(s);
+    }
     for (int32_t place = 0; place < SCENE_PLACES; place++) {
         if (in->pressed[ACT_DEBUG_PLACE_1 + place] && s->def->places[place].name) {
             go_to_place(s, place);
@@ -457,6 +464,12 @@ static void apply_clock_keys(Scene *s, const Input *in) {
     if (in->pressed[ACT_DEBUG_TIME_SCALE]) {
         clock_set_time_scale(clock, next_time_scale(clock->time_scale));
     }
+}
+
+static void light_before_her(Scene *s) {
+    const Vec3 her = s->sim.world.ents[s->marker].pos;
+    const Vec2 ahead = vec2_rot((Vec2){ LIGHTS_BEFORE_HER_M, 0 }, s->sim.hero.facing_rad);
+    (void)sim_light_grass(&s->sim, vec2_add((Vec2){ her.x, her.y }, ahead), false);
 }
 
 /* It comes in 20 s, as every weather that is held. After the hardest the scene has its own again.

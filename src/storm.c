@@ -22,6 +22,7 @@
 #define SEEKS_M 45.0f
 #define HIGHER_PER_M 0.35f
 #define LAND_STEP_M 15.0f
+#define AIMED_BENDS 0.3f
 
 static Strike *add_strike(Storm *storm, Vec2 at_m);
 static void find_highest(Strike *strike, const StormAround *around, Vec2 near_m);
@@ -58,6 +59,12 @@ void storm_strike(Storm *storm, const StormAround *around, Vec2 near_m) {
         storm->scorched_tree = strike->tree;
         storm->scorched_s = 0;
     }
+}
+
+void storm_strike_at(Storm *storm, Vec3 foot) {
+    Strike *strike = add_strike(storm, (Vec2){ foot.x, foot.y });
+    strike->foot = foot;
+    strike->bends = AIMED_BENDS;
 }
 
 void storm_glow(Storm *storm, Vec2 at_m) {
@@ -97,6 +104,7 @@ static Strike *add_strike(Storm *storm, Vec2 at_m) {
                         .cloud_end = vec3_add(cloud, (Vec3){ long_m * cosf(goes),
                                                              long_m * sinf(goes), 0 }),
                         .tree = STRIKE_NO_TREE,
+                        .bends = 1,
                         .shape = rng_u32(rng) };
     return strike;
 }

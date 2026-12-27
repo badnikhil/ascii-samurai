@@ -39,7 +39,6 @@ static const OctaveAmplitude GUST_OCTAVE[] = {
 #define FRONT_SPEED_UP_MIN 0.3f /* strength goes with the square of a uniform draw */
 #define FRONT_SPEED_UP_MAX 0.8f
 #define SENT_FRONT_WIDTH_M 18.0f /* wind_send_front */
-#define SENT_FRONT_SPEED_UP 1.3f
 #define FRONT_RISE 0.25f /* of the width: gusts come fast and leave slowly */
 #define FADE_MEAN 0.5f   /* of noise_fade over 0..1 */
 
@@ -284,14 +283,14 @@ static float grid_reach_m(void) {
     return WIND_NODES / 2 * WIND_CELL_M * 1.4142136f;
 }
 
-void wind_send_front(WindField *wind, float upwind_m) {
+void wind_send_front(WindField *wind, float upwind_m, float speed_up) {
     if (wind->front_count == WIND_FRONTS_MAX || vec2_len(wind->mean_mps) <= 0) {
         return;
     }
     const Vec2 heading = vec2_norm(wind->mean_mps);
     const Vec2 edge_m = vec2_sub(wind->centre_m, vec2_scale(heading, upwind_m));
     wind->fronts[wind->front_count++] =
-        (GustFront){ edge_m, heading, SENT_FRONT_WIDTH_M, SENT_FRONT_SPEED_UP };
+        (GustFront){ edge_m, heading, SENT_FRONT_WIDTH_M, speed_up };
 }
 
 /* just upwind of the grid; with no room for it, it is left out */

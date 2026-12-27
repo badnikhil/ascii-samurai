@@ -1,4 +1,5 @@
 #include "wood.h"
+#include "wood_lantern.h"
 
 #include <math.h>
 
@@ -33,7 +34,6 @@ static Plane plane_of(const WoodBlow *blow, Vec3 origin, Vec3 *out_middle);
 static bool is_held(const Wood *wood, const WoodPiece *piece, const Terrain *terrain);
 static void push(WoodPiece *piece, Vec3 at, Vec3 impulse_ns);
 static void tug_lantern(WoodPiece *lantern, Vec3 post);
-static WoodPiece *next_place(Wood *wood, Colliders *colliders);
 
 void wood_step(Wood *wood, const WoodAround *around, float dt_s) {
     wood->is_struck = false;
@@ -56,6 +56,7 @@ void wood_step(Wood *wood, const WoodAround *around, float dt_s) {
             wood->knocks[i].steps++;
         }
         wood_fall_step(wood, around, dt_s);
+        wood_lantern_break_arms(wood, around);
     }
 }
 
@@ -201,7 +202,7 @@ static void end_blow(Wood *wood, WoodBlow *blow, const WoodAround *around) {
     wood_take_blocks(&from, around->colliders); /* after the new ones are there, see wood_step */
     wood->pieces[blow->piece] = parts[0];
     for (int32_t i = 1; i < count; i++) {
-        *next_place(wood, around->colliders) = parts[i];
+        *wood_next_place(wood, around->colliders) = parts[i];
     }
 }
 
@@ -249,7 +250,7 @@ static int32_t take_prop(Wood *wood, const WoodAround *around, int32_t prop) {
         wood->origin =
             (Vec3){ middle.x, middle.y, terrain_height(around->terrain, middle.x, middle.y) };
     }
-    WoodPiece *out = next_place(wood, around->colliders);
+    WoodPiece *out = wood_next_place(wood, around->colliders);
     const PlacedProp *placed = &around->village->props[prop];
     const Vec2 at = placed->plot.at_m;
     const float turn = placed->plot.turn_rad;
@@ -266,7 +267,8 @@ static int32_t take_prop(Wood *wood, const WoodAround *around, int32_t prop) {
                                   { -sinf(turn), cosf(turn), 0 },
                                   { 0, 0, 1 } } };
     for (int32_t i = 0; i < built.face_count; i++) {
-        out->faces[i] = (FacePart){ faces[i], { { 0, 0 }, { 1, 0 }, { 0, 1 }, { 1, 1 } } };
+        out->faces[i] = (FacePart){ .face = faces[i],
+                                    .part = { { 0, 0 }, { 1, 0 }, { 0, 1 }, { 1, 1 } } };
         for (int32_t k = 0; k < 4; k++) {
             out->faces[i].face.corner[k] = wood_along_piece(out, faces[i].corner[k]);
         }
@@ -324,7 +326,7 @@ static void tug_lantern(WoodPiece *lantern, Vec3 post) {
     push(lantern, corner, (Vec3){ 0, 0, CORD_TUGS_MPS * lantern->mass_kg });
 }
 
-static WoodPiece *next_place(Wood *wood, Colliders *colliders) {
+WoodPiece *wood_next_place(Wood *wood, Colliders *colliders) {
     WoodPiece *place = &wood->pieces[wood->made++ % WOOD_PIECES_MAX];
     wood_take_blocks(place, colliders);
     return place;

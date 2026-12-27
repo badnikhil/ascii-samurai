@@ -12,13 +12,14 @@ layout(location = 5) in uvec4 aKind;  // stuff, glow, 1 + the lamp behind it; w:
 layout(location = 6) in uint aSeed;
 layout(location = 7) in vec4 aAbovePart; // of a face that was cut: where its corners are now, two each,
 layout(location = 8) in vec4 aBelowPart; // 0..1 across and down; the letters stay where they were
+layout(location = 9) in float aCharred; // 0..1, by a fire that it lies in
 uniform vec3 uFrom; // the middle of the village
 uniform int uPass;  // 0 the picture, 1 + n shadow map n
 out vec3 vPos;
 out vec2 vAt; // metres across and down
 flat out vec3 vAcross, vDown, vNormal;
 flat out vec2 vSize, vCount;
-flat out float vGlow, vTorn;
+flat out float vGlow, vTorn, vCharred;
 flat out int vStuff;
 flat out uint vSeed;
 out vec2 vSides; // how far in from its left and its right end, metres
@@ -44,6 +45,7 @@ void main() {
     vStuff = int(aKind.x);
     vGlow = float(aKind.y) / 255.0 * (aKind.z == 0u ? 1.0 : lamp_state[aKind.z - 1u].w);
     vTorn = float(aKind.w) / 255.0;
+    vCharred = aCharred;
     vSeed = aSeed;
     vSides = vec2(in_from(at, corner[0], corner[2], vAcross), in_from(at, corner[1], corner[3], -vAcross));
     vPos = at + uFrom;
@@ -63,7 +65,7 @@ in vec3 vPos;
 in vec2 vAt;
 flat in vec3 vAcross, vDown, vNormal;
 flat in vec2 vSize, vCount;
-flat in float vGlow, vTorn;
+flat in float vGlow, vTorn, vCharred;
 flat in int vStuff;
 flat in uint vSeed;
 in vec2 vSides;
@@ -168,8 +170,10 @@ vec3 paper_on_ribs(vec2 dx_m, vec2 dy_m, vec3 stage) {
     // a tear runs up from the lower edge, in rags; a few ribs still cross it
     float along = floor(q.x / 2.0), beside = abs((q.x / cells.x) - mix(0.25, 0.75, unit(vSeed)));
     float rag = 1.1 * vTorn - 0.15 - 3.2 * beside + 0.25 * (unit(hash_at(ivec2(along, 7), vSeed)) - 0.5);
-    bool is_hole = 1.0 - (cell.y + 0.5) / cells.y < rag;
-    return is_hole ? NIGHT_BODY + (is_rib ? BEAM_IS * stage * 0.6 * ink : vec3(0.0)) : seen;
+    rag += 4.0 * vCharred * vCharred; // fire eats on from the tear, black and glowing along its rim, until only the ribs are left
+    float over_hole = 1.0 - (cell.y + 0.5) / cells.y - rag;
+    if (over_hole < 0.0) return NIGHT_BODY + (is_rib ? BEAM_IS * stage * 0.6 * ink : vec3(0.0));
+    return vCharred <= 0.0 ? seen : over_hole < 0.06 ? GLOWING * max(ink, 0.2) : seen * smoothstep(0.0, 0.5, over_hole);
 }
 
 // a flat stone, worn: a line of signs along its rim, a few thrown inside
@@ -275,6 +279,9 @@ void main() {
     vec3 body = letter.colour * stage * mix(0.042, 0.022, lit_rgb.w) * mix(0.55, 1.0, abs(normal.z));
     if (vStuff == FRESH) body = letter.colour * stage * 0.55;
     if (vStuff == FISH) body = letter.colour * stage * 0.10; // pale: it is told from the grass by its form
+    float black = 1.0 - 0.93 * smoothstep(0.0, 0.7, vCharred), still_glows = 4.0 * vCharred * (1.0 - vCharred);
+    seen = seen * black + GLOWING * 0.8 * step(1.0 - 0.3 * still_glows, unit(flake));
+    body *= black;
     outColour = vec4(mix(max(body, NIGHT_BODY), seen, ink) * world_left(), 1.0);
 }
 #endif

@@ -42,6 +42,7 @@
 #include "horse.h"
 #include "horse_tracks.h"
 #include "ride.h"
+#include "sim_rain_call.h"
 #include "villagers.h"
 /*  6 bodies */
 #include "bodies.h"
@@ -58,6 +59,7 @@
 #include "hero_gait.h"
 #include "hero_kneel.h"
 #include "hero_seiza.h"
+#include "hero_shy.h"
 #include "hero_sit.h"
 #include "hero_swim.h"
 #include "hero_sword.h"
@@ -85,6 +87,7 @@
 #include "snow.h"
 /* 12 fire */
 #include "fire.h"
+#include "grass_fire.h"
 /* 13 objects */
 #include "house.h"
 #include "shock.h"
@@ -158,6 +161,7 @@ typedef struct Sim {
     /*  3 atmosphere, clouds */
     Atmosphere atmosphere;
     Storm storm; /* its lightning */
+    RainCall rain_call; /* hers */
     /*  4 wind field */
     WindField wind;
     /*  5 agents decide */
@@ -167,6 +171,7 @@ typedef struct Sim {
     Horse horse;         /* none until a scene settles it */
     HorseTracks tracks;  /* of its hooves */
     Ride ride;           /* she on it; zeroed: on her feet */
+    HeroShy shy;         /* of heat and rain */
     Villagers villagers; /* none until a scene adds some: sim_add_villager */
     /*  6 bodies */
     Colliders colliders; /* the solid things that do not move, added by whoever owns them */
@@ -217,6 +222,7 @@ typedef struct Sim {
     BambooSnow bamboo_snow;
     /* 12 fire */
     Fires fires; /* in the open; none until a scene lights one (fires_add) */
+    GrassFire grass_fire; /* that has got away from one: sim_light_grass */
     /* 13 objects */
     ThrownKatana thrown;
     Dwelling house; /* one she can go into; none until a scene builds it */

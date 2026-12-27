@@ -479,6 +479,7 @@ void main() {
             seen = mix(seen, fresh_earth, 0.9 * crack.y) * (1.0 - 0.92 * crack.x);
         }
     }
+    if (burns.x > 0.0 && !is_wet) seen = burnt_over(seen, xy, px_m, less_orange(stage_facing(lit, up)) * mix(MOON_GAIN, DAY_GAIN + 0.2, lit_rgb.w));
     if (white > 0.0) seen = mix(seen, snow_ground(place, px_m, lit, form), white);
     outColour = vec4((BLACK + seen) * world_left(), 1.0);
 }
