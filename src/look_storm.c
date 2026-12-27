@@ -50,10 +50,10 @@ static const Rgbf BOLT_LIT = { 1.30f, 1.60f, 2.20f }, BOLT_SHADE = { 0.022f, 0.0
 #define GLOWS_AFTER_S 0.24f
 #define AFTERGLOW 0.50f
 /* after the last stroke the channel breaks: each piece of it goes out in its own time */
-#define BREAKS_FROM_S 0.26f
+#define BREAKS_FROM_S 0.24f
 #define BREAKS_FOR_S 0.20f
 #define PIECE_GOES_OUT_S 0.05f
-#define PIECE_M 0.7f
+#define PIECE_M 0.25f
 
 typedef struct {
     Vec3 from, to;
