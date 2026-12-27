@@ -3,7 +3,7 @@
 // edge is there, say how much of the light passes it. The looks are turned by a pattern that is fixed to the land.
 const float SOFT_PER_M = 0.014; // half the breadth of the edge for each metre. By eye: the true sun has 0.0047, which nobody sees
 const float SOFTEST_M = 0.055;  // half the breadth at most
-const int FINDS = 10, MOST_LOOKS = 12, LEAST_LOOKS = 8;
+const int FINDS = 8, MOST_LOOKS = 10, LEAST_LOOKS = 5;
 const float LEAST_OFF_M = 0.012; // from the surface, or it would shade itself
 
 float shadow_tap(sampler2DShadow map, vec3 at) {

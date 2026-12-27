@@ -20,7 +20,7 @@ void main() { outColour = vec4(far_at(ivec2(gl_FragCoord.xy) * 2)); }
 uniform sampler2D uGlow; // what COPY made, and the same coarser and coarser
 const float REACH_M = 2.2;  // what stands farther off darkens nothing
 const float MOST_PX = 200.0;
-const int MOST_WAYS = 5, LEAST_WAYS = 3, STEPS = 5;
+const int MOST_WAYS = 4, LEAST_WAYS = 2, STEPS = 4;
 const float LEAST_RISE = 0.10; // a sine: what is flatter than this is the ground itself, or its grass
 // the place that is seen at a point of the copy, from the eye: right, up, and away from it
 vec3 place_at(vec2 at, float lod) {
@@ -68,7 +68,7 @@ void main() {
         sum += same;
     }
     // what shines by itself after dark, as lit paper, needs no light of the sky
-    float shines = shade_rgb.w * smoothstep(0.15, 0.60, luminance(texelFetch(uPicture, px, 0).rgb));
+    float shines = shade_rgb.w > 0.0 ? shade_rgb.w * smoothstep(0.15, 0.60, luminance(texelFetch(uPicture, px, 0).rgb)) : 0.0;
     outColour = vec4(vec3(mix(pow(clamp(open / sum, 0.0, 1.0), STRENGTH), 1.0, shines)), 1.0);
 }
 #endif
