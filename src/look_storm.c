@@ -37,14 +37,18 @@ static const Rgbf BOLT_LIT = { 1.30f, 1.60f, 2.20f }, BOLT_SHADE = { 0.022f, 0.0
 #define BRANCHES 11
 #define BRANCH_SHARE 0.42f /* the longest, of the way that is left to the ground */
 #define TWIGS 3            /* of each branch */
-#define LETTERS_APART 0.72f /* of their height */
+#define NEAR_BRANCHES 12     /* and as many more in its last NEAR_M: the nearer the shorter */
+#define NEAR_M 60.0f
+#define NEAREST_BRANCH_M 0.5f
+#define LETTERS_APART 0.5f  /* of their height: they touch */
+#define STRANDS_APART 0.40f
 #define GLOW_LETTERS 3
 #define GLOW_WIDE 2.6f      /* so far out, in heights of a letter */
 #define LETTER_PX 17.0f     /* of a picture 1080 high */
-#define LETTER_LEAST_M 0.22f
+#define LETTER_LEAST_M 0.05f
 #define UNSEEN_STRIDE_M 1.0f /* PERF: beside the picture, where most of a bolt is, no letters */
-#define GLOWS_AFTER_S 0.16f
-#define AFTERGLOW 0.30f
+#define GLOWS_AFTER_S 0.24f
+#define AFTERGLOW 0.50f
 
 typedef struct {
     Vec3 from, to;
@@ -65,11 +69,14 @@ typedef struct { /* how a channel is drawn */
     float large;    /* its letters, against LETTER_PX */
     const char *signs;
     float glows; /* 0..1: how many of the signs in the air beside it */
+    int32_t strands; /* more letters side by side, on each side of the middle one */
 } ChannelLook;
 
 /* ---- the tree, and the drops ---- */
 #define SPARKS 1400
 #define SPARK_MPS 13.0f
+#define BLADE_SPARKS 260 /* where it was aimed at: they drop off it */
+#define BLADE_SPARK_MPS 3.5f
 #define BARK 500
 #define BARK_FROM 0.4f /* of its height, below its top */
 #define SCAR_GLOWS_S 14.0f
@@ -87,7 +94,9 @@ static void throw_sparks(LookScene *look, const Strike *strike);
 static void add_channel(LookScene *look, const Channel *channel, ChannelLook how);
 static void add_glow_letters(LookScene *look, Vec3 at, Vec3 aside, float high_m, uint32_t own,
                              ChannelLook how);
-static Channel branch_of(const Channel *stem, int32_t nth, float ground_m);
+static Channel branch_of(const Channel *stem, int32_t nth, float share, float ground_m);
+static float forks_at(const Channel *stem, int32_t nth);
+static float forks_near_foot(const Channel *stem, int32_t nth);
 static Vec3 channel_at(const Channel *channel, float share, KnownKnots *known);
 static Vec2 knot_aside(int32_t knot, uint32_t seed);
 static float letter_m_at(const LookScene *look, Vec3 at);
@@ -183,6 +192,10 @@ static void throw_sparks(LookScene *look, const Strike *strike) {
     LookBurst burst = { .at = vec3_sub(strike->foot, look->origin),
                         .mps = { 0, 0, SPARK_MPS },
                         .count = SPARKS };
+    if (strike->is_aimed) {
+        burst.mps.z = -BLADE_SPARK_MPS;
+        burst.count = BLADE_SPARKS;
+    }
     look_fires_burst(&look->fires, burst);
     if (strike->tree != STRIKE_NO_TREE) {
         burst.at.z -= BARK_FROM * look->trees.shapes.made_from[strike->tree].height_m;
@@ -197,23 +210,35 @@ static void add_bolt(LookScene *look, const Strike *strike, float light) {
     const Channel stem = { strike->cloud, strike->foot, strike->shape, strike->bends };
     const float finer = lerpf(0.4f, 1, look->quality.of[QUALITY_SMALL]);
     const float in_branches = strike->age_s < STROKE[1].at_s ? 1 : 0.35f;
-    for (int32_t i = 0; i < BRANCHES; i++) {
-        const Channel branch = branch_of(&stem, i, strike->foot.z);
+    for (int32_t i = 0; i < BRANCHES + NEAR_BRANCHES; i++) {
+        const float share = i < BRANCHES ? forks_at(&stem, i) : forks_near_foot(&stem, i);
+        const Channel branch = branch_of(&stem, i, share, strike->foot.z);
         const float fades = light * in_branches;
-        add_channel(look, &branch, (ChannelLook){ 0.75f * fades, 0.9f, "|I!l", 0.3f * finer });
+        add_channel(look, &branch, (ChannelLook){ 0.75f * fades, 0.9f, "|I!l", 0.3f * finer, 0 });
         for (int32_t k = 0; k < TWIGS; k++) {
-            const Channel twig = branch_of(&branch, k, strike->foot.z);
-            add_channel(look, &twig, (ChannelLook){ 0.45f * fades, 0.7f, "|!:|", 0 });
+            const Channel twig = branch_of(&branch, k, forks_at(&branch, k), strike->foot.z);
+            add_channel(look, &twig, (ChannelLook){ 0.45f * fades, 0.7f, "|!:|", 0, 0 });
         }
     }
-    add_channel(look, &stem, (ChannelLook){ light, 1.5f, "#XNH", finer });
+    add_channel(look, &stem, (ChannelLook){ light, 1, "#XNH", finer, 1 });
+}
+
+static float forks_at(const Channel *stem, int32_t nth) {
+    return 0.08f + 0.80f * hash_unit(nth, 2, stem->seed);
+}
+
+/* as many between half a metre and one as between 30 m and 60 */
+static float forks_near_foot(const Channel *stem, int32_t nth) {
+    const float up_m = NEAREST_BRANCH_M *
+                       powf(NEAR_M / NEAREST_BRANCH_M, hash_unit(nth, 2, stem->seed));
+    return 1 - fminf(up_m / vec3_len(vec3_sub(stem->to, stem->from)), 1);
 }
 
 /* it leaves the stem downward and to one side */
-static Channel branch_of(const Channel *stem, int32_t nth, float ground_m) {
+static Channel branch_of(const Channel *stem, int32_t nth, float share, float ground_m) {
     const uint32_t seed = hash2_u32(nth, 1, stem->seed);
     KnownKnots known = NO_KNOTS;
-    const Vec3 from = channel_at(stem, 0.08f + 0.80f * hash_unit(nth, 2, stem->seed), &known);
+    const Vec3 from = channel_at(stem, share, &known);
     const float turn = TAU_F * hash_unit(nth, 3, stem->seed);
     const float long_m = BRANCH_SHARE * vec3_len(vec3_sub(stem->to, from)) *
                          (0.25f + 0.75f * hash_unit(nth, 4, stem->seed));
@@ -277,12 +302,16 @@ static void add_channel(LookScene *look, const Channel *channel, ChannelLook how
         }
         const uint32_t own = hash2_u32(nth, 3, channel->seed);
         const Vec3 aside = vec3_norm(vec3_cross(way, look->camera.fwd));
-        add_letter(look, (BlowLetter){ .pos = middle,
-                                       .along = vec3_scale(aside, 0.5f * LETTER_BROAD * high_m),
-                                       .over = vec3_scale(way, 0.5f * high_m),
-                                       .light = how.light,
-                                       .white = BLOW_BOLT,
-                                       .glyph = sign_of(how.signs, own) });
+        for (int32_t i = -how.strands; i <= how.strands; i++) { /* the middle one is the brightest */
+            const float off_m = (float)i * STRANDS_APART * high_m;
+            add_letter(look,
+                       (BlowLetter){ .pos = vec3_add(middle, vec3_scale(aside, off_m)),
+                                     .along = vec3_scale(aside, 0.5f * LETTER_BROAD * high_m),
+                                     .over = vec3_scale(way, 0.5f * high_m),
+                                     .light = how.light * (i == 0 ? 1 : 0.6f),
+                                     .white = BLOW_BOLT,
+                                     .glyph = sign_of(how.signs, own + (uint32_t)(i + 1)) });
+        }
         add_glow_letters(look, middle, aside, high_m, own, how);
     }
 }

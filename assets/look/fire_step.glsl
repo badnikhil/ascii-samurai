@@ -9,7 +9,7 @@ uniform vec4 uFire[FIRES_SHOWN], uFireIs[FIRES_SHOWN]; // LookFire: place, half 
 uniform vec4 uBurstAt[FIRE_BURSTS], uBurstMps[FIRE_BURSTS]; // place, first place in the buffer; the fastest, how many (below 0: splinters)
 uniform vec3 uMoved; // so far the origin has moved since the last step
 uniform int uStep, uBursts;
-uniform vec4 uSpot[GRASS_SPOTS]; // place; how long its flames are when it burns best
+uniform vec4 uSpot[GRASS_SPOTS]; // place; how long its flames are when it burns best, or below 0: how hot its embers are
 uniform float uSpotSteams;
 uniform vec4 uSpotBurns[GRASS_SPOTS / 4]; // four in each
 uniform int uSpots;
@@ -57,10 +57,12 @@ void main() {
         fire = uSpot[f];
         is = vec4(f < uSpots ? uSpotBurns[f >> 2][f & 3] : 0.0, uSpotSteams, 0.0, 0.0);
         stands_m = 0.26; // all over its cell
-        tall = fire.w * is.x;
+        float embers = max(-fire.w, 0.0); // it has no flames left
+        if (embers > 0.0) is.x = 0.0;
+        tall = max(fire.w, 0.0) * is.x;
         fire.w = 0.4; // else it burns as a wood fire of this breadth
-        is_steam = left > 0.0 ? aGoes.w < 0.0 : kind == SMOKES && any() < 2.0 * is.y;
-        smokes = is_steam ? 0.22 : smoothstep(0.0, 0.1, is.x) * (0.3 + 0.7 * is.x); // thickest over the tall front
+        is_steam = left > 0.0 ? aGoes.w < 0.0 : kind == SMOKES && embers > 0.0 && any() < 2.0 * is.y;
+        smokes = is_steam ? 1.1 * embers * embers * embers * step(0.72, unit(hash_u(uint(uStep / 14) * 977u + uint(f)))) : smoothstep(0.0, 0.1, is.x) * (0.3 + 0.7 * is.x); // thickest over the tall front
         float of_spot = kind == SMOKES ? SMOKE_OF_SPOT : kind == FLAMES ? FLAMES_OF_SPOT : EMBERS_OF_SPOT;
         share = min(float(uSpots) * of_spot / float(kind == SMOKES ? GRASS_SMOKE : kind == FLAMES ? GRASS_FLAME : GRASS_EMBER), 1.0);
         vGoes.w = is_steam ? -float(f) - 0.5 : float(f) + 0.5;
@@ -143,11 +145,11 @@ void main() {
                 goes = vec3(0.0, 0.0, 1.3);
                 left = 1.0;
                 float turn = TAU * unit(hash_u(uint(2 * f) + (own & 1u)));
-                if (is_steam) at = fire.xyz + vec3(0.2 * vec2(cos(turn), sin(turn)) + 0.1 * any_way().xy, 0.03); // two places of each spot: threads
+                if (is_steam) { at = fire.xyz + vec3(0.2 * vec2(cos(turn), sin(turn)), 0.0) + 0.07 * any_way(); goes = 0.45 * any_way(); } // small puffs, now here, now there
                 else if (of_grass) at = fire.xyz + tip * mix(0.6, 1.0, any()) + 0.15 * any_way();
             }
         } else if (is_steam) { // gone in a second or two
-            goes += (vec3(blown, 1.5) + (0.15 + 0.45 * (1.0 - left)) * eddies(at, 2.6, 0.9, time) - goes) * 3.0 * DT; // it curls and leans away, or it would hang there like icicles
+            goes += (vec3(0.8 * blown, 0.9) + (0.2 + 0.5 * (1.0 - left)) * eddies(at + 0.3 * mine, 2.6, 0.9, time) - goes) * 2.0 * DT; // it curls and leans away, or it would hang there like icicles
             at += goes * DT;
             left -= DT / mix(0.8, 1.7, mine);
         } else { // hot it rises fast, then it cools, slows and goes with the wind

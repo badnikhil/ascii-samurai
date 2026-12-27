@@ -220,6 +220,13 @@ void main() {
     if (is_robe(vStuff)) lamps = mix(vec3(luminance(lamps)), lamps, 0.95) * mix(0.35, 1.0, fold) * 1.7 / (1.0 + 2.0 * luminance(lamps)); // or white silk beside a fire is one flat patch, the colour of her skin
     tone *= 1.0 - 0.45 * smoothstep(0.02, 0.35, lamp_lit);
     colour = mix(colour, vec3(1.25 * luminance(colour)), (vStuff == HAT ? 0.8 : 0.35) * by_bolt()); // the eye has no time for more colour
+    if (vStuff == BLADE) { // a fire near by lies on its edge, and one bright spot of it runs along as the blade turns
+        vec3 to_fire = vec3(0.0);
+        for (int i = 0; i < lamp_count.x; i++) { vec3 way = lamp_now[i].xyz - vPos; to_fire += way * lamp_now[i].w / (dot(way, way) + 0.35); }
+        vec3 along = normalize(dFdx(vPos) * dFdx(vPlace.y) + dFdy(vPos) * dFdy(vPlace.y) + 1e-7);
+        float off = 0.71 * (vPlace.y - 0.5) - 0.40 * dot(along, normalize(normalize(to_fire + 1e-5) + to_eye)); // metres
+        lamps_in_it += WARM * min(length(to_fire), 1.5) * fresh.w * (0.9 * smoothstep(1.5, 0.7, 6.0 * min(vPlace.x, 1.0 - vPlace.x)) + 3.5 * exp(-off * off / 0.006));
+    }
     vec3 seen = (colour + 0.07) * of_eyes + colour * tint * tone + colour * (lamps + 0.6 * fly_lit(vPos)) + tint * gleam + lamps_in_it;
     float hatless = vStuff == HAT ? 1.0 : hat_leaves(vPos, vec3(0.0));
     if (vStuff == FACE || vStuff == EYE) hatless *= hatless * hatless * mix(0.01, 1.0, hat_leaves(vPos, key)); // nobody sees a face under it

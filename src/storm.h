@@ -21,7 +21,8 @@ typedef struct {
     Vec3 cloud_end;     /* inside the cloud its channel goes on for kilometres, to here */
     bool is_in_cloud;   /* nothing of it comes down */
     int32_t tree;       /* the one it struck, or STRIKE_NO_TREE */
-    float bends;        /* 1: as they do; less: straighter */
+    bool is_aimed;      /* at a blade that is held up; it is straighter, for it is seen near by */
+    float bends;        /* 1: as they do */
     uint32_t shape;     /* a number of its own, for its bends and branches */
     float age_s;
 } Strike;
