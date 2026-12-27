@@ -78,7 +78,6 @@ static void draw_blended(const LookScene *look);
 static void draw_bodies(const LookScene *look, LookPass pass);
 static void draw_other_bodies(const LookScene *look, LookPass pass);
 static void draw_all_letters(const LookScene *look);
-static void draw_village(const LookScene *look, LookPass pass);
 static void draw_her_under(const LookScene *look);
 static GlrPeople people_of(const LookScene *look);
 static void draw_people(const LookScene *look, ProgramId id, LookPass pass);
@@ -252,7 +251,7 @@ static void draw_sky_shade(const LookScene *look) {
     }
     glr_frame_lend_shadow(&from_above);
     draw_other_bodies(look, PASS_SHADOW_NEAR);
-    draw_village(look, PASS_SHADOW_NEAR);
+    glr_village_draw(&look->village, look->origin, PASS_SHADOW_NEAR);
     glr_bamboo_draw(look, PASS_SHADOW_NEAR, L.work->blades);
     draw_tree_shadows(look, PASS_SHADOW_NEAR, 1);
     glBindVertexArray(L.empty_vao);
@@ -274,7 +273,7 @@ static void draw_shadows(const LookScene *look) {
         glClear(GL_DEPTH_BUFFER_BIT);
         glr_land_draw(look, pass);
         draw_bodies(look, pass);
-        draw_village(look, pass);
+        glr_village_draw(&look->village, look->origin, pass);
         glr_bamboo_draw(look, pass, L.work->blades);
         draw_tree_shadows(look, pass, i);
         if (pass == PASS_SHADOW_NEAR) { /* the other one is too coarse for them */
@@ -332,7 +331,7 @@ static void draw_picture(const LookScene *look) {
     draw_people(look, PROGRAM_HER, PASS_PICTURE);
     draw_other_bodies(look, PASS_PICTURE);
     glr_deer_draw(look, PASS_PICTURE);
-    draw_village(look, PASS_PICTURE);
+    glr_village_draw(&look->village, look->origin, PASS_PICTURE);
     glr_bamboo_draw(look, PASS_PICTURE, L.work->blades);
     if (!is_off(look, LOOK_TREES)) {
         glr_trees_draw(&look->trees);
@@ -419,11 +418,6 @@ static void draw_blended(const LookScene *look) {
     glr_blow_draw(glr_program(PROGRAM_BLOW), look);
     glDepthMask(GL_TRUE);
     glDisable(GL_BLEND);
-}
-
-static void draw_village(const LookScene *look, LookPass pass) {
-    glr_program_use(PROGRAM_VILLAGE, pass);
-    glr_village_draw(&look->village, look->origin, glr_program_place(PROGRAM_VILLAGE, "uFrom"));
 }
 
 static void draw_bodies(const LookScene *look, LookPass pass) {

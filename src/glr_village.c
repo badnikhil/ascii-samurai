@@ -76,7 +76,7 @@ void glr_village_shutdown(void) {
     memset(&V, 0, sizeof V);
 }
 
-void glr_village_draw(const VillageLook *village, Vec3 origin, GLint from_at) {
+void glr_village_draw(const VillageLook *village, Vec3 origin, LookPass pass) {
     if (!is_near(village, origin)) {
         return;
     }
@@ -90,7 +90,8 @@ void glr_village_draw(const VillageLook *village, Vec3 origin, GLint from_at) {
         read_from(V.cut_vao, V.faces, closed);
     }
     const Vec3 from = vec3_sub(village->at, origin);
-    glUniform3f(from_at, from.x, from.y, from.z);
+    glr_program_use(PROGRAM_VILLAGE, pass);
+    glUniform3f(glr_program_place(PROGRAM_VILLAGE, "uFrom"), from.x, from.y, from.z);
     glBindVertexArray(V.closed_vao);
     glDrawArraysInstanced(GL_TRIANGLES, 0, VERTICES_PER_FACE, closed);
     glBindVertexArray(V.cut_vao);

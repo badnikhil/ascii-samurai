@@ -93,7 +93,6 @@ static float at_least_in(const TreesSeen *seen, float far_m, int32_t range);
 static void set_grain(TreePart *part, const OrbitView *camera);
 static void sort_by_pattern(LookTrees *look, const TreesSeen *seen);
 static void put(TreeParts *parts, const TreePart *part);
-static float smooth(float v, float from, float to);
 
 bool look_trees_init(LookTrees *look) {
     memset(look, 0, sizeof *look);
@@ -204,8 +203,8 @@ static void collect_tree(LookTrees *look, const TreesSeen *seen, int32_t i) {
     const float far_m = looks_far_m(seen, vec3_sub(middle, seen->origin));
     const float sooner = shown.dress.in_bloom ? lerpf(BLOSSOM_MERGES_SOONER, 1, seen->far_quality) : 1;
     shown.merged = at_least_in(seen, sooner * far_m, MERGED_RANGE);
-    shown.grown = 1 - smooth(hypotf(tree->foot.x - seen->about.x, tree->foot.y - seen->about.y),
-                             FADES_FROM_M, SEEN_M);
+    shown.grown = 1 - smoothf(FADES_FROM_M, SEEN_M,
+                              hypotf(tree->foot.x - seen->about.x, tree->foot.y - seen->about.y));
     const Vec2 wind =
         seen->wind ? wind_at_ref(seen->wind, tree->foot.x, tree->foot.y) : (Vec2){ 0, 0 };
     const float share = vec2_len(wind) / BOUGH_FULL_MPS;
@@ -291,7 +290,7 @@ static void collect_clouds(LookTrees *look, const TreesSeen *seen, const Shown *
         const Vec3 at =
             vec3_add(bent(shown, cloud->middle), bough_aside(shown, cloud, seen->time_s));
         /* PERF: every cloud of its own goes as the leaves fall, not all of them a little */
-        const float left = smooth(shown->dress.leaves * 1.3f - 0.3f * own, 0, 1);
+        const float left = smoothf(0, 1, shown->dress.leaves * 1.3f - 0.3f * own);
         const float half_m = cloud->half_m * size * left * free_of_lens(seen, at, cloud->half_m);
         if (half_m < 0.05f) {
             continue;
@@ -418,7 +417,7 @@ static Vec3 bough_aside(const Shown *shown, const TreeCloud *cloud, float time_s
 
 static float free_of_lens(const TreesSeen *seen, Vec3 at, float radius_m) {
     const Vec3 way = vec3_sub(vec3_add(at, seen->origin), seen->camera->eye);
-    return smooth(vec3_len(way) - radius_m, LENS_CLEAR_M, LENS_FREE_M);
+    return smoothf(LENS_CLEAR_M, LENS_FREE_M, vec3_len(way) - radius_m);
 }
 
 /* so far from the eye it would be through the usual lens, to look as small */
@@ -437,7 +436,7 @@ static float at_least_in(const TreesSeen *seen, float far_m, int32_t range) {
         return range == 0;
     }
     const float nearer = lerpf(FAR_LEAST_WORK, 1, seen->far_quality);
-    return smooth(far_m, nearer * RANGE_FROM_M[range], nearer * RANGE_ALL_M[range]);
+    return smoothf(nearer * RANGE_FROM_M[range], nearer * RANGE_ALL_M[range], far_m);
 }
 
 /* The letters stay upright, or nearly, whichever way the wood grows. By the pitch the camera has at
@@ -498,9 +497,4 @@ static void put(TreeParts *parts, const TreePart *part) {
     if (parts->count < parts->capacity) {
         parts->items[parts->count++] = *part;
     }
-}
-
-static float smooth(float v, float from, float to) {
-    const float t = clampf((v - from) / (to - from), 0, 1);
-    return t * t * (3 - 2 * t);
 }
