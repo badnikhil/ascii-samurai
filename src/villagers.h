@@ -115,8 +115,11 @@ typedef struct {                           /* what he has in his hands; see vill
 
 typedef struct { /* villager_fire.c */
     float minds_s;    /* so long he still minds a fire; 0: he knows of none */
-    float takes_in_s; /* so long he only stares */
-    bool sees, runs;  /* flames, now; else he walks backwards */
+    float startles_s; /* so long he flinches, before he runs */
+    float shields;    /* 0..1: his arms are up before his face, */
+    float points;     /* or one is stretched out at the fire */
+    float watches_s;  /* since he stopped to look */
+    bool sees, runs;  /* flames, now; from them */
     Vec2 fire_m;      /* the nearest */
     Vec2 way;         /* a unit vector away from it; 0: he is far enough */
     int32_t steps;

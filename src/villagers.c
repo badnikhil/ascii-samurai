@@ -28,6 +28,9 @@
 #define STEADY_MPS 0.15f
 #define TURN_RADPS 2.5f
 #define TURN_LADEN_RADPS 1.0f
+#define TURN_AFRAID_RADPS 7.0f
+#define TURN_AFRAID_LADEN_RADPS 3.2f
+#define FLEES_MPS2 4.0f /* the push of feet that run for it */
 #define TURNS_FROM_MPS 0.03f /* the first steps of the slowest, before they have turned, are 0.08 */
 #define TURN_EASE_S 0.25f
 #define STOOP_S 1.1f
@@ -151,7 +154,10 @@ void villagers_walk(Villagers *all, const VillagersAround *around) {
         const Vec2 aim = wanted(all, v, around);
         const Vec2 was = v->vel_mps, miss = vec2_sub(aim, was);
         const float gap = vec2_len(miss);
-        const float most = (v->does == VILLAGER_STUMBLES ? CATCH_MPS2 : PUSH_MPS2) * dt_s;
+        const float most = (v->does == VILLAGER_STUMBLES     ? CATCH_MPS2
+                            : v->does == VILLAGER_FEARS_FIRE ? FLEES_MPS2
+                                                             : PUSH_MPS2) *
+                           dt_s;
         v->vel_mps = gap > most ? vec2_add(v->vel_mps, vec2_scale(miss, most / gap)) : aim;
         v->accel_mps2 = vec2_scale(vec2_sub(v->vel_mps, was), 1 / dt_s);
         turn(all, v, around, v->vel_mps);
@@ -216,6 +222,7 @@ void villagers_pose(Villagers *all, const VillagersAround *around) {
             .bow_rad = fmaxf(hero_bow_rad(&v->bow, BOW_RAD * who->bow), work_bow_rad * down) +
                        villager_work_bow_rad(v) + villager_nod_rad(v),
         };
+        villager_fire_stance(v, &v->gait.stance);
         sit_down(v, around);
         const HeroMotion motion = motion_of(v);
         /* in the doorway the floor is where he is, whatever the walls and the land there */
@@ -226,6 +233,7 @@ void villagers_pose(Villagers *all, const VillagersAround *around) {
         v->gait.walk = around->walk;
         hero_gait_step(&v->gait, &motion, &under, around->dt_s);
         villager_load_step(v, around->ground.terrain, around->dt_s);
+        villager_fire_arms(v);
     }
 }
 
@@ -449,8 +457,8 @@ static void turn(const Villagers *all, Villager *v, const VillagersAround *aroun
     const bool heeds = v->does == VILLAGER_BACKS_OFF || v->answer_s >= 0 || v->bow.depth > 0;
     float heading = v->heading_rad;
     if (fears) {
-        const bool runs = v->fright.runs && vec2_len(vel) > TURNS_FROM_MPS;
-        const Vec2 ahead = runs ? vel : to_fire.to;
+        const bool runs = v->fright.runs && v->fright.startles_s <= 0;
+        const Vec2 ahead = runs && vec2_len(v->fright.way) > 0 ? v->fright.way : to_fire.to;
         heading = v->day.sit > 0 ? heading : atan2f(ahead.y, ahead.x);
     } else if (heeds && v->day.sit <= 0) {
         heading = to_her;
@@ -461,8 +469,11 @@ static void turn(const Villagers *all, Villager *v, const VillagersAround *aroun
     }
     const float gap = remainderf(heading - v->heading_rad, TAU_F);
     /* with a pail at each end of a long pole one comes round slowly, or the water is gone */
-    const float most = v->tool == TOOL_POLE ? TURN_LADEN_RADPS : TURN_RADPS;
-    const float rate = clampf(gap / TURN_EASE_S, -most, most);
+    const bool is_laden = v->tool == TOOL_POLE;
+    const float calm = is_laden ? TURN_LADEN_RADPS : TURN_RADPS;
+    const float afraid = is_laden ? TURN_AFRAID_LADEN_RADPS : TURN_AFRAID_RADPS;
+    const float most = fears ? afraid : calm;
+    const float rate = clampf(gap / (fears ? 0.4f * TURN_EASE_S : TURN_EASE_S), -most, most);
     v->turn_radps = rate;
     v->heading_rad = remainderf(v->heading_rad + rate * dt_s, TAU_F);
     const float off = remainderf(atan2f(look.to.y, look.to.x) - v->heading_rad, TAU_F);
