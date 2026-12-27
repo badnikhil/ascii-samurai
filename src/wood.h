@@ -4,6 +4,7 @@
  *
  * wood.c        the blade: which thing it went through, and in what plane
  * wood_split.c  the shape: a thing and a plane make two or more pieces
+ * wood_blocks.c what is solid of a piece for her
  * wood_fall.c   the weight: how a piece falls. The pool of bodies.h has only balls and upright
  *               capsules, which cannot tip over, so a piece has a step of its own.
  *
@@ -19,6 +20,7 @@
 
 #define WOOD_PIECES_MAX 64 /* one more takes the place of the oldest */
 #define WOOD_FACES_MAX 400 /* a cart has 264 */
+#define WOOD_BOARDS_MAX 96
 #define WOOD_CORNERS_MAX 400
 #define WOOD_EDGES_MAX 400
 #define WOOD_BLOCKS_MAX 100
@@ -35,9 +37,14 @@ typedef struct { /* all p with dot(out, p) = off_m */
 
 typedef struct {
     Plane plane;
-    uint8_t solid; /* of which board or beam it is a side; those of one stand together */
     bool is_fresh; /* made by a blade */
 } WoodSide;
+
+typedef struct { /* or a beam: closed and convex */
+    uint8_t solid;      /* its number in the faces */
+    int32_t first, end; /* of WoodPiece.sides */
+    Vec3 low, high;     /* the box round its corners */
+} WoodBoard;
 
 typedef struct {
     /* its shape, along its own axes from the middle of its mass */
@@ -45,6 +52,8 @@ typedef struct {
     int32_t face_count;
     WoodSide sides[WOOD_FACES_MAX];
     int32_t side_count;
+    WoodBoard boards[WOOD_BOARDS_MAX];
+    int32_t board_count;
     Vec3 corners[WOOD_CORNERS_MAX];
     int32_t corner_count;
     float reach_m; /* no corner is farther out */
@@ -177,6 +186,9 @@ int32_t wood_split(const WoodPiece *from, const WoodPlane *cut, WoodPiece *out, 
 void wood_weigh(WoodPiece *piece);
 void wood_fall_step(Wood *wood, const WoodAround *around, float dt_s);
 void wood_tell(Wood *wood, const WoodKnock *knock);
+/* of the posts `old`, on which the whole thing stood, so much as this piece still fills */
+void wood_stand_blocks(const Wood *wood, WoodPiece *piece, const ColliderId *old, int32_t count,
+                       Colliders *colliders);
 /* What lies is a floor of low posts for her; they are taken away when it moves again. */
 void wood_lay_blocks(const Wood *wood, WoodPiece *piece, const WoodAround *around);
 void wood_take_blocks(WoodPiece *piece, Colliders *colliders);

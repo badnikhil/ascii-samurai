@@ -23,6 +23,7 @@
  * lever of this length. Without it a piece that hangs on its stump rocks for seconds. */
 #define DENT_M 0.012f
 #define DEEPEST_M 0.12f    /* what is farther in was in it from the start: it may leave */
+#define BOX_ROOM_M 0.02f   /* a place so far outside the box round a board is not in the board */
 #define BESIDE_M 0.004f    /* so near to the edge of a cut a corner still stands on it */
 #define FACE_FIRST_M 0.03f /* so near to a fresh face it is that which holds, not a side */
 #define HER_RADIUS_M 0.2f
@@ -91,6 +92,7 @@ static void touch_shapes(Falling *of, const Near *near, float dt_s);
 static void touch_pieces(Falling *of, const Near *near, float dt_s);
 static void touch_sides(Falling *of, const Pair *pair, const Vec3 *places, int32_t count,
                         Meeting *met, float dt_s);
+static bool is_near_board(const WoodBoard *board, Vec3 at);
 static float depth_in(const WoodPiece *piece, Vec3 at, Vec3 *out_normal);
 static void add_touch(Falling *of, const Meeting *met, float dt_s);
 static void shudder(WoodPiece *piece, float dt_s);
@@ -262,17 +264,26 @@ static void touch_sides(Falling *of, const Pair *pair, const Vec3 *places, int32
     }
 }
 
+static bool is_near_board(const WoodBoard *board, Vec3 at) {
+    const Vec3 low = board->low, high = board->high;
+    return at.x > low.x - BOX_ROOM_M && at.x < high.x + BOX_ROOM_M && at.y > low.y - BOX_ROOM_M &&
+           at.y < high.y + BOX_ROOM_M && at.z > low.z - BOX_ROOM_M && at.z < high.z + BOX_ROOM_M;
+}
+
 /* How deep a place is in one of the boards of a piece, and the shortest way out; below 0: in none.
  * Right after a cut the corners of both sides lie on each other's edges, so a fresh face also holds
  * what is a little beside it. */
 static float depth_in(const WoodPiece *piece, Vec3 at, Vec3 *out_normal) {
     float deepest_m = -1;
-    for (int32_t i = 0; i < piece->side_count;) {
-        const uint8_t solid = piece->sides[i].solid;
+    for (int32_t b = 0; b < piece->board_count; b++) {
+        const WoodBoard *board = &piece->boards[b];
+        if (!is_near_board(board, at)) { /* PERF: of a cart's 40 boards one or two are left */
+            continue;
+        }
         float nearest_m = -INFINITY, depth_m = -1;
         Vec3 normal = { 0, 0, 1 };
         bool is_in = true;
-        for (; i < piece->side_count && piece->sides[i].solid == solid; i++) {
+        for (int32_t i = board->first; i < board->end; i++) {
             const WoodSide *side = &piece->sides[i];
             const float over_m = plane_over(&side->plane, at);
             const float counts_m = over_m + (side->is_fresh ? FACE_FIRST_M : 0);
