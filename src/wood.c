@@ -5,18 +5,20 @@
 #include "fnv.h"
 #include "village_faces.h"
 
-#define BLOW_ENDS_STEPS 3 /* the edge passes from one post to the next in less */
 #define PARTS_MAX 6       /* of one cut */
 #define PUSHED 0.5f       /* the drag of the blade on each of the two sides of its way */
 #define WAKES_M 2.5f      /* what lies so near to a cut may have leant on it */
 #define BLOCK_LEAST_M 0.1f
 #define INTO_GROUND_M 0.3f
+/* TASTE: some six times what the push of the blade does to so heavy a thing, or nobody sees it */
+#define SHAKES_PER_J 0.012f /* rad/s */
 
 static void feel_blade(Wood *wood, const WoodAround *around);
 static int32_t prop_of(const Wood *wood, const Village *village, ColliderId id);
 static int32_t piece_of(const Wood *wood, ColliderId id);
 static void end_blow(Wood *wood, const WoodAround *around);
-static void take_prop(const Wood *wood, const WoodAround *around, int32_t prop, WoodPiece *out);
+static int32_t take_prop(Wood *wood, const WoodAround *around, int32_t prop);
+static void shake(WoodPiece *piece, Vec3 blade_mps, float joules);
 static int32_t split_along(const Wood *wood, const WoodPiece *from, const Plane *plane,
                            WoodPiece parts[PARTS_MAX]);
 static void wake_near(Wood *wood, Vec3 at, Colliders *colliders);
@@ -30,14 +32,21 @@ static void add_block(WoodPiece *piece, const Shape *block, Colliders *colliders
 static float top_over(const WoodPiece *piece, Vec2 at);
 
 void wood_step(Wood *wood, const WoodAround *around, float dt_s) {
+    WoodBlow *blow = &wood->blow;
+    wood->is_struck = false;
     if (around->strike) {
         feel_blade(wood, around);
     }
-    if (wood->blow.count > 0 && ++wood->blow.steps > BLOW_ENDS_STEPS) {
-        end_blow(wood, around);
-        wood->blow.count = 0;
+    if (blow->energy_j > 0 && ++blow->steps > 1) { /* a step without a touch: it is through */
+        if (blow->count > 0) {
+            end_blow(wood, around);
+        }
+        *blow = (WoodBlow){ .energy_j = 0 };
     }
     if (wood->made > 0) {
+        for (int32_t i = 0; i < WOOD_KNOCKS; i++) {
+            wood->knocks[i].steps++;
+        }
         wood_fall_step(wood, around, dt_s);
     }
 }
@@ -48,21 +57,31 @@ static void feel_blade(Wood *wood, const WoodAround *around) {
     for (int32_t i = 0; i < around->strike->through_count; i++) {
         const BladeThrough *cut = &around->strike->through[i];
         const int32_t prop = prop_of(wood, around->village, cut->collider);
-        const int32_t piece = piece_of(wood, cut->collider);
-        if (!cut->is_out || (prop < 0 && piece < 0)) {
+        const int32_t piece =
+            prop >= 0 ? take_prop(wood, around, prop) : piece_of(wood, cut->collider);
+        if (piece < 0) {
             continue;
         }
-        if (blow->count == 0 || prop != blow->prop || piece != blow->piece) {
-            *blow = (WoodBlow){ .prop = prop, .piece = piece };
+        if (piece != blow->piece) {
+            *blow = (WoodBlow){ .piece = piece };
         }
+        wood->is_struck = true;
         blow->steps = 0;
         blow->energy_j += cut->energy_j;
         blow->blade_mps = around->blade_mps;
-        blow->normals = vec3_add(blow->normals, cut->normal);
-        if (blow->count < WOOD_BLOW_PLACES) {
+        shake(&wood->pieces[piece], around->blade_mps, cut->energy_j);
+        if (cut->is_out && blow->count < WOOD_BLOW_PLACES) {
             blow->at[blow->count++] = cut->at;
+            blow->normals = vec3_add(blow->normals, cut->normal);
         }
     }
+}
+
+/* the way the blade goes */
+static void shake(WoodPiece *piece, Vec3 blade_mps, float joules) {
+    const Vec3 way = vec3_norm((Vec3){ blade_mps.x, blade_mps.y, 0 });
+    const Vec3 over = { -way.y, way.x, 0 };
+    piece->tilt_rate = vec3_add(piece->tilt_rate, vec3_scale(over, SHAKES_PER_J * joules));
 }
 
 static int32_t prop_of(const Wood *wood, const Village *village, ColliderId id) {
@@ -89,21 +108,13 @@ static int32_t piece_of(const Wood *wood, ColliderId id) {
 
 static void end_blow(Wood *wood, const WoodAround *around) {
     const WoodBlow *blow = &wood->blow;
-    if (wood->made == 0) {
-        const Vec2 middle = around->village->middle_m;
-        wood->origin =
-            (Vec3){ middle.x, middle.y, terrain_height(around->terrain, middle.x, middle.y) };
-    }
-    WoodPiece from, parts[PARTS_MAX];
-    if (blow->prop >= 0) {
-        take_prop(wood, around, blow->prop, &from);
-    } else {
-        from = wood->pieces[blow->piece];
-    }
+    WoodPiece from = wood->pieces[blow->piece], parts[PARTS_MAX];
     Vec3 middle;
     const Plane plane = plane_of(blow, wood->origin, &middle);
     const int32_t count = split_along(wood, &from, &plane, parts);
-    wood_tell(wood, WOOD_CUT, middle, blow->energy_j);
+    wood_tell(wood, &(WoodKnock){ .kind = WOOD_CUT,
+                                  .at_m = vec3_add(wood->origin, middle),
+                                  .hard = blow->energy_j });
     if (count < 2) {
         return;
     }
@@ -114,19 +125,18 @@ static void end_blow(Wood *wood, const WoodAround *around) {
     for (int32_t i = 0; i < count; i++) {
         parts[i].is_fast = from.is_fast && is_held(wood, &parts[i], around->terrain);
         if (parts[i].is_fast) {
+            parts[i].tilts = from.tilts;
+            parts[i].tilt_rate = from.tilt_rate;
+            parts[i].foot = from.foot;
             stand_blocks(wood, &parts[i], from.blocks, from.block_count, around->colliders);
         } else {
             push(&parts[i], middle, push_ns);
         }
     }
     wood_take_blocks(&from, around->colliders); /* after the new ones are there, see wood_step */
-    if (blow->prop >= 0) {
-        wood->props_gone |= 1u << blow->prop;
-    }
-    for (int32_t i = 0; i < count; i++) {
-        const bool is_in_its_place = i == 0 && blow->piece >= 0;
-        *(is_in_its_place ? &wood->pieces[blow->piece] : next_place(wood, around->colliders)) =
-            parts[i];
+    wood->pieces[blow->piece] = parts[0];
+    for (int32_t i = 1; i < count; i++) {
+        *next_place(wood, around->colliders) = parts[i];
     }
 }
 
@@ -156,8 +166,14 @@ static void wake_near(Wood *wood, Vec3 at, Colliders *colliders) {
     }
 }
 
-/* A prop as it was built, as one piece that stands fast. */
-static void take_prop(const Wood *wood, const WoodAround *around, int32_t prop, WoodPiece *out) {
+/* A prop as it was built becomes one piece that stands fast. Returns its number. */
+static int32_t take_prop(Wood *wood, const WoodAround *around, int32_t prop) {
+    if (wood->made == 0) {
+        const Vec2 middle = around->village->middle_m;
+        wood->origin =
+            (Vec3){ middle.x, middle.y, terrain_height(around->terrain, middle.x, middle.y) };
+    }
+    WoodPiece *out = next_place(wood, around->colliders);
     const PlacedProp *placed = &around->village->props[prop];
     const Vec2 at = placed->plot.at_m;
     const float turn = placed->plot.turn_rad;
@@ -177,11 +193,13 @@ static void take_prop(const Wood *wood, const WoodAround *around, int32_t prop, 
             out->faces[i].face.corner[k] = wood_along_piece(out, faces[i].corner[k]);
         }
     }
-    out->at = vec3_sub(built.at, wood->origin);
+    out->at = out->foot = vec3_sub(built.at, wood->origin);
     wood_weigh(out);
     for (ColliderId id = placed->first_collider; id < placed->end_collider; id++) {
         out->blocks[out->block_count++] = id;
     }
+    wood->props_gone |= 1u << prop;
+    return (int32_t)(out - wood->pieces);
 }
 
 /* Through the middle of all places where the blade came out, along the line from the first to the
@@ -291,9 +309,8 @@ static float top_over(const WoodPiece *piece, Vec2 at) {
     return top_m;
 }
 
-void wood_tell(Wood *wood, WoodKnockKind kind, Vec3 at, float hard) {
-    wood->knocks[wood->knocked++ % WOOD_KNOCKS] =
-        (WoodKnock){ kind, vec3_add(wood->origin, at), hard };
+void wood_tell(Wood *wood, const WoodKnock *knock) {
+    wood->knocks[wood->knocked++ % WOOD_KNOCKS] = *knock;
 }
 
 uint32_t wood_hash(const Wood *wood, uint32_t hash) {

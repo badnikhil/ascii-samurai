@@ -59,7 +59,8 @@ void blow_step(Blow *blow, const Sim *sim) {
             blow->severed = false;
             blow->breath_steps = 1;
         }
-        blow->severed = blow->severed || severs(strike);
+        /* boards slide at once; the culm of a bamboo stands for a while */
+        blow->severed = blow->severed || (severs(strike) && !sim->wood.is_struck);
     }
 }
 

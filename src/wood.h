@@ -48,42 +48,51 @@ typedef struct {
     Vec3 turns[3]; /* the inverse of its moments of inertia: its spin is turns * momentum */
     float wood;    /* as VillageProp.wood */
 
-    bool is_fast;   /* in the ground: it never moves */
+    bool is_fast; /* in the ground: it never moves, it only shudders when it is struck, */
+    Vec3 tilts, tilt_rate; /* so far (rad, rad/s, as in rotation.h), and only for the eye, */
+    Vec3 foot;             /* about its foot */
     bool is_asleep; /* it lies, until something near is cut */
     Vec3 at, was_at;
     BodyAxes axes, was_axes;
     Vec3 vel_mps, momentum; /* the momentum of its turning, kg m^2 / s */
     Vec3 rested_at;         /* it sleeps when it is still there after some time */
     BodyAxes rested_axes;
-    int32_t still_steps, quiet_steps; /* the second: since it was last heard */
+    int32_t still_steps, quiet_steps; /* the second: since it was last heard, */
+    float told_ns;                    /* and how hard that was */
 
     ColliderId blocks[WOOD_BLOCKS_MAX]; /* what is solid of it for her, while it does not move */
     int32_t block_count;
 } WoodPiece;
 
-typedef enum { WOOD_CUT, WOOD_THUD } WoodKnockKind;
+typedef enum {
+    WOOD_CUT,
+    WOOD_THUD, /* on the ground */
+    WOOD_KNOCK /* on wood */
+} WoodKnockKind;
 
-typedef struct { /* for the sound */
+typedef struct { /* for the sound and the dust */
     WoodKnockKind kind;
-    Vec3 at_m; /* in the world */
-    float hard; /* CUT: joules; THUD: how much momentum the ground took, kg m/s */
+    Vec3 at_m, to_m; /* in the world; THUD: it lies on the ground from here to there */
+    float hard;      /* CUT: joules; else the momentum that what it hit took, kg m/s */
+    int32_t steps;   /* since then */
 } WoodKnock;
 
 typedef struct { /* one blow on its way through one thing */
-    int32_t prop, piece;        /* which of the village's or of `pieces`; -1: not one of those */
+    int32_t piece;             /* of Wood.pieces */
     Vec3 at[WOOD_BLOW_PLACES]; /* in the world: where the blade came out of it */
-    int32_t count;              /* 0: there is no blow */
+    int32_t count;
     Vec3 normals; /* the sum of the ways square to the blade and its way */
     Vec3 blade_mps;
-    float energy_j;
-    int32_t steps; /* since it last came out of a part of it */
+    float energy_j; /* 0: there is no blow */
+    int32_t steps;  /* since it was last in it */
 } WoodBlow;
 
 typedef struct {
     Vec3 origin;
     WoodPiece pieces[WOOD_PIECES_MAX]; /* the last ones: piece n is pieces[n % WOOD_PIECES_MAX] */
     uint32_t made;
-    uint32_t props_gone; /* a bit for each prop of the village that is pieces now */
+    uint32_t props_gone; /* a bit for each prop of the village that is a piece, or several, now */
+    bool is_struck;      /* by a blade that cuts, in this step */
     WoodBlow blow;
     uint32_t knocked; /* so many so far: the last is knocks[(knocked - 1) % WOOD_KNOCKS] */
     WoodKnock knocks[WOOD_KNOCKS];
@@ -138,7 +147,7 @@ int32_t wood_split(const WoodPiece *from, const WoodPlane *cut, WoodPiece *out, 
 /* After its faces are set: mass, middle, sides and corners. The middle becomes its `at`. */
 void wood_weigh(WoodPiece *piece);
 void wood_fall_step(Wood *wood, const WoodAround *around, float dt_s);
-void wood_tell(Wood *wood, WoodKnockKind kind, Vec3 at, float hard); /* at: from Wood.origin */
+void wood_tell(Wood *wood, const WoodKnock *knock);
 /* What lies is a floor of low posts for her; they are taken away when it moves again. */
 void wood_lay_blocks(const Wood *wood, WoodPiece *piece, const WoodAround *around);
 void wood_take_blocks(WoodPiece *piece, Colliders *colliders);

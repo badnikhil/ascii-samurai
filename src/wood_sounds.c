@@ -13,7 +13,8 @@ static const StruckSound
     CRACK = {   0, 0.010f,  0, 0.000f, 0.008f, 74, { 1500, 8000, 48000 } }, /* the fibres */
     CHOP  = { 310, 0.045f, 68, 0.001f, 0.025f, 66, {  300, 2600, 48000 } }, /* the board */
     SOIL  = {  85, 0.070f, 68, 0.003f, 0.050f, 66, {  100,  800, 48000 } },
-    KNOCK = { 240, 0.050f, 64, 0.001f, 0.015f, 60, {  250, 2200, 48000 } };
+    BOARD = { 240, 0.050f, 64, 0.001f, 0.015f, 60, {  250, 2200, 48000 } }, /* that lands */
+    KNOCK = { 380, 0.060f, 70, 0.000f, 0.012f, 66, {  400, 3500, 48000 } }; /* wood on wood */
 /* clang-format on */
 
 static void add(WoodSounds *sounds, const StruckSound *sound, const WoodKnock *knock,
@@ -31,10 +32,18 @@ void wood_sounds_hear(WoodSounds *sounds, const Sim *sim, const Ears *ears, Soun
     }
     for (; sounds->heard != wood->knocked; sounds->heard++) {
         const WoodKnock *knock = &wood->knocks[sounds->heard % WOOD_KNOCKS];
-        const bool is_cut = knock->kind == WOOD_CUT;
-        const float hardness = knock->hard / (is_cut ? CUT_TABLE_J : THUD_TABLE_NS);
-        add(sounds, is_cut ? &CRACK : &SOIL, knock, hardness, ears, out);
-        add(sounds, is_cut ? &CHOP : &KNOCK, knock, hardness, ears, out);
+        const float hit = knock->hard / THUD_TABLE_NS;
+        switch (knock->kind) {
+        case WOOD_CUT:
+            add(sounds, &CRACK, knock, knock->hard / CUT_TABLE_J, ears, out);
+            add(sounds, &CHOP, knock, knock->hard / CUT_TABLE_J, ears, out);
+            break;
+        case WOOD_THUD:
+            add(sounds, &SOIL, knock, hit, ears, out);
+            add(sounds, &BOARD, knock, hit, ears, out);
+            break;
+        case WOOD_KNOCK: add(sounds, &KNOCK, knock, hit, ears, out); break;
+        }
     }
 }
 
