@@ -298,7 +298,9 @@ void main() {
     if (found.z > 0.0 && is_wet) for (int i = 0; i < 4; i++) image += 0.25 * picture_at(hit + px * vec2(float(i & 1) * 4.0 - 2.0, float(i) * 12.0 - 18.0));
     else if (found.z > 0.0 && !in_canal) image = picture_at(hit);
     // The sign belongs to its place on the water and never changes; light runs through the signs.
-    vec2 cell_m = (is_wet ? vec2(0.050, 0.125) : vec2(0.046, 0.086)) * exp2(max(ceil(log2(px_m / (in_canal ? 0.0042 : 0.0100))), 0.0));
+    vec2 cell_m = is_wet ? vec2(0.050, 0.125) : vec2(0.046, 0.086);
+    // signs of the canal are small close by too: they are the grain of a picture, and large ones look like paving
+    cell_m *= in_canal ? exp2(ceil(log2(max(px_m, 0.0008) / 0.0052))) : exp2(max(ceil(log2(px_m / 0.0100)), 0.0));
     if (in_canal) cell_m.y *= cell_stretch(m.at);
     vec2 grid = vec2(dot(place, across), dot(place, ahead)) / cell_m;
     if (is_wet) grid.y += 7.0 * chance(hash_u(uint(int(floor(grid.x)) + 65536)), 0u); // no rows: they made a mat of it
@@ -315,7 +317,7 @@ void main() {
     }
     float ink = sign_ink(one_of((own & 4u) == 0u ? FOUR(3, 24, 40, 56) : FOUR(56, 5, 46, 11), own >> 5), at, cell_m.x / px_m); // # 8 H X X % N +
     vec3 seen = image * found.z * mix(0.55, 1.45, ink);
-    if (in_canal) seen = canal_image(m.at + vec3(across * aside.x + ahead * aside.y, 0.0), across, ahead, px_m) * mix(0.10, 1.5, ink);
+    if (in_canal) seen = canal_image(m.at + vec3(across * aside.x + ahead * aside.y, 0.0), across, ahead, px_m) * mix(0.18, 1.9, ink);
     seen += WARM * round_.w * (0.12 + 1.5 * ink) * smoothstep(0.35, 0.75, swell(place * 1.7, screen.w) + 0.5 * (chance(own, 16u) - 0.5)) * world_left(true); // the swell breaks it
     // Her eyes are a pixel or two from afar: the way found for nine pixels at once misses them, so it is worked out where they mirror.
     for (int i = 0; i < 2; i++) {
