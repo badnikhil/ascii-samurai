@@ -6,6 +6,8 @@
 #define KEEP_OFF_M 0.8f /* and nobody comes nearer than this by himself */
 #define ASIDE 0.9f      /* of the pace, to the left: as those pass who wear a sword on that side */
 #define NEAR_POINT_M 1.0f
+#define BRAKES_MPS2 1.2f   /* what is left of the push of his feet while he also turns aside */
+#define BEFORE_HER_M 0.6f  /* from her middle to his: he stops here at the latest */
 
 static Vec2 room_from(const Villager *v, Vec3 other, bool stays, Vec2 vel);
 
@@ -74,6 +76,16 @@ static Vec2 room_from(const Villager *v, Vec3 other, bool stays, Vec2 vel) {
     }
     const float near = fmaxf(1 - way.m / KEEP_OFF_M, 0);
     return vec2_sub(room, vec2_scale(way.to, 2 * BACK_MPS * near));
+}
+
+Vec2 villager_not_into_her(const Villager *v, const HerSigns *her, Vec2 vel) {
+    if (!her->is_there) {
+        return vel;
+    }
+    const VillagerWay way = villager_way_to(v, her->pos);
+    const float may_mps = sqrtf(2 * BRAKES_MPS2 * fmaxf(way.m - BEFORE_HER_M, 0));
+    const float over_mps = fmaxf(vec2_dot(vel, way.to) - may_mps, 0);
+    return vec2_sub(vel, vec2_scale(way.to, over_mps));
 }
 
 VillagerWay villager_way_to(const Villager *v, Vec3 to) {

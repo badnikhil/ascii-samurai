@@ -27,6 +27,7 @@
 #define STRIKE_MS 0.5f
 #define CALLED_RAIN_MS 1.0f /* other rain comes so slowly that quality_watch keeps up */
 #define GRASS_FIRE_MS 0.7f
+#define BURNING_THINGS_MS 0.3f /* wood, or cloth: more flames; by guess */
 #define HANDS 3 /* threads that help with a picture: with ours one for each core */
 
 static void use_baked_cell_size(Settings *s);
@@ -462,11 +463,15 @@ static void save_for_what_begins(App *app) {
     const DearThings was = app->dear;
     const DearThings now = { .strikes = sim->storm.count,
                              .has_called_rain = air->held_lag_s > 0 && air->rain_rate_mm_h > 0,
-                             .has_grass_fire = sim->grass_fire.burning > 0 };
+                             .has_grass_fire = sim->grass_fire.burning > 0,
+                             .has_burning_wood = sim->wood.burning > 0,
+                             .has_burning_cloth = look_hangings_burn(&app->look.hangings) };
     app->dear = now;
     const float more_ms = (now.strikes != was.strikes ? STRIKE_MS : 0) +
                           (now.has_called_rain && !was.has_called_rain ? CALLED_RAIN_MS : 0) +
-                          (now.has_grass_fire && !was.has_grass_fire ? GRASS_FIRE_MS : 0);
+                          (now.has_grass_fire && !was.has_grass_fire ? GRASS_FIRE_MS : 0) +
+                          (now.has_burning_wood && !was.has_burning_wood ? BURNING_THINGS_MS : 0) +
+                          (now.has_burning_cloth && !was.has_burning_cloth ? BURNING_THINGS_MS : 0);
     if (more_ms > 0 && is_governed(app)) {
         quality_expect(&app->look.quality, more_ms, budget_ms(app));
     }

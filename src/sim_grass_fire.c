@@ -21,9 +21,7 @@ void sim_grass_fire_step(Sim *sim) {
     if (sim->hero_entity != SIM_NO_HERO) {
         warm_her(sim);
     }
-    if (sim->grass_fire.burning > 0) {
-        frighten_horse(sim);
-    }
+    frighten_horse(sim);
 }
 
 bool sim_light_grass(Sim *sim, Vec2 at_m, bool with_oil) {
@@ -95,7 +93,8 @@ static void frighten_horse(Sim *sim) {
         return;
     }
     const float fears_m = is_ridden ? RIDDEN_FEARS_M : HORSE_FEARS_M;
-    const Vec2 off = grass_fire_way_off(&sim->grass_fire, horse_at(horse), fears_m);
+    const Flames flames = sim_flames(sim);
+    const Vec2 off = flames_way_off(&flames, horse_at(horse), fears_m);
     if (vec2_len(off) > 0) {
         horse_frighten(horse, vec2_sub(horse_at(horse), off));
     }

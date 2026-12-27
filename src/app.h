@@ -24,7 +24,7 @@
 
 typedef struct { /* what the last picture had of what is dear to draw and begins at once */
     uint32_t strikes; /* of lightning, so far */
-    bool has_called_rain, has_grass_fire;
+    bool has_called_rain, has_grass_fire, has_burning_wood, has_burning_cloth;
 } DearThings;
 
 typedef struct {

@@ -64,6 +64,7 @@ typedef struct {
 
 MUST_CHECK bool look_hangings_init(LookHangings *hangings);
 void look_hangings_free(LookHangings *hangings);
+bool look_hangings_burn(const LookHangings *hangings); /* any of them, as last collected */
 /* after the set and the village are there */
 void look_hangings_collect(struct LookScene *look, const struct LookFrom *from);
 #endif

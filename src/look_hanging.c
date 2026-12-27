@@ -235,6 +235,14 @@ static void move_all(LookHangings *hangings, const Sim *sim, int32_t steps) {
     hangings->had_her = has_her;
 }
 
+bool look_hangings_burn(const LookHangings *hangings) {
+    bool do_burn = false;
+    for (int32_t i = 0; i < HANGINGS_AWAKE_MAX; i++) {
+        do_burn |= hangings->which[i] >= 0 && hangings->awake[i].burns;
+    }
+    return do_burn;
+}
+
 static int32_t find_burning(const LookHangings *hangings, BurningEnd out[BURNING_ENDS_MAX]) {
     int32_t count = 0;
     for (int32_t n = 0; n < HANGINGS_AWAKE_MAX; n++) {

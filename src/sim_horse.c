@@ -2,6 +2,7 @@
 
 #include "footing.h"
 #include "hero_sword_hold.h"
+#include "sim_grass_fire.h"
 
 #define KEYS_WALK 0.75f /* of her walk, on her way to its side */
 #define COMES_NEAR_M 0.5f
@@ -90,7 +91,7 @@ static HorseSurroundings round_the_horse(const Sim *sim) {
     const Vec2 at = horse_at(&sim->horse);
     return (HorseSurroundings){ .land = sim_land(sim),
                                 .colliders = &sim->colliders,
-                                .fire = &sim->grass_fire,
+                                .flames = sim_flames(sim),
                                 .her = has_her ? &sim->world.ents[sim->hero_entity] : NULL,
                                 .she_cuts = has_her && hero_sword_in_cut(&sim->sword) &&
                                             !ride_carries(&sim->ride),
