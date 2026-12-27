@@ -41,11 +41,12 @@ void main() {
         bool is_puff = (id >> 5 & 7) == 0;
         float tall = (0.22 + 2.2 * fire.w) * sqrt(is.x), h = clamp((at.z - fire.z) / tall, 0.0, 1.0);
         vec3 colour = flame_colour(left * (1.0 - 0.35 * h));
+        float near = smoothstep(200.0, 420.0, 1.0 / px_m);
         if (is_puff) {
             half_m = vec2(0.10, 0.16) * tall * mix(1.0, 0.6, h);
-            vColour = vec4(colour * 0.075, 0.0);
+            vColour = vec4(colour * 0.075 * (1.0 - 0.75 * near), 0.0); // close by the signs are the flame
         } else {
-            vNear = smoothstep(200.0, 420.0, 1.0 / px_m);
+            vNear = near;
             if (unit(hash_u(own ^ 5u)) < 0.72 * vNear) { gl_Position = vec4(0.0, 0.0, 2.0, 1.0); return; }
             float size = max(0.030 + 0.022 * tall, 6.5 * px_m) * mix(1.1, 0.8, h);
             half_m = vec2(0.6, 1.0) * size;
@@ -77,6 +78,7 @@ out vec4 outColour;
 const float PUFF_WIDE = 6.0; // of the letters of a soft puff
 void main() {
     float ink = ink_at(max(vGlyph, 0.0), vec2(vOff.x, -vOff.y) * 0.5 + 0.5);
+    ink = mix(ink, smoothstep(0.35, 0.65, ink), vNear); // large signs have a clean edge
     vec3 colour = vColour.rgb;
     if (vGlyph < 0.0) { // a ball of smoke is bright on the side of the fire
         vec2 cell = letter_cell(PUFF_WIDE), off = gl_FragCoord.xy - cell_middle(gl_FragCoord.xy, cell);
@@ -86,11 +88,11 @@ void main() {
         colour *= 1.0 + 0.9 * dot(vec3(there, sqrt(round_)), vToFire);
     }
     if (vNear > 0.0) { // a dark red edge round the sign parts it from those behind it
-        float round_it = smoothstep(0.02, 0.30, textureLod(uGlyphs, vec3(vec2(vOff.x, -vOff.y) * 0.5 + 0.5, vGlyph), 3.0).r) * 0.75 * vNear;
+        float round_it = smoothstep(0.08, 0.22, textureLod(uGlyphs, vec3(vec2(vOff.x, -vOff.y) * 0.5 + 0.5, vGlyph), 2.0).r) * vNear;
         colour = mix(vec3(0.16, 0.020, 0.0), colour, ink);
         ink = max(ink, round_it);
     }
     if (ink < 0.01) discard;
-    outColour = vec4(colour, vColour.a) * ink;
+    outColour = vec4(colour, mix(vColour.a, 1.0, vNear)) * ink;
 }
 #endif
