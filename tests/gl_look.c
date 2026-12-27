@@ -148,7 +148,7 @@ TEST(every_shader_of_the_world_knows_the_dimming) {
         "blow.glsl",         "develop.glsl",   "glow.glsl",         "her.glsl",
         "overlay.glsl",      "her_under.glsl", "stuff.glsl",        "letter_ramp.glsl",
         "sky_shade.glsl",    "cutaway.glsl",
-        "rings.glsl",        "strewn.glsl",    "lamps.glsl",        "lamp_ground.glsl",
+        "rings.glsl", "waves.glsl", "strewn.glsl",    "lamps.glsl",        "lamp_ground.glsl",
         "lamp_shadow.glsl",  "letter_lamps.glsl", "meadow.glsl",    "falling_water.glsl",
         "seen.glsl",         "her_cover.glsl",  "yards.glsl",
         "still_water.glsl",  "snow.glsl",      "footprints.glsl" /* they multiply what is there */
