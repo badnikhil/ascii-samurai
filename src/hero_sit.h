@@ -44,6 +44,7 @@ typedef struct {
     float hands_left; /* she gets up: so much they still are as she had them, 1 .. 0 */
     float hat_off, hat_off_prev; /* 0 on her head .. 1 on the floor at her left */
     Vec3 hat, hat_prev;          /* where it is on that way: as the middle of the skull under it */
+    Vec3 hat_up, hat_up_prev;    /* off her head: the way its top points */
 } HeroSit;
 
 void hero_sit_down(HeroSit *sit, Vec3 at, float heading_rad);

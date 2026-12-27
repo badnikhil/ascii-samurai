@@ -157,7 +157,8 @@ static void hold_arms_off(BodyPose *pose, const HeroFigure *her, const KatanaPla
         const float grips = side == SIDE_RIGHT
                                 ? hero_sword_channel_at(sword, SWORD_RIGHT, alpha)
                                 : fmaxf(hero_sword_channel_at(sword, SWORD_LEFT, alpha),
-                                        hero_sword_channel_at(sword, SWORD_LEFT_MOUTH, alpha));
+                                        hero_sword_channel_at(sword, SWORD_LEFT_MOUTH, alpha) *
+                                            (1 - sword->left_busy));
         const float held = fmaxf(grips, hero_sit_hands(her->sit));
         const Vec3 shoulder = pose->joint[JOINT_SHOULDER + side];
         const Vec3 palm =

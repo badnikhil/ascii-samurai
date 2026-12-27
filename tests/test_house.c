@@ -109,12 +109,12 @@ TEST(what_she_lays_down_moves_only_in_her_hand) {
         if (sim->sit.hat_off > 0 && sim->sit.hat_off < 1) {
             const Vec3 tips = joint[JOINT_HAND + SIDE_LEFT];
             const Vec3 off = vec3_sub(tips, sim->sit.hat);
-            hat_off_m = fmaxf(hat_off_m, fabsf(hypotf(off.x, off.y) - 0.235f));
+            hat_off_m = fmaxf(hat_off_m, fabsf(hypotf(off.x, off.y) - 0.165f));
         }
     }
     CHECK(moved > 60);
     CHECK_NEAR(sword_off_m, 0, 0.02f);
-    CHECK_NEAR(hat_off_m, 0, 0.06f); /* its rim is between them */
+    CHECK_NEAR(hat_off_m, 0, 0.06f); /* they lie under its rim */
     scene_shutdown(&scene);
 }
 

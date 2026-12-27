@@ -131,7 +131,9 @@ FormFrame hero_hat_frame(const FormFrame *skull, const HeroSit *sit, float back_
     const float level = shape_smooth(0.1f, 0.9f, lerpf(sit->hat_off_prev, sit->hat_off, now));
     return (FormFrame){ vec3_lerp(sit->hat_prev, sit->hat, now),
                         body_axes_from(worn.axes.left,
-                                       vec3_lerp(worn.axes.up, (Vec3){ 0, 0, 1 }, level)),
+                                       vec3_lerp(worn.axes.up,
+                                                 vec3_lerp(sit->hat_up_prev, sit->hat_up, now),
+                                                 level)),
                         skull->stand };
 }
 
