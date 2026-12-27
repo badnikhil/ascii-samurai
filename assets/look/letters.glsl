@@ -5,7 +5,7 @@
 const int LETTERS_IN_SET = 10;
 const int LETTERS_DISC = 0, LETTERS_MIST = 1, LETTERS_GLOW = 2, LETTERS_STREAK = 3;
 const int LETTER_SETS[40] = int[](14, 26, 11, 88, 56, 56, 47, 47, 16, 32,  // . : + x X X O O 0 @
-                                  14, 13, 26, 94, 94, 29, 29, 11, 88, 3,   // . - : ~ ~ = = + x #
+                                  14, 14, 26, 26, 94, 11, 11, 10, 88, 47,  // . . : : ~ + + * x O
                                   14, 14, 26, 26, 11, 11, 11, 10, 10, 10,  // . . : : + + + * * *
                                   14, 13, 13, 13, 13, 29, 29, 29, 29, 3);  // . - - - - = = = = #
 const vec2 INKED = vec2(0.14, 0.86); // of the height of a glyph: no ink is above or below
@@ -33,6 +33,6 @@ vec3 inked(vec3 light, float ink) {
 }
 vec3 in_letters(vec3 light, int set, vec2 px, vec2 cell) {
     vec2 middle = cell_middle(px, cell);
-    float uneven = 0.14 * (unit(hash_at(ivec2(middle / cell), 5u)) - 0.5); // or an even light is a wall of one letter
+    float uneven = 0.20 * (unit(hash_at(ivec2(middle / cell), 5u)) - 0.5); // or an even light is a wall of one letter
     return inked(light, letter_ink(letter_level(light) + uneven, set, px - middle, cell));
 }

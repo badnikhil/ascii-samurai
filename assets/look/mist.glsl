@@ -1,6 +1,6 @@
 // Mist: air that scatters the light of the sun, the moon and the lamps to the eye. glr_mist.c draws it in three programs:
 // MARCH, small: along each line of sight, how much light the mist adds (rgb) and how much it leaves of what is behind (a);
-// EVEN_OUT, as small: each texel the mean of 4 by 4 of the first, so it lies on the corner in their middle; then over the picture, in letters where the mist is thick.
+// EVEN_OUT, as small: each texel the mean of 4 by 4 of the first, so it lies on the corner in their middle; then over the picture, in letters.
 #ifdef VERTEX
 void main() { gl_Position = vec4((gl_VertexID & 1) * 4 - 1, (gl_VertexID & 2) * 2 - 1, 0.0, 1.0); }
 #else
@@ -131,12 +131,11 @@ void main() {
 }
 #else
 uniform sampler2D uHerForm;
-const vec2 MIST_LETTER_M = vec2(0.036, 0.068);
+const float WIDE = 6.0;    // of its letters
 const float ON_HER = 0.3; // so much of it lies over her, but all of it at her feet
-
-void main() {
-    vec2 px = gl_FragCoord.xy, at = px * uSmall / screen.xy - 1.0, part = fract(at);
-    float here_m = seen_m(uDepth, px), weights = 0.0;
+vec4 mist_before(float here_m, vec2 px) { // what lies between the eye and something so far off
+    vec2 at = px * uSmall / screen.xy - 1.0, part = fract(at);
+    float weights = 0.0;
     vec4 mist = vec4(0.0);
     for (int i = 0; i < 4; i++) {
         vec2 corner = vec2(i & 1, i >> 1), share = mix(1.0 - part, part, corner);
@@ -145,16 +144,14 @@ void main() {
         mist += weight * texelFetch(uGlow, texel, 0);
         weights += weight;
     }
-    mist /= weights;
-    // Letters on an upright net through the middle of the picture. They stay where they are and the mist goes through them.
-    vec2 per_px = eye.w / screen.z / MIST_LETTER_M, middle = vec2(dot(eye.xyz + origin.xyz, right.xyz), dot(eye.xyz + origin.xyz, up.xyz)) / MIST_LETTER_M;
-    vec2 net = middle + (px - 0.5 * screen.xy) * per_px, cell = floor(net), in_ = vec2(fract(net.x), 1.0 - fract(net.y));
-    vec2 cell_uv = ((cell + 0.5 - middle) / per_px + 0.5 * screen.xy) / screen.xy;
-    float thick = 1.0 - textureLod(uGlow, (cell_uv * uSmall - 0.5) / vec2(textureSize(uGlow, 0)), 0.0).a;
-    uint own = hash_at(ivec2(cell), 77u);
-    float ink = ink_of(ramp_pick(0, thick, unit(own)), in_) * chance(own, 0u); // some letters faint, or they would be a net
-    mist.rgb *= mix(1.0, 0.85 + 0.75 * ink, smoothstep(0.12, 0.40, thick));
+    return mist / weights;
+}
 
+void main() {
+    vec2 px = gl_FragCoord.xy, cell = letter_cell(WIDE);
+    float here_m = seen_m(uDepth, px);
+    vec4 mist = mist_before(here_m, cell_middle(px, cell));
+    mist.rgb = in_letters(mist.rgb, LETTERS_MIST, px, cell);
     if (is_somebody(uHerForm, uDepth, px)) {
         float up_m = eye.z + here_m * way_through(px).z - her.z;
         mist = mix(vec4(0.0, 0.0, 0.0, 1.0), mist, mix(1.0, ON_HER, smoothstep(0.1, 0.8, up_m)));
