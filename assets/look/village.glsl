@@ -76,6 +76,7 @@ const vec3 WOOD_IS = vec3(0.50, 0.33, 0.20), BEAM_IS = vec3(0.24, 0.17, 0.14), P
 const vec3 FRESH_IS = vec3(0.95, 0.76, 0.48); // wood that was cut just now
 const vec3 STRAW_IS = vec3(0.78, 0.54, 0.19), STONE_IS = vec3(0.42, 0.43, 0.48), RED_IS = vec3(0.62, 0.07, 0.05), BAMBOO_IS = vec3(0.42, 0.53, 0.14);
 const vec3 SHOJI_IS = vec3(0.92, 0.88, 0.76), SHOJI_DARK = vec3(0.95, 0.27, 0.045), SHOJI_HOT = vec3(1.60, 0.92, 0.38); // by day; lit from behind
+const vec3 EDGE_BY_NIGHT = vec3(0.20, 0.25, 0.34); // by eye
 const vec3 NIGHT_BODY = vec3(0.0009, 0.0010, 0.0018);
 
 // code - 32, four in a number (see FOUR); none of these can spell a word
@@ -278,6 +279,9 @@ void main() {
         outColour = vec4(snow_seen(snow_light(stage_of(middle + vNormal * 0.03, normal), 1.0, normal), vec2(ink, unit(hash_u(flake)))) * world_left(), 1.0);
         return;
     }
+    // By night the upper and the left edge of thin things (carts, fences, posts) have the light of the sky, or they are lost in the dark
+    bool is_edge = cell.y < 0.5 || cell.x < 0.5;
+    if (is_edge && min(vSize.x, vSize.y) < 0.30) seen += (letter.colour + 0.15) * EDGE_BY_NIGHT * (1.0 - lit_rgb.w) * mix(0.35, 1.0, max(normal.z, 0.0));
     // closed: the thing itself, dark, light above and darker at its sides
     vec3 body = letter.colour * stage * mix(0.042, 0.022, lit_rgb.w) * mix(0.55, 1.0, abs(normal.z));
     if (vStuff == FRESH) body = letter.colour * stage * 0.22;
