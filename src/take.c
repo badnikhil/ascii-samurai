@@ -28,7 +28,7 @@ static void turn_her_head(const TakeRun *run, Sim *sim);
 static void begin_to_fill(TakeRun *run, const Snow *snow, float in_s);
 static void fill_prints(TakeRun *run, Snow *snow);
 static OrbitTripod tripod_at(const Take *take, const TakeRun *run, const Sim *sim, float at_s);
-static float focus_at(const Take *take, float at_s);
+static float setting_at(const TakeSetting *settings, int32_t count, float at_s, float without);
 static Vec2 her_place(const TakeRun *run, const Sim *sim);
 
 /* ---- the shot ---- */
@@ -247,24 +247,22 @@ static OrbitTripod tripod_at(const Take *take, const TakeRun *run, const Sim *si
     const float share = to == from ? 0 : smoothf(from->at_s, to->at_s, at_s);
     const float ground_m = terrain_height(&sim->terrain, run->from_m.x, run->from_m.y);
     const Vec3 origin = { run->from_m.x, run->from_m.y, ground_m };
+    const float lens_deg = setting_at(take->zoom_deg, take->zoom_count, at_s, take->lens_deg);
     return (OrbitTripod){ .stands = true,
-                          .half_view = tanf(take->lens_deg * PI_F / 360),
-                          .focus_m = focus_at(take, at_s),
+                          .half_view = tanf(lens_deg * PI_F / 360),
+                          .focus_m = setting_at(take->focus_m, take->focus_count, at_s, 0),
                           .eye = vec3_add(origin, vec3_lerp(from->eye_m, to->eye_m, share)),
                           .to = vec3_add(origin, vec3_lerp(from->to_m, to->to_m, share)) };
 }
 
-/* 0: on her */
-static float focus_at(const Take *take, float at_s) {
-    if (take->focus_count == 0) {
-        return 0;
-    }
-    float far_m = take->focus[0].far_m;
-    for (int32_t i = 1; i < take->focus_count; i++) {
-        const TakeFocus *from = &take->focus[i - 1], *to = &take->focus[i];
+/* it goes softly from one to the next, and rests before and after */
+static float setting_at(const TakeSetting *settings, int32_t count, float at_s, float without) {
+    float is = count > 0 ? settings[0].is : without;
+    for (int32_t i = 1; i < count; i++) {
+        const TakeSetting *from = &settings[i - 1], *to = &settings[i];
         if (at_s > from->at_s) {
-            far_m = lerpf(from->far_m, to->far_m, smoothf(from->at_s, to->at_s, at_s));
+            is = lerpf(from->is, to->is, smoothf(from->at_s, to->at_s, at_s));
         }
     }
-    return far_m;
+    return is;
 }

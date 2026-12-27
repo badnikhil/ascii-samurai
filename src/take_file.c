@@ -38,6 +38,8 @@ static bool parse_cue(Take *take, const Words *words);
 static bool parse_key(Take *take, const Words *words);
 static bool parse_eye(Take *take, const Words *words);
 static bool parse_focus(Take *take, const Words *words);
+static bool parse_zoom(Take *take, const Words *words);
+static bool parse_setting(const Words *words, TakeSetting *settings, int32_t *count, Vec2 range);
 static bool parse_numbers(const Words *words, int32_t first, Numbers numbers);
 static bool parse_number(const char *word, float *out);
 static bool parse_whole(const Words *words, int32_t most, int32_t *out);
@@ -95,7 +97,7 @@ bool take_parse_line(Take *take, const char *line) {
     }
     return words.count == 0 || parse_header(take, &words) || parse_way(take, &words) ||
            parse_cue(take, &words) || parse_key(take, &words) || parse_eye(take, &words) ||
-           parse_focus(take, &words);
+           parse_focus(take, &words) || parse_zoom(take, &words);
 }
 
 static bool is(const Words *words, const char *order) {
@@ -269,15 +271,26 @@ static bool parse_eye(Take *take, const Words *words) {
 }
 
 static bool parse_focus(Take *take, const Words *words) {
-    if (!is(words, "focus") || take->focus_count == TAKE_FOCUS_MAX) {
+    return is(words, "focus") &&
+           parse_setting(words, take->focus_m, &take->focus_count, (Vec2){ ORBIT_NEAR_M, INFINITY });
+}
+
+static bool parse_zoom(Take *take, const Words *words) {
+    return is(words, "zoom") && parse_setting(words, take->zoom_deg, &take->zoom_count,
+                                              (Vec2){ LENS_LEAST_DEG, LENS_MOST_DEG });
+}
+
+/* one more of them, later than the last; range: the least and the most it may be */
+static bool parse_setting(const Words *words, TakeSetting *settings, int32_t *count, Vec2 range) {
+    if (*count == TAKE_SETTINGS_MAX) {
         return false;
     }
-    TakeFocus *focus = &take->focus[take->focus_count];
-    if (!parse_numbers(words, 1, (Numbers){ { &focus->at_s, &focus->far_m }, 2 }) ||
-        focus->far_m < ORBIT_NEAR_M) {
+    TakeSetting *setting = &settings[*count];
+    if (!parse_numbers(words, 1, (Numbers){ { &setting->at_s, &setting->is }, 2 }) ||
+        setting->is < range.x || setting->is > range.y) {
         return false;
     }
-    return take->focus_count++ == 0 || focus->at_s > focus[-1].at_s;
+    return (*count)++ == 0 || setting->at_s > setting[-1].at_s;
 }
 
 static bool parse_numbers(const Words *words, int32_t first, Numbers numbers) {

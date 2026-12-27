@@ -27,7 +27,8 @@
  *   eye SECOND X Y Z  X Y Z                   the camera, and the point it looks at; it goes softly
  *                                             from one eye to the next and rests before and after
  *   focus SECOND METRES                       so far from the camera all is sharp; it goes softly
- *                                             from one to the next. Without it she is sharp */
+ *                                             from one to the next. Without it she is sharp
+ *   zoom SECOND DEGREES                       instead of lens: it goes softly too */
 #ifndef TAKE_H
 #define TAKE_H
 #include <stdbool.h>
@@ -40,7 +41,7 @@
 #define TAKE_WAYS_MAX 32
 #define TAKE_CUES_MAX 96
 #define TAKE_EYES_MAX 16
-#define TAKE_FOCUS_MAX 8
+#define TAKE_SETTINGS_MAX 8
 #define TAKE_NAME_CHARS 24
 
 typedef struct { /* a piece of her way */
@@ -74,9 +75,9 @@ typedef struct {
     Vec3 eye_m, to_m;
 } TakeEye;
 
-typedef struct {
-    float at_s, far_m;
-} TakeFocus;
+typedef struct { /* a number of the camera, and when it has it */
+    float at_s, is;
+} TakeSetting;
 
 typedef struct {
     char scene[TAKE_NAME_CHARS];
@@ -89,8 +90,8 @@ typedef struct {
     TakeWay ways[TAKE_WAYS_MAX];
     TakeCue cues[TAKE_CUES_MAX];
     TakeEye eyes[TAKE_EYES_MAX];
-    TakeFocus focus[TAKE_FOCUS_MAX];
-    int32_t way_count, cue_count, eye_count, focus_count;
+    TakeSetting focus_m[TAKE_SETTINGS_MAX], zoom_deg[TAKE_SETTINGS_MAX];
+    int32_t way_count, cue_count, eye_count, focus_count, zoom_count;
 } Take;
 
 typedef struct { /* zeroed: before take_begin */
