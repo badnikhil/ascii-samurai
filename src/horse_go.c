@@ -6,6 +6,7 @@
 #define STEEPEST 0.62f
 #define STEPS_OVER_M 0.50f
 #define DEEPEST_M 1.0f
+#define WADES_GLADLY_M 0.8f /* by its own choice, as in horse_way.c */
 #define SLOWED_PER_M 0.6f /* by water, of its speed for each metre of depth */
 #define TURN_EASES_RADPS2 3.2f
 #define HOLDS_MPS2 5.0f /* across, on turf */
@@ -42,7 +43,8 @@ static HorseWish wish_of(const Horse *horse) {
                              : (HorseWish){ 0, horse->drink_rad, true };
     }
     case HORSE_COMES: {
-        const float gap_m = fmaxf(left_m - COMES_TO_M, 0);
+        const float way_m = HORSE_WAY_APART_M * (float)(horse->way.count - horse->way.next);
+        const float gap_m = fmaxf(left_m + way_m - COMES_TO_M, 0);
         const float speed_mps = gap_m > 22 ? HORSE_SPEEDS[HORSE_CANTER].usual_mps
                                 : gap_m > 7 ? HORSE_SPEEDS[HORSE_TROT].usual_mps
                                             : fminf(0.25f + 0.4f * gap_m, 1.4f);
@@ -75,6 +77,24 @@ static float water_over(const HorseSurroundings *around, Vec2 at) {
                               : 0;
 }
 
+static WayAhead what_bars(const Horse *horse, const HorseSurroundings *around) {
+    return (WayAhead){ around->land.terrain, around->colliders, 0.45f, STEEPEST, DEEPEST_M,
+                       STEPS_OVER_M, true, horse->body.pos.z };
+}
+
+bool horse_can_go(const Horse *horse, const HorseSurroundings *around, Vec2 to_m) {
+    const WayAhead way = what_bars(horse, around);
+    const Vec2 off = vec2_sub(to_m, horse_at(horse));
+    const int32_t metres = (int32_t)vec2_len(off);
+    for (int32_t i = 1; i <= metres; i++) {
+        const float part = (float)i / (float)metres;
+        if (water_over(around, vec2_lerp(horse_at(horse), to_m, part)) > WADES_GLADLY_M) {
+            return false;
+        }
+    }
+    return way_is_free(&way, horse_at(horse), vec2_norm(off), vec2_len(off));
+}
+
 /* It looks as far as it needs to stop. Round what is in its way it finds a way itself; where there
  * is none it stands. */
 static HorseWish avoid(const Horse *horse, const HorseSurroundings *around, HorseWish wish) {
@@ -82,9 +102,11 @@ static HorseWish avoid(const Horse *horse, const HorseSurroundings *around, Hors
         return wish;
     }
     const float goes_mps = horse->walker.speed_mps;
-    const float ahead_m = 1.6f + goes_mps * goes_mps / (2 * BRAKES_MPS2);
-    const WayAhead way = { around->land.terrain, around->colliders, 0.45f, STEEPEST, DEEPEST_M,
-                           STEPS_OVER_M, true, horse->body.pos.z };
+    float ahead_m = 1.6f + goes_mps * goes_mps / (2 * BRAKES_MPS2);
+    if (horse->mood == HORSE_COMES) { /* what is behind the next point is not in its way */
+        ahead_m = fminf(ahead_m, fmaxf(vec2_len(vec2_sub(horse->goal_m, horse_at(horse))), 1));
+    }
+    const WayAhead way = what_bars(horse, around);
     const Vec2 wants = { cosf(wish.way_rad), sinf(wish.way_rad) };
     const Vec2 clear = steer_clear(&way, horse_at(horse), wants, ahead_m);
     const Vec2 there = vec2_add(horse_at(horse), vec2_scale(clear, fminf(ahead_m, 5)));

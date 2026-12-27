@@ -171,7 +171,8 @@ uint32_t horse_hash(uint32_t hash, const Horse *horse) {
         return hash;
     }
     const int32_t whole[] = { (int32_t)horse->mood, (int32_t)horse->pace, horse->leads_left,
-                              horse->rein.pace, horse->calls, horse->snorts };
+                              horse->rein.pace, horse->calls, horse->snorts, horse->way.next,
+                              horse->way.count };
     const float parts[] = { horse->mood_s,     horse->until_s,  horse->trust,   horse->alarm,
                             horse->goal_m.x,   horse->goal_m.y, horse->look_rad, horse->rein.way_rad,
                             horse->feared_m.x, horse->feared_m.y };

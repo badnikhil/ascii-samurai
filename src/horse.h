@@ -14,6 +14,7 @@
 #include "grass_bodies.h"
 #include "hero_motion.h"
 #include "horse_gait.h"
+#include "horse_way.h"
 #include "rng.h"
 #include "steering.h"
 #include "world.h"
@@ -51,6 +52,7 @@ typedef struct {
     float alarm; /* 0 .. 1: it is off */
     Vec2 feared_m; /* what it looks at: the danger, or she */
     Vec2 home_m, goal_m;
+    HorseWay way; /* to her who whistled */
     bool has_water;
     Vec2 drink_m;
     float drink_rad, water_m;
@@ -93,6 +95,8 @@ int32_t horse_treads(const Horse *horse, GrassTread out_treads[HOOF_COUNT]);
 void horse_mind_step(Horse *horse, const HorseSurroundings *around);
 HorseBearing horse_bearing_of(const Horse *horse);
 void horse_go(Horse *horse, const HorseSurroundings *around);
+/* could it go there in a straight line? */
+bool horse_can_go(const Horse *horse, const HorseSurroundings *around, Vec2 to_m);
 
 static inline Vec2 horse_at(const Horse *horse) {
     return (Vec2){ horse->body.pos.x, horse->body.pos.y };

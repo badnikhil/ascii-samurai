@@ -12,6 +12,9 @@
 #define CALMS_S 5.0f
 #define PASTURE_M 9.0f
 #define COMES_TO_M 1.5f
+#define PASSES_M 1.5f /* so near a point of its way it goes on to the next */
+#define DRINKS_WITHIN_M 40.0f
+#define NEAR_ENOUGH_M 6.0f /* when it gets no nearer: she stands between trunks */
 #define HEARS_WHISTLE_M 150.0f
 #define EAR_SALT 0x0e4a45e5u
 #define EAR_HOLDS_S 2.3f
@@ -24,8 +27,12 @@ void horse_change_to(Horse *horse, HorseMood mood) {
                      : mood == HORSE_LISTENS ? rng_range(rng, 3, 7)
                      : mood == HORSE_DRINKS  ? rng_range(rng, 16, 26)
                      : mood == HORSE_SHIES   ? rng_range(rng, 4, 6)
+                     : mood == HORSE_COMES   ? 70
                                              : 40;
     horse->look_rad = rng_range(rng, -0.9f, 0.9f);
+    if (mood == HORSE_WAITS) { /* where she leaves it, it stays */
+        horse->home_m = horse_at(horse);
+    }
 }
 
 void horse_whistled(Horse *horse, Vec2 from_m) {
@@ -35,6 +42,7 @@ void horse_whistled(Horse *horse, Vec2 from_m) {
         return;
     }
     horse->feared_m = horse->goal_m = from_m;
+    horse->way.next = horse->way.count = 0;
     horse_change_to(horse, horse->trust >= HORSE_TRUSTS ? HORSE_COMES : HORSE_LISTENS);
     horse->calls += horse->mood == HORSE_COMES;
 }
@@ -72,6 +80,25 @@ static void know_her(Horse *horse, const HorseSurroundings *around) {
     }
 }
 
+/* From point to point, and past one where nothing is in between; the last piece straight to her. */
+static void follow_way(Horse *horse, const HorseSurroundings *around) {
+    HorseWay *way = &horse->way;
+    while (way->next < way->count &&
+           vec2_len(vec2_sub(way->point[way->next], horse_at(horse))) < PASSES_M) {
+        way->next++;
+    }
+    if (way->next + 1 < way->count) { /* it has run past one: it does not turn back for it */
+        const Vec2 on = vec2_sub(way->point[way->next + 1], way->point[way->next]);
+        way->next += vec2_dot(vec2_sub(horse_at(horse), way->point[way->next]), on) > 0;
+    }
+    if (way->next + 1 < way->count && horse_can_go(horse, around, way->point[way->next + 1])) {
+        way->next++;
+    }
+    if (way->next < way->count) {
+        horse->goal_m = way->point[way->next];
+    }
+}
+
 /* after each look about: on with the grass, to the water, or a few steps to where it is greener */
 static void choose_next(Horse *horse) {
     if (horse->mood == HORSE_GRAZES || horse->mood == HORSE_DRINKS || horse->mood == HORSE_SHIES) {
@@ -80,7 +107,9 @@ static void choose_next(Horse *horse) {
     }
     const float pick = rng_unit(&horse->rng);
     const bool is_far = vec2_len(vec2_sub(horse->home_m, horse_at(horse))) > 2 * PASTURE_M;
-    if (horse->has_water && pick < 0.25f && !is_far) {
+    const bool is_thirsty = horse->has_water && pick < 0.25f &&
+                            vec2_len(vec2_sub(horse->drink_m, horse_at(horse))) < DRINKS_WITHIN_M;
+    if (is_thirsty && !is_far) {
         horse_change_to(horse, HORSE_DRINKS);
     } else if (pick < 0.6f || is_far) {
         horse_change_to(horse, HORSE_WANDERS);
@@ -98,11 +127,18 @@ void horse_mind_step(Horse *horse, const HorseSurroundings *around) {
     if (around->her) {
         know_her(horse, around);
     }
+    if (horse->mood == HORSE_COMES) {
+        follow_way(horse, around);
+    }
     const float left_m = vec2_len(vec2_sub(horse->goal_m, horse_at(horse)));
     if (horse->mood == HORSE_RIDDEN) {
         return;
     }
-    if (horse->mood == HORSE_COMES && left_m < COMES_TO_M + 0.2f) {
+    const bool is_stopped = horse->mood_s > 2 && horse->walker.speed_mps < 0.1f &&
+                            vec2_len(vec2_sub(horse->feared_m, horse_at(horse))) < NEAR_ENOUGH_M;
+    const bool has_come =
+        is_stopped || (horse->way.next == horse->way.count && left_m < COMES_TO_M + 0.2f);
+    if (horse->mood == HORSE_COMES && has_come) {
         horse_change_to(horse, HORSE_WAITS);
     } else if (horse->mood == HORSE_PARADES && left_m < 2) {
         horse_change_to(horse, HORSE_LISTENS);
