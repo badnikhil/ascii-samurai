@@ -6,18 +6,21 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "glr_gl.h"
 #include "look_scene.h"
 
-#define SHADOW_TEXELS 2048
+#define SHADOW_TEXELS 4096
 #define SHADOW_DEEP_M 160.0f /* half the depth of the maps */
 
 void glr_frame_init(void);
+/* one for each map; false with a message */
+bool glr_frame_shadow_targets(GLuint out_fbo[2]);
 void glr_frame_shutdown(void);
 size_t glr_frame_bytes(void); /* its size, for the check against the shaders */
-/* also binds it, for all that is drawn after it */
 /* until it is called with NULL the shaders have this matrix in place of that of the near shadows */
 void glr_frame_lend_shadow(const Mat4 *other);
 /* whether the far shadow map is to be drawn in this picture */
 bool glr_frame_draws_far_shadow(void);
+/* also binds it, for all that is drawn after it */
 void glr_frame_upload(const LookScene *look, int32_t width, int32_t height);
 #endif

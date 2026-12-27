@@ -8,6 +8,7 @@
 #include "glr_programs.h"
 #include "glr_rings.h"
 #include "glr_sky_shade.h"
+#include "glr_textures.h"
 #include "hero_hat.h"
 
 #define SHADOW_FAR_M 80.0f /* half the breadth of the far map at most, and at least */
@@ -60,6 +61,21 @@ static Mat4 far_shadow_of(const LookScene *look);
 
 void glr_frame_init(void) {
     glGenBuffers(1, &buffer);
+}
+
+bool glr_frame_shadow_targets(GLuint out_fbo[2]) {
+    glGenFramebuffers(2, out_fbo);
+    for (int32_t i = 0; i < 2; i++) {
+        glBindFramebuffer(GL_FRAMEBUFFER, out_fbo[i]);
+        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D,
+                               glr_texture_of(UNIT_SHADOW_NEAR + i), 0);
+        glDrawBuffer(GL_NONE);
+        glReadBuffer(GL_NONE);
+        if (!glr_fbo_is_whole("shadow")) {
+            return false;
+        }
+    }
+    return true;
 }
 
 void glr_frame_shutdown(void) {

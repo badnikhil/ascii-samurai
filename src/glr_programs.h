@@ -89,6 +89,8 @@ typedef enum {
     PROGRAM_BAMBOO_CUT, /* stumps and what fell from them */
     PROGRAM_RINGS,
     PROGRAM_SKY_SHADE,
+    PROGRAM_CORNERS_FIND, /* corners.glsl */
+    PROGRAM_CORNERS,
     PROGRAM_RAYS_TRACE, /* these two: glr_rays.c */
     PROGRAM_RAYS,
     PROGRAM_GLOW,
