@@ -85,7 +85,13 @@ void main() {
         if (has_snow() && normalize(vNormal).z > 0.30 && vStuff != 21 && vStuff != 22 && vStuff != 23 && vStuff != SHOJI && vStuff != FLAME && vStuff != 26) {
             float on = snow_on_thing(vPos, normalize(vNormal), vStuff == 17 || vStuff == 18 || vStuff == SET_TILE || vStuff == LANTERN);
             bool is_low = on > 0.0 && vNormal.z > 0.7 && vStuff != SET_TILE && vStuff != LANTERN; // PERF: a roof is over the lamps
-            fill = mix(fill, snow_light(stage_here(normalize(vNormal)) + (is_low ? max(lamp_seen(lamp_sum(vPos + vec3(0.0, 0.0, 0.05), normalize(vNormal), ON_SOIL)) - lamp_seen(vLamps), 0.0) : vec3(0.0)), 1.0, normalize(vNormal)) * 0.50, smoothstep(0.006, 0.030, on));
+            vec3 light = stage_here(normalize(vNormal)) + (is_low ? max(lamp_seen(lamp_sum(vPos + vec3(0.0, 0.0, 0.05), normalize(vNormal), ON_SOIL)) - lamp_seen(vLamps), 0.0) : vec3(0.0));
+            const vec2 FLAKE_M = vec2(0.054, 0.085);
+            vec2 lies = to_world(vPos.xy), net = vec2(dot(lies, right.xy), dot(lies, normalize(fwd.xy))) / FLAKE_M;
+            net.y += unit(hash_u(uint(int(floor(net.x))))); // each column at its own height
+            uint own = hash_at(ivec2(floor(net)), 31u);
+            float sign_ = sign_ink(snow_sign(own), fract(net), FLAKE_M.x * screen.z / length(eye.xyz - vPos));
+            fill = mix(fill, snow_seen(snow_light(light, 1.0, normalize(vNormal)), vec2(sign_, chance(own, 8u))), smoothstep(0.006, 0.030, on));
         }
         vec3 least = uMirror == 0.0 ? vec3(0.0009, 0.0010, 0.0018) : !is_puddle_at(at_water()) ? vec3(0.0022, 0.0075, 0.0080) : 0.6 * puddle_body();
         float left = world_left(vStuff == 21 || vStuff == 22 || vStuff == 23 || vStuff == SHOJI || vStuff == LANTERN);
