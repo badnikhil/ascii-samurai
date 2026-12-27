@@ -134,8 +134,8 @@ void main() {
 #else
 uniform sampler2D uHerForm;
 // Its characters lie on upright nets that stand in the land one behind the other, so far apart; they drift with the air.
-const float NETS_M = 3.0, SIGN_M = 0.036, BEFORE_M = 9.0; // no net is seen that stands farther than this before what is behind it
-const int NETS = 3;
+const float NETS_M = 3.0, SIGN_M = 0.036, BEFORE_M = 6.0; // no net is seen that stands farther than this before what is behind it
+const int NETS = 2;
 const float ON_HER = 0.3; // so much of it lies over her, but all of it at her feet
 vec4 mist_before(float here_m, vec2 px) { // what lies between the eye and something so far off
     vec2 at = px * uSmall / screen.xy - 1.0, part = fract(at);
@@ -187,7 +187,10 @@ void main() {
         float size_m = SIGN_M * exp2(max(round(log2(eye.w / 9.0)), 0.0)); // from far off they must still be read
         // Glaring mist would be one flat colour: there its signs are bold and close, on a paper a step darker.
         float share = 0.10 + 0.45 * thick + 0.15 * glare, ink = 0.0;
-        for (int k = 0; k < NETS; k++) ink = max(ink, sign_of_net(k, px, deep_m, size_m, share, glare));
+        for (int k = 0; k < NETS; k++) {
+            float shown = k == 0 ? 1.0 : min(4.0 * quality[QUALITY_BLUR], 1.0); // PERF: one net alone when time is short
+            if (shown > 0.0) ink = max(ink, shown * sign_of_net(k, px, deep_m, size_m, share, glare));
+        }
         mist.rgb *= mix(1.0, mix(mix(0.90, 0.50, glare), 2.4, ink), thick) * ground_signs(px, here_m);
     }
     if (is_somebody(uHerForm, uDepth, px)) {
