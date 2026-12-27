@@ -108,7 +108,7 @@ void main() {
     vColour *= min(1.0, mix(most.x, most.y, smoothstep(0.0, 0.10, shade_rgb.w)) / max(luminance(vColour), 1e-3));
     if (floats > 0.0) vColour *= mix(1.0, mix(0.30, 1.15, unit(hash_u(floatBitsToUint(aLook.r + aLook.g) + uint(nth) * 7919u))), floats); // or a raft would be one pale plate
 
-    if (to_lens) vColour = 1.05 * aLook.rgb * aLook.rgb; // it takes the light of all the lamps
+    if (to_lens) vColour = mix(0.55, 1.15, abs(dot(normal, normalize(pos - eye.xyz)))) * aLook.rgb * aLook.rgb; // it takes the light of all the lamps
 
     pos += (across * corner.x * 0.25 + along * corner.y * 0.5) * tall;
     gl_Position = to_screen * vec4(pos, 1.0);
@@ -134,9 +134,12 @@ void main() {
     if (cover < 0.05 || vHalf * (vAt.x - 0.5) < 0.0) discard;
     vec3 colour = vColour;
     if (vBold == GRAINED) {
-        vec2 grid = vAt * vec2(44.0, 44.0);
+        vec2 grid = vAt * vec2(40.0, 48.0);
+        grid.y += 0.5 * float(int(floor(grid.x)) & 1); // no rows: they look like a printed plate
         float own = float(int[](6, 24, 32, 10)[hash_at(ivec2(floor(grid)), 31u) & 3u]); // & 8 @ *
-        colour *= mix(0.10, 1.5, smoothstep(0.2, 0.5, textureLod(uGlyphs, vec3(fract(grid), own), 0.0).r));
+        float strong = mix(0.75, 1.25, unit(hash_at(ivec2(floor(grid)), 47u)));
+        colour *= mix(vec3(1.0, 0.45, 0.62), vec3(1.0, 1.0, 1.02), smoothstep(0.95, 0.35, vAt.y)); // a petal is deeper pink at its stalk
+        colour *= mix(0.16, 1.5 * strong, smoothstep(0.2, 0.5, textureLod(uGlyphs, vec3(0.12 + 0.76 * fract(grid), own), 0.0).r));
     }
     outColour = vec4(colour * (0.12 + 0.88 * ink / cover) * world_left(), cover);
 }

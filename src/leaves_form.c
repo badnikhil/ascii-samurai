@@ -7,7 +7,8 @@
 #define SHRINKS 10.0f /* a leaf that is left out is smaller over a tenth of the share */
 #define OUT_OF_SIGHT 1.04f
 #define TO_LENS_FROM_M 4.5f
-#define TO_LENS_LAST_M 0.30f
+#define TO_LENS_LAST_M 0.27f
+#define TO_LENS_FROM_MM 40
 #define TO_LENS_LONG_MM 110 /* a giant, or it would have to come nearer than the camera sees */
 #define TO_LENS_SWINGS_RAD 9.0f
 #define TO_LENS_TIPS_RAD 6.0f
@@ -82,8 +83,8 @@ void leaves_petal_to_lens(Leaves *leaves, Vec3 eye, Vec3 to, float share) {
     const Vec3 ahead = vec3_norm(vec3_sub(to, eye));
     const Vec3 right = vec3_norm(vec3_cross(ahead, (Vec3){ 0, 0, 1 }));
     const Vec3 up = vec3_cross(right, ahead);
-    const float far = 1 - share, off_m = TO_LENS_FROM_M * far * far + TO_LENS_LAST_M;
-    /* it swings from side to side and turns over, less and less; at last it faces the lens */
+    const float far = 1 - share, off_m = TO_LENS_FROM_M * far * lerpf(0.12f, 1, far) + TO_LENS_LAST_M;
+    /* it swings from side to side and turns over, and faces the lens just as it fills it */
     const float swings = sinf(TO_LENS_SWINGS_RAD * far), aside_m = 0.10f * off_m * swings;
     const float turn = 0.9f * swings, tips = 1.1f * sinf(TO_LENS_TIPS_RAD * far);
     const Vec3 tall = vec3_add(vec3_scale(up, cosf(turn)), vec3_scale(right, sinf(turn)));
@@ -96,8 +97,8 @@ void leaves_petal_to_lens(Leaves *leaves, Vec3 eye, Vec3 to, float share) {
         .along = { (int8_t)(127 * along.x), (int8_t)(127 * along.y), (int8_t)(127 * along.z),
                    LEAF_TO_LENS },
         .normal = { (int8_t)(127 * normal.x), (int8_t)(127 * normal.y), (int8_t)(127 * normal.z),
-                    TO_LENS_LONG_MM },
-        .look = { 255, 165, 205, '@' - ' ' }
+                    (int8_t)lerpf(TO_LENS_LONG_MM, TO_LENS_FROM_MM, far) },
+        .look = { 255, 172, 196, '@' - ' ' }
     };
 }
 
