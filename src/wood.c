@@ -8,8 +8,8 @@
 #define PARTS_MAX 6       /* of one cut */
 #define PUSHED 0.5f       /* the drag of the blade on each of the two sides of its way */
 #define WAKES_M 2.5f      /* what lies so near to a cut may have leant on it */
-#define BLOCK_M 0.37f        /* she steps onto nothing narrower: is_wide_enough in world.c */
-#define LOOKS_IN_BLOCK 4     /* places each way, for the height of a block */
+#define BLOCK_M 0.37f     /* she steps onto nothing narrower: is_wide_enough in world.c */
+#define LOOKS_IN_BLOCK 4  /* places each way, for the height of a block */
 #define INTO_GROUND_M 0.3f
 #define LIES_STEPS 10 /* it has not moved for so long: soon it sleeps */
 /* TASTE: some ten times what the push of the blade does to so heavy a thing, or nobody sees it */
@@ -260,9 +260,6 @@ static int32_t take_prop(Wood *wood, const WoodAround *around, int32_t prop) {
                                   { 0, 0, 1 } } };
     for (int32_t i = 0; i < built.face_count; i++) {
         out->faces[i] = (FacePart){ faces[i], { { 0, 0 }, { 1, 0 }, { 0, 1 }, { 1, 1 } } };
-        if (faces[i].stuff == FACE_LANTERN) {
-            out->faces[i].face.glow = 0; /* such a blow puts the light out: sim_wood.c */
-        }
         for (int32_t k = 0; k < 4; k++) {
             out->faces[i].face.corner[k] = wood_along_piece(out, faces[i].corner[k]);
         }
@@ -322,7 +319,8 @@ static void stand_blocks(const Wood *wood, WoodPiece *piece, const ColliderId *o
     }
 }
 
-/* So many blocks beside each other from low to high; none reaches out, unless one alone is too wide. */
+/* The middle of block i of a row from low to high. None reaches out of the row, unless it is one
+ * alone and too wide. */
 static float block_middle(float low, float high, int32_t i, int32_t count) {
     const float first = low + 0.5f * BLOCK_M, last = high - 0.5f * BLOCK_M;
     return count > 1 ? lerpf(first, last, (float)i / (float)(count - 1)) : 0.5f * (low + high);

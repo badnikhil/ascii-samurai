@@ -112,8 +112,8 @@ void glr_look_draw(const LookScene *look, const GlrLayer *text, GlrTarget target
     upload(look);
     glr_rings_step(look);
     glr_fire_step(look);
-    /* The light of the sky is made from the picture before. The first one has none before it, and the
-     * ground was brown in it: so it is drawn again until the light is there, before anybody sees it. */
+    /* The light of the sky is made out of the picture before. The very first one has none before
+     * it, and its ground would be brown: it is drawn again until that light is there. */
     while (glr_bounce_waits(look)) {
         make_picture(look, text, target);
         glr_textures_bind();

@@ -23,11 +23,15 @@ uint32_t villagers_hash(const Villagers *all) {
         const int32_t day[] = { (int32_t)v->tool, (int32_t)v->day.stage, (int32_t)v->day.duty,
                                 v->day.home,      v->day.spot,           v->day.node,
                                 v->day.round,     v->day.shelters, v->day.runs,
-                                v->day.cape,       v->day.found_gone };
+                                v->day.cape };
         const float hours[] = { v->day.left_s,  v->day.door,    v->day.sit,
                                 v->day.greet_s, v->day.stuck_s, v->day.gap_m,
                                 v->day.hand,    v->day.cover,
-                                v->day.speaks,  v->day.gone_s };
+                                v->day.speaks };
+        if (v->day.found_gone || v->day.gone_s > 0) {
+            hash = fnv1a_bytes(hash, &v->day.found_gone, sizeof v->day.found_gone);
+            hash = fnv1a_bytes(hash, &v->day.gone_s, sizeof v->day.gone_s);
+        }
         hash = fnv1a_bytes(hash, day, sizeof day);
         hash = fnv1a_bytes(hash, hours, sizeof hours);
         hash = fnv1a_bytes(hash, whole, sizeof whole);

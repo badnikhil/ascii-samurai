@@ -21,6 +21,7 @@ static const char CUT_SIGNS[] = "=#=%", DOT_SIGNS[] = ":;,'";
 static void add_piece(VillageLook *look, const WoodPiece *piece, Vec3 from, float alpha);
 static void add_cut(LookScene *look, const Wood *wood, const WoodBlow *blow, float alpha);
 static void throw_up(LookScene *look, const WoodKnock *knock, uint32_t seed, float alpha);
+static uint8_t lamp_of(const VillageLook *look, int32_t prop);
 
 void look_wood_collect(VillageLook *look, const Wood *wood, float alpha) {
     look->part_count = 0;
@@ -39,15 +40,26 @@ static void add_piece(VillageLook *look, const WoodPiece *piece, Vec3 from, floa
     const BodyAxes axes =
         body_axes_from(vec3_lerp(piece->was_axes.left, piece->axes.left, alpha),
                        vec3_lerp(piece->was_axes.up, piece->axes.up, alpha));
+    const uint8_t lamp = lamp_of(look, piece->prop);
     for (int32_t i = 0; i < piece->face_count && look->part_count < VILLAGE_PARTS_MAX; i++) {
         FacePart *part = &look->parts[look->part_count++];
         *part = piece->faces[i];
+        part->face.lamp = lamp;
         for (int32_t k = 0; k < 4; k++) {
             const Vec3 stands = vec3_add(at, body_axes_vector(&axes, part->face.corner[k]));
             const Vec3 off = rotation_apply(piece->tilts, vec3_sub(stands, foot));
             part->face.corner[k] = vec3_add(foot, off);
         }
     }
+}
+
+/* as VillageFace.lamp: the one behind the paper of a prop */
+static uint8_t lamp_of(const VillageLook *look, int32_t prop) {
+    uint8_t lamp = 0;
+    for (int32_t i = look->prop_faces[prop]; i < look->prop_faces[prop + 1] && lamp == 0; i++) {
+        lamp = look->faces[i].lamp;
+    }
+    return lamp;
 }
 
 void look_wood_add_blow(LookScene *look, const Wood *wood, float alpha) {

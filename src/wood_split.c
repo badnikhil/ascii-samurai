@@ -51,7 +51,9 @@ int32_t wood_split(const WoodPiece *from, const WoodPlane *cut, WoodPiece *out, 
     int32_t made = 0;
     for (int32_t group = 0; group < count && made < max; group++) {
         WoodPiece *piece = &out[made];
-        *piece = (WoodPiece){ .at = from->at, .axes = from->axes, .prop = from->prop, .timber = from->timber };
+        *piece = (WoodPiece){
+            .at = from->at, .axes = from->axes, .prop = from->prop, .timber = from->timber
+        };
         for (int32_t i = 0; i < count; i++) {
             if (parts[i].group == group) {
                 add_part(piece, from, &cut->plane, &parts[i]);
@@ -159,8 +161,9 @@ static void add_part(WoodPiece *to, const WoodPiece *from, const Plane *plane, c
     }
     if (is_parted && part->solid != 0) {
         const Ring section = section_of(from, plane, part->solid);
-        const VillageFace fresh = { .stuff = stuff_inside(from, part->solid), .solid = part->solid };
-        add_fresh_face(to, &section, vec3_scale(plane->out, -part->side), fresh);
+        const uint8_t stuff = stuff_inside(from, part->solid);
+        add_fresh_face(to, &section, vec3_scale(plane->out, -part->side),
+                       (VillageFace){ .stuff = stuff, .solid = part->solid });
     }
 }
 
@@ -262,6 +265,7 @@ static void add_ring(WoodPiece *to, const VillageFace *face, const Ring *ring) {
     }
 }
 
+/* `face`: its stuff and its solid; the rest comes from the section */
 static void add_fresh_face(WoodPiece *to, const Ring *section, Vec3 out, VillageFace face) {
     const Vec3 hint = fabsf(out.z) > 0.9f ? (Vec3){ 0, 1, 0 } : (Vec3){ 0, 0, 1 };
     const Vec3 across = vec3_norm(vec3_cross(hint, out)), down = vec3_cross(across, out);
@@ -284,6 +288,7 @@ static void add_fresh_face(WoodPiece *to, const Ring *section, Vec3 out, Village
     add_ring(to, &face, section);
 }
 
+/* straw is straw all through, everything else is wood */
 static uint8_t stuff_inside(const WoodPiece *from, uint8_t solid) {
     uint8_t stuff = FACE_FRESH;
     for (int32_t i = 0; i < from->face_count; i++) {

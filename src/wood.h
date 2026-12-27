@@ -8,8 +8,9 @@
  *               capsules, which cannot tip over, so a piece has a step of its own.
  *
  * A piece is a number of boards and beams, each closed and convex, given by the faces that the
- * picture draws: of four corners, flat, the upper edge and the lower one in the same direction. All places are metres from Wood.origin: at 400 m from the corner of the world a
- * float is too coarse for the way that a piece falls in a short step. */
+ * picture draws. A face is flat and has four corners; its upper edge and its lower one go the same
+ * way. All places are metres from Wood.origin: at 400 m from the corner of the world a float is too
+ * coarse for the way that a piece falls in a short step. */
 #ifndef WOOD_H
 #define WOOD_H
 #include "blade_strike.h"
@@ -23,7 +24,7 @@
 #define WOOD_KNOCKS 8
 #define WOOD_BLOW_PLACES 16
 #define WOOD_SWEPT_PLACES 48
-#define WOOD_BLOWS 4 /* one swing goes through so many things at once: panels of a fence */
+#define WOOD_BLOWS 4 /* one swing is in so many things at once: panels of a fence */
 #define WOOD_FAST_M 0.2f /* what goes so deep into the ground is held by it */
 
 typedef struct { /* all p with dot(out, p) = off_m */
@@ -115,7 +116,7 @@ typedef struct {
     const Terrain *terrain;
     Colliders *colliders;
     const BladeStrike *strike; /* of this step, or NULL */
-    BladeLine blade_was, blade; /* where it was as the step began, and at its end */
+    BladeLine blade_was, blade; /* as the step began, and at its end */
     Vec3 blade_mps;            /* of its tip */
     const Vec3 *her;           /* where she stands, or NULL */
 } WoodAround;

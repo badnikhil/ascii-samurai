@@ -51,9 +51,9 @@ void village_post_stand(Village *village, LanternPost post, const Terrain *terra
                         Colliders *colliders) {
     const VillageProp *what = &VILLAGE_LANTERN_POST;
     const Vec2 foot = post.foot_m;
-    PlacedProp *prop = village->post_count < VILLAGE_POSTS_MAX
-                           ? village_add_prop(village, what, &(Plot){ foot, what->half_m, post.arm_rad })
-                           : NULL;
+    const Plot plot = { foot, what->half_m, post.arm_rad };
+    const bool has_room = village->post_count < VILLAGE_POSTS_MAX;
+    PlacedProp *prop = has_room ? village_add_prop(village, what, &plot) : NULL;
     if (!prop) {
         return;
     }

@@ -1,9 +1,6 @@
 /* village_props: the small still things of the village. A new one is a function for its shape and a
  * row of VILLAGE_PROPS, both here: from the row it is placed, drawn, made solid and kept free of
- * trees. What a row can say stands at VillageProp in village.h.
- *
- * Densities are those of dry wood: Japanese cedar 380 kg/m^3, zelkova (wheels) 690, bamboo 700, of
- * which a cane is 0.36: the rest of it is hollow. */
+ * trees. What a row can say stands at VillageProp in village.h. */
 #include <math.h>
 
 #include "village_faces.h"
@@ -15,7 +12,8 @@
 #define FENCE_UP_M 1.05f
 #define CANE_M 0.21f       /* from one cane of a fence to the next */
 #define POST_DEEP_M 0.35f  /* so far a post goes into the ground */
-#define CEDAR_KG_PER_M3 380.0f
+#define CEDAR_KG_PER_M3 380.0f /* dry, as all wood here */
+#define ZELKOVA_KG_PER_M3 690.0f /* the wood of wheels */
 /* 2 pi r wide, as thick as a stave, of the area pi r^2 */
 #define BUCKET_TIMBER { 2 * STAVE_THICK_M / BUCKET_HALF_M, CEDAR_KG_PER_M3, STAVE_THICK_M }
 
@@ -58,7 +56,7 @@ const VillageProp VILLAGE_PROPS[] = {
       .turn_rad = 0.25f,
       /* upright through the bed: 460 cm^2 of it, 130 of the shafts, 330 of the rims, of 0.82 m^2;
        * half of that is zelkova */
-      .timber = { 0.11f, 0.5f * (CEDAR_KG_PER_M3 + 690), 0.05f } },
+      .timber = { 0.11f, 0.5f * (CEDAR_KG_PER_M3 + ZELKOVA_KG_PER_M3), 0.05f } },
     { .name = "signboard",
       .add_faces = add_signboard,
       .half_m = { 0.62f, 0.06f },
@@ -77,8 +75,8 @@ const VillageProp VILLAGE_FENCE_PANEL = {
     .add_faces = add_fence_panel,
     .half_m = { 0.5f, 0.10f }, /* or a little shorter, for whole panels in a fence */
     .tall_m = 1.25f,
-    /* level, of 0.2 m^2: a post of 80 cm^2, and five canes of 27 cm^2 with a wall of a finger's
-     * breadth, 0.36 of them; the canes decide how thick it is */
+    /* level, of 0.2 m^2: a post of 80 cm^2, and five canes of 27 cm^2 that are hollow, 0.36 of a
+     * full one as in SURFACE_BAMBOO. Most of the way of a cut goes through their thin walls. */
     .timber = { 0.065f, CEDAR_KG_PER_M3, 0.01f },
 };
 const VillageProp VILLAGE_LANTERN_POST = {
@@ -95,7 +93,8 @@ static void add_bucket(Site3 *site) {
     enum { STAVES = 8 };
     for (int32_t i = 0; i < STAVES; i++) {
         const float a = TAU_F * (float)i / STAVES, b = TAU_F * (float)(i + 1) / STAVES;
-        const Vec2 from = { wide * cosf(a), wide * sinf(a) }, to = { wide * cosf(b), wide * sinf(b) };
+        const Vec2 from = { wide * cosf(a), wide * sinf(a) };
+        const Vec2 to = { wide * cosf(b), wide * sinf(b) };
         const float foot = 0.84f; /* narrower there */
         add_board(site,
                   (Vec3[4]){ { from.x, from.y, top },
@@ -145,7 +144,8 @@ static void add_bench(Site3 *site) {
     }
 }
 
-/* two high wheels on an axle, a flat bed with bundles of straw on it, and the shafts down on the ground */
+/* two high wheels on an axle, a flat bed with bundles of straw on it, and the shafts down on the
+ * ground */
 static void add_cart(Site3 *site) {
     const Vec2 half = site->plot.half_m;
     const float bed = CART_WHEEL_M + 0.10f, wide = half.y - 0.10f, end = -half.x - 0.42f;

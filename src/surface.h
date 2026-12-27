@@ -31,7 +31,7 @@ extern const SurfaceProps SURFACE_BAMBOO; /* a hollow culm */
 extern const SurfaceProps SURFACE_STONE;
 
 typedef struct { /* what a wooden thing is to a blade */
-    float share;   /* of a level cut through what is solid of it, so much is wood: the rest is air */
+    float share;   /* of a cut straight through all that is solid of it, so much is wood, 0..1 */
     float kg_per_m3;
     float thick_m; /* of the boards and beams, through which most of the way of a cut goes */
 } Timber;

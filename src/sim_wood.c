@@ -21,7 +21,8 @@ void sim_wood_step(Sim *sim) {
     for (int32_t i = 0; i < sim->village.post_count; i++) {
         const LanternPost *post = &sim->village.posts[i];
         if (sim->wood.props_gone[post->prop]) { /* a blow puts the flame out for good */
-            (void)lamp_orders_put_out(&sim->lamp_orders, village_post_lamp_m(post), sim_time_s(sim));
+            const Vec2 lamp = village_post_lamp_m(post);
+            (void)lamp_orders_put_out(&sim->lamp_orders, lamp, sim_time_s(sim));
         }
     }
     /* on its way back to guard her blade would go through what falls */
