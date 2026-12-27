@@ -74,12 +74,12 @@ vec3 still_water(vec2 top, float z, float deep, vec3 bed, float px_m) {
     vec2 off = (0.5 - at) * CELL_M, centre = top + across * off.x + ahead * off.y;
     vec3 way = normalize(vec3(centre, z) - eye.xyz), from = vec3(way.xy, -way.z);
     float wave = swell_over(place + across * off.x + ahead * off.y, screen.w), night = 1.0 - direct.w, cell_px = CELL_M.x / px_m;
-    vec2 slope = swell_slope(place + across * off.x + ahead * off.y, screen.w); // one for each sign: the body under it has one colour
+    vec2 slope = swell_slope(place + across * off.x + ahead * off.y, screen.w); // one for each sign
     Heaven sky_ = sky_shown(from, 0.007 * slope);
     float bank = bank_before(centre + 0.05 * slope, z, sky_, rough_at(vec2(3.2 * dot(place, across), 0.35 * dot(place, ahead)), 5.0));
     vec3 heaven = sky_in_water(sky_, vec3(0.30, 1.16, 1.12), vec3(0.35, mix(0.012, 0.030, direct.w), 1.0)) * (1.0 - 0.88 * bank);
     float middle = smoothstep(0.05, 0.9, deep), bottom = smoothstep(0.34, 0.03, deep);
-    vec3 dark = vec3(0.0010, 0.0105, 0.0125) * mix(0.6, 1.5, direct.w) * mix(1.5, 0.75, middle) * nets(centre, deep);
+    vec3 dark = vec3(0.0010, 0.0105, 0.0125) * mix(0.6, 1.5, direct.w) * mix(1.5, 0.75, middle) * nets(top, deep);
     vec3 body = mix(dark + heaven * mirror_of(sky_), bed * 0.22, bottom * 0.7);
     float glyph = one_of((seed & 4u) == 0u ? FOUR(94, 13, 94, 29) : FOUR(94, 14, 13, 94), seed); // ~ - ~ = ~ . - ~
     float light = 0.20 + mix(0.55, 1.5 * wave * wave, direct.w) * (0.6 + 0.8 * unit(hash_u(seed ^ 3u)));
@@ -87,7 +87,6 @@ vec3 still_water(vec2 top, float z, float deep, vec3 bed, float px_m) {
     vec3 sign_ = (dark * 1.6 + heaven) * light + heaven * mix(vec3(2.6), 3.0 * lit_rgb.rgb / max(luminance(lit_rgb.rgb), 1e-3), 0.85 * lit_rgb.w) * crest; // a low sun gilds the crests
     bottom *= 1.0 - 0.5 * crest;
     if (unit(hash_u(more)) < bottom * 0.8) { glyph = one_of(FOUR(79, 14, 79, 26), more); sign_ = mix(sign_, bed * 1.3, bottom); } // o . o :
-    sign_ = max(sign_, 1.8 * body); // it can be read on any water
     at.y += 0.45 * (unit(hash_u(seed ^ 21u)) - 0.5);
     float ink = sign_ink(glyph, at, cell_px);
     float between = sign_ink(94.0, vec2(fract(grid.x + 0.37), fract(grid.y + 0.5)), cell_px) * (1.0 - ink) * (1.0 - bottom);
@@ -111,6 +110,7 @@ vec3 still_water(vec2 top, float z, float deep, vec3 bed, float px_m) {
     float ripple = 0.5 + 0.25 * sin(dot(from_her_way, vec2(3.1, 9.7)) - screen.w * 2.1 + 5.0 * wave) + 0.25 * sin(dot(from_her_way, vec2(-7.9, 6.3)) - screen.w * 1.7);
     float sun_on = sun_spark(share, unit(hash_u(seed ^ 11u)), ripple);
     float disc = sign_ink(one_of(FOUR(94, 29, 94, 10), seed >> 7), at, cell_px); // ~ = ~ *
+    sign_ = max(sign_, 2.2 * body); // it can be read on any water
     vec3 seen = mix(body, sign_, max(ink, 0.30 * between));
     seen += sun_on_water() * (0.045 * share + share * 0.10 * disc + 1.5 * sun_on * disc);
     return seen + vec3(0.50, 0.58, 0.72) * shine;
