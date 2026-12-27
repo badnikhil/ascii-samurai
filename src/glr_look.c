@@ -66,7 +66,6 @@ static struct {
 static bool targets_init(void);
 static bool samples_target_init(void);
 static bool picture_target_init(void);
-static bool her_target_init(void);
 static void buffers_init(void);
 static void upload(const LookScene *look);
 static void draw_sky_shade(const LookScene *look);
@@ -149,9 +148,7 @@ void glr_look_shutdown(void) {
         glr_blow_shutdown, glr_bamboo_shutdown, glr_trees_shutdown, glr_reeds_shutdown,
         glr_glow_shutdown, glr_rays_shutdown, glr_sky_shade_shutdown, glr_rings_shutdown,
         glr_sky_shutdown, glr_through_shutdown, glr_fall_shutdown, glr_deer_shutdown,
-        glr_corners_shutdown,
-        glr_lens_shutdown, glr_motion_shutdown,
-        glr_mist_shutdown,
+        glr_corners_shutdown, glr_lens_shutdown, glr_motion_shutdown, glr_mist_shutdown,
         glr_fire_shutdown,
     };
     for (size_t i = 0; i < sizeof ENDS / sizeof ENDS[0]; i++) {
@@ -161,15 +158,13 @@ void glr_look_shutdown(void) {
 }
 
 static bool targets_init(void) {
+    const int32_t w = L.width, h = L.height;
     return glr_frame_shadow_targets(L.shadow_fbo) && samples_target_init() &&
-           picture_target_init() &&
-           glr_glow_init(FIRST_UNIT + UNIT_GLOW, L.width, L.height) &&
-           glr_rays_init(L.width, L.height) && glr_mist_init(L.width, L.height) &&
-           glr_rings_init() && glr_sky_shade_init() &&
-           glr_corners_init(L.width, L.height) &&
-           glr_sky_init(FIRST_UNIT + UNIT_GLOW, L.width, L.height) && her_target_init() &&
-           glr_through_init() && glr_lens_init(L.width, L.height) &&
-           glr_motion_init(L.width, L.height);
+           picture_target_init() && glr_glow_init(FIRST_UNIT + UNIT_GLOW, w, h) &&
+           glr_corners_init(w, h) && glr_rays_init(w, h) && glr_mist_init(w, h) &&
+           glr_motion_init(w, h) && glr_lens_init(w, h) && glr_rings_init() &&
+           glr_sky_shade_init() && glr_sky_init(FIRST_UNIT + UNIT_GLOW, w, h) &&
+           glr_people_target_init(&L.her_fbo, &L.her_depth, w, h) && glr_through_init();
 }
 
 static bool samples_target_init(void) {
@@ -193,22 +188,6 @@ static bool picture_target_init(void) {
     glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D,
                            glr_texture_of(UNIT_PICTURE), 0);
     return glr_fbo_is_whole("picture");
-}
-
-static bool her_target_init(void) {
-    glGenFramebuffers(1, &L.her_fbo);
-    glGenRenderbuffers(1, &L.her_depth);
-    glBindFramebuffer(GL_FRAMEBUFFER, L.her_fbo);
-    glBindRenderbuffer(GL_RENDERBUFFER, L.her_depth);
-    glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH_COMPONENT32F, L.width, L.height);
-    glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, L.her_depth);
-    static const GLenum TARGETS[2] = { GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1 };
-    for (int32_t i = 0; i < 2; i++) {
-        glFramebufferTexture2D(GL_FRAMEBUFFER, TARGETS[i], GL_TEXTURE_2D,
-                               glr_texture_of(UNIT_HER_LIGHT + i), 0);
-    }
-    glDrawBuffers(2, TARGETS);
-    return glr_fbo_is_whole("her");
 }
 
 static void buffers_init(void) {
@@ -314,12 +293,9 @@ static void draw_tree_shadows(const LookScene *look, LookPass pass, int32_t map)
 
 static void draw_lamp_shadows(const LookScene *look) {
     LampCasters casters;
-    casters.set = (LampMesh){ L.set.mesh_vao,
-                           L.set.indices,
-                           &look->set.mesh,
-                           vec3_sub(look->set.at, look->origin),
-                           0,
-                           look->set.mesh.index_count };
+    casters.set = (LampMesh){ L.set.mesh_vao,  L.set.indices,
+                              &look->set.mesh, vec3_sub(look->set.at, look->origin),
+                              0,               look->set.mesh.index_count };
     int32_t near_count, far_count; /* the coarse ones are fine enough for a shadow */
     forms_indices(false, &near_count);
     forms_indices(true, &far_count);

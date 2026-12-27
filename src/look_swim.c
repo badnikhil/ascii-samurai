@@ -5,6 +5,7 @@
 #include "physics_constants.h"
 #include "sim.h"
 
+#define WADES_M 0.48f /* in the pond of a garden, under its rim */
 #define WAKE_PUSH 0.15f /* in one step, for each m/s she goes through the water */
 #define DROPS_MOST 120
 #define DROP_MPS 3.1f /* the fastest go up half a metre */
@@ -197,4 +198,12 @@ static void add_drips(LookScene *look, const Sim *sim) {
     if (from_hat > 0.2f) {
         drip(look, sim, vec3_add(sheath.mouth, vec3_scale(sheath.to_tip, SCABBARD_M)), 5);
     }
+}
+
+float look_swim_in_pond_m(const Sim *sim, Vec3 her) {
+    const KoiPond *pond = &sim->koi.pond;
+    if (sim->koi.count == 0) {
+        return 0;
+    }
+    return WADES_M * (1 - smoothf(0.62f, 1, koi_shore(pond, (Vec2){ her.x, her.y })));
 }

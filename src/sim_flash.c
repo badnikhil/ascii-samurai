@@ -135,3 +135,13 @@ static void splash(Sim *sim, const Entity *her) {
         hero_swim_mark(&sim->swim, SWIM_STEP, (Vec2){ her->pos.x, her->pos.y }, 1);
     }
 }
+
+void sim_flash_world(Sim *sim) {
+    if (!sim->duel.runs && !flash_is_felt(&sim->flash)) {
+        return;
+    }
+    const WorldParts parts = { &sim->grass, &sim->clippings, &sim->terrain };
+    const TaleSign *sign = sim->duel.runs ? &sim->duel.tale.sign : &sim->flash.sign;
+    fight_world_step(&sim->fight_world, &parts, sign, SIM_DT_S);
+    sim->shock = sim->outfit.shock = sim->bandits.shock = sim->fight_world.ring;
+}

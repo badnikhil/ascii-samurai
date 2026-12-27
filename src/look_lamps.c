@@ -11,6 +11,10 @@
 #include "set_build.h"
 
 /* the hours of a house, by hash of its number and the day */
+#define MIST_GONE_C 2.5f    /* so far from its dew point the air is clear */
+#define SUN_DRIES_C 5.0f    /* a sun overhead counts for so much; by eye: clear 2 h after dawn */
+#define MIST_CALM_MPS 2.5f
+#define MIST_BLOWN_MPS 5.0f
 #define LIT_SUN_Z_FIRST 0.09f /* the sun stands 5 degrees high: the first house lights up */
 #define LIT_SUN_Z_LAST -0.06f /* 3.5 below the horizon: the last one */
 #define OUT_FIRST_H 23.25     /* and so late the first goes to bed */
@@ -162,6 +166,13 @@ static Vec3 fire_leaps(float time_s, uint32_t seed) {
     return (Vec3){ 2 * FIRE_LEAPS_M * (noise2(t, 0.37f, seed + 4) - 0.5f),
                    2 * FIRE_LEAPS_M * (noise2(t, 0.37f, seed + 5) - 0.5f),
                    2 * FIRE_LEAPS_M * (noise2(t, 0.37f, seed + 6) - 0.5f) };
+}
+
+float look_mist_in(const Atmosphere *air, float sun_z) {
+    const float dry_c = air->temp_c - air->dew_point_c +
+                        SUN_DRIES_C * fmaxf(sun_z, 0) * (1 - air->cloud_cover);
+    const float calm = 1 - smoothf(MIST_CALM_MPS, MIST_BLOWN_MPS, vec2_len(air->wind_mean_mps));
+    return calm * (1 - smoothf(0, MIST_GONE_C, dry_c));
 }
 
 float look_lamp_haze(float relative_humidity) {

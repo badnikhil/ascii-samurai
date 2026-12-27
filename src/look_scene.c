@@ -26,7 +26,6 @@
 
 static const float MOON_WIDE = 0.021f; /* four times the true one */
 static const Vec2 MOON_HANGS = { 0.068f, -0.075f };
-#define WADES_M 0.48f /* in the pond of a garden, under its rim */
 #define SHADOW_COMES_M 8.0f /* a man's, from beside the picture into it */
 #define EYES_LIT 2.5f       /* so much more light in them, by the story of her fight */
 #define CRACK_REACHES_M 1.9f
@@ -41,10 +40,6 @@ static const Vec2 MOON_HANGS = { 0.068f, -0.075f };
 #define THING_LETTERS 60000
 #define LAMPS_SEEN_IN_AIR_M 60.0f
 #define LAMPS_HALF_AS_BRIGHT 8.0f
-#define MIST_GONE_C 2.5f    /* so far from its dew point the air is clear */
-#define SUN_DRIES_C 5.0f    /* a sun overhead counts for so much; by eye: clear 2 h after dawn */
-#define MIST_CALM_MPS 2.5f
-#define MIST_BLOWN_MPS 5.0f
 #define TIME_AGAIN_S 36000 /* of play: then the waves jump once; a float knows it to 4 ms */
 #define BLINK_EVERY_S 5.5f
 #define BLINK_S 0.55f
@@ -63,9 +58,7 @@ typedef struct {
 } Living;
 
 static float lamps_round_about(const LookScene *look);
-static float mist_in(const Atmosphere *air, float sun_z);
 static void collect_cracks(LookScene *look, const Sim *sim);
-static float her_in_pond_m(const Sim *sim, Vec3 her);
 static void place_her(LookScene *look, const LookFrom *from);
 static void collect_her(LookScene *look, const LookFrom *from);
 static void collect_head(LookScene *look, const Sim *sim, const BodyPose *pose);
@@ -198,20 +191,12 @@ void look_scene_collect(LookScene *look, const LookFrom *from) {
     look->bamboo_snow = &sim->bamboo_snow;
     look->her_mps = sim_hero_motion(sim).vel;
     look->air_c = sim_atmosphere(sim)->temp_c;
-    look->mist = mist_in(sim_atmosphere(sim), sim_sky(sim)->sun_dir.z);
+    look->mist = look_mist_in(sim_atmosphere(sim), sim_sky(sim)->sun_dir.z);
     look_life_collect(&look->life, sim, look->origin, from->alpha);
     look->air_m = look_wind_air_at(&sim->wind, look->back_s);
     look->heaven = look_sky_at(sim, look->back_s);
     look->heaven.lit_below = lamps_round_about(look);
     look->clouds = look_clouds_thrown(look->heaven.clouds, look->light.to_light);
-}
-
-/* Mist hangs in calm air near its dew point; the sun on the ground dries it from below. */
-static float mist_in(const Atmosphere *air, float sun_z) {
-    const float dry_c = air->temp_c - air->dew_point_c +
-                        SUN_DRIES_C * fmaxf(sun_z, 0) * (1 - air->cloud_cover);
-    const float calm = 1 - smoothf(MIST_CALM_MPS, MIST_BLOWN_MPS, vec2_len(air->wind_mean_mps));
-    return calm * (1 - smoothf(0, MIST_GONE_C, dry_c));
 }
 
 /* 0..1: how much light the lamps near what the camera looks at throw up into thick air */
@@ -246,22 +231,13 @@ static void place_her(LookScene *look, const LookFrom *from) {
     look->has_her = sim->hero_entity != SIM_NO_HERO;
     look->her = look->has_her ? entity_at(&sim->world.ents[sim->hero_entity], from->alpha)
                               : from->orbit->follow;
-    look->her.z -= look->has_her ? her_in_pond_m(sim, look->her) : 0;
+    look->her.z -= look->has_her ? look_swim_in_pond_m(sim, look->her) : 0;
     const FallWater water = sim_fall_water(sim);
     look->fall_on_her =
         look->has_her
             ? fminf(fall_weight_n(&water, look->her, HERO_RADIUS_M, HERO_HEIGHT_M) / FULL_LOAD_N, 1)
             : 0;
     look->has_fresh = look_land_level_near(&look->land, look->her, &look->fresh_m);
-}
-
-/* The ground of the simulation goes on under the pond of a garden: the picture lets her down to its bed. */
-static float her_in_pond_m(const Sim *sim, Vec3 her) {
-    const KoiPond *pond = &sim->koi.pond;
-    if (sim->koi.count == 0) {
-        return 0;
-    }
-    return WADES_M * (1 - smoothf(0.62f, 1, koi_shore(pond, (Vec2){ her.x, her.y })));
 }
 
 static void collect_her(LookScene *look, const LookFrom *from) {
@@ -274,7 +250,7 @@ static void collect_her(LookScene *look, const LookFrom *from) {
                              &sim->sit,  &sim->thrown, sim->hero_has_hat };
     look->sleeves.now_s = picture_time_s(from);
     BodyPose pose = body_pose_at(&sim->gait.body, from->alpha);
-    const Vec3 over = { 0, 0, her_in_pond_m(sim, look->her) };
+    const Vec3 over = { 0, 0, look_swim_in_pond_m(sim, look->her) };
     for (int32_t i = 0; i < JOINT_COUNT; i++) {
         pose.joint[i] = vec3_sub(pose.joint[i], over);
     }

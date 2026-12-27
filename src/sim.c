@@ -31,7 +31,6 @@ static void settle_weather(Sim *sim);
 static void sky_of_moment(Sim *sim);
 static GroundRect ground_extent_of(const Terrain *terrain);
 static Vec2 activity_centre(const Sim *sim);
-static void world_answers_her(Sim *sim);
 static void blade_meets_bamboo(Sim *sim);
 static BambooAround bamboo_around(Sim *sim);
 static void sink_stones(Sim *sim);
@@ -235,9 +234,7 @@ void sim_step(Sim *sim, const Input *in) {
     grass_step(&sim->grass, SIM_DT_S);
     sim_bodies_touch_grass(sim);
     sim_blade_meets_grass(sim);
-    if (sim->duel.runs || flash_is_felt(&sim->flash)) {
-        world_answers_her(sim);
-    }
+    sim_flash_world(sim);
     bamboo_set_day(&sim->bamboo, &sim->colliders, sim->clock.day_of_year);
     blade_meets_bamboo(sim);
     bamboo_step(&sim->bamboo, &sim->wind, activity_centre(sim), SIM_DT_S);
@@ -432,14 +429,6 @@ static GroundRect ground_extent_of(const Terrain *terrain) {
     const int32_t tiles_x = (int32_t)ceilf((float)terrain->posts_x * GROUND_TILES_PER_M);
     const int32_t tiles_y = (int32_t)ceilf((float)terrain->posts_y * GROUND_TILES_PER_M);
     return (GroundRect){ 0, 0, tiles_x * GROUND_TILE_CELLS, tiles_y * GROUND_TILE_CELLS };
-}
-
-/* after the grass has been stepped: it bends it, tears it and blows its tops about */
-static void world_answers_her(Sim *sim) {
-    const WorldParts parts = { &sim->grass, &sim->clippings, &sim->terrain };
-    const TaleSign *sign = sim->duel.runs ? &sim->duel.tale.sign : &sim->flash.sign;
-    fight_world_step(&sim->fight_world, &parts, sign, SIM_DT_S);
-    sim->shock = sim->outfit.shock = sim->bandits.shock = sim->fight_world.ring;
 }
 
 /* where the systems that work only around the hero do so; without one, the middle of the map */

@@ -3,6 +3,7 @@
  * sim knows nothing of it. glr_lamps.c works out their shadows, lamps.glsl their light. */
 #ifndef LOOK_LAMPS_H
 #define LOOK_LAMPS_H
+#include "atmosphere.h"
 #include "lamp_orders.h"
 #include "lantern_swing.h"
 #include "look_set.h"
@@ -85,6 +86,8 @@ float look_lamp_lit(double calendar_day, float sun_z, uint8_t house, int32_t lam
 float look_lamps_on(const LookLamps *lamps, Vec3 at);
 /* 0..1: how much of their light hangs in the air: damp air shows it, dry air does not */
 float look_lamp_haze(float relative_humidity);
+/* 0..1: mist hangs in calm air near its dew point; the sun on the ground dries it from below */
+float look_mist_in(const Atmosphere *air, float sun_z);
 /* about 1: soft, with a rare dip */
 float look_lamp_flicker(float time_s, uint32_t seed);
 #endif

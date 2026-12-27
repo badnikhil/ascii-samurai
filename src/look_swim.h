@@ -14,4 +14,7 @@ void look_swim_clear_pool(LookLand *land, const RiverPool *pool, const Terrain *
 void look_swim_rings(LookRings *rings, const struct Sim *sim);
 /* the drops, after look_blow_collect: they are letters of the same kind */
 void look_swim_drops(LookScene *look, const struct Sim *sim);
+/* The ground of the simulation goes on under the pond of a garden: the picture lets her down to its
+ * bed, by so much. */
+float look_swim_in_pond_m(const struct Sim *sim, Vec3 her);
 #endif
