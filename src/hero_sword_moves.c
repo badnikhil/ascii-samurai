@@ -63,6 +63,9 @@ static const SwordKey LOW_RETURN[] = {
 static const SwordKey LOW_FINISH[] = {
     { 0,    { -62, 0.58f, -28,    0,   -6, 0.12f, 0.08f, 0.45f,   1, 0, 1,        0, 0 } },
 };
+static const SwordKey RAISED[] = {
+    { 0,    { 74, 0.62f, 90,    -4,  -16, -0.05f, 0.00f, 0.22f,   1, 0, 1,        0, 0 } },
+};
 static const SwordKey SHAKE_OFF[] = {
     { 0,    { 12, 0.50f, 46,     -6,  -10, 0.02f, 0.05f, 0.34f,   1, 0, 1,        0, 0 } },
     { 0.12f, { 12, 0.50f, 46,    -6,  -10, 0.02f, 0.05f, 0.34f,   1, 0, 1,        0, 0 } },
@@ -119,4 +122,6 @@ const SwordMove SWORD_MOVES[MOVE_COUNT] = {
     [MOVE_LOW_FINISH] = { "low finish", KEYS(LOW_FINISH), .from_deg = 125, .gather_s = 0.45f,
                           .over_s = 2.2f, /* she looks at what she did */
                           .then = MOVE_GUARD, .next = MOVE_RISING_CUT },
+    [MOVE_RAISED] = { "to the sky", KEYS(RAISED), .from_deg = 62, .gather_s = 0.55f,
+                      .over_s = 0.6f, .then = MOVE_GUARD, .next = MOVE_FALLING_CUT },
 };

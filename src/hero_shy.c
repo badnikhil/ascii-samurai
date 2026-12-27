@@ -22,8 +22,9 @@
 #define UNDER_BRIM_M 0.03f
 #define ASIDE_MOST 0.8f /* against 1 ahead: farther round her arm does not go */
 
-void hero_shy_feel(HeroShy *shy, GrassFireHeat heat, float rain_mm_h, bool may, Vec3 her,
-                   float dt_s) {
+void hero_shy_feel(HeroShy *shy, GrassFireHeat heat, float rain_mm_h, bool may, bool calls,
+                   Vec3 her, float dt_s) {
+    shy->calls = calls;
     shy->heat = heat.strong;
     if (heat.strong > 0) {
         shy->fire = vec3_add(her, (Vec3){ -FLAMES_AWAY_M * heat.way.x, -FLAMES_AWAY_M * heat.way.y,
@@ -34,7 +35,7 @@ void hero_shy_feel(HeroShy *shy, GrassFireHeat heat, float rain_mm_h, bool may, 
     shy->was_raining = rains;
     const bool minds = heat.strong > FELT_FROM || shy->looks_up_s > 0;
     shy->minds_s = minds ? STAYS_S : fmaxf(shy->minds_s - dt_s, 0);
-    const float wanted = may ? smoothf(SLEEVE_FROM, SLEEVE_WHOLE, heat.strong) : 0;
+    const float wanted = may && !calls ? smoothf(SLEEVE_FROM, SLEEVE_WHOLE, heat.strong) : 0;
     const float most = dt_s / (wanted > shy->sleeve ? RAISES_S : LOWERS_S);
     shy->sleeve += clampf(wanted - shy->sleeve, -most, most);
 }
@@ -44,7 +45,8 @@ void hero_shy_look(HeroShy *shy, HeroGait *gait) {
     if (gaze->is_cued) {
         return;
     }
-    const bool looks_up = shy->looks_up_s > 0 && shy->looks_up_s < LOOKS_UP_S - NOTICES_S;
+    const bool looks_up =
+        shy->calls || (shy->looks_up_s > 0 && shy->looks_up_s < LOOKS_UP_S - NOTICES_S);
     if (looks_up) {
         *gaze = (HeroGaze){ .is_led = true, .up_rad = LOOKS_UP_RAD };
     } else if (shy->heat > FELT_FROM) {

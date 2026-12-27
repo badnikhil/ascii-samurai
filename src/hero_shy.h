@@ -14,13 +14,13 @@ typedef struct {
     float sleeve;      /* 0 her arm is her own .. 1 before her face */
     float looks_up_s;  /* so long she still looks up into the rain */
     float minds_s;     /* and so long she still stays as she is */
-    bool was_raining;
+    bool was_raining, calls;
     bool leads_gaze;   /* the gaze of the gait is hers, not a take's */
 } HeroShy;
 
-/* may: she stands on her feet and nothing else has her hands; her: the ground under her */
-void hero_shy_feel(HeroShy *shy, GrassFireHeat heat, float rain_mm_h, bool may, Vec3 her,
-                   float dt_s);
+/* calls: she looks up at her raised blade. may: she stands on her feet and nothing else has her hands; her: the ground under her */
+void hero_shy_feel(HeroShy *shy, GrassFireHeat heat, float rain_mm_h, bool may, bool calls,
+                   Vec3 her, float dt_s);
 void hero_shy_look(HeroShy *shy, HeroGait *gait);
 /* returns how far her left hand is busy with it, 0..1 */
 float hero_shy_reach(const HeroShy *shy, Skeleton *body);

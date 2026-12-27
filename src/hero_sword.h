@@ -55,7 +55,7 @@ typedef struct { /* the sheath: its mouth and the way the blade lies in it */
 } Sheath;
 
 /* the last key, pressed while a cut was under way: it comes after the cut */
-typedef enum { WISH_NONE, WISH_CUT, WISH_SHEATHE, WISH_LOW_CUT, WISH_PARRY } SwordWish;
+typedef enum { WISH_NONE, WISH_CUT, WISH_SHEATHE, WISH_LOW_CUT, WISH_PARRY, WISH_RAISE } SwordWish;
 
 typedef struct { /* what the sword is moved among; without colliders or bodies: NULL */
     const Terrain *terrain;
@@ -72,6 +72,7 @@ typedef struct {
     bool begun;     /* in this very step */
     bool steps_in;  /* no key carries her: in a learnt cut her front foot lands with the blow */
     float waited_s; /* for room, in vain */
+    bool raises;    /* the key for MOVE_RAISED is held */
     bool holds_end; /* what she cut still falls before her: she stays as the cut ended; set outside */
     SwordWish wish;
     SwordMoveId next_learnt; /* cut, on guard too; MOVE_SHEATHED: none was yet */

@@ -42,6 +42,7 @@
 #include "horse.h"
 #include "horse_tracks.h"
 #include "ride.h"
+#include "sim_rain_call.h"
 #include "villagers.h"
 /*  6 bodies */
 #include "bodies.h"
@@ -160,6 +161,7 @@ typedef struct Sim {
     /*  3 atmosphere, clouds */
     Atmosphere atmosphere;
     Storm storm; /* its lightning */
+    RainCall rain_call; /* hers */
     /*  4 wind field */
     WindField wind;
     /*  5 agents decide */

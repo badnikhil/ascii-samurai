@@ -69,6 +69,7 @@ typedef enum {
     ACT_BOW,
     ACT_FLASH,
     ACT_WHISTLE,
+    ACT_CALL_RAIN,
     ACT_PAUSE,
     ACT_VIEW,
     ACT_ZOOM,

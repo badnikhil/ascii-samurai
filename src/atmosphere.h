@@ -47,6 +47,7 @@ typedef struct {
     AtmosphereConfig config;
     bool is_held;
     float held_rain_mm_h;   /* 0: as much as the regime has */
+    float held_lag_s;       /* 0: the usual one; see atmosphere_hurry */
     bool holds_cold;        /* and the temperature is held_c */
     float held_c;
     double calendar_day;    /* the moment the values above stand at */
@@ -66,12 +67,15 @@ void atmosphere_init(Atmosphere *air, const AtmosphereConfig *config, double cal
 void atmosphere_step(Atmosphere *air, double calendar_day, float dt_s);
 /* the air of that moment, or of the held regime, without any lag */
 void atmosphere_settle(Atmosphere *air, double calendar_day);
-/* Holds one regime; the air gets there in about 20 real seconds, however fast the calendar runs */
+/* Holds one regime; the air gets there in about 20 real seconds, however fast the calendar runs.
+ * Rain waits until the clouds have drawn over, and they wait until it has stopped. */
 void atmosphere_hold(Atmosphere *air, Regime regime);
 /* the same with a regime that has about so much rain, and exactly so much of it; 0: a clear sky */
 void atmosphere_hold_rain(Atmosphere *air, float rate_mm_h);
 /* the same as cold as that all day and night: so much falls as snow, 0: a clear cold sky */
 void atmosphere_hold_snow(Atmosphere *air, float rate_mm_h, float temp_c);
+/* the air goes to what is held now with that lag, real seconds: 95 % of the way in three */
+void atmosphere_hurry(Atmosphere *air, float lag_s);
 void atmosphere_release(Atmosphere *air); /* the chain goes on where the calendar is */
 /* How often it rains from now on. The weather is then that of the new share, past and future, and
  * the air goes there with its usual lags. */

@@ -213,6 +213,7 @@ void sim_step(Sim *sim, const Input *in) {
     if (!sim->whetstone.has_blade) {
         hero_sword_step(&sim->sword, in, sim->gait.running || ride_carries(&sim->ride), SIM_DT_S);
     }
+    sim_rain_call_step(sim);
     sim_flash_step(sim, in);
     const Entity hero_before = sim_hero_apply_input(sim, in, &surface);
     sim_hero_step_bow(sim, in);
@@ -405,7 +406,7 @@ uint32_t sim_hash(const Sim *sim) {
     const uint32_t base = sim_horse_hash(sim, fnv1a_bytes(FNV1A_OFFSET_BASIS, parts, sizeof parts));
     const uint32_t hash = wood_hash(&sim->wood, storm_hash(base, &sim->storm));
     const uint32_t fires = grass_fire_hash(fires_hash(hash, &sim->fires), &sim->grass_fire);
-    return lamp_orders_hash(fires, &sim->lamp_orders);
+    return rain_call_hash(lamp_orders_hash(fires, &sim->lamp_orders), &sim->rain_call);
 }
 
 uint32_t sim_seed(const Sim *sim) {

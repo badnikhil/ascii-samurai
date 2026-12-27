@@ -21,6 +21,11 @@
 #define AIR_LAG_S (20 * MINUTE_S)   /* warmth and vapour */
 #define RAIN_LAG_S (10 * MINUTE_S)
 #define HELD_LAG_S (20.0f / 3)  /* real; 95 % of the way in 20 s */
+#define HELD_RAIN_SOONER 0.6f   /* times that lag, once the sky lets it fall */
+#define RAINS_FROM_COVER 0.35f
+#define POURS_FROM_COVER 0.90f
+#define COVER_WHILE_IT_RAINS 0.90f
+#define LETS_CLOUDS_GO_MM_H 2.0f
 #define HELD_DRIZZLE_BELOW 1.5f /* mm/h: the regime for a rain that is held */
 #define HELD_MODERATE_BELOW 8.0f
 #define RAIN_TRACE_MM_H 0.05f /* the last of a shower */
@@ -99,7 +104,8 @@ static Regime regime_with_rain(float rate_mm_h);
 static void start_at(Atmosphere *air, double calendar_day);
 static void advance_to(Atmosphere *air, double calendar_day);
 static WayLeft way_left_after(float calendar_s);
-static void approach_target(Atmosphere *air, WayLeft left);
+static AirTarget held_way(const Atmosphere *air);
+static void approach(Atmosphere *air, const AirTarget *to, WayLeft left);
 static Vec2 wind_on_the_way(Vec2 from_mps, Vec2 to_mps, float left);
 static void enter_hour(Atmosphere *air, int32_t hour, Regime regime);
 static void find_next_regime(Atmosphere *air);
@@ -129,7 +135,7 @@ void atmosphere_init(Atmosphere *air, const AtmosphereConfig *config, double cal
 
 void atmosphere_settle(Atmosphere *air, double calendar_day) {
     start_at(air, air->is_held ? calendar_day : calendar_day - SETTLE_DAYS);
-    approach_target(air, (WayLeft){ 0, 0, 0 });
+    approach(air, &air->target, (WayLeft){ 0, 0, 0 });
     if (!air->is_held) {
         advance_to(air, calendar_day);
     }
@@ -139,9 +145,11 @@ void atmosphere_settle(Atmosphere *air, double calendar_day) {
 void atmosphere_step(Atmosphere *air, double calendar_day, float dt_s) {
     const double elapsed_days = calendar_day - air->calendar_day;
     if (air->is_held) {
-        const float left = expf(-dt_s / HELD_LAG_S);
+        const float lag_s = air->held_lag_s > 0 ? air->held_lag_s : HELD_LAG_S;
+        const float left = expf(-dt_s / lag_s);
         start_at(air, calendar_day);
-        approach_target(air, (WayLeft){ left, left, left });
+        const AirTarget to = held_way(air);
+        approach(air, &to, (WayLeft){ left, left, expf(-dt_s / (HELD_RAIN_SOONER * lag_s)) });
     } else if (elapsed_days < 0 || elapsed_days > SETTLE_DAYS) {
         atmosphere_settle(air, calendar_day);
     } else if (elapsed_days * CLOCK_DAY_S >= STEP_S) {
@@ -152,6 +160,7 @@ void atmosphere_step(Atmosphere *air, double calendar_day, float dt_s) {
 
 void atmosphere_hold(Atmosphere *air, Regime regime) {
     air->is_held = true;
+    air->held_lag_s = 0;
     air->holds_cold = false;
     air->held_rain_mm_h = 0;
     enter_hour(air, air->hour, regime);
@@ -159,9 +168,14 @@ void atmosphere_hold(Atmosphere *air, Regime regime) {
 
 void atmosphere_hold_rain(Atmosphere *air, float rate_mm_h) {
     air->is_held = true;
+    air->held_lag_s = 0;
     air->holds_cold = false;
     air->held_rain_mm_h = rate_mm_h;
     enter_hour(air, air->hour, regime_with_rain(rate_mm_h));
+}
+
+void atmosphere_hurry(Atmosphere *air, float lag_s) {
+    air->held_lag_s = lag_s;
 }
 
 void atmosphere_hold_snow(Atmosphere *air, float rate_mm_h, float temp_c) {
@@ -172,6 +186,7 @@ void atmosphere_hold_snow(Atmosphere *air, float rate_mm_h, float temp_c) {
 
 void atmosphere_release(Atmosphere *air) {
     air->is_held = false;
+    air->held_lag_s = 0;
     air->holds_cold = false;
     air->held_rain_mm_h = 0;
     enter_hour(air, air->hour, regime_of_hour(&air->config, air->hour));
@@ -258,7 +273,7 @@ static void advance_to(Atmosphere *air, double calendar_day) {
         const double hour_end = (air->hour + 1) / HOURS_PER_DAY;
         const double until = fmin(calendar_day, hour_end);
         const double elapsed_s = (until - air->calendar_day) * CLOCK_DAY_S;
-        approach_target(air, way_left_after((float)elapsed_s));
+        approach(air, &air->target, way_left_after((float)elapsed_s));
         air->calendar_day = until;
         if (until < hour_end) {
             return;
@@ -272,8 +287,17 @@ static WayLeft way_left_after(float calendar_s) {
                       expf(-calendar_s / RAIN_LAG_S) };
 }
 
-static void approach_target(Atmosphere *air, WayLeft left) {
-    const AirTarget *to = &air->target;
+/* The chain of regimes knows an hour ahead that it will rain; what is held comes unannounced. */
+static AirTarget held_way(const Atmosphere *air) {
+    AirTarget to = air->target;
+    const float lets = smoothf(RAINS_FROM_COVER, POURS_FROM_COVER, air->cloud_cover);
+    const float still = fminf(air->rain_rate_mm_h / LETS_CLOUDS_GO_MM_H, 1);
+    to.rain_rate_mm_h *= lets * lets; /* single drops first */
+    to.cloud_cover = fmaxf(to.cloud_cover, COVER_WHILE_IT_RAINS * still);
+    return to;
+}
+
+static void approach(Atmosphere *air, const AirTarget *to, WayLeft left) {
     air->cloud_cover = lerpf(to->cloud_cover, air->cloud_cover, left.front);
     air->wind_mean_mps = wind_on_the_way(air->wind_mean_mps, to->wind_mps, left.front);
     air->warmer_c = lerpf(to->warmer_c, air->warmer_c, left.air);

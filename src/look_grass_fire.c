@@ -19,7 +19,7 @@
 #define LAMP_LEAST_UP_M 0.3f
 #define LAMP_GAIN 1.0f /* times the root of the metres of flame that it stands for */
 #define LAMP_MOST 4.5f
-#define EMBERS_SHINE_M 0.22f /* as flames so high */
+#define EMBERS_SHINE_M 0.015f /* as flames so high */
 #define LAMP_GLIDES_PER_S 5.0f
 #define LAMP_WAITS_S 0.35f /* the flames that it is the light of have to rise first */
 #define LAMP_LEAPS 0.45f   /* its light goes so far up and down, */

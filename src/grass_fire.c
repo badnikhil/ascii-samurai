@@ -57,7 +57,7 @@
 /* The heat of flames goes with how much of the view they fill; the last as measured on her: */
 #define FELT_WITHIN_M 6.0f
 #define FLAME_TOO_NEAR_M2 0.3f
-#define TOO_MUCH 3.3f
+#define TOO_MUCH 4.2f
 
 /* a downpour of 20 mm/h has it out in some 5 s; TASTE, as in fire.c */
 #define SOAKS_PER_MM 0.030f

@@ -62,6 +62,7 @@ typedef enum {
     MOVE_SADDLE_CUT,   /* riding: one hand, level, out to the right of the horse */
     MOVE_LOW_FINISH,   /* the blade low at her right, the left hand at the sheath: while what she
                           cut still falls */
+    MOVE_RAISED,       /* one hand, straight up to the sky: as long as the key is held */
     MOVE_COUNT
 } SwordMoveId;
 

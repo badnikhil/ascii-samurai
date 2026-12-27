@@ -65,8 +65,8 @@ void main() {
             vColour = vec4(colour * 0.075 * (1.0 - 0.75 * near), 0.0); // close by the signs are the flame
         } else {
             vNear = near;
-            if (unit(hash_u(own ^ 5u)) < 0.72 * vNear) { gl_Position = vec4(0.0, 0.0, 2.0, 1.0); return; }
-            float size = max(0.030 + 0.022 * tall, 6.5 * px_m) * mix(1.1, 0.8, h);
+            if (unit(hash_u(own ^ 5u)) < (of_grass ? 0.25 : 0.72) * vNear) { gl_Position = vec4(0.0, 0.0, 2.0, 1.0); return; }
+            float size = max(of_grass ? 0.014 + 0.032 * tall : 0.030 + 0.022 * tall, (of_grass ? 5.0 : 6.5) * px_m) * mix(1.1, 0.8, h);
             half_m = vec2(0.6, 1.0) * size;
             vColour = vec4(colour * mix(0.45, 1.25, unit(hash_u(own))) * (of_grass ? 0.6 : 1.0), 0.85); // one sign covers the next, or they would add up to paint
             vGlyph = one_of(left > 0.62 ? FOUR(3, 6, 32, 5) : left > 0.3 ? FOUR(8, 9, 4, 83) : FOUR(62, 7, 94, 1), (own >> 3) + again); // # & @ % then ( ) $ s then ^ ' ~ !
@@ -88,8 +88,8 @@ void main() {
             bool is_steam = aGoes.w < 0.0;
             vec3 from_below = WARM * 1.5 * max(is.x, 0.25) * (1.0 - is.y) * exp(-0.9 * max(at.z - fire.z - 0.5 * tall, 0.0));
             vec3 by_night = vec3(0.92, 0.98, 1.10) * luminance(lit_rgb.rgb) * mix(0.35, 0.8, lit_rgb.w);
-            half_m = vec2(0.6, 1.0) * max(is_steam ? 0.025 + 0.03 * old : 0.06 + 0.17 * old, mix(5.0, 11.0, is_far) * px_m);
-            vColour = vec4(is_steam ? by_night + 0.30 : (0.16 * by_night + 0.12 * from_below) * mix(0.25, 1.7, unit(hash_u(own ^ 9u))), 1.0) * world_left() * thick * (is_steam ? 0.6 : 0.9);
+            half_m = vec2(0.6, 1.0) * max(is_steam ? 0.03 + 0.04 * old : 0.06 + 0.17 * old, mix(5.0, 11.0, is_far) * px_m);
+            vColour = vec4(is_steam ? by_night + 0.42 : (0.16 * by_night + 0.12 * from_below) * mix(0.25, 1.7, unit(hash_u(own ^ 9u))), 1.0) * world_left() * thick * (is_steam ? 0.85 : 0.95);
         }
         vToFire = vec3(dot(way, right.xyz), dot(way, up.xyz), -dot(way, fwd.xyz)) / sqrt(far2);
     }

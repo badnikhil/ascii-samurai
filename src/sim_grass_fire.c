@@ -1,8 +1,11 @@
 #include "sim_grass_fire.h"
 
 #define CHARS_S 4.0f /* over embers and flames; TASTE: true is some minutes */
+/* a step off the heat, and a spring back from flames at her feet */
 #define STEP_OFF_M 0.35f
+#define SPRING_OFF_M 0.9f
 #define STEPS_OFF_MPS 1.1f
+#define SPRINGS_OFF_MPS 2.8f
 #define HORSE_FEARS_M 4.0f
 #define CALM_BELOW 0.3f /* of its alarm: it is not on the run already */
 
@@ -42,17 +45,22 @@ static GrassFireAround around_of(Sim *sim) {
                               .has_snow = snow_lies(&sim->snow) };
 }
 
-/* The burning oil of a lantern splashes out where it has just hit the ground. */
+/* The burning oil of a lantern splashes out where it has just hit the ground, and on away from her
+ * whose cut sent it there. */
 static void catch_from_lanterns(Sim *sim) {
     static const Vec2 SPLASHES_M[] = {
-        { 0, 0 }, { 0.5f, 0 }, { -0.5f, 0 }, { 0, 0.5f }, { 0, -0.5f }
+        { 0, 0 }, { 0.5f, 0 }, { 1, 0 }, { 0.5f, 0.5f }, { 0.5f, -0.5f }
     };
+    const Vec3 her = sim->hero_entity == SIM_NO_HERO ? (Vec3){ 0, 0, 0 }
+                                                     : sim->world.ents[sim->hero_entity].pos;
     for (int32_t i = 0; i < wood_count(&sim->wood); i++) {
         const WoodPiece *piece = &sim->wood.pieces[i];
         const Vec3 at = vec3_add(sim->wood.origin, piece->at);
         const bool has_landed = piece->has_flame && piece->torn_steps == 1;
+        const float way_rad = atan2f(at.y - her.y, at.x - her.x);
         for (size_t k = 0; has_landed && k < sizeof SPLASHES_M / sizeof SPLASHES_M[0]; k++) {
-            (void)sim_light_grass(sim, vec2_add((Vec2){ at.x, at.y }, SPLASHES_M[k]), true);
+            const Vec2 splash_m = vec2_rot(SPLASHES_M[k], way_rad);
+            (void)sim_light_grass(sim, vec2_add((Vec2){ at.x, at.y }, splash_m), true);
         }
     }
 }
@@ -78,9 +86,14 @@ static void warm_her(Sim *sim) {
         grass_fire_heat_at(&sim->grass_fire, (Vec2){ her.x, her.y }, sim->wind.mean_mps);
     const bool on_foot = !ride_carries(&sim->ride);
     const bool may = on_foot && !sim->swim.floats;
-    hero_shy_feel(&sim->shy, heat, sim->rain.rate_mm_h, may, her, SIM_DT_S);
-    if (heat.strong > 1 && on_foot) {
-        hero_take_step(&sim->hero, vec2_scale(heat.way, STEP_OFF_M), STEPS_OFF_MPS);
+    hero_shy_feel(&sim->shy, heat, sim->rain.rate_mm_h, may, sim->rain_call.is_raised, her,
+                  SIM_DT_S);
+    const bool stands_firm = sim->sword.move == MOVE_RAISED; /* the fire does not move her now */
+    if (heat.strong > 1 && on_foot && !stands_firm) {
+        const float springs = fminf(heat.strong - 1, 1);
+        hero_take_step(&sim->hero,
+                       vec2_scale(heat.way, lerpf(STEP_OFF_M, SPRING_OFF_M, springs)),
+                       lerpf(STEPS_OFF_MPS, SPRINGS_OFF_MPS, springs));
     }
 }
 

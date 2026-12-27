@@ -13,7 +13,7 @@ uniform vec4 uSpot[GRASS_SPOTS]; // place; how long its flames are when it burns
 uniform float uSpotSteams;
 uniform vec4 uSpotBurns[GRASS_SPOTS / 4]; // four in each
 uniform int uSpots;
-const float FLAMES_OF_SPOT = 170.0, SMOKE_OF_SPOT = 220.0, EMBERS_OF_SPOT = 40.0; // so many places each may fill
+const float FLAMES_OF_SPOT = 300.0, SMOKE_OF_SPOT = 330.0, EMBERS_OF_SPOT = 40.0; // so many places each may fill
 uniform int uNewFrom; // from 0 on: only the fires from that one on burn, the others and the sparks wait
 const int SMOKES = 0, FLAMES = 1, EMBERS = 2, SPARKS = 3;
 const float DT = 1.0 / 60.0, G = 9.81, TAU = 6.2831853;
@@ -60,7 +60,7 @@ void main() {
         tall = fire.w * is.x;
         fire.w = 0.4; // else it burns as a wood fire of this breadth
         is_steam = left > 0.0 ? aGoes.w < 0.0 : kind == SMOKES && any() < 2.0 * is.y;
-        smokes = is_steam ? 0.12 : smoothstep(0.0, 0.1, is.x) * (0.3 + 0.7 * is.x); // thickest over the tall front
+        smokes = is_steam ? 0.22 : smoothstep(0.0, 0.1, is.x) * (0.3 + 0.7 * is.x); // thickest over the tall front
         float of_spot = kind == SMOKES ? SMOKE_OF_SPOT : kind == FLAMES ? FLAMES_OF_SPOT : EMBERS_OF_SPOT;
         share = min(float(uSpots) * of_spot / float(kind == SMOKES ? GRASS_SMOKE : kind == FLAMES ? GRASS_FLAME : GRASS_EMBER), 1.0);
         vGoes.w = is_steam ? -float(f) - 0.5 : float(f) + 0.5;
@@ -119,10 +119,12 @@ void main() {
         k = mod(k, 5.0);
         vec2 stands = k == 0.0 ? vec2(0.0) : stands_m * vec2(cos(k * 1.571 + 0.4 * sin(0.7 * time + k)), sin(k * 1.571 + 0.4 * sin(0.7 * time + k)));
         if (left <= 0.0) {
-            if (mine < is.x * share && any() < 0.25) {
-                at = fire.xyz + vec3(stands + any_way().xy * 0.72 * stands_m * sqrt(any()), 0.06 * any());
+            // in the grass few at a time, or a fire that has just caught throws all of them up as one ball; and low flames are as thick as tall ones
+            if (mine < (of_grass ? sqrt(is.x) : is.x) * share && any() < (of_grass ? 0.05 : 0.25)) {
+                at = fire.xyz + vec3(stands + any_way().xy * (of_grass ? 0.4 : 0.72) * stands_m * sqrt(any()), 0.06 * any());
                 goes = vec3(0.0, 0.0, 0.4);
                 left = mix(0.45, 1.0, beat) * (k == 0.0 ? 1.0 : 0.72) * mix(0.55, 1.0, any());
+                if (of_grass) left *= mix(0.3, 1.0, any()); // most end low: thick at the grass, thin at the tips
             }
         } else {
             float h = clamp((at.z - fire.z) / tall, 0.0, 1.3), up = mix(0.7, 2.3, sqrt(h)) * sqrt(max(tall, 0.1));
