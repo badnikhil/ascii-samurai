@@ -13,7 +13,7 @@
 #include "input.h"
 #include "world.h"
 
-#define SWIM_MARKS 8
+#define SWIM_MARKS 32 /* the hooves of a gallop too */
 #define SWIM_MARK_LASTS_S 2.6f
 /* So deep her feet are when she hangs upright: the water is at her shoulders. */
 #define SWIM_DRAFT_M 1.32f

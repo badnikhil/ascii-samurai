@@ -89,6 +89,9 @@ static void thunder_arrives(Sim *sim, const Strike *strike) {
         (Shock){ .is_on = true,
                  .at = { from.x, from.y, terrain_height(&sim->terrain, from.x, from.y) },
                  .hard = fmaxf(expf(-far_m / THUNDER_HARD_M), THUNDER_LEAST) };
+    if (far_m < FRIGHTENS_WITHIN_M) {
+        horse_frighten(&sim->horse, (Vec2){ strike->foot.x, strike->foot.y });
+    }
     if (far_m < FRIGHTENS_WITHIN_M && sim->deer.count > 0) {
         deer_frighten(&sim->deer, (Vec2){ strike->foot.x, strike->foot.y });
     }

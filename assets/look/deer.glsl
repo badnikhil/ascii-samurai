@@ -1,7 +1,7 @@
-// Deer: signs that lie in their coat, on a dark body. A sign belongs to its place in the coat and takes
+// Deer, and with HORSE the horse: signs that lie in their coat, on a dark body. A sign belongs to its place in the coat and takes
 // its light and its colour from there; its size goes by how far away the camera is from her, like hers.
 #ifdef VERTEX
-// a point of a pipe: see add_net in deer_mesh.c
+// a point of a pipe: see add_net in pipes.c
 layout(location = 0) in vec3 aOn;      // cosine and sine round the ring; how far along
 layout(location = 1) in vec3 aHalf;    // half the breadth and the depth there
 layout(location = 2) in vec2 aSwells;  // how fast these change
@@ -9,7 +9,12 @@ layout(location = 3) in uint aStuff;
 layout(location = 4) in vec3 aWeave;
 layout(location = 5) in uint aPipe;
 layout(location = 6) in float aYoung;
-const int POINTS = 5, SLOTS = 6, PIPES = 18, HERD = 8; // of DeerPipe, DEER_PIPES and DEER_MAX
+const int POINTS = 5, SLOTS = 6; // of PipeWay
+#ifdef HORSE
+const int PIPES = 35, HERD = 1; // HORSE_PIPES
+#else
+const int PIPES = 18, HERD = 8; // DEER_PIPES and DEER_MAX
+#endif
 layout(std140) uniform Pipes { vec4 pipes[HERD * PIPES * SLOTS]; };
 uniform int uPass; // 0 the picture, 1 + n shadow map n, 3 the outline
 uniform int uFirst; // of its kind
@@ -47,16 +52,56 @@ void main() {
 #elif defined DEPTH_ONLY
 void main() {} // its depth is all: for the shadow maps
 #else
-uniform float uSummer; // 1 the red coat with its white spots, 0 the grey one of winter
 in vec3 vPos, vNormal, vWeave;
 in vec2 vPlace;
 flat in int vCoat, vPart;
 flat in float vYoung;
 uniform int uPass;
 out vec4 outColour;
-const int TRUNK = 0, NECK = 1, HEAD = 2, LEG = 3, EAR = 4, FLAG = 5, ANTLER = 6; // DeerStuff in deer_mesh.h
+const int TRUNK = 0, NECK = 1, HEAD = 2, LEG = 3, EAR = 4; // DeerStuff in deer_mesh.h and HorseStuff in horse_mesh.h
 const float GAIN = 0.55, FINER = 1.5; // as in her.glsl
 
+#ifdef HORSE
+const int MANE = 5, SADDLE_CLOTH = 6, LACQUER = 7, STRAP = 8;
+float band(float at, float from, float to) { return smoothstep(from - 0.006, from + 0.006, at) * smoothstep(to + 0.006, to - 0.006, at); }
+// rgb: its colour; a: how much its signs stand out. A bay with black legs, mane and tail, and a star
+vec4 coat(vec2 place, vec3 weave, float wide_m) {
+    vec3 bay = linear(vec3(172, 100, 50)), pale = linear(vec3(206, 146, 88)), dark = linear(vec3(74, 42, 26));
+    vec3 black = linear(vec3(46, 38, 38)), rope = linear(vec3(196, 52, 34)), white = linear(vec3(240, 230, 212));
+    float up = place.x, along = place.y;
+    if (vCoat == TRUNK) {
+        vec3 colour = mix(mix(bay, pale, smoothstep(0.34, 0.08, up)), dark, 0.55 * smoothstep(0.86, 1.0, up));
+        return vec4(mix(colour, rope, band(along, 0.655, 0.685)), 1.0); // the girth
+    }
+    if (vCoat == NECK) return vec4(mix(bay, dark, 0.55 * smoothstep(0.80, 1.0, up)), 1.0);
+    if (vCoat == HEAD) {
+        vec3 colour = mix(bay, dark, smoothstep(0.62, 0.90, along) * 0.85);
+        colour = mix(colour, white, smoothstep(0.93, 0.97, up) * smoothstep(0.16, 0.24, along) * smoothstep(0.46, 0.34, along)); // the star
+        float nostril = length(vec2((along - 0.935) * 2.2, up - 0.66));
+        colour = mix(colour, vec3(0.004), smoothstep(0.085, 0.055, nostril));
+        colour = mix(colour, rope, max(band(along, 0.615, 0.655), band(along, 0.150, 0.180) * smoothstep(0.50, 0.56, up)));
+        colour = mix(colour, rope, band(up, 0.44, 0.49) * step(0.165, along) * step(along, 0.635));
+        float eye_ = length(vec2((along - 0.345) * 2.6, up - 0.735) * vec2(1.0, 0.75));
+        colour = mix(colour, dark * 0.6, smoothstep(0.135, 0.10, eye_));
+        colour = mix(colour, vec3(0.003), smoothstep(0.090, 0.070, eye_));
+        return vec4(mix(colour, vec3(1.9), smoothstep(0.034, 0.018, length(vec2((along - 0.335) * 2.6, up - 0.765)))), 1.0);
+    }
+    if (vCoat == LEG) {
+        vec3 colour = mix(bay, black, smoothstep(0.36, 0.52, along));
+        return vec4(mix(colour, linear(vec3(126, 108, 88)), smoothstep(0.912, 0.922, along)), 1.0); // the hoof
+    }
+    if (vCoat == EAR) return vec4(mix(bay, dark, smoothstep(0.5, 1.0, along)), 1.0);
+    if (vCoat == MANE) return vec4(black * mix(1.0, 1.9, smoothstep(0.3, 1.0, along)), 1.0);
+    if (vCoat == SADDLE_CLOTH) {
+        float edge = max(smoothstep(0.42, 0.36, up), max(smoothstep(0.10, 0.06, along), smoothstep(0.90, 0.94, along)));
+        return vec4(mix(linear(vec3(34, 62, 128)), linear(vec3(222, 178, 92)), edge), 1.0);
+    }
+    if (vCoat == LACQUER) return vec4(mix(linear(vec3(150, 30, 24)), linear(vec3(226, 176, 78)), max(smoothstep(0.08, 0.04, along), smoothstep(0.92, 0.96, along))), 1.0);
+    return vec4(rope, 1.0);
+}
+#else
+const int FLAG = 5; // and an antler
+uniform float uSummer; // 1 the red coat with its white spots, 0 the grey one of winter
 // rows of white spots, metres on the coat; wide_m: of the sign that asks
 float spot_at(vec3 weave, float wide_m) {
     const float CELL_M = 0.085;
@@ -101,6 +146,7 @@ vec4 coat(vec2 place, vec3 weave, float wide_m) {
     if (vCoat == FLAG) return vec4(mix(white * 1.15, mix(fur, dark, 0.5), smoothstep(0.80, 0.95, up)), 1.0);
     return vec4(mix(linear(vec3(188, 156, 116)), linear(vec3(244, 230, 202)), smoothstep(0.45, 1.0, along)), 1.0);
 }
+#endif
 // Short strokes that lie as hair does, dense ones on the back; none of them spells anything with its neighbours.
 float fur_glyph(vec2 cell, bool is_light) {
     uint seed = hash_at(ivec2(cell) + ivec2(0, vPart * 512), 401u);
@@ -138,6 +184,9 @@ void main() {
     if (uPass == 3) { outColour = vec4(0.0, 0.0, 0.0, 1.0); return; }
     if (uMirror > 0.0 && pond.z <= 0.0 && (vPos.z < water_z() || length(water_at(vPos.xy).yz) > STILL_MPS)) discard; // as in mesh.glsl
     if (is_torn(0.0)) discard;
+#ifdef HORSE
+    if (vCoat == SADDLE_CLOTH && vPlace.x < 0.34) discard; // it hangs down at its sides and does not go round
+#endif
     vec3 normal = normalize(vNormal), to_eye = normalize(seen_from() - vPos);
     vec2 dWx = vec2(dFdx(vWeave.x), dFdx(vWeave.y)), dWy = vec2(dFdy(vWeave.x), dFdy(vWeave.y));
     float level = GAIN * log(USUAL_M / eye.w) / log(FINER), whole = floor(level);

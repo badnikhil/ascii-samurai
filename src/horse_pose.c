@@ -1,0 +1,297 @@
+#include "horse_pose.h"
+
+#include "clock.h"
+#include "physics_constants.h"
+#include "spring.h"
+
+/* parts of the height of the withers, as in horse_pose.h */
+#define LOIN_AHEAD (-0.10f) /* there the croup turns against the back */
+#define LOIN_UP 0.88f
+#define THIGH 0.247f
+#define SHANK 0.272f
+#define HIND_CANNON 0.245f
+#define THIGH_AHEAD_RAD 0.56f /* the thigh slopes forward so much more than the cannon */
+#define FOREARM 0.262f
+#define FORE_CANNON 0.190f
+#define PASTERN 0.125f
+#define PASTERN_RAD 0.52f /* off the upright, standing */
+#define HEAD 0.385f
+#define EAR 0.125f
+#define DOCK 0.10f /* the bone in the tail */
+#define TAIL_NODE 0.155f
+#define LOCK 0.20f
+
+#define SHOULDER_SWINGS 0.42f /* the part of the way of a fore hoof that its elbow goes too */
+#define HIP_SWINGS 0.12f
+#define TUCKS 0.75f /* rad for a withers' height that both hind hooves are ahead */
+#define SINKS 0.030f /* galloping it lies lower */
+#define WALK_NOD_RAD 0.075f
+#define NECK_PER_S 5.0f
+#define EAR_PER_S 13.0f
+#define SHIFT_PER_S 1.6f
+#define SHIFT_ASIDE 0.020f
+#define HAIR_DRAG_PER_M 0.16f
+#define MANE_DRAG_PER_M 0.45f
+#define MANE_SPRING_PER_S2 34.0f
+#define HAIR_DAMPS_PER_S 3.0f
+
+static void put_trunk(HorseGait *gait, const HorseMotion *motion, const HorseGoing *going);
+static void put_head(HorseGait *gait, const HorseBearing *bearing, const HorseGoing *going);
+static void put_leg(HorseGait *gait, const HorseGoing *going, int32_t i);
+static void put_tail(HorseGait *gait, const HorseMotion *motion, const HorseGoing *going);
+static void put_mane(HorseGait *gait, const HorseMotion *motion, const HorseGoing *going);
+
+void horse_pose_put(HorseGait *gait, const HorseMotion *motion, const HorseBearing *bearing,
+                    const HorseGoing *going) {
+    spring_step(&gait->shift.at, &gait->shift.rate, bearing->shifts, SHIFT_PER_S, going->dt_s);
+    spring_step(&gait->tail.at, &gait->tail.rate, bearing->tail_rad, 9, going->dt_s);
+    put_trunk(gait, motion, going);
+    put_head(gait, bearing, going);
+    for (int32_t i = 0; i < HOOF_COUNT; i++) {
+        put_leg(gait, going, i);
+    }
+    put_tail(gait, motion, going);
+    put_mane(gait, motion, going);
+}
+
+Vec3 horse_on_trunk(const HorsePose *pose, Vec3 at) {
+    /* its seat is one place of the trunk, so all others follow from it */
+    const Vec3 off = { at.x - 0.08f, at.y, at.z - 1.0f };
+    return vec3_add(pose->at[HORSE_SEAT],
+                    vec3_scale(body_axes_vector(&pose->trunk, off), HORSE_WITHERS_M));
+}
+
+Vec3 horse_stirrup(const HorsePose *pose, bool is_left) {
+    return horse_on_trunk(pose, (Vec3){ 0.105f, is_left ? 0.225f : -0.225f, 0.530f });
+}
+
+/* how far ahead of its usual place the hind pair is, in withers: gathered under it above 0 */
+static float gathers(const HorseGait *gait, const HorseMotion *motion, const HorseGoing *going) {
+    float sum_m = 0;
+    for (int32_t i = 0; i < HOOF_COUNT; i++) {
+        if (!hoof_is_fore(i)) {
+            sum_m += vec3_dot(vec3_sub(gait->hoof[i].at, motion->pos), going->fwd);
+        }
+    }
+    return 0.5f * sum_m / HORSE_WITHERS_M - HIP_AHEAD;
+}
+
+static void put_trunk(HorseGait *gait, const HorseMotion *motion, const HorseGoing *going) {
+    const float h = HORSE_WITHERS_M;
+    const float slope = (gait->withers_m.at - gait->croup_m.at) / (0.66f * h);
+    const float pitch = atanf(slope) + gait->pitch_rad.at;
+    const Vec3 up = { -going->fwd.x * sinf(pitch), -going->fwd.y * sinf(pitch), cosf(pitch) };
+    HorsePose *pose = &gait->pose;
+    pose->trunk = body_axes(up, motion->heading_rad, gait->lean_rad.at);
+    const BodyAxes level = body_axes((Vec3){ 0, 0, 1 }, motion->heading_rad, gait->lean_rad.at);
+    const float rests = fmaxf(1 - 2 * going->speed_mps, 0) * gait->shift.at;
+    const float mass_m = (MASS_UP - SINKS * gait->gallops) * h + gait->rise_m.at;
+    const Vec3 ground = { motion->pos.x, motion->pos.y,
+                          0.5f * (gait->croup_m.at + gait->withers_m.at) };
+    const Vec3 mass = vec3_add(ground, vec3_add(vec3_scale(level.up, mass_m),
+                                                vec3_scale(going->left, SHIFT_ASIDE * h * rests)));
+    const Vec3 seat = { 0.08f - MASS_AHEAD, 0, 1.0f - MASS_UP };
+    pose->at[HORSE_SEAT] = vec3_add(mass, vec3_scale(body_axes_vector(&pose->trunk, seat), h));
+
+    /* with the hind legs under it its back bends up and the croup goes down */
+    const float tuck = TUCKS * gait->gallops * gathers(gait, motion, going);
+    const float c = cosf(tuck), s = sinf(tuck);
+#define ON_CROUP(a, b, z)                                                                  \
+    horse_on_trunk(pose, (Vec3){ LOIN_AHEAD + ((a) - LOIN_AHEAD) * c - ((z) - LOIN_UP) * s, b, \
+                                 LOIN_UP + ((z) - LOIN_UP) * c + ((a) - LOIN_AHEAD) * s })
+    pose->at[HORSE_DOCK] = ON_CROUP(-0.515f, 0, 0.875f);
+    pose->at[HORSE_CROUP] = ON_CROUP(-0.34f, 0, 0.785f);
+    pose->at[HORSE_BELLY] = horse_on_trunk(pose, (Vec3){ -0.06f, 0, 0.748f + 0.10f * tuck });
+    pose->at[HORSE_GIRTH] = horse_on_trunk(pose, (Vec3){ 0.21f, 0, 0.742f });
+    pose->at[HORSE_CHEST] = horse_on_trunk(pose, (Vec3){ 0.445f, 0, 0.715f });
+    pose->at[HORSE_NECK] = horse_on_trunk(pose, (Vec3){ 0.405f, 0, 0.850f });
+    /* walking and trotting its croup rises over the hind leg that carries */
+    const float over_left = cosf(TAU_F * (gait->phase - 0.5f * gait->duty[0]));
+    const float sways = 0.022f * fminf(going->speed_mps, 1) * (1 - gait->gallops) * over_left;
+    for (int32_t i = 0; i < HOOF_COUNT; i++) {
+        const float side = hoof_side(i);
+        pose->at[horse_leg_joint(i, LEG_ROOT)] =
+            hoof_is_fore(i)
+                ? horse_on_trunk(pose, (Vec3){ ELBOW_AHEAD, side * FORE_APART, ELBOW_UP })
+                : ON_CROUP(HIP_AHEAD, side * HIND_APART, HIP_UP + side * sways);
+    }
+#undef ON_CROUP
+}
+
+static Vec3 pointing(const HorseGoing *going, float aside_rad, float up_rad) {
+    const Vec3 level =
+        vec3_add(vec3_scale(going->fwd, cosf(aside_rad)), vec3_scale(going->left, sinf(aside_rad)));
+    Vec3 out = vec3_scale(level, cosf(up_rad));
+    out.z = sinf(up_rad);
+    return out;
+}
+
+static void put_head(HorseGait *gait, const HorseBearing *bearing, const HorseGoing *going) {
+    const float h = HORSE_WITHERS_M, dt_s = going->dt_s, per_s = NECK_PER_S * bearing->quick;
+    Vec3 *to = gait->pose.at;
+    float neck_rad = bearing->neck_rad, nose_rad = bearing->nose_rad;
+    if (bearing->grazes) { /* as far down as its lips need to touch what is there */
+        nose_rad = -1.25f + bearing->nose_rad;
+        const Vec3 over = vec3_add(to[HORSE_NECK], vec3_scale(going->fwd, 0.30f * h));
+        const float ground_m = horse_ground_m(going->around, (Vec2){ over.x, over.y }, over.z - h);
+        const float down_m = to[HORSE_NECK].z - fmaxf(ground_m, bearing->lips_least_m);
+        const float by_neck = down_m / h - HEAD * sinf(-nose_rad) - 0.035f;
+        neck_rad = -asinf(clampf(by_neck, 0, 0.97f * NECK_LONG) / NECK_LONG);
+    }
+    spring_step(&gait->neck.at, &gait->neck.rate, neck_rad, per_s, dt_s);
+    spring_step(&gait->nose.at, &gait->nose.rate, nose_rad, 1.2f * per_s, dt_s);
+    spring_step(&gait->look.at, &gait->look.rate, bearing->look_rad, per_s, dt_s);
+    /* walking its head goes down as each fore hoof comes down */
+    const float walks = fminf(going->speed_mps, 1) * (gait->duty[1] > 0.5f);
+    const float nods =
+        gait->nod_rad.at - WALK_NOD_RAD * walks * cosf(2 * TAU_F * (gait->phase - 0.30f));
+    const float neck = gait->neck.at + nods, look = gait->look.at, nose_at = gait->nose.at + 0.5f * nods;
+    /* its neck is bent: steep where it leaves the trunk when it is down, flatter towards the poll */
+    const float curl = gait->neck.at > 0 ? 0.16f : -0.10f;
+    const Vec3 lower = pointing(going, 0.30f * look, neck + curl);
+    const Vec3 upper = pointing(going, 0.70f * look, neck - curl);
+    const Vec3 nose = pointing(going, look, nose_at);
+    to[HORSE_THROAT] = vec3_add(to[HORSE_NECK], vec3_scale(lower, 0.5f * NECK_LONG * h));
+    to[HORSE_POLL] = vec3_add(to[HORSE_THROAT], vec3_scale(upper, 0.5f * NECK_LONG * h));
+    to[HORSE_NOSE] = vec3_add(to[HORSE_POLL], vec3_scale(nose, HEAD * h));
+    const Vec3 brow = pointing(going, look, nose_at + PI_F / 2);
+    const Vec3 side = vec3_cross(brow, nose);
+    gait->pose.brow = brow;
+    for (int32_t i = 0; i < 2; i++) {
+        spring_step(&gait->ear[i].at, &gait->ear[i].rate, bearing->ear[i], EAR_PER_S, dt_s);
+        const float out = i == 0 ? 1.0f : -1.0f, turned = gait->ear[i].at;
+        const Vec3 back = vec3_scale(nose, -0.62f + 0.42f * turned);
+        const Vec3 tip = vec3_norm(vec3_add(vec3_scale(side, out * (0.48f - 0.16f * turned)),
+                                            vec3_add(vec3_scale(brow, 0.75f + 0.2f * turned), back)));
+        to[HORSE_EAR_LEFT + i] = vec3_add(to[HORSE_POLL], vec3_scale(tip, EAR * h));
+    }
+}
+
+/* The fore leg bends at the knee, which goes forward. In the hind leg stifle and hock can only bend
+ * together: thigh and cannon keep their angle to each other, so the two are one bone of a triangle
+ * whose other one is the shank. */
+static void put_leg(HorseGait *gait, const HorseGoing *going, int32_t i) {
+    const float h = HORSE_WITHERS_M;
+    const bool fore = hoof_is_fore(i);
+    const HorseHoof *hoof = &gait->hoof[i];
+    Vec3 *to = &gait->pose.at[horse_leg_joint(i, LEG_ROOT)];
+    const float over_m = fmaxf(to[LEG_ROOT].z - hoof->at.z, 0.2f * h);
+    const float ahead_m = vec3_dot(vec3_sub(hoof->at, to[LEG_ROOT]), going->fwd);
+    /* the pastern slopes back up from the hoof, under load the more; it tips over it as the leg goes
+     * back, and in the air it is folded */
+    float since = gait->phase - hoof->comes;
+    since -= floorf(since);
+    const float loaded = hoof->planted && gait->rate_hz > 0
+                             ? sinf(PI_F * fminf(since / gait->duty[fore], 1)) / gait->duty[fore]
+                             : 0;
+    const float fold = hoof->planted ? 0 : sinf(PI_F * sqrtf(hoof->swing));
+    const float tips = PASTERN_RAD + 0.10f * loaded - 1.1f * fmaxf(-ahead_m / over_m, 0) -
+                       (fore ? 2.1f : 1.5f) * fold;
+    Vec3 pastern = vec3_scale(going->fwd, -sinf(tips) * PASTERN * h);
+    pastern.z = cosf(tips) * PASTERN * h;
+    to[LEG_HOOF] = hoof->at;
+    to[LEG_FETLOCK] = vec3_add(hoof->at, pastern);
+    /* shoulder and pelvis swing along: the leg alone would not reach so far */
+    const float along_m = clampf((fore ? SHOULDER_SWINGS : HIP_SWINGS) * ahead_m, -0.2f * h, 0.2f * h);
+    to[LEG_ROOT] = vec3_add(to[LEG_ROOT], vec3_scale(going->fwd, along_m));
+    const float both = sqrtf(THIGH * THIGH + HIND_CANNON * HIND_CANNON +
+                             2 * THIGH * HIND_CANNON * cosf(THIGH_AHEAD_RAD));
+    const LimbLengths bones = fore ? (LimbLengths){ FOREARM * h, FORE_CANNON * h }
+                                   : (LimbLengths){ both * h, SHANK * h };
+    const Vec3 leg = vec3_sub(to[LEG_FETLOCK], to[LEG_ROOT]);
+    const float missing_m = fmaxf(vec3_len(leg) - 0.997f * (bones.upper_m + bones.lower_m), 0);
+    to[LEG_ROOT] = vec3_add(to[LEG_ROOT], vec3_scale(vec3_norm(leg), missing_m));
+    const Vec3 corner = limb_middle_joint(to[LEG_ROOT], to[LEG_FETLOCK], bones, going->fwd);
+    if (fore) {
+        to[LEG_LOWER] = corner;
+        to[LEG_UPPER] = vec3_lerp(to[LEG_ROOT], corner, 0.5f);
+        return;
+    }
+    const float thigh_rad = asinf(HIND_CANNON * sinf(THIGH_AHEAD_RAD) / both);
+    const Vec3 one = vec3_norm(vec3_sub(corner, to[LEG_ROOT]));
+    const Vec3 back = vec3_cross(going->left, one); /* square to it in the plane of the leg */
+    const Vec3 thigh =
+        vec3_add(vec3_scale(one, cosf(thigh_rad)), vec3_scale(back, -sinf(thigh_rad)));
+    to[LEG_UPPER] = vec3_add(to[LEG_ROOT], vec3_scale(thigh, THIGH * h));
+    to[LEG_LOWER] = vec3_add(to[LEG_UPPER], vec3_sub(to[LEG_FETLOCK], corner));
+}
+
+/* The way of a hair's end in this step: its weight or spring, the air it is drawn through, and no
+ * farther from where it is held than it is long. */
+static void hang(HorseGait *gait, int32_t joint, Vec3 held, float long_m, Vec3 pull_mps2) {
+    Vec3 *vel = &gait->hair_mps[joint - HORSE_TAIL], *at = &gait->pose.at[joint];
+    const float dt_s = 1.0f / SIM_HZ;
+    const Vec3 was = gait->prev.at[joint];
+    *vel = vec3_scale(vec3_add(*vel, vec3_scale(pull_mps2, dt_s)), expf(-HAIR_DAMPS_PER_S * dt_s));
+    const Vec3 off = vec3_sub(vec3_add(was, vec3_scale(*vel, dt_s)), held);
+    const float far_m = vec3_len(off);
+    *at = far_m > 4 * long_m ? vec3_add(held, (Vec3){ 0, 0, -long_m }) /* it was put elsewhere */
+                             : vec3_add(held, vec3_scale(off, long_m / fmaxf(far_m, 1e-4f)));
+    *vel = far_m > 4 * long_m ? (Vec3){ 0, 0, 0 } : vec3_scale(vec3_sub(*at, was), SIM_HZ);
+}
+
+static Vec3 air_drag(const HorseMotion *motion, Vec3 vel, float per_m) {
+    const Vec3 through = { motion->wind_mps.x - vel.x, motion->wind_mps.y - vel.y, -vel.z };
+    return vec3_scale(through, per_m * vec3_len(through));
+}
+
+static void put_tail(HorseGait *gait, const HorseMotion *motion, const HorseGoing *going) {
+    const float h = HORSE_WITHERS_M;
+    Vec3 *to = gait->pose.at;
+    const float fast = clampf(going->speed_mps / 8, 0, 1);
+    const Vec3 along = pointing(going, PI_F - gait->tail.at, lerpf(-1.15f, 0.05f, fast));
+    to[HORSE_TAIL] = vec3_add(to[HORSE_DOCK], vec3_scale(along, DOCK * h));
+    for (int32_t i = 1; i < HORSE_TAIL_NODES; i++) {
+        const int32_t joint = HORSE_TAIL + i;
+        Vec3 pull = air_drag(motion, gait->hair_mps[i], HAIR_DRAG_PER_M);
+        pull.z -= GRAVITY_MPS2;
+        hang(gait, joint, to[joint - 1], TAIL_NODE * h, pull);
+        /* not between its legs */
+        const float inside_m = vec3_dot(vec3_sub(to[joint], to[HORSE_DOCK]), going->fwd) + 0.02f * h;
+        to[joint] = vec3_sub(to[joint], vec3_scale(going->fwd, fmaxf(inside_m, 0)));
+    }
+}
+
+Vec3 horse_lock_root(const HorsePose *pose, int32_t lock) {
+    const float h = HORSE_WITHERS_M;
+    const Vec3 *at = pose->at;
+    if (lock == 0) {
+        return vec3_add(at[HORSE_POLL], vec3_scale(pose->brow, 0.045f * h));
+    }
+    const float t = (float)(lock - 1) / (HORSE_LOCKS - 2); /* from the poll down to the withers */
+    const Vec3 line = vec3_norm(vec3_sub(at[HORSE_POLL], at[HORSE_NECK]));
+    const Vec3 crest = vec3_cross(line, pose->trunk.left);
+    const Vec3 middle = t < 0.5f ? vec3_lerp(at[HORSE_POLL], at[HORSE_THROAT], 2 * t)
+                                 : vec3_lerp(at[HORSE_THROAT], at[HORSE_NECK], 2 * t - 1);
+    return vec3_add(middle, vec3_scale(crest, lerpf(0.055f, 0.150f, t) * h));
+}
+
+/* It falls to its right. */
+static void put_mane(HorseGait *gait, const HorseMotion *motion, const HorseGoing *going) {
+    const float h = HORSE_WITHERS_M;
+    Vec3 *to = gait->pose.at;
+    const Vec3 nose = vec3_norm(vec3_sub(to[HORSE_NOSE], to[HORSE_POLL]));
+    for (int32_t i = 0; i < HORSE_LOCKS; i++) {
+        const int32_t joint = HORSE_MANE + i;
+        const Vec3 root = horse_lock_root(&gait->pose, i);
+        const Vec3 falls = i == 0 ? vec3_add(vec3_scale(nose, 0.95f), vec3_scale(gait->pose.brow, 0.22f))
+                                  : (Vec3){ -0.62f * going->left.x, -0.62f * going->left.y, -0.78f };
+        const Vec3 rest = vec3_add(root, vec3_scale(falls, LOCK * h));
+        const Vec3 vel = gait->hair_mps[joint - HORSE_TAIL];
+        const Vec3 pull = vec3_add(vec3_scale(vec3_sub(rest, gait->prev.at[joint]), MANE_SPRING_PER_S2),
+                                   air_drag(motion, vel, MANE_DRAG_PER_M));
+        hang(gait, joint, root, LOCK * h, pull);
+    }
+}
+
+HorsePose horse_pose_at(const HorseGait *gait, float alpha) {
+    HorsePose pose;
+    const HorsePose *a = &gait->prev, *b = &gait->pose;
+    for (int32_t i = 0; i < HORSE_JOINTS; i++) {
+        pose.at[i] = vec3_lerp(a->at[i], b->at[i], alpha);
+    }
+    pose.trunk = body_axes_from(vec3_lerp(a->trunk.left, b->trunk.left, alpha),
+                                vec3_lerp(a->trunk.up, b->trunk.up, alpha));
+    pose.brow = vec3_norm(vec3_lerp(a->brow, b->brow, alpha));
+    return pose;
+}

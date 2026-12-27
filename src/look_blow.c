@@ -61,6 +61,7 @@ void look_blow_collect(LookScene *look, const Blow *blow, const Sim *sim, bool d
     look_storm_add(look, sim);
     look_blow_add_catch(look, sim);
     look_swim_drops(look, sim);
+    look_horse_letters(look, sim);
     for (int32_t i = 0; i < WORLD_DUST_MAX && i < sim->fight_world.dusts; i++) {
         look_blow_add_dust(look, &sim->fight_world.dust[i], (uint32_t)(i + KNOCKS_MAX), alpha);
     }

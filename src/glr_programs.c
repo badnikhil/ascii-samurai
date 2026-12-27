@@ -167,6 +167,8 @@ static const char *const PROGRAMS[PROGRAM_COUNT] = {
     [PROGRAM_FIRE_STEP] = "fire_step",
     [PROGRAM_FIRE] = "fire",
     [PROGRAM_HANGING] = "hanging",
+    [PROGRAM_HORSE] = "deer",
+    [PROGRAM_HORSE_SHADOW] = "deer",
 };
 /* clang-format on */
 
@@ -180,6 +182,8 @@ static const char *const DEFINED[PROGRAM_COUNT] = {
     [PROGRAM_TREE_BODY] = "#define RAGGED\n",
     [PROGRAM_TREE_SHADOW] = "#define DEPTH_ONLY\n",
     [PROGRAM_DEER_SHADOW] = "#define DEPTH_ONLY\n",
+    [PROGRAM_HORSE] = "#define HORSE\n",
+    [PROGRAM_HORSE_SHADOW] = "#define HORSE\n#define DEPTH_ONLY\n",
     [PROGRAM_HER_UNDER_WHOLE] = "#define WHOLE\n",
     [PROGRAM_HER_WHOLE] = "#define WHOLE\n",
     [PROGRAM_HER_THROUGH] = "#define THROUGH\n",
@@ -347,7 +351,8 @@ static GLuint program_from(const char *shared, const char *body, const char *def
 
 void glr_programs_mirror(bool is_on) {
     static const ProgramId MIRRORED[] = { PROGRAM_MESH, PROGRAM_THINGS, PROGRAM_FIREFLIES,
-                                          PROGRAM_FALL_ROCK, PROGRAM_DEER,   PROGRAM_TREE_FAR };
+                                          PROGRAM_FALL_ROCK, PROGRAM_DEER,   PROGRAM_TREE_FAR,
+                                          PROGRAM_HORSE };
     for (size_t i = 0; i < sizeof MIRRORED / sizeof MIRRORED[0]; i++) {
         glr_program_use(MIRRORED[i], PASS_PICTURE);
         glUniform1f(glr_program_place(MIRRORED[i], "uMirror"), is_on);

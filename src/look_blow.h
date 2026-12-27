@@ -36,6 +36,7 @@ typedef struct {        /* as blow.glsl reads it */
 #define BLOW_BOLT 8.0f     /* the same: lightning (look_storm.h) */
 #define BLOW_BOLT_GLOW 9.0f
 #define BLOW_SCAR 10.0f    /* the same: wood that glows, and is pale when it has cooled */
+#define BLOW_PRINT 11.0f   /* the same: pressed into the ground, darker than it */
 #define BLOW_HALO -1.0f    /* no sign: a soft light */
 #define BLOW_BODY -2.0f    /* no sign: the whole cell, dark light behind the letters of an image */
 

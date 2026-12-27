@@ -18,7 +18,10 @@ void main() {
     vLeft = min(1.0, 2.0 * aLook.x);
     vColour = mix(vec3(1.05, 1.40, 1.90), vec3(2.8, 3.4, 4.1), min(aLook.y, 1.0)) * mix(0.6, 1.0, aLook.x);
     if (aLook.y > 1.5) vColour = aLook.y > 2.5 ? vec3(0.95, 0.66, 0.36) : mix(vec3(1.6, 0.45, 0.10), vec3(3.0, 2.2, 1.2), aLook.x); // a splinter; a spark cools
-    if (aLook.y > 9.5) { // where a bolt has torn the bark off
+    if (aLook.y > 10.5) { // the print of a hoof: hardly any light comes into it
+        vColour = vec3(0.045, 0.034, 0.028) * (lit_rgb.rgb + sky.rgb) * world_left();
+        vLeft = aLook.x;
+    } else if (aLook.y > 9.5) { // where a bolt has torn the bark off
         vColour = mix(vec3(0.62, 0.50, 0.34) * (lit_rgb.rgb + sky.rgb), vec3(3.0, 0.85, 0.16), aLook.x) * world_left();
         vLeft = 0.9;
     } else if (aLook.y > 8.5) { // the air round a bolt
