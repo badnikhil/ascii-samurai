@@ -5,6 +5,7 @@
 
 #include "crew.h"
 #include "look_blow.h"
+#include "look_swim.h"
 #include "platform.h"
 #include "scene_panel.h"
 #include "stopwatch.h"
@@ -352,7 +353,8 @@ void app_draw(App *app, float alpha) {
         }
         look_blow_collect(&app->look, &app->scene.blow, &app->scene.sim, s->blow_dim);
         const LeafSight sight = { &app->look.to_screen, app->look.origin, (1 - alpha) * SIM_DT_S,
-                                  lerpf(0.4f, 1, app->look.quality.of[QUALITY_SMALL]) };
+                                  lerpf(0.4f, 1, app->look.quality.of[QUALITY_SMALL]),
+                                  look_swim_in_pond_m(&app->scene.sim, app->look.her) };
         leaves_show(app->scene.leaves, &sight);
     }
     app_draw_hud(app);

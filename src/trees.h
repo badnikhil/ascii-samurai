@@ -17,10 +17,11 @@
 
 /* a new kind goes to the end */
 typedef enum {
-    TREE_PINE,   /* black pine: crooked, its needles in flat storeys */
-    TREE_CEDAR,  /* straight, tall and narrow */
-    TREE_MAPLE,  /* a short trunk that forks, a broad crown in layers */
-    TREE_CHERRY, /* the same, rounder and broader */
+    TREE_PINE,    /* black pine: crooked, its needles in flat storeys */
+    TREE_CEDAR,   /* straight, tall and narrow */
+    TREE_MAPLE,   /* a short trunk that forks, a broad crown in layers */
+    TREE_CHERRY,  /* the same, rounder and broader */
+    TREE_WEEPING, /* a cherry whose twigs hang to the ground */
     TREE_KINDS
 } TreeKind;
 
@@ -32,6 +33,7 @@ typedef struct {
     float crown_base_m; /* how high over the foot the crown begins */
     uint32_t seed;
     int32_t kind; /* TreeKind */
+    Vec2 leans_m; /* how far its crown stands aside of its foot; by itself 0 */
 } Tree;
 
 /* The top of a tree as a weight on a spring, by its first way of swinging. */

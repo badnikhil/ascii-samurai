@@ -178,6 +178,10 @@ void main() {
     float far = length(way), px_m = far / screen.z;
     way /= far;
     seen_from_m = far;
+    if (m.kind == POND && is_canal()) { // PERF: no ray is followed: what stands by it is drawn mirrored already
+        outColour = vec4(0.0, 0.0, m.strong, streaks_at(m.at, 0.0) * m.strong);
+        return;
+    }
     vec2 ring = m.kind == WET ? vec2(0.0) : wave_slope(m.at.xy);
     vec3 ray = reflect(way, normal_of(m, px_m));
     ray.z = max(ray.z, 0.05);
@@ -244,6 +248,24 @@ float moon_in(vec2 off, vec2 slope, float moves, float beat) {
     float glint = road * smoothstep(1.0 - 0.75 * road, 1.15 - 0.75 * road, beat) * 1.5;
     return max(disc(off + slope * (4.0 + 60.0 * moves)) * (1.0 - smoothstep(0.25, 0.8, moves)), glint * smoothstep(0.02, 0.6, moves + 0.22));
 }
+// A canal holds the picture of what stands by it, drawn upside down (draw_mirrored). A wave shows at its place what lies
+// a little beside in that. spot: the middle of a sign
+bool is_canal_at(vec2 uv) {
+    vec2 off = (uv - 0.5) * screen.xy / screen.z;
+    vec3 way = fwd.xyz + right.xyz * off.x + up.xyz * off.y;
+    float to = (water_z() - eye.z) / way.z;
+    return way.z < 0.0 && all(greaterThan(uv, vec2(0.0))) && all(lessThan(uv, vec2(1.0))) && far_at(uv) > to - 0.01 && pond_at(eye.xy + way.xy * to) < 1.0;
+}
+const float BENDS_PX = 0.55; // of what a true mirror would turn aside; by eye, or no tree could be known
+vec3 canal_image(vec3 spot, vec2 across, vec2 ahead, float px_m) {
+    vec4 at = to_screen * vec4(spot, 1.0);
+    vec2 uv = at.xy / at.w * 0.5 + 0.5, bends = normal_of(Mirror(POND, spot, vec2(0.0), 1.0, 1.0), px_m).xy;
+    vec2 by = BENDS_PX * 2.0 * screen.z * vec2(0.3 * dot(bends, across), dot(bends, ahead)) / screen.xy;
+    if (is_canal_at(uv + by)) uv += by;
+    vec3 image = vec3(0.0);
+    for (int i = 0; i < 4; i++) image += 0.25 * picture_at(uv + vec2(float(i & 1) * 4.0 - 2.0, float(i) * 3.0 - 4.5) / screen.xy);
+    return image;
+}
 void main() {
     ivec2 texel = ivec2(vUv * uFoundPx);
     vec4 found = texelFetch(uGlow, texel, 0), round_ = found_at(vUv);
@@ -271,12 +293,15 @@ void main() {
     if (m.kind == RIVER && river_stone(place).x > 0.0) discard;
     // from the middle of the texel on the image runs the other way up: so it is as sharp as the picture
     vec2 middle = (vec2(texel) + 0.5) / uFoundPx, hit = middle + found.xy + (vUv - middle) * vec2(1.0, -1.0), px = 1.0 / screen.xy;
-    bool is_wet = m.kind == WET;
+    bool is_wet = m.kind == WET, in_canal = m.kind == POND && is_canal();
     vec3 image = vec3(0.0);
     if (found.z > 0.0 && is_wet) for (int i = 0; i < 4; i++) image += 0.25 * picture_at(hit + px * vec2(float(i & 1) * 4.0 - 2.0, float(i) * 12.0 - 18.0));
-    else if (found.z > 0.0) image = picture_at(hit);
+    else if (found.z > 0.0 && !in_canal) image = picture_at(hit);
     // The sign belongs to its place on the water and never changes; light runs through the signs.
-    vec2 cell_m = (is_wet ? vec2(0.050, 0.125) : vec2(0.046, 0.086)) * exp2(max(ceil(log2(px_m / 0.0100)), 0.0));
+    vec2 cell_m = is_wet ? vec2(0.050, 0.125) : vec2(0.046, 0.086);
+    // signs of the canal are small close by too: they are the grain of a picture, and large ones look like paving
+    cell_m *= in_canal ? exp2(ceil(log2(max(px_m, 0.0008) / 0.0052))) : exp2(max(ceil(log2(px_m / 0.0100)), 0.0));
+    if (in_canal) cell_m.y *= cell_stretch(m.at);
     vec2 grid = vec2(dot(place, across), dot(place, ahead)) / cell_m;
     if (is_wet) grid.y += 7.0 * chance(hash_u(uint(int(floor(grid.x)) + 65536)), 0u); // no rows: they made a mat of it
     vec2 cell = floor(grid), at = grid - cell;
@@ -292,6 +317,7 @@ void main() {
     }
     float ink = sign_ink(one_of((own & 4u) == 0u ? FOUR(3, 24, 40, 56) : FOUR(56, 5, 46, 11), own >> 5), at, cell_m.x / px_m); // # 8 H X X % N +
     vec3 seen = image * found.z * mix(0.55, 1.45, ink);
+    if (in_canal) seen = canal_image(m.at + vec3(across * aside.x + ahead * aside.y, 0.0), across, ahead, px_m) * mix(0.18, 1.9, ink);
     seen += WARM * round_.w * (0.12 + 1.5 * ink) * smoothstep(0.35, 0.75, swell(place * 1.7, screen.w) + 0.5 * (chance(own, 16u) - 0.5)) * world_left(true); // the swell breaks it
     // Her eyes are a pixel or two from afar: the way found for nine pixels at once misses them, so it is worked out where they mirror.
     for (int i = 0; i < 2; i++) {
@@ -302,7 +328,7 @@ void main() {
     }
     vec3 spot = m.at + vec3(across * aside.x + ahead * aside.y, 0.0);
     vec2 ring = wave_slope(spot.xy);
-    float steep = length(ring), hides = 0.65 * found.z;
+    float steep = length(ring), hides = in_canal ? 1.0 : 0.65 * found.z;
     // Light comes over the water from the far left: one side of a wave shows it, the other is dark. Each cell has one light: most of
     // it is in the sign, so a ring is a run of them.
     vec2 lit_from = 0.86 * ahead - 0.50 * across;
@@ -310,7 +336,7 @@ void main() {
     float line = front * sign_ink(one_of(FOUR(94, 29, 13, 94), own >> 9), at, cell_m.x / px_m); // ~ = - ~, as all water
     if (max(front, line) > 0.0) {
         vec3 from = normalize(spot - eye.xyz) * vec3(1.0, 1.0, -1.0);
-        seen += sky_in_water(sky_shown(from, ring), vec3(0.62, 1.12, 0.98), vec3(0.35, mix(0.030, 0.060, direct.w), 1.0)) * (0.12 * front + 3.6 * line) * world_left();
+        seen += sky_in_water(sky_shown(from, ring), vec3(0.62, 1.12, 0.98), vec3(0.35, mix(0.030, 0.060, direct.w), 1.0)) * ((in_canal ? 0.35 : 0.12) * front + (in_canal ? 6.0 : 3.6) * line) * world_left();
     }
     hides = max(hides, 0.60 * strong * smoothstep(least, least + 0.13, -dot(wave_slope(m.at.xy), lit_from)));
     if (moon > 0.0) {

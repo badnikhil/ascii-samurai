@@ -8,6 +8,8 @@
 #include "fnv.h"
 #include "noise.h"
 
+#define ON_BRIDGE_M 0.2f /* so high over a pond she does not stand in it */
+
 #define UNITS_PER_M (1000.0f * PUDDLES_UNITS_PER_MM)
 #define HOURS_PER_DAY 24.0
 #define FULL_SUN_LUX 1e5f
@@ -425,13 +427,19 @@ static void level_pairs(Cells a, Cells b, int32_t count, int32_t stride) {
     }
 }
 
-void puddles_tread(Puddles *p, const HeroGait *gait, Rain *rain) {
+void puddles_tread(Puddles *p, const HeroGait *gait, const KoiPond *pond, Rain *rain) {
     for (int32_t side = 0; side < SIDE_COUNT; side++) {
         const Foot *foot = &gait->foot[side];
         const bool lands = foot->planted && !p->foot_was_down[side];
         p->foot_was_down[side] = foot->planted;
-        if (lands && gait->vigour > 0 &&
-            puddles_depth_mm(p, (Vec2){ foot->sole.x, foot->sole.y }) >= PUDDLES_DEEP_MM) {
+        if (!lands || gait->vigour <= 0) {
+            continue;
+        }
+        const Vec2 at = { foot->sole.x, foot->sole.y };
+        if (pond->half_m.x > 0 && koi_shore(pond, at) < 1 &&
+            foot->sole.z < pond->surface_m + ON_BRIDGE_M) {
+            rain_splash(rain, (Vec3){ at.x, at.y, pond->surface_m });
+        } else if (puddles_depth_mm(p, at) >= PUDDLES_DEEP_MM) {
             rain_splash(rain, foot->sole);
         }
     }

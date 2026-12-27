@@ -5,6 +5,7 @@
 #include <stdint.h>
 
 #include "grass.h"
+#include "look_trees.h"
 #include "puddles.h"
 
 struct LookScene;
@@ -18,4 +19,6 @@ typedef struct {            /* the water on one awake cell, as the shader reads 
  * fresh water beside her, or of the ground where she is. ponytail: on a slope the puddles far from
  * her show things out of place; a second plane when somebody sees it. */
 void look_wet_collect(struct LookScene *look, const Puddles *puddles, const Grass *grass);
+/* a pond so long that one looks along it: what stands by it is drawn mirrored; else none */
+Canal look_canal(const struct LookScene *look);
 #endif

@@ -486,6 +486,7 @@ static void collect_trees(LookScene *look, const LookFrom *from) {
                                          .alpha = from->alpha,
                                          .time_s = look->time_s,
                                          .far_quality = look->quality.of[QUALITY_FAR],
+                                         .canal = look_canal(look),
                                          .day_of_year = sim->clock.day_of_year,
                                      });
     look_reeds_collect(&look->reeds,

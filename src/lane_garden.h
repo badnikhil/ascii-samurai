@@ -23,4 +23,5 @@ typedef struct { /* a field stone at the pond, low enough to step on */
 } ShoreStone;
 int32_t lane_shore(ShoreStone stones[LANE_SHORE_MAX]); /* how many there are */
 void lane_garden_build(LookSet *set);
+void garden_stone_lantern(LookSet *set, Vec3 foot); /* its lamp is the last of the set */
 #endif

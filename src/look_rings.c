@@ -8,6 +8,7 @@
 
 #define LEG_M 0.13f
 #define LEG_PUSH 0.30f  /* in one step, for each m/s it goes through the water */
+#define STEP_PUSH 5.0f    /* as she sets it down: a ring that is seen across the canal */
 #define RAIN_LEAST_MM_SEEN 1.5f /* a smaller drop leaves no ring that is seen */
 #define RAIN_PUSH 0.20f /* for the square of its mm */
 #define KOI_PUSH 1.0f
@@ -140,8 +141,10 @@ static void drop_rain(LookRings *rings, const Rain *rain) {
         if (one->diameter_mm > RAIN_LEAST_MM_SEEN &&
             (one->surface == RAIN_ON_WATER || one->surface == RAIN_BY_FOOT ||
              one->surface == RAIN_ON_GROUND)) {
-            look_rings_drop(rings, (Vec2){ one->at.x, one->at.y }, 0.07f,
-                            RAIN_PUSH * fminf(one->diameter_mm * one->diameter_mm, 5));
+            const bool is_foot = one->surface == RAIN_BY_FOOT;
+            look_rings_drop(rings, (Vec2){ one->at.x, one->at.y }, is_foot ? 0.16f : 0.07f,
+                            is_foot ? STEP_PUSH
+                                    : RAIN_PUSH * fminf(one->diameter_mm * one->diameter_mm, 5));
         }
     }
 }

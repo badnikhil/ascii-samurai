@@ -12,6 +12,7 @@
 #include "glr_sky_shade.h"
 #include "glr_textures.h"
 #include "hero_mesh.h"
+#include "leaves.h"
 #include "look_grain.h"
 #include "look_scene.h"
 #include "look_squares.h"
@@ -29,6 +30,8 @@
     SHARED(LAMPS_SHINING) SHARED(LAMPS_WITH_SHADOW) SHARED(LAMP_REACH_M)                           \
     SHARED(FACE_SQUARE_M) SHARED(PLEAT_STEEP) SHARED(FORMS_MAX)                                    \
     SHARED(LOOK_DEEP_M) SHARED(LOOK_FAST_MPS) SHARED(GRAIN_TEXELS) SHARED(LOOK_YARDS_CART_M)       \
+    SHARED(TREE_BLOOM_CASTS_FROM) SHARED(LEAF_HALF) SHARED(LEAF_FREE) SHARED(LEAF_STIRRED)         \
+    SHARED(LEAF_AFLOAT) SHARED(LEAF_TO_LENS)                                                       \
     SHARED(STREWN_TEXELS) SHARED(STREWN_CELLS) SHARED(COMBED_LAYER) SHARED(LOOK_WATER_MM)          \
     SHARED(KOI_ROCKS) SHARED(LAND_PLAIN) SHARED(LAND_BANK) SHARED(LAND_WILD)                    \
     SHARED(LAND_CRACKED) SHARED(LAND_OPEN) SHARED(LOOK_SQUARE_M) SHARED(QUALITY_BLUR) SHARED(QUALITY_TRACED)         \
@@ -343,7 +346,7 @@ static GLuint program_from(const char *shared, const char *body, const char *def
 
 void glr_programs_mirror(bool is_on) {
     static const ProgramId MIRRORED[] = { PROGRAM_MESH, PROGRAM_THINGS, PROGRAM_FIREFLIES,
-                                          PROGRAM_FALL_ROCK, PROGRAM_DEER };
+                                          PROGRAM_FALL_ROCK, PROGRAM_DEER,   PROGRAM_TREE_FAR };
     for (size_t i = 0; i < sizeof MIRRORED / sizeof MIRRORED[0]; i++) {
         glr_program_use(MIRRORED[i], PASS_PICTURE);
         glUniform1f(glr_program_place(MIRRORED[i], "uMirror"), is_on);

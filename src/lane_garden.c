@@ -76,7 +76,6 @@ static bool onto_mound(const Mound *mound, Vec3 to_eye, Vec3 *at);
 static Vec3 mound_normal(const Mound *mound, Vec3 at);
 static void add_sign_of_mound(LookSet *set, const Mound *mound, const SetWeave *weave, Vec3 at,
                               Vec3 normal, uint32_t seed);
-static void add_stone_lantern(LookSet *set);
 static void add_fence(LookSet *set, Vec4 line);
 static void add_gate(LookSet *set);
 static void add_gate_roof(LookSet *set, float x, float from, float to);
@@ -110,7 +109,7 @@ void lane_garden_build(LookSet *set) {
     for (int32_t i = 0; i < LANE_FENCES; i++) {
         add_fence(set, LANE_FENCE_LINES[i]);
     }
-    add_stone_lantern(set);
+    garden_stone_lantern(set, LANE_LANTERN_M);
     add_gate(set);
     for (int32_t i = 0; i < CLUMPS; i++) {
         add_flowers(set, &FLOWERS[i]);
@@ -267,7 +266,7 @@ static void add_sign_of_mound(LookSet *set, const Mound *mound, const SetWeave *
 }
 
 /* foot, shaft, plate, a box with a window to each side, a wide roof, a bud on it */
-static void add_stone_lantern(LookSet *set) {
+void garden_stone_lantern(LookSet *set, Vec3 foot) {
     static const Vec2 ROOF[] = { { 0.02f, 1.78f }, { 0.07f, 1.70f }, { 0.04f, 1.61f },
                                  { 0.12f, 1.55f }, { 0.25f, 1.42f }, { 0.42f, 1.32f },
                                  { 0.42f, 1.25f }, { 0.17f, 1.24f } };
@@ -277,18 +276,18 @@ static void add_stone_lantern(LookSet *set) {
                                   { 0.36f, 0.14f }, { 0.38f, 0.0f } };
     static const SetWeave CAP = { "%8&", SET_STONE, { 0.062f, 0.085f }, 1.0f, 0.15f };
     static const SetWeave SHINE = { "#@#8", SET_LANTERN, { 0.055f, 0.085f }, 0.75f, 0.1f };
-    set_turned(set, LANE_LANTERN_M, ROOF, 8, 6, &CAP);
+    set_turned(set, foot, ROOF, 8, 6, &CAP);
     const LampMark mark = look_lamps_mark(set);
-    set_turned(set, LANE_LANTERN_M, BOX, 2, 6, &SHINE);
-    set_turned(set, LANE_LANTERN_M, SHAFT, 8, 6, &GREY);
+    set_turned(set, foot, BOX, 2, 6, &SHINE);
+    set_turned(set, foot, SHAFT, 8, 6, &GREY);
     for (int32_t i = 0; i < 6; i++) { /* the stone between the windows */
         const float turn = TAU_F * (float)i / 6;
-        const Vec2 at = { LANE_LANTERN_M.x + 0.185f * cosf(turn),
-                          LANE_LANTERN_M.y + 0.185f * sinf(turn) };
+        const Vec2 at = { foot.x + 0.185f * cosf(turn),
+                          foot.y + 0.185f * sinf(turn) };
         set_box(set, (Vec3){ at.x - 0.03f, at.y - 0.03f, 0.90f },
                 (Vec3){ at.x + 0.03f, at.y + 0.03f, 1.25f }, &GREY, &GREY);
     }
-    set_lamp(set, vec3_add(LANE_LANTERN_M, (Vec3){ 0, 0, 1.12f }), 1.80f);
+    set_lamp(set, vec3_add(foot, (Vec3){ 0, 0, 1.12f }), 1.80f);
     look_lamps_is_flame(set);
     look_lamps_own(set, mark, 0);
 }

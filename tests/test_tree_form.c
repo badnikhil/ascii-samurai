@@ -94,8 +94,10 @@ TEST_F(Pattern, every_cloud_has_its_signs_and_a_far_one_fewer) {
     for (int32_t i = 0; i < SIGN_PATTERNS; i++) {
         const int32_t near = fixture->signs.foliage[i][SIGNS_NEAR].count;
         const int32_t far = fixture->signs.foliage[i][SIGNS_FAR].count;
-        CHECK(near > 60);
-        CHECK(far > 20 && far < 0.65f * (float)near);
+        if (i % SIGN_SIZES > 0) { /* the smallest is for flowers, and nobody else wears it */
+            CHECK(near > 60);
+            CHECK(far > 20 && far < 0.65f * (float)near);
+        }
         for (int32_t range = 0; range < SIGN_RANGES; range++) {
             CHECK(fixture->signs.foliage[i][range].count > 0);
             in_range[range] += fixture->signs.foliage[i][range].count;
@@ -118,7 +120,7 @@ TEST_F(Pattern, no_sign_stands_on_another) {
     const CloudShape shape = TREE_CLOUD_SHAPE[TREE_CHERRY];
     const float up = hypotf(shape.deep * 0.717f, shape.high * 0.697f);
     int32_t touch = 0, seen = 0;
-    for (int32_t p = FOLIAGE_CHERRY * SIGN_SIDES * SIGN_SIZES; p < SIGN_PATTERNS; p++) {
+    for (int32_t p = FOLIAGE_CHERRY * SIGN_SIDES * SIGN_SIZES; p < (FOLIAGE_CHERRY + 1) * SIGN_SIDES * SIGN_SIZES; p++) {
         const SignRun run = fixture->signs.foliage[p][SIGNS_NEAR];
         const TreeSign *signs = &fixture->signs.signs[run.first];
         const float half_m = SIGN_CLOUD_M[p % SIGN_SIZES];
@@ -139,11 +141,12 @@ TEST_F(Pattern, no_sign_stands_on_another) {
 }
 
 TEST(cloud_wears_the_pattern_nearest_to_its_size) {
-    CHECK_INT(tree_signs_pattern(FOLIAGE_PINE, 0, 0.1f), 3);
-    CHECK_INT(tree_signs_pattern(FOLIAGE_PINE, 0, 0.95f), 4);
-    CHECK_INT(tree_signs_pattern(FOLIAGE_PINE, 0, 9), 5);
-    CHECK_INT(tree_signs_pattern(FOLIAGE_PINE, -1, 0.1f), 0);
-    CHECK_INT(tree_signs_pattern(FOLIAGE_CEDAR, 1, 9), 17);
+    CHECK_INT(tree_signs_pattern(FOLIAGE_PINE, 0, 0.1f), 5);
+    CHECK_INT(tree_signs_pattern(FOLIAGE_PINE, 0, 0.95f), 6);
+    CHECK_INT(tree_signs_pattern(FOLIAGE_PINE, 0, 9), 7);
+    CHECK_INT(tree_signs_pattern(FOLIAGE_PINE, -1, 0.1f), 1);
+    CHECK_INT(tree_signs_pattern(FOLIAGE_CEDAR, 1, 9), 23);
+    CHECK_INT(tree_signs_pattern(FOLIAGE_BLOSSOM, -1, 0.1f), 60);
 }
 
 static bool pattern_setup(Pattern *fixture) {

@@ -13,21 +13,25 @@ out vec2 vAt;
 flat out vec3 vColour;
 flat out float vGlyph;
 flat out vec3 vUnder;
+flat out float vSeam; // from this much ink on there is dark round a sign: flowers lie closer than leaves
 flat out float vOver; // 1 over the dark body, 0 where it stands out over its rim
 const float LETTER = 0.055; // from column to column of the bark, metres
 // Needles are stiff and tremble a little; leaves turn on their stalks and are carried to and fro.
-const float TURNS[4] = float[](0.10, 0.16, 0.42, 0.36), CARRIED_M[4] = float[](0.006, 0.012, 0.022, 0.020);
-const float MOST_NIGHT = 0.70, MOST_DAY = 0.42; // the luminance that no needle passes, or it outshines her
+const float TURNS[7] = float[](0.10, 0.16, 0.42, 0.36, 0.36, 0.30, 0.30), CARRIED_M[7] = float[](0.006, 0.012, 0.022, 0.020, 0.030, 0.014, 0.030);
+const int BLOSSOM = 5; // FOLIAGE_BLOSSOM: from here on flowers
+const float MOST_BLOSSOM = 0.80, MOST_NIGHT = 0.70, MOST_DAY = 0.42; // the luminance that no needle passes, or it outshines her
 
 void main() {
     const vec2 CORNER[4] = vec2[](vec2(-1, -1), vec2(1, -1), vec2(1, 1), vec2(-1, 1));
     vec2 corner = CORNER[gl_VertexID % 4];
     gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
-    vAt = vec2(0.0); vColour = vec3(0.0); vUnder = vec3(0.0); vGlyph = 0.0; vOver = 1.0;
+    vAt = vec2(0.0); vColour = vec3(0.0); vUnder = vec3(0.0); vGlyph = 0.0; vOver = 1.0; vSeam = 0.04;
     float any = unit(aSeed), turn = aSign.x, tall = aSign.y, glyph = aSign.w;
     float size = smoothstep(0.0, 0.25, aOwn.x * 1.25 - unit(hash_u(aSeed ^ 11u)));
     if (size <= 0.0) return;
     vec3 pos, normal, colour;
+    bool is_blossom = uWood < 0.5 && int(aOwn.z) >= BLOSSOM;
+    if (is_blossom) vSeam = 0.14;
     float shade = 1.0; // after the limit, or the limit takes the roundness out of a cloud
     if (uWood > 0.5) {
         vec3 way = aTo.xyz - aAt.xyz;
@@ -65,7 +69,12 @@ void main() {
         colour = mix(aColour.rgb * vec3(0.18, 0.38, 0.40), aColour.rgb, any * any) * aSign.z * mix(0.45, 1.25, aColour.w);
         // the sunny side of the crown, its shaded one, and the hollows under and between the limbs
         shade = sky_on(ball.z) * crown_light(aTo.w, aColour.w);
-        if (int(aOwn.z) >= 2 && aTo.w > 0.45 && unit(hash_u(aSeed ^ 77u)) > 0.91) { colour *= vec3(1.5, 1.25, 0.5); shade *= 1.6; } // single leaves with the light in them
+        if (is_blossom) { // white and pink petals, here and there the deep pink of a bud or a heart
+            vec3 petal = mix(aColour.rgb * vec3(1.0, 0.72, 0.84), vec3(1.0, 0.83, 0.89), any);
+            if (unit(hash_u(aSeed ^ 91u)) > 0.90) petal = vec3(0.92, 0.26, 0.44);
+            colour = petal * aSign.z * mix(0.85, 1.35, aColour.w);
+            shade = max(mix(0.62, 1.0, shade), 1.5 * sun_behind(pos)); // thin petals: the sun behind them comes through
+        } else if (int(aOwn.z) >= 2 && aTo.w > 0.45 && unit(hash_u(aSeed ^ 77u)) > 0.91) { colour *= vec3(1.5, 1.25, 0.5); shade *= 1.6; } // single leaves with the light in them
         tall *= mix(0.66, 1.0, unit(hash_u(aSeed ^ 31u)));
         vOver = 1.0 - smoothstep(0.58, 0.76, length(aOn.xy) + length(aOn.zw) / aAt.w);
         int kind = int(aOwn.z);
@@ -74,15 +83,18 @@ void main() {
         turn += TURNS[kind] * blows * (sin(beat) + 0.5 * sin(1.7 * beat));
         pos += (right.xyz * sin(0.8 * beat) + up.xyz * 0.6 * sin(beat + 1.0)) * CARRIED_M[kind] * blows;
     }
-    vec3 seen = colour * stage_there(pos, normal, aColour.w) * 2.6 * mix(1.0, 0.62, lit_rgb.w);
-    vColour = seen * min(1.0, mix(MOST_NIGHT, MOST_DAY, lit_rgb.w) / max(luminance(seen), 1e-4)) * shade;
-    if (uWood < 0.5) vColour += through_leaf(aColour.rgb, pos, shade * (int(aOwn.z) >= 2 ? 0.30 : 0.20) * aColour.w * mix(0.15, 1.0, smoothstep(0.3, 0.95, length(aOn.xy))) * (0.5 + any), lamp_light(pos, normalize(pos - eye.xyz)));
+    bool gives = gl_VertexID % 4 > 1; // PERF: only the last corner of each of the two triangles gives its colour
+    vec3 stage = !gives ? vec3(0.0) : is_blossom ? bloom_there(pos, normal, aColour.w) : stage_there(pos, normal, aColour.w);
+    vec3 seen = colour * stage * 2.6 * mix(1.0, 0.62, lit_rgb.w);
+    vColour = seen * min(1.0, mix(MOST_NIGHT, is_blossom ? MOST_BLOSSOM : MOST_DAY, lit_rgb.w) / max(luminance(seen), 1e-4)) * shade;
+    if (gives && uWood < 0.5 && !is_blossom) vColour += through_leaf(aColour.rgb, pos, shade * (int(aOwn.z) >= 2 ? 0.30 : 0.20) * aColour.w * mix(0.15, 1.0, smoothstep(0.3, 0.95, length(aOn.xy))) * (0.5 + any), lamp_light(pos, normalize(pos - eye.xyz)));
+    if (is_blossom && gives) vColour += colour * glows_through(pos, smoothstep(0.4, 1.0, length(aOn.xy)));
     if (has_snow() && uWood < 0.5 && unit(hash_u(aSeed ^ 57u)) < smoothstep(0.15, 0.65, normal.z) * smoothstep(0.0, 0.03, snow_lies.y)) // it lies on the crowns
         vColour = snow_light(stage_there(pos, normal, aColour.w), 1.0, normal) * mix(0.55, 1.05, any) * mix(0.6, 1.0, shade);
     // What stands far on this side of her is dark: it frames the picture and does not cover it.
     float from_eye = length(eye.xyz - aAt.xyz) / eye.w;
-    vColour *= mix(0.16, 1.0, smoothstep(0.50, 0.85, from_eye));
-    vUnder = aColour.rgb * 0.012 + vec3(0.0009, 0.0010, 0.0018);
+    vColour *= mix(is_blossom ? 0.75 : 0.16, 1.0, smoothstep(0.50, 0.85, from_eye));
+    vUnder = is_blossom ? vColour * 0.10 : aColour.rgb * 0.012 + vec3(0.0009, 0.0010, 0.0018);
     vGlyph = glyph;
     vAt = corner * vec2(0.5, -0.5) + 0.5;
     vec2 flat_ = corner * vec2(0.25, 0.5) * tall * size;
@@ -96,11 +108,12 @@ in vec2 vAt;
 flat in vec3 vColour;
 flat in float vGlyph;
 flat in vec3 vUnder;
+flat in float vSeam;
 flat in float vOver;
 out vec4 outColour;
 void main() {
     float ink = ink_at(vGlyph, vAt);
-    float dark = smoothstep(0.04, 0.22, texture(uGlyphs, vec3(vAt, vGlyph), 1.5).r); // the dark keeps each one apart
+    float dark = smoothstep(vSeam, vSeam + 0.20, texture(uGlyphs, vec3(vAt, vGlyph), 1.5).r); // the dark keeps each one apart
     float cover = max(ink, dark * vOver);
     if (cover < 0.1) discard;
     outColour = vec4(mix(vUnder, vColour, ink / cover) * world_left(), cover);

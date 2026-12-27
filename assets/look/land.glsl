@@ -42,9 +42,10 @@ vec3 ground_albedo(vec2 xy, float height, vec3 normal, vec2 aside, out float gra
 }
 
 void main() {
-    if (vUnder > 0.0 && flood.y > 0.0) { // seen through a puddle of the ring above, where the water belongs
+    if (vUnder > 0.0 && (flood.y > 0.0 || pond.z > 0.0)) { // seen through a hole of the ring above, where the water belongs
         vec3 up_ = eye.xyz - vPos;
-        if (puddle_at(vPos.xy + up_.xy * (vUnder / up_.z)) > 0.0) discard;
+        vec2 over = vPos.xy + up_.xy * (vUnder / up_.z);
+        if (pond_at(over) < 1.0 || puddle_at(over) > 0.0) discard;
     }
     vec2 water = rain_on(vPos.xy), along = vPos.xy + mod(origin.xy, 1024.0);
     float puddle = water.y, px_m = length(vPos - eye.xyz) / screen.z;

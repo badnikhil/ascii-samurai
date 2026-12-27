@@ -8,8 +8,8 @@
 
 #include "trees.h"
 
-#define TREE_CLOUDS_MAX 152
-#define TREE_WOOD_MAX 80
+#define TREE_CLOUDS_MAX 660
+#define TREE_WOOD_MAX 500
 
 typedef struct { /* a flat cushion */
     Vec3 middle;
@@ -17,7 +17,10 @@ typedef struct { /* a flat cushion */
     float half_m; /* half its breadth */
     float light;  /* 0..1: low and inner ones get less of it */
     uint32_t seed;
-    bool on_rim; /* of a larger one: far off that stands for both */
+    uint32_t bough; /* those of one bough swing together, */
+    float heavy_m;  /* as slowly as a cloud of this half breadth */
+    float hangs_m;  /* on a string so far under its twig: that swings by itself */
+    bool on_rim;    /* of a larger one: far off that stands for both */
 } TreeCloud;
 
 typedef struct { /* a straight piece, from its thick end to its thin one */
@@ -40,6 +43,10 @@ typedef struct {
     float deep, high;
 } CloudShape;
 extern const CloudShape TREE_CLOUD_SHAPE[TREE_KINDS];
+/* how much of the swing of its bough a cloud has, by TreeCloud.out */
+static inline float tree_swing_at(Vec3 out) {
+    return fminf(1.5f * vec3_len(out), 1);
+}
 
 void tree_form(const Tree *tree, TreeForm *out);
 /* how far a place in a tree goes with its top, 0 at the foot .. 1: it bends like a rod */

@@ -199,18 +199,18 @@ void on_her() {
 }
 // her step in a puddle: drops jump out of it
 void foot() {
-    const int JUMP = 10;
+    const int JUMP = 28;
     vec4 at = uFeet[gl_InstanceID];
     int nth = gl_VertexID / 4;
     lottery = hash_u(uint(nth) * 101u + uint(gl_InstanceID));
     vec3 pos = at.xyz;
     vec4 light = water_light(pos);
-    float turn = (float(nth) + draw()) * 6.2831853 / float(JUMP), up_mps = mix(1.0, 1.9, draw());
+    float turn = (float(nth) + draw()) * 6.2831853 / float(JUMP), up_mps = mix(1.4, 3.0, draw());
     float high = up_mps * at.w - 0.5 * GRAVITY * at.w * at.w;
     if (nth >= JUMP || high < 0.0) return;
-    pos += vec3(vec2(cos(turn), sin(turn)) * mix(0.5, 1.1, draw()) * at.w, high);
+    pos += vec3(vec2(cos(turn), sin(turn)) * (0.24 + mix(0.5, 1.9, draw()) * at.w), high);
     vColour = vec4(light.rgb * 1.2, min(light.a * 1.8, 1.0));
-    put_letter((nth & 1) == 0 ? QUOTE : DOT, pos, 10.0, 1.0, 0.0, 0.10);
+    put_letter((nth & 3) == 0 ? STAR : QUOTE, pos, 24.0, 1.0, 0.0, 0.25);
 }
 void main() {
     gl_Position = vec4(2.0, 2.0, 2.0, 1.0);

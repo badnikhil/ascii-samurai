@@ -14,6 +14,7 @@ out vec3 vLight;
 out float vFacing;    // the eye: 1 in the middle of the disc that the ball is in the picture, 0 on its rim
 flat out vec3 vColour;
 flat out float vOwn, vPxPerM;
+flat out float vFilled; // 1: flowers, whose signs are closer and brighter
 flat out uint vFour;  // the signs that close it
 const int COLS = 16, ROWS = 8, SIDES = 8;
 const float INSIDE = 0.74; // of the cloud: the bright signs stand out over its edge
@@ -24,7 +25,8 @@ void main() {
     vec3 pos, normal;
     vOwn = aOwn.y;
     vColour = aColour.rgb;
-    vFour = kind == 0 ? FOUR(15, 92, 60, 86) : kind == 1 ? FOUR(86, 57, 92, 62) : kind == 2 ? FOUR(10, 88, 86, 10) : FOUR(5, 6, 88, 24); // / | \\ v, v Y | ^, * x v *, % & x 8
+    vFilled = uWood < 0.5 && kind >= 5 ? 1.0 : 0.0; // FOLIAGE_BLOSSOM
+    vFour = kind == 0 ? FOUR(15, 92, 60, 86) : kind == 1 ? FOUR(86, 57, 92, 62) : kind == 2 ? FOUR(10, 88, 86, 10) : kind < 5 ? FOUR(5, 6, 88, 24) : FOUR(10, 6, 24, 10); // / | \\ v, v Y | ^, * x v *, % & x 8, * & 8 *
     if (uWood > 0.5) {
         vec3 way = aTo.xyz - aAt.xyz;
         vec3 x = normalize(cross(way, vec3(0.31, 0.95, 0.02))), y = normalize(cross(way, x));
@@ -45,14 +47,16 @@ void main() {
         float lump = mix(LUMPS.x, LUMPS.y, unit(hash_at(ivec2(int(corner.x) % COLS / 2, int(corner.y) / 2), uint(aOwn.y * 8191.0))));
         vec3 ahead = normalize(vec3(fwd.xy, 0.0)), flat_ = vec3(vOn.x, vOn.y / aTo.x, vOn.z / aTo.y);
         normal = normalize(right.xyz * flat_.x + ahead * flat_.y + vec3(0.0, 0.0, flat_.z));
-        pos = aAt.xyz + (right.xyz * vOn.x + ahead * vOn.y * aTo.x + vec3(0.0, 0.0, vOn.z * aTo.y)) * aAt.w * INSIDE * lump;
+        pos = aAt.xyz + (right.xyz * vOn.x + ahead * vOn.y * aTo.x + vec3(0.0, 0.0, vOn.z * aTo.y)) * aAt.w * (INSIDE - 0.12 * vFilled) * lump;
     }
     vPlane = vec2(dot(pos - aAt.xyz, right.xyz), dot(pos - aAt.xyz, up.xyz));
     vLight = vec3(0.0);
     vFacing = uWood > 0.5 ? 1.0 : dot(vOn, normalize(vec3(0.0, -length(fwd.xy) / aTo.x, -fwd.z / aTo.y)));
-    gl_Position = (uPass == 0 ? to_screen : to_shadow[max(uPass, 1) - 1]) * vec4(pos, 1.0);
+    gl_Position = uPass == 0 ? to_screen * vec4(mirrored(pos), 1.0) : to_shadow[uPass - 1] * vec4(pos, 1.0);
     vPxPerM = screen.z / max(length(eye.xyz - aAt.xyz), 0.5);
-    if (uPass == 0) vLight = stage_there(pos, normal, aColour.w) * mix(0.55, 1.1, aColour.w) * (uWood > 0.5 ? 1.0 : sky_on(vOn.z) * crown_light(aTo.w, aColour.w)) * mix(0.16, 1.0, smoothstep(0.50, 0.85, length(eye.xyz - aAt.xyz) / eye.w)); // as in tree_signs.glsl
+    vec3 stage = uPass > 0 ? vec3(0.0) : vFilled > 0.0 ? bloom_there(pos, normal, aColour.w) : stage_there(pos, normal, aColour.w);
+    if (uPass == 0 && vFilled > 0.0) stage += 0.6 * glows_through(pos, 0.5);
+    if (uPass == 0) vLight = stage * mix(0.55, 1.1, aColour.w) * (uWood > 0.5 ? 1.0 : mix(sky_on(vOn.z) * crown_light(aTo.w, aColour.w), 1.0, 0.5 * vFilled)) * mix(vFilled > 0.0 ? 0.75 : 0.16, 1.0, smoothstep(0.50, 0.85, length(eye.xyz - aAt.xyz) / eye.w)); // as in tree_signs.glsl
 }
 #else
 in vec3 vOn;
@@ -61,6 +65,7 @@ in vec3 vLight;
 in float vFacing;
 flat in vec3 vColour;
 flat in float vOwn, vPxPerM;
+flat in float vFilled;
 flat in uint vFour;
 uniform int uPass;
 uniform float uWood;
@@ -68,31 +73,38 @@ uniform float uWood;
 void main() {
     if (uWood < 0.5) { // light falls through: holes
         ivec3 cell = ivec3(floor(vOn * 6.5 + vOwn * 40.0));
-        if (unit(hash_at(cell.xy, uint(cell.z + 64))) < 0.36) discard;
+        float open = vFilled > 0.0 ? mix(1.0, 0.36, smoothstep(TREE_BLOOM_CASTS_FROM, 2.0 * TREE_BLOOM_CASTS_FROM, to_light.z)) : 0.36; // a low sun comes through thin petals
+        if (unit(hash_at(cell.xy, uint(cell.z + 64))) < open) discard;
     }
 }
 #else
 out vec4 outColour;
-const float CELL_M[2] = float[](0.088, 0.070), TURN[2] = float[](0.42, -0.55);
+const float LEAST_CELL_PX = 9.0; // a smaller sign is a blot
+const float CELL_M[3] = float[](0.088, 0.070, 0.062), TURN[3] = float[](0.42, -0.55, 0.12);
 
 void main() {
+    if (uMirror > 0.0) { // plain: the water lays signs over it (rays.glsl)
+        outColour = vec4(vColour * vLight * (uWood > 0.5 ? 0.20 : 0.85) * world_left(), 1.0);
+        return;
+    }
     vec3 dark = vec3(0.0009, 0.0010, 0.0018); // as deep water: nothing is blacker
-    vec3 seen = dark + vColour * vLight * (uWood > 0.5 ? 0.05 : 0.010);
-    float whole = 1.0;
-    for (int net = 0; net < 2 && uWood < 0.5; net++) {
-        float c = cos(TURN[net]), s = sin(TURN[net]), cell_m = CELL_M[net];
+    vec3 seen = dark + vColour * vLight * (uWood > 0.5 ? 0.018 : 0.010);
+    float whole = 1.0, coarser = vFilled == 0.0 ? 1.0 : exp2(max(ceil(log2(LEAST_CELL_PX / (CELL_M[2] * vPxPerM))), 0.0));
+    for (int net = 0; net < (vFilled > 0.0 ? 3 : 2) && uWood < 0.5; net++) {
+        float c = cos(TURN[net]), s = sin(TURN[net]), cell_m = CELL_M[net] * coarser;
         vec2 at = mat2(c, s, -s, c) * vPlane / cell_m + vOwn * 50.0, cell = floor(at);
         uint own = hash_at(ivec2(cell), uint(net) + uint(vOwn * 8191.0));
         vec2 off = at - cell - 0.5 - 0.22 * (vec2(chance(own, 0u), chance(own, 8u)) - 0.5);
-        float turn = 1.1 * (chance(own, 16u) - 0.5) - TURN[net], big = mix(0.80, 1.15, chance(own, 24u));
+        float turn = 1.1 * (chance(own, 16u) - 0.5) - TURN[net], big = mix(0.80, 1.15, chance(own, 24u)) * (1.0 + 0.30 * vFilled);
         off = mat2(cos(turn), sin(turn), -sin(turn), cos(turn)) * off / big;
         vec2 in_ = vec2(off.x * 2.0 + 0.5, 0.5 - off.y);
         float inside = step(abs(off.x), 0.25) * step(abs(off.y), 0.5);
         float lod = log2(48.0 / (cell_m * big * vPxPerM)) - 0.5;
         float ink = smoothstep(0.08, 0.42, textureLod(uGlyphs, vec3(in_, one_of(vFour, own >> 5u)), max(lod, 0.0)).r) * inside;
         float tone = net == 0 ? mix(0.03, 0.10, chance(own, 10u)) : mix(0.05, 0.20, chance(own, 12u));
+        if (vFilled > 0.0) tone = mix(0.45, 1.40, chance(own, 12u)) * (net == 0 ? 0.7 : 1.0);
 #ifdef RAGGED // towards its rim the ball is only leaves, with nothing between them
-        if (net == 1 && vFacing < mix(0.28, 0.85, chance(own, 3u))) { whole = ink; tone = 0.45; }
+        if (net == (vFilled > 0.0 ? 2 : 1) && vFacing < mix(0.28, 0.85, chance(own, 3u))) { whole = ink; tone = max(tone, 0.45); }
 #endif
         seen = mix(seen, dark + vColour * vLight * tone, ink);
     }

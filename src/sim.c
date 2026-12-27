@@ -253,7 +253,7 @@ void sim_step(Sim *sim, const Input *in) {
                  &(PuddlesAround){ &sim->atmosphere, &sim->sky, &sim->terrain, &sim->colliders,
                                    &sim->grass, &sim->rain, &sim->clock, &sim->biomes });
     if (sim->hero_entity != SIM_NO_HERO) {
-        puddles_tread(&sim->puddles, &sim->gait, &sim->rain);
+        puddles_tread(&sim->puddles, &sim->gait, &sim->koi.pond, &sim->rain);
     }
     sim_koi_step(sim);
     sim_knocker_step(sim);
