@@ -9,6 +9,6 @@ struct LookScene;
 
 /* after village_look_collect; alpha: between the last two steps */
 void look_wood_collect(VillageLook *look, const Wood *wood, float alpha);
-/* where a piece has come down on the ground */
-void look_wood_add_dust(struct LookScene *look, const Wood *wood, float alpha);
+/* letters, with those of look_blow: the cut as it grows, and what a landing throws up */
+void look_wood_add_blow(struct LookScene *look, const Wood *wood, float alpha);
 #endif

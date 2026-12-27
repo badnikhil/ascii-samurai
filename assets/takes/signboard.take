@@ -5,7 +5,7 @@ picture 1080 1350
 seed 7
 time 172 14.5
 wind 1.5 0.5
-lens 52
+lens 55
 lead 4
 length 3.1
 
@@ -13,7 +13,7 @@ start 9.0 21.7
 pace 1.35
 stop 9.92 23.30 30
 
-eye 0  11.95 20.9 1.4  10.62 23.9 0.95
+eye 0  11.95 20.9 1.4  10.78 23.9 0.95
 
 key -3.5 attack 0.1 0.1 -0.99
 key -0.05 attack 0.1 0.5 0.865

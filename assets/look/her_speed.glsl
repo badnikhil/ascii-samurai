@@ -29,7 +29,8 @@ in vec4 vNow, vBefore;
 flat in int vStuff;
 out vec2 outWay; // pixels
 void main() {
-    bool is_face = vStuff == FACE || vStuff == EYE; // it is always to be read
-    outWay = is_face || vBefore.w <= 0.0 ? vec2(0.0) : (vNow.xy / vNow.w - vBefore.xy / vBefore.w) * 0.5 * screen.xy;
+    // always to be read: her face, and in a cut her sword and the hands on it. The arc of letters is the streak of the blade
+    bool is_sharp = vStuff == FACE || vStuff == EYE || vStuff == BLADE || vStuff == GUARD || vStuff == HILT || is_skin(vStuff);
+    outWay = is_sharp || vBefore.w <= 0.0 ? vec2(0.0) : (vNow.xy / vNow.w - vBefore.xy / vBefore.w) * 0.5 * screen.xy;
 }
 #endif

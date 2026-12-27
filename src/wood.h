@@ -65,7 +65,8 @@ typedef struct {
 } WoodPiece;
 
 typedef enum {
-    WOOD_CUT,
+    WOOD_BITE, /* the blade goes on through it, a step of it */
+    WOOD_CUT,  /* it is through */
     WOOD_THUD, /* on the ground */
     WOOD_KNOCK /* on wood */
 } WoodKnockKind;
@@ -73,18 +74,22 @@ typedef enum {
 typedef struct { /* for the sound and the dust */
     WoodKnockKind kind;
     Vec3 at_m, to_m; /* in the world; THUD: it lies on the ground from here to there */
-    float hard;      /* CUT: joules; else the momentum that what it hit took, kg m/s */
+    float hard;      /* BITE, CUT: joules; else the momentum that what it hit took, kg m/s */
     int32_t steps;   /* since then */
 } WoodKnock;
 
 typedef struct { /* one blow on its way through one thing */
-    int32_t piece;             /* of Wood.pieces */
-    Vec3 at[WOOD_BLOW_PLACES]; /* in the world: where the blade came out of it */
+    int32_t piece;               /* of Wood.pieces */
+    Vec3 at[WOOD_BLOW_PLACES];   /* in the world: where the blade came out of it */
+    Vec3 line[WOOD_BLOW_PLACES]; /* from Wood.origin: the same on the long middle of the thing */
+    Vec3 across;                 /* unit, level: from there to its front or back */
     int32_t count;
     Vec3 normals; /* the sum of the ways square to the blade and its way */
     Vec3 blade_mps;
     float energy_j; /* 0: there is no blow */
     int32_t steps;  /* since it was last in it */
+    bool is_over;
+    bool stays; /* the line is still on it: a part of the thing stands fast */
 } WoodBlow;
 
 typedef struct {

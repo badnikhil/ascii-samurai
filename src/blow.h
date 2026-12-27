@@ -29,6 +29,7 @@ typedef struct { /* where the blade met a thing: a piece of a loop round it, or 
     Vec3 normal;
     Vec3 hit, away; /* what flies off begins there and goes about that way */
     bool is_wood;
+    bool is_board; /* of wood.h, which shows its cut itself: only splinters fly */
     bool flies; /* a loose stone: it is gone at once, and only sparks stay behind */
     uint32_t seed;
 } BlowMark;
@@ -38,6 +39,7 @@ typedef struct {
     BlowMark marks[BLOW_MARKS];
     int32_t mark_count, next_mark;
     int32_t breath_steps; /* since a hard blow landed, counted from 1; 0: that is over */
+    bool dims;            /* boards that are cut do not darken the world */
     bool severed;         /* something was cut in two by it: one is to see it part */
 } Blow;
 
