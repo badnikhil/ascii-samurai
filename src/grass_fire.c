@@ -56,6 +56,7 @@
 #define GRASS_KJ_PER_KG 18000
 #define GRASS_KG_PER_M3 0.5f /* half a kilogram on each square metre of tall grass */
 #define OIL_S 0.8f
+#define OIL_RISES_S 0.3f
 #define OIL_FLAME_M 1.0f
 /* The heat of flames goes with how much of the view they fill; the last as measured on her: */
 #define FELT_WITHIN_M 6.0f
@@ -398,7 +399,7 @@ static void burn(GrassFire *fire, const GrassFireAround *around, GroundCell at) 
     cell->flames = high * fminf(cell->burns_s / FLARES_UP_S, 1) * smoothf(1, DIES_FROM, share) *
                    dry * dry;
     cell->oil = fmaxf(cell->oil - TICK_S / OIL_S, 0);
-    cell->flames = fmaxf(cell->flames, sqrtf(cell->oil));
+    cell->flames = fmaxf(cell->flames, fminf(cell->burns_s / OIL_RISES_S, 1) * sqrtf(cell->oil));
     const bool is_drowned = fire->soaked > 0 && cell->burns_s > FLARES_UP_S &&
                             dry * dry < OUT_BELOW;
     if (share >= 1 || is_drowned) {
