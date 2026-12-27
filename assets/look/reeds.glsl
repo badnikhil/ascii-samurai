@@ -29,11 +29,11 @@ void main() {
     vec2 off = foot.xy - her.xy; // she parts them
     aside += off / max(length(off), 0.05) * 0.55 * smoothstep(0.95, 0.15, length(off)) * her.w * step(abs(foot.z - her.z), 1.5);
     float s = part < STALK ? (float(part) + 0.5) / float(STALK) : part < STALK + 2 * LEAVES ? 0.25 + 0.15 * float((part - STALK) / 2) : 1.0;
-    float tall = high / float(STALK) * 1.25;
+    float tall = high / float(STALK) * 0.95; // a little apart, or the stalk is one smooth line
     vec3 pos = foot + vec3(aside * s * s, high * s * (1.0 - 0.35 * dot(aside, aside) / (high * high) * s));
     vec3 along = normalize(vec3(2.0 * s * aside, high));
     vec2 way = vec2(dot(along, right.xyz), dot(along, up.xyz));
-    float glyph = any < 0.8 ? 92.0 : 1.0, lean = atan(way.x, max(way.y, 0.05)); // | !
+    float glyph = one_of(FOUR(92, 1, 92, 92), sign_ >> 20u), lean = atan(way.x, max(way.y, 0.05)); // | !
     vec3 green = mix(vec3(0.24, 0.52, 0.17), vec3(0.46, 0.66, 0.24), s), straw = mix(vec3(0.50, 0.36, 0.18), vec3(0.86, 0.66, 0.36), s);
     vec3 colour = mix(green, straw, clamp(uSeason.x * 1.4 - 0.4 * chance(own, 13u), 0.0, 1.0)) * mix(0.6, 1.2, any) * mix(0.30, 1.15, chance(own, 7u) * chance(own, 7u));
     if (part >= STALK + 2 * LEAVES) { // the plume nods to where the wind goes

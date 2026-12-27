@@ -69,7 +69,7 @@ void main() {
     grid.y += unit(hash_at(ivec2(int(floor(grid.x)), 0), 78u)); // each column at its own height, or the garden is a ruled page
     vec2 cell = floor(grid), at = grid - cell;
     uint seed = hash_at(ivec2(cell), 77u);
-    float snow_mark = ink_at(one_of(FOUR(14, 94, 7, 13), seed), vec2(at.x, 1.0 - at.y)); // . ~ ' -
+    float snow_mark = ink_at(one_of((seed & 4u) == 0u ? FOUR(11, 94, 26, 13) : FOUR(88, 94, 10, 11), seed), vec2(at.x, 1.0 - at.y)); // + ~ : - and x ~ * +
     if (vSnow > 0.0 && snow_white(vSnow, along) > 0.99) { // PERF: closed: all that is dear is under it
         if (pond_at(vPos.xy) < 1.0) discard;
         float open_sky;
