@@ -12,7 +12,7 @@
 #define MEAN_S 0.06f
 #define SPREAD_S 0.50f
 #define SPIKE 1.5f         /* budgets: a single picture counts for no more */
-#define SAVES_PER_S 30.0f  /* groups, for each budget that the work is over */
+#define SAVES_PER_S 100.0f /* groups, for each budget that the work is over */
 #define SAVES_MOST 8.0f    /* groups a second: one fades in an eighth of a second */
 #define SAVES_LEAST 0.5f   /* and when it is hardly over: slow pictures would go on for seconds */
 #define SPENDS_PER_S 0.25f /* so slowly that nobody sees it */
@@ -20,6 +20,7 @@
 #define CALM_MOST_S 24.0f  /* twice as long each time that it was too much: nothing may flicker */
 #define SPENT_WELL 0.5f    /* groups that came back and could stay */
 #define STARTS_S 0.5f
+#define GROUP_SAVES_MS 1.0f /* about */
 #define LONGEST_S 0.1f /* a halt of the program is no reason for a leap */
 
 /* what goes down first: the soft half of QUALITY_BLUR (quality_first_half), then its other half */
@@ -50,6 +51,14 @@ void quality_hold(Quality *q, float level) {
 static void set_all(Quality *q, float level) {
     for (int i = 0; i < QUALITY_GROUPS; i++) {
         q->of[i] = level;
+    }
+}
+
+void quality_expect(Quality *q, float more_ms, float budget_ms) {
+    const float over_ms = q->work_ms + more_ms - BUSY * budget_ms;
+    if (over_ms > 0) {
+        q->saved = fminf(q->saved + over_ms / GROUP_SAVES_MS, QUALITY_GROUPS);
+        share_out(q);
     }
 }
 
