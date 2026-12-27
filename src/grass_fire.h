@@ -69,7 +69,7 @@ typedef struct { /* borrowed */
     Grass *grass;
     float rain_mm_h;
     bool has_snow;
-    bool wood_burns; /* so the rain still has something to put out: GrassFire.soaked */
+    bool things_burn; /* wood or banners: so the rain still has something to put out: GrassFire.soaked */
 } GrassFireAround;
 
 MUST_CHECK bool grass_fire_init(GrassFire *fire, const GroundGrid *grid);

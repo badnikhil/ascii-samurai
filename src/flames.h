@@ -1,15 +1,18 @@
 /* flames: all that burns loose, the grass (grass_fire.h) and wooden things (wood_burn.h), asked as
- * one: how near it is, how hot, and whether it touches a thing. For whoever keeps out of its way
+ * one: how near it is, how hot, and whether it touches a thing. Burning banners (banner_fire.h) are
+ * only near: they are too high to heat anybody. For whoever keeps out of its way
  * and for whatever may catch fire. */
 #ifndef FLAMES_H
 #define FLAMES_H
 #include "grass_fire.h"
 
+struct BannerFires;
 struct Wood;
 
 typedef struct { /* borrowed */
     const GrassFire *grass;
     const struct Wood *wood;
+    const struct BannerFires *banners;
     Vec2 wind_mps;
 } Flames;
 

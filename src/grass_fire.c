@@ -140,7 +140,7 @@ void grass_fire_step(GrassFire *fire, const GrassFireAround *around) {
         return;
     }
     follow_ground(fire, around->grass->grid);
-    if (!lick_beside_fires(fire, around) && !fire->is_alive && !around->wood_burns) {
+    if (!lick_beside_fires(fire, around) && !fire->is_alive && !around->things_burn) {
         return;
     }
     soak(fire, around->rain_mm_h);
@@ -155,7 +155,7 @@ void grass_fire_step(GrassFire *fire, const GrassFireAround *around) {
     }
     int32_t burning = 0;
     float flames = 0;
-    bool is_alive = around->wood_burns;
+    bool is_alive = around->things_burn;
     Vec2 sum_m = { 0, 0 };
     for (int32_t iy = rect.iy0; iy < rect.iy1; iy++) {
         for (int32_t ix = rect.ix0; ix < rect.ix1; ix++) {

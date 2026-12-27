@@ -2,6 +2,7 @@
 
 #include <math.h>
 
+#include "banner_fire.h"
 #include "wood_burn.h"
 
 #define TOUCHES_M 0.4f       /* from the middle of a flame, */
@@ -18,7 +19,7 @@
 static float beside_m(Vec3 foot, float long_m, Vec2 wind_mps, Vec3 at);
 
 bool flames_any(const Flames *flames) {
-    return flames->grass->burning > 0 || flames->wood->burning > 0;
+    return flames->grass->burning > 0 || flames->wood->burning > 0 || flames->banners->burning > 0;
 }
 
 /* on wood: where the middle of a flame is over the ground */
@@ -40,6 +41,13 @@ Vec2 flames_way_off(const Flames *flames, Vec2 at_m, float reach_m) {
                 nearest_m = vec2_len(way);
                 off = way;
             }
+        }
+    }
+    for (int32_t i = 0; i < flames->banners->burning; i++) {
+        const Vec2 way = vec2_sub(at_m, flames->banners->at_m[i]);
+        if (vec2_len(way) < nearest_m) {
+            nearest_m = vec2_len(way);
+            off = way;
         }
     }
     return off;
