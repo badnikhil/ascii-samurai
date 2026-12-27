@@ -1,6 +1,7 @@
 /* look_hanging: the cloth that hangs near her (hanging.h) in the 3D picture. It knows where
  * something hangs, in the set of a scene and in a village; moves the few that are near, a step for
- * each step of the sim; and makes a mesh of them, on which hanging.glsl writes the letters. */
+ * each step of the sim; and has a mesh made of them (look_hanging_mesh.h), on which hanging.glsl
+ * writes the letters. */
 #ifndef LOOK_HANGING_H
 #define LOOK_HANGING_H
 #include <stdbool.h>
@@ -27,7 +28,8 @@ typedef enum { /* what a part is made of: the same numbers as in hanging.glsl */
                HUNG_CANE,
                HUNG_STRAW,
                HUNG_WOOD,
-               HUNG_SAIL
+               HUNG_SAIL,
+               HUNG_DROP /* of water, on its way down from a hem */
 } HungStuff;
 
 typedef struct { /* as the shader reads it */

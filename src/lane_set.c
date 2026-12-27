@@ -14,10 +14,9 @@ const Vec4 LANE_STONES[LANE_FLAGS] = {
 };
 const Vec3 LANE_PINE_M = { 4.7f, 0.3f, 0 }, LANE_LANTERN_M = { 2.55f, 0.15f, 0 };
 
-/* before the open door, at the edge of the veranda, under the lantern */
+/* before the open door, behind the posts of the veranda; its middle slit is where she goes in */
 static const Hanging LANE_CURTAIN = { .kind = HANGING_CURTAIN,
-                                      .at = { -2.65f, LANE_HOUSE_SOUTH_M - LANE_DECK_M + 0.08f,
-                                              2.24f },
+                                      .at = { -2.0f, LANE_POST_Y_M + 0.15f, 2.24f },
                                       .half_m = 1.02f,
                                       .floor_m = LANE_FLOOR_M,
                                       .open = 0.45f,

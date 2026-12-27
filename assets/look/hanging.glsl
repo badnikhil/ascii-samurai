@@ -1,6 +1,6 @@
 // Cloth that hangs: door curtains, banners, washing, the papers of a shrine; and what holds it. A letter belongs to
 // its place on the cloth and bends with it. look_hanging.c makes the mesh.
-const int INDIGO = 0, MADDER = 1, WASHED = 2, TOWEL = 3, FOLDED = 4, ROD = 5, ROPE = 6, POLE = 7, SAIL = 8; // as HungStuff
+const int INDIGO = 0, MADDER = 1, WASHED = 2, TOWEL = 3, FOLDED = 4, ROD = 5, ROPE = 6, POLE = 7, SAIL = 8, DROP = 9; // as HungStuff
 #ifdef VERTEX
 layout(location = 0) in vec3 aPos;
 layout(location = 1) in vec3 aNormal;
@@ -79,9 +79,15 @@ float left_white(vec2 place, vec2 edge) {
 }
 
 void main() {
-    if (uPass != 0) { outColour = vec4(1.0); return; }
+    if (uPass != 0) { if (vStuff == DROP) discard; outColour = vec4(1.0); return; }
     vec2 dx_m = dFdx(vPlace), dy_m = dFdy(vPlace);
     vec3 way = eye.xyz - vPos, normal = normalize(vNormal);
+    if (vStuff == DROP) { // one sign, and nothing round it
+        float drop = glyph_ink(1.0, vPlace / vSize, dx_m / vSize, dy_m / vSize, 0.35);
+        if (drop < 0.3) discard;
+        outColour = vec4(vec3(0.75, 0.85, 1.0) * (stage_of(vPos, normal) + 0.6 * lit_rgb.rgb) * world_left(), 1.0);
+        return;
+    }
     if (dot(normal, way) < 0.0) normal = -normal;
     float size = exp2(clamp(0.5 * ceil(2.0 * log2(min(eye.w, vFar) * screen.y / screen.z / 9.0)), -1.5, 5.0));
     bool is_cloth_ = vStuff <= FOLDED || vStuff == SAIL;

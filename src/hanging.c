@@ -60,7 +60,7 @@
     (STUFF_BIT(STUFF_HAIR) | STUFF_BIT(STUFF_SKIN) | STUFF_BIT(STUFF_SHIRT) |      \
      STUFF_BIT(STUFF_SLEEVE) | STUFF_BIT(STUFF_LEGGINGS) | STUFF_BIT(STUFF_SASH) | \
      STUFF_BIT(STUFF_SHEATH))
-#define STICK_M 0.05f /* thicker than it is: it is not to slip between two nodes */
+#define STICK_M 0.03f /* thicker than it is: it is not to slip between two nodes */
 #define HAT_TOP_M 0.03f
 
 typedef struct { /* one piece of cloth as it is cut */
@@ -197,7 +197,7 @@ void hanging_add_part(HungCloth *hung, const HungPart *part, int32_t along) {
     const bool is_side = hanging_lies_on_side(hung), is_top = part->from[0] <= 0;
     const ClothPiece piece = { .cols = is_side ? along : cut->cols,
                                .rows = is_side ? cut->rows : along,
-                               .held_rows = is_side || is_top ? 1 : 0,
+                               .held_rows = is_top ? 1 : 0, /* what is cut off falls */
                                .fold = cut->fold,
                                .bend = cut->bend,
                                .drag_per_m = DRAG_PER_M(cut->kg_per_m2),
@@ -395,7 +395,8 @@ static Vec2 pull_of(const HungCloth *hung) {
     const float press = 0.5f * AIR_DENSITY_KGM3;
     Vec3 sum = { 0, 0, 0 };
     float area_m2 = 0;
-    for (int32_t i = 0; i < cloth->node_count; i++) {
+    const int32_t held_nodes = cloth->pieces[0].cols * cloth->pieces[0].rows; /* the rest fell */
+    for (int32_t i = 0; i < held_nodes; i++) {
         const Vec3 wind = vec3_sub(cloth->air_mps[i], cloth->vel_mps[i]);
         const float square = vec3_dot(wind, cloth->facing[i]);
         const float own_m2 =

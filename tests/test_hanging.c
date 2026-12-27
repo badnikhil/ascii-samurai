@@ -141,7 +141,7 @@ TEST(she_walks_through_a_curtain_and_it_falls_back) {
     REQUIRE(scene_init(scene, &config));
     wind_set_mean(&scene->sim.wind, (Vec2){ 0, 0 });
     Hanging what = CURTAIN;
-    what.at = (Vec3){ 61.55f, 66.08f, 2.24f };
+    what.at = (Vec3){ 62.0f, 66.25f, 2.24f }; /* LANE_CURTAIN */
     HangingAir air = { .wind = &scene->sim.wind, .body = &scene->sim.gait.body };
     HungCloth *hung = malloc(sizeof *hung);
     REQUIRE(hung);
