@@ -40,6 +40,8 @@ static const struct { float from_s, takes_s; } SWINGS[SKIM_CHANNELS] = {
     [SKIM_TO_STONE] = { 0, 0.05f },       [SKIM_PALM] = { 0, 0.20f },
 };
 /* clang-format on */
+#define SWINGS_AFTER_S 0.10f /* the table's throw is the shorter one: it sets out so much later */
+#define SWINGS_RELEASE_S (SKIM_RELEASE_S - SWINGS_AFTER_S)
 /* At the release the arm is low and stretched, whatever it does before and after. */
 #define LOW_RAISED (-43 * DEG)
 /* the recorded one, which was a throw at ease: hers is about twice as fast */
@@ -71,6 +73,8 @@ static Vec3 arm_way(const Skeleton *body, Vec3 way, float lower);
 static Vec3 palm_of(const Skeleton *body, Vec3 fingers, float up_rad);
 
 void skim_pose_step(SkimPose *pose, Posture to, float since_s, float wound, float dt_s) {
+    step_recorded(pose, to, since_s, wound, dt_s);
+    since_s -= to == POSTURE_THROWN ? SWINGS_AFTER_S : 0;
     for (int32_t i = 0; i < SKIM_CHANNELS; i++) {
         Glide *channel = &pose->channel[i];
         float goal = POSTURE[to][i];
@@ -89,12 +93,11 @@ void skim_pose_step(SkimPose *pose, Posture to, float since_s, float wound, floa
             go_on(channel, channel->at + 0.5f * channel->vel * in_s, in_s, dt_s);
             continue;
         }
-        if (to == POSTURE_THROWN && since_s < SKIM_RELEASE_S) {
+        if (to == POSTURE_THROWN && since_s < SWINGS_RELEASE_S) {
             goal = i == SKIM_REACH ? ARM_MOST_M : i == SKIM_RAISED ? LOW_RAISED : goal;
         }
         go_on(channel, goal, left_s(to, i, since_s), dt_s);
     }
-    step_recorded(pose, to, since_s, wound, dt_s);
 }
 
 static void step_recorded(SkimPose *pose, Posture to, float since_s, float wound, float dt_s) {
@@ -117,7 +120,7 @@ static float left_s(Posture to, int32_t channel, float since_s) {
     case POSTURE_BENT: return SKIM_BEND_S - since_s;
     case POSTURE_THROWN:
         if (channel == SKIM_REACH || channel == SKIM_RAISED) {
-            return (since_s < SKIM_RELEASE_S ? SKIM_RELEASE_S : SKIM_FLING_S) - since_s;
+            return (since_s < SWINGS_RELEASE_S ? SWINGS_RELEASE_S : SKIM_FLING_S) - since_s;
         }
         return SWINGS[channel].from_s + SWINGS[channel].takes_s - since_s;
     default: return SKIM_RECOVER_S - since_s;
