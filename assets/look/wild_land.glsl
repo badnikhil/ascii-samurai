@@ -293,7 +293,7 @@ vec3 water_over(vec4 water, vec2 top, vec4 stone, float not_shaded, vec3 bed, fl
     vec3 dark = vec3(0.0010, 0.0105, 0.0125) * mix(0.6, 1.5, direct.w) + 0.12 * heaven;
     vec3 colour = (dark * 2.2 + heaven) * (0.45 + 0.9 * smoothstep(0.42, 0.55, drawn));
     dark *= nets(top, deep);
-    float clear = exp(-mix(5.5, 2.6, to_light.w * direct.w) * deep); // the sun lights the bed
+    float clear = exp(-mix(5.5, 1.8, to_light.w * direct.w) * deep); // the sun lights the bed
     vec3 of_sea = vec3(0.022, 0.110, 0.130) * light;
     dark = mix(dark, of_sea * 0.16, met);
     colour = mix(colour, of_sea * (0.40 + 0.9 * smoothstep(0.42, 0.55, drawn)), met);
@@ -302,7 +302,7 @@ vec3 water_over(vec4 water, vec2 top, vec4 stone, float not_shaded, vec3 bed, fl
     colour = mix(colour, vec3(0.62, 0.70, 0.74) * light, foam);
     float coarse = coarse_at(px_m);
     vec2 mark = signs_on(place, px_m, vec2(0.082, 0.062) * coarse, way, 0.30, 0.92, 32u, FOUR(94, 29, 13, 94));
-    vec3 body = mix(dark, bed * mix(0.30, 0.80, to_light.w * direct.w), clear) + colour * 0.16 * max(bright, foam);
+    vec3 body = mix(dark, bed * mix(0.30, 1.90, to_light.w * direct.w), clear) + colour * 0.16 * max(bright, foam);
     float share = sun_share(normalize(way_in), 0.035), spark = sun_spark(share, mark.y, smoothstep(0.40, 0.60, drawn)) * mark.x;
     return mix(body, colour * (0.70 + 0.6 * mark.y), mark.x) + sun_on_water() * share * (0.04 + 0.08 * mark.x + 1.3 * spark);
 }

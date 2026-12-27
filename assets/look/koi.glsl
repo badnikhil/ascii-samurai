@@ -1,4 +1,5 @@
-// koi, seen from above through the water: a dark body with whole letters on it that follow its outline. A fish is (s, t): s 0 at the nose .. 1 where the tail
+// koi, seen from above through the water: a dark body with whole letters on it that follow its outline.
+// A fish is (s, t): s 0 at the nose .. 1 where the tail
 // fin begins, t -1 at its right side .. 1 at its left. A wave runs from nose to tail and a turn bends it.
 #ifdef VERTEX
 uniform vec4 uKoi[27];  // three of each: LookKoi
@@ -92,7 +93,7 @@ void main() {
     int nth = gl_VertexID / 6;
     vAt = corner;
     vGlyph = 0.0; vColour = vec4(0.0);
-if (uWhat == 1) { draw_drop(corner); vAt = vec2(corner.x, -corner.y) * 0.5 + 0.5; return; }
+    if (uWhat == 1) { draw_drop(corner); vAt = vec2(corner.x, -corner.y) * 0.5 + 0.5; return; }
     if (uWhat == 2) { draw_dip(corner); return; }
     vec4 at = uKoi[gl_InstanceID * 3], shape = uKoi[gl_InstanceID * 3 + 1];
     float long_ = shape.x, under = -at.z;

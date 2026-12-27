@@ -30,14 +30,15 @@ void main() { gl_Position = vec4(vec2((gl_VertexID & 1) * 4 - 1, (gl_VertexID & 
 uniform vec2 uCorner;   // of the box, texels of the world
 uniform vec2 uCornerWas; // a step ago
 uniform vec2 uCornerAt; // the same from the origin
+uniform float uCarried; // over 0: no step of the waves, the current of a river carries them along for so many seconds
 uniform vec4 uRocks[KOI_ROCKS]; // that stand in the pond of a garden: from the origin, radius
 out vec4 outColour;
 const float RUNS = 0.13;     // (0.9 m/s x a step / a texel) squared: ripples of some 30 cm
 const float KEPT = 0.996;   // of the speed of a wave in a step
 const float SMOOTHS = 0.012; // short waves die sooner
 const float LEVELS = 0.9995; // the wind may push the water up nowhere for long
-const float WIND = 0.00005;  // what a wind of 1 m/s pushes in a step
-const float DAMS = 0.003;    // so steep a current of 1 m/s stands against a stone
+const float WIND = 0.000035; // what a wind of 1 m/s pushes in a step
+const float DAMS = 0.002;    // so steep a current of 1 m/s stands against a stone
 bool is_water(vec2 xy) {
     if (pond.z > 0.0) {
         for (int i = 0; i < KOI_ROCKS; i++) if (distance(xy, uRocks[i].xy) < uRocks[i].z) return false;
@@ -81,17 +82,24 @@ void main() {
         return;
     }
     vec2 runs = counts.w == 0 ? water_at(xy).yz : vec2(0.0);
-    if (dot(runs, runs) > 0.0004) is.xy = brought_to(texel, -runs / (120.0 * RINGS_TEXEL_M));
+    if (uCarried > 0.0) {
+        outColour.xy = dot(runs, runs) > 0.0004 ? brought_to(texel, -runs * uCarried / RINGS_TEXEL_M) : is.xy;
+        return;
+    }
     // the bank throws a wave back: beyond it the water stands as high as before it
     vec2 round_ = vec2(0.0);
     for (int i = 0; i < 4; i++) {
         vec3 beside = field_at(texel + beside_of(i));
         round_ += beside.z > 0.0 ? beside.xy - is.xy : vec2(DAMS * dot(runs, vec2(beside_of(i))), 0.0);
     }
-    // the wind presses here and there; what presses goes as fast as the waves, so they grow under it
-    vec2 blown = to_world(xy) - normalize(wind.zw + 0.001) * 0.9 * screen.w;
-    float mps = clamp(length(wind.zw) + 3.0 * length(runs), 1.0, 8.0); // a current is rough by itself
-    float press = textureLod(uRough, blown / 5.0, 1.0).r - textureLod(uRough, blown / 5.0 + 0.03, 1.0).r;
+    // The wind presses here and there, and in two ways across each other, or all waves would lie side by side. What presses
+    // goes as fast as they do, so they grow under it.
+    float mps = clamp(length(wind.zw), 1.0, 8.0) * (dot(runs, runs) > 0.0004 ? 2.5 : 1.0), press = 0.0; // a current is rough by itself
+    vec2 blows = normalize(wind.zw + 0.001);
+    for (int i = -1; i < 2; i += 2) {
+        vec2 at = (to_world(xy) - (0.70 * blows + 0.71 * float(i) * vec2(-blows.y, blows.x)) * 0.9 * screen.w) / 5.0 + 0.5 * float(i);
+        press += textureLod(uRough, at, 1.0).r - textureLod(uRough, at + 0.03, 1.0).r;
+    }
     float speed = KEPT * is.y + RUNS * round_.x + SMOOTHS * round_.y + WIND * mps * press;
     float calm = 0.96 + 0.04 * smoothstep(6.0, 40.0, inside); // it dies out before the edge
     outColour.xy = clamp(vec2(LEVELS * (is.x + speed), speed), -0.2, 0.2) * calm;

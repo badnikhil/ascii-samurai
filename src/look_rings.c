@@ -96,11 +96,13 @@ static void drop_her_legs(LookRings *rings, const Sim *sim) {
 
 static void drop_her_blade(LookRings *rings, const Sim *sim) {
     const SwordSweep *sweep = &sim->sword.sweep;
+    if (!sweep->cutting) {
+        return;
+    }
     const Vec2 tip = { sweep->tip.x, sweep->tip.y };
-    const float over_m = sweep->tip.z - water_level_m(sim, tip);
-    if (sweep->cutting && over_m < TIP_OVER_M) {
-        look_rings_drop(rings, tip, 0.08f,
-                        TIP_PUSH * sweep->tip_mps * (1 - fmaxf(over_m, 0) / TIP_OVER_M));
+    const float over_m = fmaxf(sweep->tip.z - water_level_m(sim, tip), 0);
+    if (over_m < TIP_OVER_M) {
+        look_rings_drop(rings, tip, 0.08f, TIP_PUSH * sweep->tip_mps * (1 - over_m / TIP_OVER_M));
     }
 }
 

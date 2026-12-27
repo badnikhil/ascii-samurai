@@ -24,7 +24,7 @@ static struct {
 static void clear(void);
 static bool is_asleep(const LookScene *look);
 static void add_drops(const LookRings *rings);
-static void step(const LookScene *look);
+static void step(const LookScene *look, float carried_s);
 
 bool glr_rings_init(void) {
     memset(&W, 0, sizeof W);
@@ -99,8 +99,13 @@ void glr_rings_step(const LookScene *look) {
         glViewport(0, 0, RINGS_TEXELS, RINGS_TEXELS);
         glr_unit_activate(UNIT_RINGS);
         glBindVertexArray(W.vao);
+        float went_s = 0;
         for (; W.owed_s >= STEP_S; W.owed_s -= STEP_S) {
-            step(look);
+            step(look, 0);
+            went_s += STEP_S;
+        }
+        if (went_s > 0 && look->has_fresh) {
+            step(look, went_s);
         }
         add_drops(rings);
         glEnable(GL_DEPTH_TEST);
@@ -125,7 +130,9 @@ static void add_drops(const LookRings *rings) {
     glDisable(GL_BLEND);
 }
 
-static void step(const LookScene *look) {
+/* carried_s: over 0, no step of the waves: a river carries them along. In one step with the waves the
+ * two would feed each other. */
+static void step(const LookScene *look, float carried_s) {
     const int32_t x = (int32_t)roundf((look->rings.centre.x - SIDE_M / 2) / TEXEL_M);
     const int32_t y = (int32_t)roundf((look->rings.centre.y - SIDE_M / 2) / TEXEL_M);
     Vec4 rocks[KOI_ROCKS];
@@ -141,6 +148,7 @@ static void step(const LookScene *look) {
     glUniform2f(glr_program_place(PROGRAM_RINGS, "uCornerWas"), (float)W.x, (float)W.y);
     glUniform2f(glr_program_place(PROGRAM_RINGS, "uCornerAt"), (float)x * TEXEL_M - look->origin.x,
                 (float)y * TEXEL_M - look->origin.y);
+    glUniform1f(glr_program_place(PROGRAM_RINGS, "uCarried"), carried_s);
     glUniform4fv(glr_program_place(PROGRAM_RINGS, "uRocks"), KOI_ROCKS, &rocks[0].x);
     glDrawArrays(GL_TRIANGLES, 0, 3);
     W.x = x;
