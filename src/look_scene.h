@@ -131,7 +131,7 @@ typedef struct LookScene {
     bool has_mirror, is_wet, has_puddles; /* a pond, a lake or puddles; anything; puddles */
     LookClippings clippings;
     LookTile *tiles; /* owned */
-    int32_t tile_count;
+    int32_t tile_count, near_tiles; /* those after the second all lie beyond GRASS_FAR_M */
     Vec4 spheres[LOOK_SPHERES]; /* what darkens the ground it stands on; w: radius */
     int32_t sphere_count;
     Vec2 wind_first_m;                  /* node 0 */

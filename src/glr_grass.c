@@ -15,6 +15,8 @@ static struct {
     GLuint vao, tiles, corners;
 } G;
 
+static void draw_tiles(int32_t first, int32_t count, int32_t blades);
+
 void glr_grass_init(void) {
     glGenVertexArrays(1, &G.vao);
     glGenBuffers(1, &G.tiles);
@@ -24,6 +26,14 @@ void glr_grass_init(void) {
     glEnableVertexAttribArray(0);
     glVertexAttribDivisor(0, 1);
     G.corners = glr_corners_make(BLADES_MAX);
+}
+
+/* the first so many blades of each */
+static void draw_tiles(int32_t first, int32_t count, int32_t blades) {
+    glBindBuffer(GL_ARRAY_BUFFER, G.tiles);
+    glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, sizeof(LookTile),
+                          (const void *)((size_t)first * sizeof(LookTile)));
+    glDrawElementsInstanced(GL_TRIANGLES, blades * CORNER_INDICES, GL_UNSIGNED_SHORT, NULL, count);
 }
 
 void glr_grass_shutdown(void) {
@@ -50,8 +60,11 @@ void glr_grass_draw(const LookScene *look, float share_of_blades, float bigger) 
     glEnable(GL_SAMPLE_ALPHA_TO_COVERAGE);
     glUniform1i(glr_program_place(PROGRAM_GRASS, "uUpright"), blades);
     const int32_t all = (int32_t)(LYING_ON_A_TILE * (float)blades);
-    glDrawElementsInstanced(GL_TRIANGLES, all * CORNER_INDICES, GL_UNSIGNED_SHORT, NULL,
-                            look->tile_count);
+    draw_tiles(0, look->near_tiles, all);
+    const float saved = 1 - look->quality.of[QUALITY_FAR];
+    const float kept = (1 - (float)GRASS_FAR_SAVES * saved) * (1 + (float)GRASS_FADES);
+    draw_tiles(look->near_tiles, look->tile_count - look->near_tiles,
+               kept < 1 ? (int32_t)ceilf(kept * (float)blades) : all);
     glr_program_use(PROGRAM_CLIPPINGS, PASS_PICTURE);
     glr_clippings_draw(&look->clippings);
     glDisable(GL_SAMPLE_ALPHA_TO_COVERAGE);

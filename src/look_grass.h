@@ -33,6 +33,12 @@ typedef struct {
     uint8_t lying_share[256]; /* of LookTuft.lying, by Grass.lying */
 } LookGrass;
 
+/* When time is short grass beyond GRASS_FAR_M loses up to GRASS_FAR_SAVES of its blades, the last
+ * ones of each square first; GRASS_FADES of them are just going. grass.glsl has these too. */
+#define GRASS_FAR_M 20.0
+#define GRASS_FAR_SAVES 0.72
+#define GRASS_FADES 0.15
+
 typedef struct { /* a square of ground with blades on it, in sight */
     float x, y;  /* its south-west corner, whole metres in the world */
 } LookTile;

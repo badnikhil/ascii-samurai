@@ -39,6 +39,7 @@
     SHARED(SKY_SHADE_DEEP_M) SHARED(SHADOW_DEEP_M) SHARED(RINGS_TEXELS)          \
     SHARED(RINGS_TEXEL_M) SHARED(RINGS_M) SHARED(TILE_PX) SHARED(FIRES_SHOWN) SHARED(FIRE_BURSTS) \
     SHARED(FIRE_SMOKE) SHARED(FIRE_FLAME) SHARED(FIRE_EMBER) SHARED(FIRE_SPARK)                    \
+    SHARED(GRASS_FAR_M) SHARED(GRASS_FAR_SAVES) SHARED(GRASS_FADES)                                \
     SHARED(BOUNCE_CELLS) SHARED(BOUNCE_LAYERS) SHARED(BOUNCE_CELL_M)                             \
     "#define STREWN_TALL 1.375\n#define COMBED_M 8.0\n"
 /* clang-format on */
@@ -99,6 +100,8 @@ static const char *const PROGRAMS[PROGRAM_COUNT] = {
     [PROGRAM_BANK_LAND] = "wild_land",
     [PROGRAM_CRACKED_LAND] = "wild_land",
     [PROGRAM_OPEN_WATER] = "wild_land",
+    [PROGRAM_PLAIN_LAND_IN_RAIN] = "wild_land",
+    [PROGRAM_BANK_LAND_IN_RAIN] = "wild_land",
     [PROGRAM_LAND_IN_RAIN] = "wild_land",
     [PROGRAM_LAND_IN_SNOW] = "wild_land",
     [PROGRAM_SNOWFALL] = "snowfall",
@@ -204,6 +207,8 @@ static const char *const DEFINED[PROGRAM_COUNT] = {
     [PROGRAM_WILD_LAND] = "#define LAND LAND_WILD\n",
     [PROGRAM_OPEN_WATER] = "#define LAND LAND_OPEN\n",
     [PROGRAM_CRACKED_LAND] = "#define LAND LAND_CRACKED\n" IN_RAIN,
+    [PROGRAM_PLAIN_LAND_IN_RAIN] = "#define LAND LAND_PLAIN\n" IN_RAIN,
+    [PROGRAM_BANK_LAND_IN_RAIN] = "#define LAND LAND_BANK\n" IN_RAIN,
     [PROGRAM_LAND_IN_RAIN] = "#define LAND LAND_WILD\n" IN_RAIN,
     [PROGRAM_LAND_IN_SNOW] = "#define LAND LAND_WILD\n#define IN_SNOW true\n",
 };

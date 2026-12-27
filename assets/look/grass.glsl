@@ -66,8 +66,9 @@ void main() {
 
     // when time is short, far blades go one after the other, from every tuft, or the field would be bald; those that
     // stay are larger. Each shrinks into the ground, none is there and then not
-    float kept = 1.0 - 0.72 * (1.0 - quality[QUALITY_FAR]) * smoothstep(9.0, 20.0, there.w);
-    float left = clamp((kept * 1.15 - unit(hash_u(seed ^ 0x71u))) / 0.15, 0.0, 1.0);
+    float kept = 1.0 - GRASS_FAR_SAVES * (1.0 - quality[QUALITY_FAR]) * smoothstep(9.0, GRASS_FAR_M, there.w);
+    // the last ones of a tile go first: so of a far one glr_grass.c need not send them
+    float left = clamp((kept * (1.0 + GRASS_FADES) - min(float(nth) / float(uUpright), 1.0)) / GRASS_FADES, 0.0, 1.0);
     if (left <= 0.0) return;
     // how high: the tuft by its place, the blade in one of four storeys, the outer ones lower
     float tall = max(tuft.g * 2.55, 0.09) * mix(0.50, 1.15, unit(hash_u(clump ^ 5u))) * mix(0.75, 1.05, ground.w) * mix(1.0, 1.25, arching) * left;
