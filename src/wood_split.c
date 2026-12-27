@@ -401,9 +401,8 @@ static void add_side(WoodPiece *piece, const VillageFace *face, const Ring *ring
 
 /* the faces of one board come one after the other; NULL: there is no room for one more */
 static WoodBoard *board_of(WoodPiece *piece, uint8_t solid) {
-    WoodBoard *last = &piece->boards[piece->board_count - 1];
-    if (piece->board_count > 0 && last->solid == solid) {
-        return last;
+    if (piece->board_count > 0 && piece->boards[piece->board_count - 1].solid == solid) {
+        return &piece->boards[piece->board_count - 1];
     }
     if (piece->board_count == WOOD_BOARDS_MAX) {
         return NULL;

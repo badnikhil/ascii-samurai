@@ -4,8 +4,8 @@
 
 #include "wood.h"
 
-#define BLOCK_M 0.37f     /* she steps onto nothing narrower: is_wide_enough in world.c */
-#define LOOKS_IN_BLOCK 4  /* places each way, for the height of a block */
+#define BLOCK_M 0.37f    /* she steps onto nothing narrower: is_wide_enough in world.c */
+#define LOOKS_IN_BLOCK 4 /* places each way, for the height of a block */
 #define INTO_GROUND_M 0.3f
 
 static void add_block(WoodPiece *piece, const Shape *block, Colliders *colliders);

@@ -277,7 +277,7 @@ static float depth_in(const WoodPiece *piece, Vec3 at, Vec3 *out_normal) {
     float deepest_m = -1;
     for (int32_t b = 0; b < piece->board_count; b++) {
         const WoodBoard *board = &piece->boards[b];
-        if (!is_near_board(board, at)) { /* PERF: of a cart's 44 boards one or two are left */
+        if (!is_near_board(board, at)) { /* PERF: of a cart's 40 boards one or two are left */
             continue;
         }
         float nearest_m = -INFINITY, depth_m = -1;

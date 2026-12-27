@@ -55,8 +55,8 @@ static const MountKey WAY_UP[] = {
 };
 #define WAY_UP_KEYS SHAPE_COUNT(WAY_UP)
 /* her hands on the way, in the mirror too: the left one on the mane before the saddle all the time,
- * the right one on the saddle's back arch until she stands in the stirrup, then on the front one; at last both take
- * the reins (REINS: the left hand) */
+ * the right one on the saddle's back arch until she stands in the stirrup, then on the front one; at
+ * last both take the reins (REINS: the left hand) */
 static const Vec3 ON_MANE = { 0.31f, 0.045f, 1.405f }, ON_CANTLE = { -0.115f, 0.07f, 1.455f },
                   ON_POMMEL = { 0.25f, -0.05f, 1.475f }, REINS = { 0.37f, 0.07f, 1.53f };
 
