@@ -43,7 +43,8 @@ typedef enum {
 typedef struct {         /* as the shader reads it */
     Vec3 corner[4];      /* above left and right, below left and right from outside; from `at` */
     uint16_t cols, rows; /* of letters at the usual distance of the camera */
-    uint8_t stuff, glow; /* a FaceStuff; paper: how much light is behind it */
+    uint8_t stuff, glow; /* a FaceStuff; paper: how much light is behind it; boards: above 0 they
+                            lay flat as they were built, and keep those letters when they fall */
     uint8_t lamp; /* 1 + the lamp behind the paper, which goes dark with it; 0: none */
     uint8_t solid; /* the faces of one board or beam have one number; 0: a mere sheet */
     uint32_t seed;

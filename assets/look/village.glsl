@@ -106,7 +106,7 @@ Letter letter_of(vec2 cell, vec2 count, vec2 at_m, uint seed) {
     bool is_long = vSize.x > vSize.y * 2.0, is_edge = cell.y < 0.5 || cell.y > count.y - 1.5;
     float uneven = mix(0.80, 1.20, other);
     if (vStuff == TIMBER) return Letter(is_long ? eight_of(BEAMS, seed) : (seed & 3u) == 0u ? 40.0 : eight_of(OLD, seed), mix(BEAM_IS, WOOD_IS, 0.35), 1.35 * uneven);
-    if (vStuff == BOARDS && abs(vNormal.z) > 0.7) return Letter(eight_of(PLANED, seed), WOOD_IS, 1.25 * mix(0.85, 1.15, unit(hash_at(ivec2(cell.y, 3), vSeed)))); // each row a board
+    if (vStuff == BOARDS && vGlow > 0.5) return Letter(eight_of(PLANED, seed), WOOD_IS, 1.25 * mix(0.85, 1.15, unit(hash_at(ivec2(cell.y, 3), vSeed)))); // each row a board
     if (vStuff == BOARDS && is_long && vSize.y < 0.2) return Letter(29.0, WOOD_IS, 1.4 * uneven);
     if (vStuff == BOARDS) return Letter(eight_of(OLD, seed), mix(BEAM_IS, WOOD_IS, 0.5 * unit(hash_at(ivec2(cell.x, 3), vSeed))), 1.1 * uneven);
     if (vStuff == DOOR) return is_line(cell.y, vSize.y / count.y, 0.47) || is_edge ? Letter(29.0, WOOD_IS, 1.5) : Letter(eight_of(OLD, seed), mix(BEAM_IS, WOOD_IS, 0.5), 0.9 * uneven);
