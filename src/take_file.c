@@ -223,7 +223,8 @@ static bool parse_cue(Take *take, const Words *words) {
                    [TAKE_LOOK] = { "look", 3 },
                    [TAKE_AHEAD] = { "ahead", 0 },
                    [TAKE_FILL] = { "fill", 1 },
-                   [TAKE_GONE] = { "gone", 1 } };
+                   [TAKE_GONE] = { "gone", 1 },
+                   [TAKE_HOUR] = { "hour", 1 } };
     for (size_t i = 0; i < sizeof ORDERS / sizeof ORDERS[0]; i++) {
         if (!is(words, ORDERS[i].order)) {
             continue;

@@ -1,54 +1,67 @@
-# One graphics term after another comes on, in one shot of the lane by night.
+# One graphics term after another comes on, in one shot of the lane by night. flash_way 1.5 in settings.cfg.
 scene firelane
 picture 1080 1920
 seed 7
 time 200 21
-wind 0.3 1.7
+wind 0.3 1.1
 rain 0
 mist 2.1
 lens 27
 lead 14
-length 31.850
+length 21.000
 start 2.3 1.05
 stop 1.4 0.96 99
-eye 0.000 -5.241 0.173 1.537 2.391 1.043 1.000
-eye 28.900 -5.241 0.173 1.537 2.391 1.043 1.000
-eye 30.250 -2.267 0.636 1.603 -0.756 0.794 1.550
-eye 31.850 -2.167 0.644 1.615 -0.756 0.792 1.565
-without 4.8 rim,lights,shadow,contact,soft,backlit,fill,outline,grass,bounce,skylight,corners,skyshade,fire,glow,air,grade,toe,sky,clouds,seeds,wet,rays,rings,lens,mist,motion
-without 9.400 fill,outline,grass,bounce,skylight,corners,skyshade,fire,glow,air,grade,toe,sky,clouds,seeds,wet,rays,rings,lens,mist,motion
-light 9.760 14.5 2.93
-light 9.640 10.6 1.37
-light 9.520 6.9 2.53
-light 9.400 2.55 0.15
-light 9.400 0.0 2.16
-light 9.400 -4.0 2.16
-light 9.400 -0.8 2.25
-light 9.400 0.8 2.25
-light 9.400 -4.0 2.25
-light 9.400 -1.72 3.92
-light 9.400 -5.9 0.15
-light 9.400 3.05 1.95
-without 11.300 grass,bounce,skylight,corners,skyshade,fire,glow,air,grade,toe,sky,clouds,seeds,wet,rays,rings,lens,mist,motion
-without 12.900 bounce,skylight,corners,skyshade,fire,glow,air,grade,toe,sky,clouds,seeds,wet,rays,rings,lens,mist,motion
-without 15.800 corners,skyshade,fire,glow,air,grade,toe,sky,clouds,seeds,wet,rays,rings,lens,mist,motion
-without 17.400 fire,glow,air,grade,toe,sky,clouds,seeds,wet,rays,rings,lens,mist,motion
-without 18.800 glow,air,grade,toe,sky,clouds,seeds,wet,rays,rings,lens,mist,motion
-without 20.700 grade,toe,sky,clouds,seeds,wet,rays,rings,lens,mist,motion
-without 22.200 lens,mist,motion
-without 23.600 mist,motion
-without 25.300 motion
-without 27.200 none
+eye 0.000 -5.538 0.140 1.468 2.391 1.043 0.910
+eye 14.900 -5.538 0.140 1.468 2.391 1.043 0.910
+eye 15.700 -4.745 0.230 1.382 2.391 1.043 0.880
+eye 18.850 -4.745 0.230 1.382 2.391 1.043 0.880
+eye 19.850 -0.617 0.806 1.618 0.894 0.964 1.565
+eye 21.000 -0.537 0.814 1.615 0.894 0.964 1.565
+focus 0.000 7.0
+focus 14.580 7.0
+focus 14.600 2.0
+focus 15.100 2.0
+focus 15.600 5.4
+focus 17.800 5.4
+focus 18.000 4.6
+focus 19.800 0.57
+hour 4.8 12.3
+without 4.8 rim,lights,shadow,contact,soft,backlit,grade,toe,sky,clouds,seeds,wet,rays,rings,fill,outline,corners,skyshade,bounce,skylight,grass,fire,glow,air,lens,mist,motion
 out 4.8 14.5 2.93
 out 4.8 10.6 1.37
 out 4.8 6.9 2.53
-out 4.8 2.55 0.15
+out 4.8 5.6 -0.13
+out 4.8 9.4 -1.13
+out 4.8 13.0 -0.33
 out 4.8 0.0 2.16
 out 4.8 -4.0 2.16
 out 4.8 -0.8 2.25
 out 4.8 0.8 2.25
 out 4.8 -4.0 2.25
 out 4.8 -1.72 3.92
-out 4.8 -5.9 0.15
+out 4.8 2.55 0.15
 out 4.8 3.05 1.95
-key 27.800 flash 0.1 0 0
+hour 8.000 21
+without 8.000 fill,outline,corners,skyshade,bounce,skylight,grass,fire,glow,air,lens,mist,motion
+light 8.000 14.5 2.93
+light 8.070 10.6 1.37
+light 8.140 6.9 2.53
+light 8.210 5.6 -0.13
+light 8.280 9.4 -1.13
+light 8.350 13.0 -0.33
+light 8.000 0.0 2.16
+light 8.000 -4.0 2.16
+light 8.000 -0.8 2.25
+light 8.000 0.8 2.25
+light 8.000 -4.0 2.25
+light 8.000 -1.72 3.92
+without 9.500 grass,fire,glow,air,lens,mist,motion
+without 10.700 fire,glow,air,lens,mist,motion
+without 11.900 glow,air,lens,mist,motion
+light 11.900 3.05 1.95
+without 13.300 lens,mist,motion
+light 13.300 2.55 0.15
+without 14.600 mist,motion
+without 16.100 motion
+without 17.400 none
+key 17.850 flash 0.1 0 0

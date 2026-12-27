@@ -24,6 +24,7 @@
  *   key WHEN NAME S X Y                       she aims there, the key is held S
  *   without SECOND NAME,...  from then on the picture is without these layers and effects (the names
  *                            of --look-off); `none`: it has them all
+ *   hour SECOND HOUR          the clock leaps there and stands again: noon to night in one picture
  *   look WHEN X Y Z                           ahead WHEN
  *   eye SECOND X Y Z  X Y Z                   the camera, and the point it looks at; it goes softly
  *                                             from one eye to the next and rests before and after
@@ -57,6 +58,7 @@ typedef enum {
     TAKE_AHEAD,
     TAKE_FILL,
     TAKE_GONE,
+    TAKE_HOUR,
     TAKE_WITHOUT,
     TAKE_KEY
 } TakeDo;

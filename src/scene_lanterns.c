@@ -48,17 +48,20 @@ static void setup(Sim *sim) {
 }
 
 static void dress(LookSet *set) {
-    static const SetWeave TIMBER = { "|lH|", SET_WOOD, { 0.060f, 0.110f }, 1.2f, 0.15f };
-    static const SetWeave BEAM = { "==-=", SET_WOOD, { 0.070f, 0.080f }, 1.2f, 0.15f };
     lane_dress(set);
     for (int32_t i = 0; i < POSTS; i++) {
-        const Vec2 foot = LANTERNS[i].foot;
-        const float end = foot.y + LANTERNS[i].arm_m, half = POST_HALF_M;
-        const float south = fminf(foot.y, end) - half, north = fmaxf(foot.y, end) + half;
-        set_box(set, (Vec3){ foot.x - half, foot.y - half, 0 },
-                (Vec3){ foot.x + half, foot.y + half, POST_UP_M }, &TIMBER, &TIMBER);
-        set_box(set, (Vec3){ foot.x - 0.03f, south, POST_UP_M - 0.10f },
-                (Vec3){ foot.x + 0.03f, north, POST_UP_M - 0.03f }, &BEAM, &BEAM);
-        lane_hang_lantern(set, (Vec3){ foot.x, end, LANTERN_UP_M }, POST_UP_M - 0.10f);
+        lane_lantern_on_post(set, LANTERNS[i].foot, LANTERNS[i].arm_m);
     }
+}
+
+void lane_lantern_on_post(LookSet *set, Vec2 foot, float arm_m) {
+    static const SetWeave TIMBER = { "|lH|", SET_WOOD, { 0.060f, 0.110f }, 1.2f, 0.15f };
+    static const SetWeave BEAM = { "==-=", SET_WOOD, { 0.070f, 0.080f }, 1.2f, 0.15f };
+    const float end = foot.y + arm_m, half = POST_HALF_M;
+    const float south = fminf(foot.y, end) - half, north = fmaxf(foot.y, end) + half;
+    set_box(set, (Vec3){ foot.x - half, foot.y - half, 0 },
+            (Vec3){ foot.x + half, foot.y + half, POST_UP_M }, &TIMBER, &TIMBER);
+    set_box(set, (Vec3){ foot.x - 0.03f, south, POST_UP_M - 0.10f },
+            (Vec3){ foot.x + 0.03f, north, POST_UP_M - 0.03f }, &BEAM, &BEAM);
+    lane_hang_lantern(set, (Vec3){ foot.x, end, LANTERN_UP_M }, POST_UP_M - 0.10f);
 }
