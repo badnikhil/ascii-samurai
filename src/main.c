@@ -123,7 +123,7 @@ static bool headless_play(App *app, HeadlessRun *run) {
         shown = headless_step(app, run, shown);
         hold_orbit(app, f);
         if (a->costs) {
-            app->look.tricks_off = a->tricks_off | trick_costs_off(f);
+            app->costs_off = trick_costs_off(f);
         }
         app_draw(app, shown);
         if (run->is_drawn) {
@@ -375,6 +375,9 @@ static int run_window(App *app) {
 static void window_frame(App *app, double elapsed_s) {
     platform_poll(app->input);
     int32_t steps = ui_frame(&app->ui, app->input, &app->scene, elapsed_s);
+    if (scene_is_world_view(&app->scene) && !menu_is_open(&app->ui.menu)) {
+        showcase_frame(&app->showcase, app->input, &app->look, (float)elapsed_s);
+    }
     platform_set_fullscreen(app->ui.settings.fullscreen);
     platform_show_pointer(menu_is_open(&app->ui.menu));
     app->is_hushed = ui_is_paused(&app->ui) || !platform_has_focus();

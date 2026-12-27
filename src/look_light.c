@@ -9,6 +9,7 @@
 #define DIRECT_POWER 0.75f
 #define DIRECT_PART 2.30f /* of level light: a surface that faces the sun */
 #define SKY_PART 0.22f
+static const Vec3 NOON_SUN = { 0, -0.28f, 0.96f }; /* unit: 74 degrees high in the south */
 #define HUE_KEPT 0.55f /* of the colours of the light; the rest is white */
 #define NIGHT_BLUE_R 0.62f
 #define NIGHT_BLUE_B 1.55f
@@ -99,6 +100,12 @@ LookLight look_light(const SkyLight *sky, const Eye *eye, NightMode night) {
     set_stage(&light, sky->sun_dir.z, is_sun ? light.shaded : 0);
     set_grade(&light, sky->sun_dir.z, is_sun ? light.shaded : 0);
     return light;
+}
+
+LookLight look_light_at_noon(void) {
+    const SkyLight sky = sky_light_from(NOON_SUN, (Vec3){ 0, 0, -1 }, 0);
+    const Eye eye = eye_used_to(&sky);
+    return look_light(&sky, &eye, NIGHT_DARK);
 }
 
 /* `sunny` is how much of the light by day comes straight from the sun. Without it nothing throws a

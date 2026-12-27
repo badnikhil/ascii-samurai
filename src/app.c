@@ -38,6 +38,7 @@ static Vec3 microphone_at(const App *app);
 static void leave_out_water(SoundStep *heard);
 static float loudness_of(const App *app);
 static void keep_to_budget(App *app, HudSample sample);
+static uint64_t rows_left_out(const App *app);
 
 bool app_init(App *app) {
     use_baked_cell_size(&app->ui.settings);
@@ -114,9 +115,7 @@ static bool open_hud(App *app) {
 static bool start_world(App *app) {
     const Args *a = &app->args;
     const Settings *s = &app->ui.settings;
-    /* the camera of a take stands where she is seen */
-    const bool hides_her = a->has_take && !a->take.shows_through;
-    app->look.tricks_off = a->tricks_off | (hides_her ? LOOK_THROUGH : 0);
+    app->showcase = a->showcase;
     if (a->quality >= 0) {
         quality_hold(&app->look.quality, a->quality);
     }
@@ -256,8 +255,6 @@ void app_step_take(App *app) {
     const float at_s = (float)app->take_steps++ * SIM_DT_S - take->lead_s;
     Input in;
     take_step(take, &app->take, &app->scene, at_s, &in);
-    app->look.tricks_off = app->args.tricks_off | app->take.tricks_off |
-                           (take->shows_through ? 0 : LOOK_THROUGH);
     if (!take_leads_her(take)) { /* she does what the scene has her do */
         scene_script(&app->scene, &in);
     }
@@ -348,6 +345,7 @@ void app_draw(App *app, float alpha) {
         app->scene.sim.hero_has_hat = s->hat; /* no step of the simulation reads it */
         app->look.leaves = app->scene.leaves;
         app->look.has_soft_lightning = s->soft_lightning;
+        app->look.tricks_off = rows_left_out(app);
         look_scene_collect(&app->look, &from);
         app->look.has_lens = s->depth_of_field;
         app->look.has_motion_blur = s->motion_blur;
@@ -366,6 +364,15 @@ void app_draw(App *app, float alpha) {
     app->ms_draw = (platform_seconds() - t0) * MS_PER_S;
 }
 
+/* the rows of look_tricks.h that are not in this picture */
+static uint64_t rows_left_out(const App *app) {
+    const Args *a = &app->args;
+    /* the camera of a take stands where she is seen */
+    const bool hides_her = a->has_take && !a->take.shows_through;
+    return a->tricks_off | app->take.tricks_off | app->costs_off |
+           showcase_left_out(&app->showcase) | (hides_her ? LOOK_THROUGH : 0);
+}
+
 void app_draw_hud(App *app) {
     HudInfo info = { .renderer = glr_renderer_short(),
                      .gl_version = glr_gl_version(),
@@ -377,7 +384,13 @@ void app_draw_hud(App *app) {
             scene_panel_keys(app->scene.def, &info);
         }
     }
-    hud_draw(&app->hud, app->ui.hud, &app->stats, &info);
+    const bool is_shown = app->showcase.step > 0 && scene_is_world_view(&app->scene);
+    /* with the pictures a second, for all effects are at their most */
+    hud_draw(&app->hud, is_shown && app->ui.hud == HUD_OFF ? HUD_COMPACT : app->ui.hud, &app->stats,
+             &info);
+    if (is_shown) {
+        showcase_draw(&app->showcase, &app->look, &app->hud);
+    }
     if (app->scene.def->debug_layers & DEBUG_LAYER_WIND) {
         scene_panel_wind_line(&app->scene, &app->hud);
     }
@@ -414,7 +427,11 @@ static void keep_to_budget(App *app, HudSample sample) {
     const Args *a = &app->args;
     const float budget_ms =
         a->budget_ms > 0 ? a->budget_ms : (float)MS_PER_S / (float)platform_display_hz();
-    if (a->quality < 0 && (a->budget_ms > 0 || !a->headless) && glr_has_look()) {
+    if (app->showcase.step > 0) { /* or a step would show less than it is */
+        quality_hold(&app->look.quality, 1);
+    } else if (a->quality >= 0) {
+        quality_hold(&app->look.quality, a->quality);
+    } else if ((a->budget_ms > 0 || !a->headless) && glr_has_look()) {
         quality_watch(&app->look.quality, fmaxf(sample.gpu_ms, sample.step_ms + sample.draw_ms),
                       budget_ms, sample.frame_ms / (float)MS_PER_S);
     }
