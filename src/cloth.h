@@ -34,6 +34,7 @@ typedef struct { /* node (col, row) is first + col + row * cols; row 0 is the up
     float fold;          /* how near two columns may come, as a share of the open cloth, 0..1 */
     float bend;          /* how near a node may come to the next but one: 0 limp, 1 a board */
     float drag_per_m;    /* 1/2 * air density * drag coefficient * area / mass */
+    float streams_per_m; /* the same of wind that goes along a sheet: it draws the sheet straight */
     float damping_per_s; /* the friction inside it, against its own shape swinging */
 } ClothPiece;
 

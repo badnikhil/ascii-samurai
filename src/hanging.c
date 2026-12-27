@@ -20,12 +20,15 @@
 #define YARD_PUFF_M 3.2f
 #define YARD_PUFF_SPREAD 0.20f
 #define YARD_TURN_RAD 0.30f
+#define YARD_TURNS_BELOW_MPS 3.5f /* light air wanders so, a strong wind keeps its way */
 #define NOISE_SPREAD 0.164f /* of noise2, sqrt(0.0268) */
 #define GUST_SEED 0x67757374u
 #define EDDY_SEED 0x68616e67u
 
 /* 1/2 rho Cd / (kg of cloth per m^2) */
 #define DRAG_PER_M(kg_per_m2) (0.5f * AIR_DENSITY_KGM3 * CLOTH_DRAG_COEFFICIENT / (kg_per_m2))
+#define STREAMING_COEFFICIENT 0.15f /* a flag along the wind is pulled so much (Hoerner 1965) */
+#define STREAMS_PER_M(kg_per_m2) (0.5f * AIR_DENSITY_KGM3 * STREAMING_COEFFICIENT / (kg_per_m2))
 #define COTTON_KGM2 0.38f /* of door curtains: as heavy as sailcloth, dyed many times */
 #define BANNER_KGM2 0.17f
 #define ROBE_KGM2 0.22f /* summer cotton, front and back lie on each other */
@@ -42,7 +45,6 @@
 #define POLE_EI_NM2 5600.0f
 #define POLE_SWINGS_KG 1.5f
 #define POLE_DAMPING 0.07f          /* of the critical */
-#define STREAMING_COEFFICIENT 0.15f /* a flag along the wind still pulls so much (Hoerner 1965) */
 #define BAR_UNDER_TOP_M 0.12f
 #define BAR_HEAVIER 5.0f /* the nodes on the bar carry its wood */
 
@@ -207,6 +209,7 @@ void hanging_add_part(HungCloth *hung, const HungPart *part, int32_t along) {
                                .fold = cut->fold,
                                .bend = cut->bend,
                                .drag_per_m = DRAG_PER_M(cut->kg_per_m2),
+                               .streams_per_m = is_side ? STREAMS_PER_M(cut->kg_per_m2) : 0,
                                .damping_per_s = cut->damping_per_s };
     Vec3 open[CLOTH_NODES_MAX];
     for (int32_t n = 0; n < piece.cols * piece.rows; n++) {
@@ -385,8 +388,10 @@ static float drifting(const Hanging *what, const WindField *wind, float size_m, 
 static Vec2 yard_wind(const Hanging *what, const WindField *wind) {
     const float gust = YARD_GUST_SPREAD * drifting(what, wind, YARD_GUST_M, GUST_SEED);
     const float puff = YARD_PUFF_SPREAD * drifting(what, wind, YARD_PUFF_M, GUST_SEED + 1);
-    const float turn = YARD_TURN_RAD * drifting(what, wind, YARD_GUST_M, GUST_SEED + 2);
     const Vec2 open_wind = wind_at_ref(wind, what->at.x, what->at.y);
+    const float wanders = fminf(YARD_TURNS_BELOW_MPS / fmaxf(vec2_len(open_wind), 0.1f), 1);
+    const float turn =
+        wanders * YARD_TURN_RAD * drifting(what, wind, YARD_GUST_M, GUST_SEED + 2);
     return vec2_scale(vec2_rot(open_wind, turn), fmaxf(1 + gust + puff, 0.05f) * what->open);
 }
 
