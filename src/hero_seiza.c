@@ -7,7 +7,7 @@
 #include "hero_sword_axes.h"
 
 #define DOWN_S 3.8f
-#define UP_S 3.4f
+#define UP_S 3.5f
 /* Shares of the way down. She goes down on one knee as recorded, then back on her heels; the sword
  * is in her right hand meanwhile, and when it lies there the left one takes off the hat. */
 #define KNEES_BY 0.42f
@@ -35,14 +35,16 @@ static const Grasp HAT_GRASP = { 0.57f, 0.72f, 0.94f, 1 };
 #define RIM_AHEAD_M 0.040f /* of the middle of her hand: at the ends of her fingers */
 #define PINCHES 1.6f /* of a cupped hand */
 #define SWORD_BACK_M 0.24f /* farther back than by the river: the hilt lay over the fire */
-/* the sheath is drawn out of her sash along itself, that is the first part of its way, */
-#define DRAWN_OUT_M 0.45f
-#define DRAWN_OUT_BY 0.35f
-#define BEFORE_HER_M 0.22f /* and then goes round before her, its end down */
+#define SHEATH_M 0.73f
+#define END_OFF_FLOOR_M 0.02f
+/* Her fingers go over the hilt as over a stick that lies there, not as for a cut: so far round it
+ * from the edge, all the time that she carries it. */
+#define CARRIES_RAD (91 * SHAPE_RAD)
 #define CLOTH_EASE_S 0.45f
 #define LOOKS_DOWN_RAD 0.16f /* into the fire */
 
 static void place_sword(const HeroSeiza *seiza, const SeizaHer *her);
+static Vec3 off_the_floor(Vec3 to_end, float mouth_up_m);
 static void take_sword(const HeroSeiza *seiza, const SeizaHer *her);
 static void take_hat(const HeroSeiza *seiza, const SeizaHer *her);
 static Vec3 reach_for(Skeleton *body, int32_t side, Vec3 thing, Vec3 looks_at, float share,
@@ -95,6 +97,7 @@ void hero_seiza_step(HeroSeiza *seiza, const SeizaHer *her, float dt_s) {
     if (seiza->down <= 0) { /* she is up: from now on her gait has her */
         *seiza = (HeroSeiza){ 0 };
         *her->sit = (HeroSit){ 0 };
+        her->sword->grip_rad = CUTS_GRIP_RAD;
         return;
     }
     const Skeleton up = off_her_heels(seiza, her, &stands);
@@ -157,27 +160,54 @@ static Vec3 hat_rim(const SeizaHer *her) {
                     (Vec3){ HAT_RIM_M * out.x, HAT_RIM_M * out.y, HAT_RIM_UP_M });
 }
 
-/* out of her sash, round before her, to the floor at her right */
+/* Out of her sash along itself, its end round her left hip and down, past before her knees, to the
+ * floor at her right: from the pelvis, (forward, left, up). It begins as she wears it and ends as
+ * it is laid. */
+#define SWORD_KEYS 7
+static const struct {
+    Vec3 mouth, way, edge;
+} CARRIED[SWORD_KEYS - 2] = {
+    { { 0.50f, 0.02f, 0.50f }, { -0.72f, 0.35f, -0.60f }, { -0.34f, 0.58f, 0.74f } },
+    { { 0.46f, 0.05f, 0.36f }, { -0.12f, 0.62f, -0.77f }, { -0.15f, 0.57f, 0.56f } },
+    { { 0.42f, -0.16f, 0.22f }, { 0.05f, -0.05f, -1 }, { -0.30f, 0.95f, 0 } },
+    { { 0.28f, -0.36f, 0.02f }, { -0.50f, -0.60f, -0.40f }, { 0, 1, -0.2f } },
+    { { 0.14f, -0.44f, -0.16f }, { -0.92f, -0.35f, -0.10f }, { 0, 1, 0 } },
+};
+
 static void place_sword(const HeroSeiza *seiza, const SeizaHer *her) {
     HeroSword *sword = her->sword;
     const BodyAxes *pelvis = &her->body->pelvis;
+    const Vec3 hips = her->body->joint[JOINT_PELVIS];
     const KatanaPose *laid = &her->sit->laid;
+    Vec3 mouth[SWORD_KEYS], way[SWORD_KEYS], edge[SWORD_KEYS];
+    mouth[0] = vec3_add(hips, body_axes_vector(pelvis, seiza->worn_mouth));
+    way[0] = body_axes_vector(pelvis, seiza->worn_way);
+    edge[0] = (Vec3){ 0, 0, 1 };
+    for (int32_t i = 1; i < SWORD_KEYS - 1; i++) {
+        mouth[i] = vec3_add(hips, body_axes_vector(pelvis, CARRIED[i - 1].mouth));
+        way[i] = body_axes_vector(pelvis, CARRIED[i - 1].way);
+        edge[i] = body_axes_vector(pelvis, CARRIED[i - 1].edge);
+    }
+    mouth[SWORD_KEYS - 1] = laid->guard;
+    way[SWORD_KEYS - 1] = laid->axes.fwd;
+    edge[SWORD_KEYS - 1] = laid->axes.up;
     const float carried = grasp_carried(&SWORD_GRASP, seiza->down);
-    const float drawn = shape_smooth(0, DRAWN_OUT_BY, carried);
-    const float round = shape_smooth(0.5f * DRAWN_OUT_BY, 1, carried), before = sinf(PI_F * round);
-    const Vec3 worn_way = body_axes_vector(pelvis, seiza->worn_way), up = { 0, 0, 1 };
-    const Vec3 worn = vec3_add(her->body->joint[JOINT_PELVIS],
-                               body_axes_vector(pelvis, seiza->worn_mouth));
-    const Vec3 out = vec3_sub(worn, vec3_scale(worn_way, DRAWN_OUT_M * drawn));
-    const Vec3 mouth = vec3_add(vec3_lerp(out, laid->guard, round),
-                                vec3_scale(pelvis->fwd, BEFORE_HER_M * before));
-    const Vec3 end_down = vec3_sub(vec3_scale(pelvis->fwd, 0.9f), vec3_scale(up, 0.6f));
-    const Vec3 way = vec3_norm(vec3_add(vec3_lerp(worn_way, laid->axes.fwd, round),
-                                        vec3_scale(end_down, before)));
-    sword->sheath = (Sheath){ mouth, way };
-    sword->axes = axes_along(way, vec3_norm(vec3_lerp(up, laid->axes.up, round)));
+    const Vec3 at = shape_way(mouth, SWORD_KEYS, carried);
+    const Vec3 to_end = off_the_floor(vec3_norm(shape_way(way, SWORD_KEYS, carried)),
+                                      at.z - her->sit->at.z - END_OFF_FLOOR_M);
+    sword->sheath = (Sheath){ at, to_end };
+    sword->axes = axes_along(to_end, vec3_norm(shape_way(edge, SWORD_KEYS, carried)));
+    sword->grip_rad = CARRIES_RAD;
     sword->channel[SWORD_RIGHT] = grasp_hand(&SWORD_GRASP, seiza->down);
     sword->rate[SWORD_RIGHT] = 0;
+}
+
+/* the sheath with its mouth so high over the floor: its end slides on it, not through it */
+static Vec3 off_the_floor(Vec3 to_end, float mouth_up_m) {
+    const float down = fminf(-to_end.z, fmaxf(mouth_up_m, 0) / SHEATH_M);
+    const float level = hypotf(to_end.x, to_end.y);
+    const float longer = sqrtf(1 - down * down) / fmaxf(level, 1e-3f);
+    return vec3_norm((Vec3){ to_end.x * longer, to_end.y * longer, -down });
 }
 
 /* The right hand has the hilt, and what it cannot reach the sword does not either; the left one
