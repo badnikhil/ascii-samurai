@@ -39,7 +39,7 @@ TEST(default_keys) {
     CHECK_INT(of[KEY_TAB], ACT_COUNT);
     CHECK_INT(of[KEY_LSHIFT], ACT_RUN);
     CHECK_INT(of[KEY_RSHIFT], ACT_RUN);
-    CHECK_INT(of[KEY_G], ACT_COUNT);
+    CHECK_INT(of[KEY_H], ACT_COUNT);
     CHECK_INT(of[KEY_NONE], ACT_COUNT);
 }
 

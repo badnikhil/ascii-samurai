@@ -57,6 +57,7 @@
 #include "hero_sit.h"
 #include "hero_swim.h"
 #include "hero_sword.h"
+#include "flash_step.h"
 #include "hero_sword_learn.h"
 #include "whet_pose.h"
 #include "whetstone.h"
@@ -170,6 +171,7 @@ typedef struct Sim {
     HeroWalk *walk;         /* owned; NULL: she walks by formulas */
     HeroCloth outfit;       /* her hair and clothes; the same */
     HeroBow bow;            /* the same */
+    FlashStep flash;
     HeroSit sit;            /* zeroed: she is on her feet */
     HeroKneel kneel;        /* zeroed: the same */
     KneelWish kneel_wish;   /* of the keys, in this step */

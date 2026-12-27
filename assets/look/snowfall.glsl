@@ -127,6 +127,7 @@ void main() {
     vec3 world = pos + mod(origin.xyz, 1024.0);
     pos += swirl(world, screen.w) * mix(1.0, 0.6, wet);
     pos.xy += (wind_at(pos.xy) - wind.zw) * 0.22; // a gust takes all of them along
+    pos = knocked_aside(pos);
     float ground = height_at(pos.xy);
     if (pos.z < ground || edge < 0.0) return;
     if (pos.z < ground + 3.0 && shelter_at(pos.xy).x < 0.35) return; // under a roof
@@ -149,6 +150,7 @@ void main() {
     }
     vec3 light = hour_light() + lamp_seen(lamps) * 0.55;
     float shows = mix(0.65, 1.0, unit(hash_u(four ^ 9u))) * clamp(edge / 1.2, 0.0, 1.0);
+    shows *= behind_torn(pos);
     if (uKind == 1) shows *= (four & 768u) == 0u ? 0.30 : 0.55;
     put(pos, at, light, shows);
 }

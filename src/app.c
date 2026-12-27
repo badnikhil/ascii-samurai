@@ -134,6 +134,7 @@ static bool start_world(App *app) {
     scene_set_look_ahead(&app->scene, s->look_ahead_pct);
     scene_set_camera_breath(&app->scene, s->camera_breath);
     sim_set_hero_pace(&app->scene.sim, s->hero_pace);
+    app->scene.sim.flash.pace = s->flash;
     if (a->has_place && !go_to_wanted_place(app)) {
         fprintf(stderr, "main: the scene \"%s\" with seed %u has no such --place\n",
                 app->scene.def->name, (unsigned)s->seed);

@@ -42,6 +42,8 @@ layout(std140) uniform Frame {
     vec4 brights;       // and in what is bright; w: how much darker (over 0) the dim is to an eye that comes out of the light, powers of 2
     vec4 moon;          // where in the picture calm water shows it: slopes to the right and up; the middle of the field of uWaves, from the origin
     vec4 yards;         // of uYards (yards.glsl): its corner from the origin, 1 / its side, 0: no village
+    vec4 flash_from;    // where her last flash step began, on the ground, from the origin; w: its light, 1 .. 0
+    vec4 flash_to;      // and ended; w: seconds since then
 };
 uniform sampler2D uClouds;  // look_clouds.h
 layout(std140) uniform Bones { vec4 bones[2 * 4 * (FORMS_MAX + 1)]; }; // FormBones in hero_form.h: for each part x, y, z and where from, twice
@@ -246,9 +248,36 @@ vec3 stage_unlit(float not_shaded, vec3 pos, vec3 normal, out float open) {
     return (stage_mixed(lit, sky_open(pos + before_wall(normal))) + from_west(normal)) * open;
 }
 vec3 stage_unlit(vec3 pos, vec3 normal, out float open) { return stage_unlit(lit_at(pos, normal), pos, normal, open); }
-// of the fireflies; never let it choose a sign, it swells and fades
+vec2 off_flash(vec2 xy) { // from the nearest point of the way of her last flash step
+    vec2 way = flash_to.xy - flash_from.xy, off = xy - flash_from.xy;
+    return off - way * clamp(dot(off, way) / max(dot(way, way), 1e-4), 0.0, 1.0);
+}
+// What falls is knocked aside by her flash step: a tube of clear air is left along her way, and closes again.
+float torn_wide() { return 1.15 * smoothstep(0.0, 0.05, flash_to.w) * smoothstep(0.85, 0.20, flash_to.w); }
+vec3 knocked_aside(vec3 pos) {
+    vec2 off = off_flash(pos.xy);
+    float wide = torn_wide(), far = max(length(off), 1e-3);
+    if (far < wide && pos.z < flash_from.z + 2.6) pos.xy += off / far * (wide - far) * (0.75 + 0.25 * far / wide);
+    return pos;
+}
+// 0..1: how much is left of a drop that is seen through that tube. By eye: before a wall of rain a gap of clear air shows nothing.
+float behind_torn(vec3 pos) {
+    float wide = torn_wide(), long_ = distance(flash_from.xy, flash_to.xy);
+    if (wide <= 0.0 || long_ < 0.1) return 1.0;
+    vec2 way = (flash_to.xy - flash_from.xy) / long_, across = vec2(-way.y, way.x);
+    float there = dot(flash_from.xy - eye.xy, across) / dot(pos.xy - eye.xy, across);
+    if (!(there > 0.0 && there < 1.0)) return 1.0;
+    vec3 at = mix(eye.xyz, pos, there) - flash_from.xyz;
+    float along = dot(at.xy, way);
+    return mix(0.06, 1.0, smoothstep(0.75, 1.0, length(vec2(max(max(-along, along - long_), 0.0), at.z - 1.0)) / wide));
+}
+// of the fireflies and of her flash step; never let it choose a sign, it swells and fades
+vec3 flash_lit(vec3 pos) {
+    vec2 off = off_flash(pos.xy);
+    return flash_from.w > 0.0 ? vec3(0.55, 1.45, 2.30) * mix(1.0, 0.35, lit_rgb.w) * flash_from.w / (1.0 + 1.6 * dot(off, off)) * smoothstep(5.0, 1.0, length(off)) : vec3(0.0);
+}
 vec3 fly_lit(vec3 pos) {
-    return fly_light.w > 0.0 ? vec3(1.05, 0.95, 0.06) * 1.3 * textureLod(uFlyLight, (pos.xy - fly_light.xy) * fly_light.z, 0.0).r : vec3(0.0);
+    return flash_lit(pos) + (fly_light.w > 0.0 ? vec3(1.05, 0.95, 0.06) * 1.3 * textureLod(uFlyLight, (pos.xy - fly_light.xy) * fly_light.z, 0.0).r : vec3(0.0));
 }
 vec3 stage_of(vec3 pos, vec3 normal) {
     float open;

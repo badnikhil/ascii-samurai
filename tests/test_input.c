@@ -136,7 +136,7 @@ TEST_F(DefaultKeys, second_key_of_an_action_adds_no_edge) {
 
 TEST_F(DefaultKeys, unbound_key_does_nothing) {
     InputState *state = fixture->state;
-    input_key_down(state, KEY_G);
+    input_key_down(state, KEY_H);
     input_key_down(state, KEY_NONE);
     Input in = take_step(state);
     bool anything = false;
@@ -144,7 +144,7 @@ TEST_F(DefaultKeys, unbound_key_does_nothing) {
         anything = anything || in.held[action] || in.pressed[action] || in.released[action];
     }
     CHECK(!anything);
-    input_key_up(state, KEY_G);
+    input_key_up(state, KEY_H);
     input_key_up(state, KEY_NONE);
 }
 

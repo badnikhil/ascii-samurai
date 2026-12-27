@@ -13,6 +13,7 @@
 #include "physics_constants.h"
 #include "rng.h"
 #include "sim_deer.h"
+#include "sim_flash.h"
 #include "sim_folk.h"
 #include "sim_grass.h"
 #include "sim_hero.h"
@@ -201,6 +202,7 @@ void sim_step(Sim *sim, const Input *in) {
     if (!sim->whetstone.has_blade) {
         hero_sword_step(&sim->sword, in, sim->gait.running, SIM_DT_S);
     }
+    sim_flash_step(sim, in);
     const Entity hero_before = sim_hero_apply_input(sim, in, &surface);
     sim_hero_step_bow(sim, in);
     sim_deer_step(sim);
@@ -233,7 +235,7 @@ void sim_step(Sim *sim, const Input *in) {
     grass_step(&sim->grass, SIM_DT_S);
     sim_bodies_touch_grass(sim);
     sim_blade_meets_grass(sim);
-    if (sim->duel.runs) {
+    if (sim->duel.runs || flash_is_felt(&sim->flash)) {
         world_answers_her(sim);
     }
     bamboo_set_day(&sim->bamboo, &sim->colliders, sim->clock.day_of_year);
@@ -337,7 +339,7 @@ uint32_t sim_hash(const Sim *sim) {
         stones_hash(&sim->stones),
         /*  7 hero body */
         hero_gait_hash(&sim->gait) ^ hero_swim_hash(&sim->swim), /* 0 while she is dry */
-        hero_sword_hash(&sim->sword),
+        hero_sword_hash(&sim->sword) ^ sim_flash_hash(sim),
         fnv1a_bytes(FNV1A_OFFSET_BASIS, &sim->bow, sizeof sim->bow),
         hero_cloth_hash(&sim->outfit),
         fnv1a_bytes(FNV1A_OFFSET_BASIS, &sim->bow, sizeof sim->bow),
@@ -433,7 +435,8 @@ static GroundRect ground_extent_of(const Terrain *terrain) {
 /* after the grass has been stepped: it bends it, tears it and blows its tops about */
 static void world_answers_her(Sim *sim) {
     const WorldParts parts = { &sim->grass, &sim->clippings, &sim->terrain };
-    fight_world_step(&sim->fight_world, &parts, &sim->duel.tale.sign, SIM_DT_S);
+    const TaleSign *sign = sim->duel.runs ? &sim->duel.tale.sign : &sim->flash.sign;
+    fight_world_step(&sim->fight_world, &parts, sign, SIM_DT_S);
     sim->shock = sim->outfit.shock = sim->bandits.shock = sim->fight_world.ring;
 }
 

@@ -37,6 +37,7 @@ typedef struct { /* common.glsl: Frame; vec4s and mat4s only, so C lays it out a
     Vec4 dims, brights;
     Vec4 moon;
     Vec4 yards;
+    Vec4 flash_from, flash_to;
 } FrameBlock;
 
 static GLuint buffer;
@@ -133,6 +134,8 @@ void glr_frame_upload(const LookScene *look, int32_t width, int32_t height) {
         .clouds = { fmodf(look->clouds.corner_m.x + o.x, CLOUD_ROUND_M),
                     fmodf(look->clouds.corner_m.y + o.y, CLOUD_ROUND_M), look->clouds.share, 0 },
         .hat = look->hat,
+        .flash_from = look->flash.from,
+        .flash_to = look->flash.to,
         .swimmer = look->swimmer,
         .hat_up = vec4_of(look->hat_up, HAT_DEEP_M),
         .sky_box = glr_sky_shade_follow(look),

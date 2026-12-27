@@ -6,6 +6,7 @@
 #include "lamp_orders.h"
 #include "lantern_swing.h"
 #include "look_set.h"
+#include "shock.h"
 #include "sky_light.h"
 #include "wind.h"
 
@@ -65,6 +66,7 @@ typedef struct {
 typedef struct {
     const SkyLight *sky;
     const WindField *wind;
+    const Shock *shock;       /* or NULL */
     const LampOrders *orders; /* or NULL: every lamp keeps its hours */
     double now_s;             /* of the moment, on the clock of the orders */
     double calendar_day; /* clock_calendar_day */

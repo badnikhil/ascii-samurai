@@ -56,6 +56,7 @@ void look_blow_collect(LookScene *look, const Blow *blow, const Sim *sim, bool d
     const float alpha = 1 - look->back_s / SIM_DT_S;
     look->blow.dim = dims ? blow_dim(blow, alpha) : 0;
     add_arc(look, blow, &sim->sword, alpha);
+    look_flash_add(look, sim);
     look_blow_add_catch(look, sim);
     look_swim_drops(look, sim);
     for (int32_t i = 0; i < WORLD_DUST_MAX && i < sim->fight_world.dusts; i++) {
