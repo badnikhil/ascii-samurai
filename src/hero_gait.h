@@ -65,6 +65,7 @@ typedef struct {
     Skeleton body;
     HeroGaze gaze;     /* set by a take, before hero_gait_step */
     float look_up_rad; /* so far her chin is up, on its way there */
+    float snow_m; /* its depth ahead of her, set before hero_gait_step: her feet lift over it */
     HeroStance stance; /* set by whoever uses her arms, before hero_gait_step */
     Foot foot[SIDE_COUNT];
     float phase;       /* 0..1 through the stride: the left heel strikes at 0, the right at 0.5 */

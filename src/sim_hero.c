@@ -17,6 +17,7 @@
 #define BOWS_SINK_M 0.11f /* TASTE: under a load as heavy as she is */
 #define BOWS_LEAN 0.16f
 #define HER_BOW_RAD 0.7f /* 40 degrees: to those she respects */
+#define SNOW_FELT_S 0.15f /* she lifts her feet to a new depth in about this time */
 #define LEG_AHEAD_S 0.5f /* a step of hers: so far ahead she has not trodden yet */
 #define SILK_TAKES_UP 1.5f    /* times its own mass of water, dripping wet */
 #define SPLASHES_FROM_M 0.06f /* water this deep and deeper */
@@ -27,6 +28,7 @@
 static float grass_before(const Grass *grass, const Entity *hero);
 static float load_on(const FallWater *water, const Entity *hero);
 static void bow_under(HeroStance *stance, float load_n);
+static void lift_feet_from_snow(Sim *sim, const Entity *hero);
 static void shock_goes_on(Sim *sim);
 static HerParts parts_of_her(Sim *sim);
 static void duel_goes_on(Sim *sim);
@@ -194,6 +196,15 @@ void sim_hero_end_step(Sim *sim, const Entity *before) {
     hero_note_motion(&sim->hero, hero, SIM_DT_S);
 }
 
+/* eased, because under the eaves of a house the snow ends at a line */
+static void lift_feet_from_snow(Sim *sim, const Entity *hero) {
+    const Vec2 next = { hero->pos.x + LEG_AHEAD_S * hero->vel.x,
+                        hero->pos.y + LEG_AHEAD_S * hero->vel.y };
+    const float snow_m =
+        snow_lies(&sim->snow) ? snow_depth_m(&sim->snow, &sim->terrain, next) : 0;
+    sim->gait.snow_m += (snow_m - sim->gait.snow_m) * (1 - expf(-SIM_DT_S / SNOW_FELT_S));
+}
+
 void sim_hero_body_step(Sim *sim, const FallWater *water) {
     const SwordSurroundings near = { &sim->terrain, &sim->colliders, &sim->bodies,
                                      blade_edge_blunt(&sim->edge) };
@@ -215,6 +226,7 @@ void sim_hero_body_step(Sim *sim, const FallWater *water) {
                                          sim->gait.foot[SIDE_RIGHT].planted };
         skim_pose_stance(&sim->skim.pose, &sim->gait.stance);
         sim_house_lean(sim, &sim->gait.stance);
+        lift_feet_from_snow(sim, hero);
         hero_gait_step(&sim->gait, &motion, &(EntitySurroundings){ &sim->terrain, &sim->colliders },
                        SIM_DT_S);
         feet_splash(sim, stood);

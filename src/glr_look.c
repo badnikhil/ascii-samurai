@@ -362,8 +362,9 @@ static void draw_picture(const LookScene *look) {
         glr_deer_draw(look, PASS_OUTLINE);
         glDisable(GL_CULL_FACE);
     }
+    glr_snow_draw_holes(glr_program(PROGRAM_FOOTPRINTS), look);
     glr_land_draw(look, PASS_PICTURE);
-    glr_snow_draw_prints(glr_program(PROGRAM_FOOTPRINTS), look);
+    glr_snow_draw_lips(glr_program(PROGRAM_FOOTPRINTS), look);
     glr_leaves_draw(look); /* PERF: after the land, whose depth ends most that are hidden */
     glBindVertexArray(L.empty_vao);
     if (look->terrain->sea_level_m > -1000) {
