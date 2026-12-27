@@ -14,7 +14,7 @@ void main() {
         float turn = 2.4 * float(i), out2 = (float(i) + 0.5) / 16.0;
         mean += luminance(sky_colour(vec3(sqrt(out2) * vec2(cos(turn), sin(turn)), sqrt(1.0 - out2)))) / 16.0;
     }
-    vSkyGain = luminance(mix(mix(shade_rgb.rgb, lit_rgb.rgb, max(lit_rgb.w, sky.w)), shade_rgb.rgb, to_light.w)) / max(mean, 1e-5);
+    vSkyGain = luminance(flat_sky()) / max(mean, 1e-5);
     vec2 p = vec2((gl_VertexID & 1) * 4 - 1, (gl_VertexID & 2) * 2 - 1);
     vUv = p * 0.5 + 0.5;
     gl_Position = vec4(p, 0.0, 1.0);
@@ -28,19 +28,21 @@ uniform sampler2D uHerForm;
 uniform sampler3D uLightGrid;
 uniform vec3 uCorner; // of the grid, in cells of the world
 const vec3 CELLS = vec3(BOUNCE_CELLS, BOUNCE_CELLS, BOUNCE_LAYERS);
+float land_is_dark() { return smoothstep(0.05, 0.0, snow_lies.z); } // on white snow the light is seen as it is, on dark soil it needs help
 uint seed = hash_at(ivec2(gl_FragCoord.xy), floatBitsToUint(screen.w)); // another one in each picture, the same while time stands
 float roll() { seed = hash_u(seed + 0x9e3779b9u); return unit(seed); }
-vec3 vivid(vec3 colour) { return max(mix(vec3(luminance(colour)), colour, 1.5), 0.0); } // by eye: it is the colour one should see, not more light
+vec3 vivid(vec3 colour, float more) { return max(mix(vec3(luminance(colour)), colour, more), 0.0); } // by eye: it is the colour one should see, not more light
 
 #ifdef GRID
 uniform sampler2D uPicture;
 uniform vec3 uLastCorner;
 uniform float uLayer;
 const int TRIES = 6;
+const float THICK = 2.0; // cells that a surface counts as filled behind what is seen: thinner, and land seen at a slant is not caught
 const float NEW_SHARE = 0.22, FORGETS = 0.001; // each time; what nobody sees any more fades in some ten seconds
 // By eye: colours are thrown on more strongly than they are, dim ones most, or nobody sees it. What is bright is held:
 // snow under a bench would light itself brighter and brighter, and the light of a flame comes from lamps.glsl already.
-const float STRENGTH = 40.0, HELD = 20.0;
+const float STRENGTH = 40.0, HELD = 15.0, HELD_MORE = 60.0;
 // how far a place lies behind what the picture shows there, metres; px: where that is
 float behind_picture(vec3 at, out vec2 px) {
     vec4 there = to_screen * vec4(at, 1.0);
@@ -53,23 +55,24 @@ void main() {
     bool is_known = all(greaterThanEqual(cell, uLastCorner)) && all(lessThan(cell, uLastCorner + CELLS));
     outColour = is_known ? texelFetch(uLightGrid, ivec3(slot), 0) * (1.0 - FORGETS) : vec4(0.0);
     vec3 sum = vec3(0.0);
+    float strength = STRENGTH * mix(0.5, 1.0, land_is_dark());
     float seen = 0.0, filled = 0.0, weights = 1e-4;
     vec2 px;
     // PERF: most cells lie deep in the ground or high in the air: one look at the middle is enough for them
     float middle_m = behind_picture((cell + 0.5) * BOUNCE_CELL_M - origin.xyz, px);
-    if (middle_m > 1.5 * BOUNCE_CELL_M) return;
+    if (middle_m > (THICK + 1.0) * BOUNCE_CELL_M) return;
     bool is_in_air = middle_m < -1.5 * BOUNCE_CELL_M;
     if (is_in_air) seen = 1.0;
     for (int i = 0; i < TRIES && !is_in_air; i++) {
         float behind_m = behind_picture((cell + vec3(roll(), roll(), roll())) * BOUNCE_CELL_M - origin.xyz, px);
-        if (behind_m > 0.5 * BOUNCE_CELL_M) continue; // hidden
+        if (behind_m > THICK * BOUNCE_CELL_M) continue; // hidden
         seen += 1.0;
         if (behind_m < -0.5 * BOUNCE_CELL_M) continue; // empty
         vec3 colour = textureLod(uPicture, px / screen.xy, 0.0).rgb;
-        if (is_somebody(uHerForm, uDepth, px)) colour *= 0.3 * lit_rgb.w; // she is drawn brighter than the land, and by night by a light for the eye alone
+        if (is_somebody(uHerForm, uDepth, px)) colour *= 0.15 * lit_rgb.w; // she is drawn brighter than the land, and by night by a light for the eye alone
         // The mean of what shines, not of the place: the black between letters is no dark ground.
         float level = luminance(colour);
-        sum += vivid(colour) * level * STRENGTH / (1.0 + HELD * level);
+        sum += vivid(colour, 1.5) * level * strength / (1.0 + (HELD + HELD_MORE * level) * level);
         weights += level;
         filled += 1.0;
     }
@@ -95,30 +98,35 @@ vec3 normal_there(vec2 px, vec3 at) {
     vec3 normal = normalize(cross(across, upward) + 1e-7);
     return dot(normal, to_eye) < 0.0 ? -normal : normal;
 }
-vec3 light_along(vec3 at, vec3 ray) {
+// sky: how much of its light comes to the place at all
+vec3 light_along(vec3 at, vec3 ray, float sky) {
     vec3 middle = (uCorner + 0.5 * CELLS) * BOUNCE_CELL_M - origin.xyz, room = (0.5 * CELLS - 1.0) * BOUNCE_CELL_M;
     vec3 light = vec3(0.0);
-    float free = 1.0, jitter = roll();
+    float free = 1.0, jitter = roll(), last_m = 0.0;
     for (int i = 0; i < STEPS && free > 0.05; i++) {
         float share = (float(i) + jitter) / float(STEPS);
-        vec3 there = at + ray * REACH_M * share * mix(0.45, 1.0, share); // close by the steps are short
+        float far_m = REACH_M * share * mix(0.45, 1.0, share), cells = (far_m - last_m) / BOUNCE_CELL_M; // close by the steps are short
+        vec3 there = at + ray * far_m;
+        last_m = far_m;
         if (any(greaterThan(abs(there - middle), room))) break;
         vec4 met = textureLod(uLightGrid, (there + origin.xyz) / (CELLS * BOUNCE_CELL_M), 0.0);
-        light += free * met.rgb;
-        free *= 1.0 - met.a;
+        float stopped = 1.0 - pow(1.0 - min(met.a, 0.99), cells); // a long step goes through several cells
+        light += free * stopped * met.rgb / max(met.a, 0.01);
+        free *= 1.0 - stopped;
     }
     light *= float(has(BOUNCE));
-    return has(SKYLIGHT) && ray.z > 0.0 ? light + free * vSkyGain * vivid(sky_colour(ray)) : light;
+    return has(SKYLIGHT) && ray.z > 0.0 ? light + free * sky * vivid(sky_colour(ray), mix(1.0, 2.2, land_is_dark())) : light;
 }
 void main() {
     vec2 px = floor(vUv * screen.xy) + 0.5;
     float far = seen_m(uDepth, px);
     vec3 at = place_at(px), normal = normal_there(px, at), sum = vec3(0.0);
+    float sky = (is_somebody(uHerForm, uDepth, px) ? 0.5 : 1.2) * vSkyGain * sky_open(at + before_wall(normal)); // the rays reach 5 m: a house higher up is in that
     int rays = 2 + int(2.0 * quality[QUALITY_TRACED] + 0.5);
     for (int i = 0; i < rays; i++) {
         float z = 2.0 * roll() - 1.0, turn = 6.2831853 * roll();
         vec3 ball = vec3(sqrt(1.0 - z * z) * vec2(cos(turn), sin(turn)), z);
-        sum += light_along(at + normal * OFF_M, normalize(normal + 0.999 * ball)); // more rays straight ahead: how squarely light falls is in that
+        sum += light_along(at + normal * OFF_M, normalize(normal + 0.999 * ball), sky); // more rays straight ahead: how squarely light falls is in that
     }
     vec4 there = to_last * vec4(at, 1.0), before = textureLod(uBounce, there.xy / there.w * 0.5 + 0.5, 0.0);
     bool is_known = all(lessThan(abs(there.xy), vec2(there.w))) && abs(before.a - far) < 0.25;

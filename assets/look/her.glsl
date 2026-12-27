@@ -144,7 +144,6 @@ void main() {
     }
     float near = vStuff == EYE ? smoothstep(270.0, 540.0, px_per_m) : close_by(px_per_m); // an eye of few pixels is a light, no picture
     if (is_robe(vStuff)) { float lit = smoothstep(0.18, 0.60, light.a) * mix(1.0, smoothstep(0.55, 1.0, horizon.w), lit_rgb.w); light.rgb *= mix(mix(1.0, 1.5, lit), 1.0, near); sheet.colour *= mix(mix(1.1, 1.7, lit), 1.0, near); } // white silk: from afar it is she who is seen first
-    sheet.colour *= 1.0 + 1.5 * bounced(vPos); // her letters alone take what is thrown on her, not the silk between them
     vec3 seen = (has(FILL) ? light.rgb * ground_of(vStuff, light.a) : vec3(0.0));
     // where one colour meets another the border goes straight through the letters
     vec3 other = normalize(sheet.colour + 1e-3) - normalize(light.rgb + 1e-3);

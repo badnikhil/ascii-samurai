@@ -232,7 +232,7 @@ vec3 light_on(vec3 pos, vec3 normal, float open) {
 }
 
 vec3 lamp_light(vec3 pos, vec3 normal); // lamps.glsl
-vec3 bounced(vec3 pos), sky_as_flat(vec3 normal, float from_sky); // seen.glsl
+vec3 flat_sky(), bounced(vec3 pos), sky_as_flat(vec3 normal, float from_sky); // seen.glsl
 // 1 on the shore of the pond, less in the water
 float pond_at(vec2 xy) {
     if (pond.z <= 0.0) return 9.0;
@@ -308,17 +308,18 @@ float puddle_at(vec2 xy) { return rain_on(xy).y; }
 const float AFTERGLOW = 4.0;
 vec3 from_west(vec3 normal) { return glow_rgb.rgb * (AFTERGLOW * (1.0 - to_light.w) * max(dot(normal.xy, to_sun.xy) / max(length(to_sun.xy), 1e-4), 0.0)); }
 // lit: 0 in shadow .. 1; without a sun or moon that throws shadows all of it is light of the sky
+// what an open place gets from the sky: all of the light without a sun or moon, and what is left in the shadow where one throws shadows, be it weak
+vec3 flat_sky() { return mix(mix(shade_rgb.rgb, lit_rgb.rgb, max(lit_rgb.w, sky.w)), shade_rgb.rgb, min(4.0 * to_light.w, 1.0)); }
 vec3 stage_mixed(float lit, float from_sky) { return mix(shade_rgb.rgb * from_sky, lit_rgb.rgb * mix(from_sky, 1.0, to_light.w), lit); }
-// Without the lamps; open: how much of the sky is over the place; not_shaded: lit_at of it, for whoever asks more than once
-// there; in_sign: 0 for the body between the signs: that has no light of bounce.glsl, for all that is seen is signs
-vec3 stage_unlit(float not_shaded, vec3 pos, vec3 normal, float in_sign, out float open) {
+// Without the lamps; open: how much of the sky is over the place; not_shaded: lit_at of it, for whoever asks more than once there
+vec3 stage_unlit(float not_shaded, vec3 pos, vec3 normal, out float open) {
     float faces = clamp(0.35 + 1.1 * dot(normal, to_light.xyz), 0.0, 1.0);
     float lit = not_shaded * max(mix(lit_rgb.w, faces, to_light.w), sky.w);
     open = contact_at(pos, normal);
     float from_sky = sky_open(pos + before_wall(normal));
-    return (max(stage_mixed(lit, from_sky) + from_west(normal) - in_sign * sky_as_flat(normal, from_sky), 0.0) + in_sign * bounced(pos)) * open;
+    return (max(stage_mixed(lit, from_sky) + from_west(normal) - sky_as_flat(normal, from_sky), 0.0) + bounced(pos)) * open;
 }
-vec3 stage_unlit(vec3 pos, vec3 normal, out float open) { return stage_unlit(lit_at(pos, normal), pos, normal, 1.0, open); }
+vec3 stage_unlit(vec3 pos, vec3 normal, out float open) { return stage_unlit(lit_at(pos, normal), pos, normal, open); }
 // of the fireflies; never let it choose a sign, it swells and fades
 vec3 fly_lit(vec3 pos) {
     return fly_light.w > 0.0 ? vec3(1.05, 0.95, 0.06) * 1.3 * textureLod(uFlyLight, (pos.xy - fly_light.xy) * fly_light.z, 0.0).r : vec3(0.0);

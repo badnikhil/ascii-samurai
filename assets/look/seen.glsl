@@ -18,5 +18,5 @@ vec3 bounced(vec3 pos) {
 }
 // What stage_mixed() and from_west() hold of the light of the sky: it goes where bounced() brings the true one.
 vec3 sky_as_flat(vec3 normal, float from_sky) {
-    return has(SKYLIGHT) ? mix(mix(shade_rgb.rgb, lit_rgb.rgb, max(lit_rgb.w, sky.w)), shade_rgb.rgb, to_light.w) * from_sky + from_west(normal) : vec3(0.0);
+    return has(SKYLIGHT) ? flat_sky() * from_sky + from_west(normal) : vec3(0.0);
 }
