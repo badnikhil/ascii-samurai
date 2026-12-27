@@ -16,7 +16,7 @@
 /* The air a hard cut has set going runs on when the blade is by, down to the ground: taste. Real
  * steel is too narrow to stir what lies a metre under it. */
 #define CUT_FROM_MPS 13.0f
-#define CUT_RUNS_MPS 2.8f
+#define CUT_RUNS_MPS 5.0f
 #define FLASH_WHIRLS 8
 #define FLASH_DRAGS_MPS 3.5f
 /* a whirl of the gusts: it begins where leaves lie */
@@ -67,7 +67,7 @@ void leaf_whirls_step(Leaves *leaves, const Sim *sim) {
                                              .lifts_mps = 0.30f * mps,
                                              .spreads_mps = PARTS * mps,
                                              .lasts_s = 0.9f * SIM_DT_S,
-                                     .is_hers = true });
+                                             .is_hers = true });
     }
     leaves->ran_m += mps > ROLL_FROM_MPS && her->grounded ? mps * SIM_DT_S : 0;
     if (leaves->ran_m > ROLL_EVERY_M) {
@@ -81,7 +81,8 @@ void leaf_whirls_step(Leaves *leaves, const Sim *sim) {
                                              her->pos.z },
                                      .goes_mps = vec3_scale(her->vel, 0.28f),
                                      .wide_m = lerpf(0.45f, 0.75f, leaf_chance(leaves)),
-                                     .high_m = 2.2f,
+                                     /* one height for all, and they hang there as a flat sheet */
+                                     .high_m = lerpf(0.9f, 3.2f, leaf_chance(leaves)),
                                      .turns_mps = side * turns,
                                      .lifts_mps = 0.85f * mps,
                                      .lasts_s = lerpf(1.1f, 1.8f, leaf_chance(leaves)),
@@ -109,10 +110,10 @@ void leaf_whirls_step(Leaves *leaves, const Sim *sim) {
         leaf_whirl_add(leaves, &(LeafWhirl){ .at = { at.x, at.y, her->pos.z },
                                              .goes_mps = { CUT_RUNS_MPS * way.x,
                                                            CUT_RUNS_MPS * way.y, 0 },
-                                             .wide_m = 0.34f,
-                                             .high_m = 1.3f,
-                                             .lifts_mps = 2.6f,
-                                             .lasts_s = 0.40f,
+                                             .wide_m = 0.50f,
+                                             .high_m = 1.8f,
+                                             .lifts_mps = 3.4f,
+                                             .lasts_s = 0.55f,
                                              .is_hers = true });
     }
 }
