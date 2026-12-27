@@ -212,7 +212,8 @@ void main() {
     vec4 mist = mist_before(here_m, px);
     float glare = smoothstep(0.18, 0.60, luminance(mist.rgb)), thick = max(smoothstep(0.10, 0.60, 1.0 - mist.a), glare), deep_m = min(here_m, REACH_M) * dot(way_through(px), fwd.xyz);
     bool is_hers = is_somebody(uHerForm, uDepth, px);
-    float hides = is_hers ? 0.0 : smoothstep(0.10, 0.35, 1.0 - mist.a); // so much of it is its own signs
+    // so much of it is its own signs: where it is thick, and where it glares over something plain, as culms far off in a beam
+    float hides = is_hers ? 0.0 : max(smoothstep(0.10, 0.35, 1.0 - mist.a), 0.8 * glare);
     vec4 body = hides > 0.0 ? mist_body(px, here_m) : vec4(0.0);
     if (thick > 0.0 && hides < 1.0 && !is_hers) {
         float size_m = SIGN_M * exp2(max(round(log2(eye.w / 9.0)), 0.0)); // from far off they must still be read
