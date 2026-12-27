@@ -64,7 +64,8 @@ void main() {
     ink = mix(ink, vec3(0.50, 0.64, 0.66) * light, 0.9 * breaks);
     body = mix(body, vec3(0.16, 0.24, 0.25) * light, 0.25 * breaks);
     float share = sun_share(way, 0.035), spark = sun_spark(share, mark.y, crest + 0.5 * threads_);
-    vec3 seen = mix(body, ink * (0.6 + 0.7 * mark.y), mark.x) + sun_on_water() * lit * share * (0.03 + 1.2 * spark * mark.x);
+    // most of the light of the water is in its signs, the more the whiter it is
+    vec3 seen = mix(body * mix(0.75, 0.50, milk), max(ink * (0.6 + 0.7 * mark.y), 2.2 * body), mark.x) + sun_on_water() * lit * share * (0.03 + 1.2 * spark * mark.x);
     // her own image, which lies from her feet towards the eye: the river goes on with it where the pool ends
     float to_her = length(vPos.xy - her.xy + normalize(fwd.xy) * 1.1), hers = her.w * smoothstep(2.0, 0.9, to_her) * smoothstep(1.2, 2.6, r) * smoothstep(0.40, 0.58, rough_at(vec2(dot(place, right.xy) * 0.8, dot(place, normalize(fwd.xy)) * 3.4 + 0.5 * t), 4.0)) * mix(0.85, 0.35, smoothstep(0.45, 0.60, threads_));
     if (breaks > 0.0) { // foam: signs of its own, small and close

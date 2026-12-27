@@ -72,7 +72,7 @@ void main() {
     mud *= net;
     if (unit(hash_u(more)) < bottom * 0.8) { glyph = int[](79, 14, 79, 26)[more & 3u]; sign_ = mix(sign_, mud * 1.5, bottom); } // o . o :
     body = mix(body, mud * 0.16, bottom * 0.7);
-    sign_ = max(sign_, 1.8 * body); // it can be read on any water
+    sign_ = max(sign_, 1.8 * body + 0.22 * heaven); // it can be read on any water, also on the dark side of a slow wave
 
     // stars stand still in the picture, as far things do; the swell puts them out and lights them again
     const float SKY_CELLS = 40.0; // to a way as long as the eye is high

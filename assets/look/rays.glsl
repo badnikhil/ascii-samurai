@@ -266,6 +266,7 @@ vec3 canal_image(vec3 spot, vec2 across, vec2 ahead, float px_m) {
     for (int i = 0; i < 4; i++) image += 0.25 * picture_at(uv + vec2(float(i & 1) * 4.0 - 2.0, float(i) * 3.0 - 4.5) / screen.xy);
     return image;
 }
+const float DARK_SIDE = 0.28; // of the light on the other side of a wave
 void main() {
     ivec2 texel = ivec2(vUv * uFoundPx);
     vec4 found = texelFetch(uGlow, texel, 0), round_ = found_at(vUv);
@@ -333,8 +334,9 @@ void main() {
     // it is in the sign, so a ring is a run of them.
     vec2 lit_from = 0.86 * ahead - 0.50 * across;
     float strong = m.kind == RIVER ? 0.4 : 1.0, least = m.kind == RIVER ? 0.09 : 0.012, front = strong * smoothstep(least, least + 0.13, dot(ring, lit_from));
-    float line = front * sign_ink(one_of(FOUR(94, 29, 13, 94), own >> 9), at, cell_m.x / px_m); // ~ = - ~, as all water
-    if (max(front, line) > 0.0) {
+    float back = strong * smoothstep(least, least + 0.13, -dot(ring, lit_from)), wave_ink = max(front, back) > 0.0 ? sign_ink(one_of(FOUR(94, 29, 13, 94), own >> 9), at, cell_m.x / px_m) : 0.0; // ~ = - ~, as all water
+    float line = max(front, DARK_SIDE * back) * wave_ink; // the dark side has its signs too, faint ones
+    if (line > 0.0 || front > 0.0) {
         vec3 from = normalize(spot - eye.xyz) * vec3(1.0, 1.0, -1.0);
         seen += sky_in_water(sky_shown(from, ring), vec3(0.62, 1.12, 0.98), vec3(0.35, mix(0.030, 0.060, direct.w), 1.0)) * ((in_canal ? 0.35 : 0.12) * front + (in_canal ? 6.0 : 3.6) * line) * world_left();
     }
