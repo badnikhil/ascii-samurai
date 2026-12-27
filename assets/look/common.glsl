@@ -167,7 +167,10 @@ vec3 light_on(vec3 pos, vec3 normal, float open) {
 
 vec3 lamp_light(vec3 pos, vec3 normal); // lamps.glsl
 vec3 lamp_through(vec3 pos);
-vec3 flat_sky(), bounced(vec3 pos), sky_as_flat(vec3 normal, float from_sky); // seen.glsl
+// seen.glsl; one a line, for Mesa takes no list of them
+vec3 flat_sky();
+vec3 bounced(vec3 pos);
+vec3 sky_as_flat(vec3 normal, float from_sky);
 // 1 on the shore of the pond, less in the water
 float pond_at(vec2 xy) {
     if (pond.z <= 0.0) return 9.0;
