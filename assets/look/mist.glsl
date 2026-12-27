@@ -198,7 +198,7 @@ float ground_signs(vec2 px, float here_m) {
     if (here_m > REACH_M || abs(at.z - height_at(at.xy)) > 0.05) return 1.0;
     float px_m = here_m / screen.z;
     vec2 place = to_world(at.xy), sign_ = strewn(vec2(0.86 * place.x - 0.51 * place.y, 0.51 * place.x + 0.86 * place.y), px_m, 0.060 * coarse_at(px_m), 2); // % : * ;
-    return mix(0.72, 1.25 + 0.55 * sign_.y, sign_.x);
+    return mix(0.45, 1.40 + 0.80 * sign_.y, sign_.x);
 }
 void main() {
     vec2 px = gl_FragCoord.xy;

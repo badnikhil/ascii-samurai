@@ -434,13 +434,14 @@ void main() {
     vec3 seen = is_hidden ? vec3(0.0) : lit_ground(xy, place, yard.is_there ? TRODDEN : kind, yard.is_there ? 0.5 : -water.w, wet, lit, frays); // 0.5: no ruts of its own
     if (HAS_WATER && kind == WET_SAND) seen += 0.10 * sky_colour(normalize(vec3(way_in.xy, -way_in.z))) * smoothstep(0.30, 0.02, z - origin.w);
     if (is_wet) {
-        seen *= mix(1.0, nets(top, water.x), not_shaded);
+        seen *= mix(1.0, nets(top, water.x), not_shaded) * 1.5 * kind_signs(place, px_m, kind);
         seen = under_clouds(water_over(water, top, stone, not_shaded, seen, px_m, way_in), xy);
     } else if (low.a <= 0.97) {
         if (!is_hidden) {
             float signs = yard.is_there ? 1.0 : kind_signs(place, px_m, kind);
             if (kind == EARTH || kind == MUD || kind == TRODDEN) signs = mix(0.60, signs, mix(0.85, 0.95, lit_rgb.w)) * mix(0.70, 0.85, lit_rgb.w); // soil is dull
-            signs *= mix(1.0, 1.4 * signs, 4.0 * lit.not_shaded * (1.0 - lit.not_shaded)); // the soft edge of a shadow is in the signs, not between them
+            float level = luminance(seen) / 0.10, edge = 4.0 * lit.not_shaded * (1.0 - lit.not_shaded);
+            signs *= mix(1.0, 1.4 * signs, max(edge, smoothstep(0.5, 2.0, level))); // strong light and the soft edge of a shadow are in the signs, not between them
             vec2 at = xy + origin.xy; // a carpet of straw: it ends in tongues and islands, not along a line
             float frayed = 0.5 * sin(at.x * 2.3 + 1.7 * sin(at.y * 1.9)) + 0.3 * sin(at.y * 4.1 + 1.5 * sin(at.x * 3.7)) + 0.2 * sin(at.x * 8.3 + 2.0 * sin(at.y * 6.1));
             float fallen = texture(uFallen, (at + 0.5) / vec2(textureSize(uFallen, 0))).r;
