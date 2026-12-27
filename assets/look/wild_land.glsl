@@ -424,15 +424,16 @@ void main() {
     Lit lit = lit_place(not_shaded, vPos, form);
     float wet = max(smoothstep(-0.14, -0.02, water.x), kind == WET_SAND ? mix(0.35, 0.85, smoothstep(0.34, 0.06, z - origin.w)) : 0.0);
     wet = max(wet, rained.x);
+    bool is_burnt = !is_wet && burns.x > 0.0 && burnt_hides(burnt_at(xy).x, xy) >= 1.0; // PERF: nothing of what grew or lay there is seen
     vec4 low = vec4(0.0); // the low layer of the meadow, up to its edge
-    if (!HAS_WATER || !is_wet && kind != ROCK && kind != SAND && kind != WET_SAND) low = low_grass(vPos, Slow(vGround, vSlow.x, vSlow.y, vSlow.z, vShade), stage_facing(Lit(lit.not_shaded, lit.open, lit.from_sky, lit.lamps / low_grass_gain(lawn_of(tuft_at(xy, vec2(0.0))))), form), vec3(0.0));
+    if (!is_burnt && (!HAS_WATER || !is_wet && kind != ROCK && kind != SAND && kind != WET_SAND)) low = low_grass(vPos, Slow(vGround, vSlow.x, vSlow.y, vSlow.z, vShade), stage_facing(Lit(lit.not_shaded, lit.open, lit.from_sky, lit.lamps / low_grass_gain(lawn_of(tuft_at(xy, vec2(0.0))))), form), vec3(0.0));
     vec4 large = vec4(-1.0), small = vec4(-1.0); // stones of the bank
-    if (!IS_PLAIN && !is_wet && (kind == PEBBLES || (water.x > -0.8 && kind != ROCK && water.w > -0.3))) { // they lie over the rim of the bank
+    if (!IS_PLAIN && !is_wet && !is_burnt && (kind == PEBBLES || (water.x > -0.8 && kind != ROCK && water.w > -0.3))) { // they lie over the rim of the bank
         large = bank_stone(place, vec2(0.0), 0.95, 0.42, 63u);
         if (large.x < 0.0) small = bank_stone(place, vec2(4.0), 0.36, 0.75, 62u);
     }
     // the dear part, the ground itself, only where it is seen: not under closed grass or a stone
-    bool is_hidden = low.a > 0.97 || max(large.x, small.x) >= 0.0;
+    bool is_hidden = is_burnt || low.a > 0.97 || max(large.x, small.x) >= 0.0;
     bool may_be_yard = yards.z > 0.0 && !is_hidden && (kind == EARTH || kind == TRODDEN);
     Yard yard = may_be_yard ? yard_frayed(xy, place) : NO_YARD;
     vec3 seen = is_hidden ? vec3(0.0) : lit_ground(xy, place, yard.is_there ? TRODDEN : kind, yard.is_there ? 0.5 : -water.w, wet, is_wet, lit, frays); // 0.5: no ruts of its own
@@ -440,7 +441,7 @@ void main() {
     if (is_wet) {
         seen *= mix(1.0, nets(top, water.x), not_shaded) * 1.5 * kind_signs(place, px_m, kind);
         seen = under_clouds(water_over(water, top, stone, lit, seen, px_m, way_in), xy);
-    } else if (low.a <= 0.97) {
+    } else if (low.a <= 0.97 && !is_burnt) {
         if (!is_hidden) {
             float signs = yard.is_there ? 1.0 : kind_signs(place, px_m, kind);
             if (kind == EARTH || kind == MUD || kind == TRODDEN) signs = mix(0.60, signs, mix(0.85, 0.95, lit_rgb.w)) * mix(0.70, 0.85, lit_rgb.w); // soil is dull
