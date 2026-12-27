@@ -23,6 +23,7 @@
 #define LAMP_LEAST_UP_M 0.3f
 #define LAMP_GAIN 1.0f /* times the root of the metres of flame that it stands for */
 #define LAMP_MOST 4.5f
+#define LAMP_FULL_M 0.4f /* lower flames, and embers, give less light, however many there are */
 #define EMBERS_SHINE_M 0.015f /* as flames so high */
 #define LAMP_GLIDES_PER_S 5.0f
 #define LAMP_WAITS_S 0.35f /* the flames that it is the light of have to rise first */
@@ -269,7 +270,8 @@ static void move_lamps(LookGrassFire *look, const Sim *sim, const OnThings *thin
     for (int32_t i = 0; i < GRASS_FIRE_LAMPS; i++) {
         GrassFireLamp *lamp = &look->lamp[i];
         const float flames_m = shares.flames_m[i];
-        const float strong = fminf(LAMP_GAIN * sqrtf(flames_m), LAMP_MOST);
+        const float tall = fminf(shares.highest_m[i] / LAMP_FULL_M, 1);
+        const float strong = fminf(LAMP_GAIN * sqrtf(flames_m), LAMP_MOST) * tall;
         const bool grows = strong > lamp->strong;
         lamp->strong += (strong - lamp->strong) * (grows ? fminf(dt_s / LAMP_WAITS_S, 1) : glides);
         lamp->flames_m += (shares.highest_m[i] - lamp->flames_m) * glides;
