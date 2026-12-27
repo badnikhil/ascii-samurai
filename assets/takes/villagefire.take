@@ -29,4 +29,4 @@ key -7.5 attack 0.1 6.5 2
 key -6.1 attack 0.1 6.5 2
 key -4.7 attack 0.1 6.5 2
 key -0.2 attack 0.1 6.5 2
-key 8.1 call_rain 6 5 9
+key 6.5 call_rain 6 5 9

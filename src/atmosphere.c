@@ -22,6 +22,8 @@
 #define RAIN_LAG_S (10 * MINUTE_S)
 #define HELD_LAG_S (20.0f / 3)  /* real; 95 % of the way in 20 s */
 #define HELD_RAIN_SOONER 0.6f   /* times that lag, once the sky lets it fall */
+#define SINGLE_DROPS_MM_H 0.1f /* with them every held rain begins; from there it grows by so */
+#define RAIN_GROWS 3.0f        /* many e-foldings in its lag, however hard it is going to be */
 #define RAINS_FROM_COVER 0.35f
 #define POURS_FROM_COVER 0.90f
 #define COVER_WHILE_IT_RAINS 0.90f
@@ -105,6 +107,7 @@ static void start_at(Atmosphere *air, double calendar_day);
 static void advance_to(Atmosphere *air, double calendar_day);
 static WayLeft way_left_after(float calendar_s);
 static AirTarget held_way(const Atmosphere *air);
+static float rain_grown(float rate_mm_h, float lags);
 static void approach(Atmosphere *air, const AirTarget *to, WayLeft left);
 static Vec2 wind_on_the_way(Vec2 from_mps, Vec2 to_mps, float left);
 static void enter_hour(Atmosphere *air, int32_t hour, Regime regime);
@@ -146,10 +149,12 @@ void atmosphere_step(Atmosphere *air, double calendar_day, float dt_s) {
     const double elapsed_days = calendar_day - air->calendar_day;
     if (air->is_held) {
         const float lag_s = air->held_lag_s > 0 ? air->held_lag_s : HELD_LAG_S;
-        const float left = expf(-dt_s / lag_s);
+        const float left = expf(-dt_s / lag_s), rain_lags = dt_s / (HELD_RAIN_SOONER * lag_s);
+        const float rain_most = rain_grown(air->rain_rate_mm_h, rain_lags);
         start_at(air, calendar_day);
         const AirTarget to = held_way(air);
-        approach(air, &to, (WayLeft){ left, left, expf(-dt_s / (HELD_RAIN_SOONER * lag_s)) });
+        approach(air, &to, (WayLeft){ left, left, expf(-rain_lags) });
+        air->rain_rate_mm_h = fminf(air->rain_rate_mm_h, rain_most);
     } else if (elapsed_days < 0 || elapsed_days > SETTLE_DAYS) {
         atmosphere_settle(air, calendar_day);
     } else if (elapsed_days * CLOCK_DAY_S >= STEP_S) {
@@ -292,9 +297,14 @@ static AirTarget held_way(const Atmosphere *air) {
     AirTarget to = air->target;
     const float lets = smoothf(RAINS_FROM_COVER, POURS_FROM_COVER, air->cloud_cover);
     const float still = fminf(air->rain_rate_mm_h / LETS_CLOUDS_GO_MM_H, 1);
-    to.rain_rate_mm_h *= lets * lets; /* single drops first */
+    to.rain_rate_mm_h *= lets * lets;
     to.cloud_cover = fmaxf(to.cloud_cover, COVER_WHILE_IT_RAINS * still);
     return to;
+}
+
+/* the hardest it can have become after so many of its lags */
+static float rain_grown(float rate_mm_h, float lags) {
+    return (rate_mm_h + SINGLE_DROPS_MM_H) * expf(RAIN_GROWS * lags) - SINGLE_DROPS_MM_H;
 }
 
 static void approach(Atmosphere *air, const AirTarget *to, WayLeft left) {
