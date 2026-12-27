@@ -1,4 +1,5 @@
-/* look_flames: where flames stand on things that burn: on cloth that hangs near her. The spots of
+/* look_flames: where flames stand on things that burn: on wood, and on cloth that hangs
+ * near her. The spots of
  * look_grass_fire.h give each of them its fire. */
 #ifndef LOOK_FLAMES_H
 #define LOOK_FLAMES_H
@@ -7,7 +8,7 @@
 struct LookScene;
 struct Sim;
 
-#define LOOK_FLAMES_MAX 80
+#define LOOK_FLAMES_MAX 128
 
 typedef struct {
     uint32_t who; /* the same number for the same flame in each picture, never 0 */

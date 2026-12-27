@@ -1,6 +1,5 @@
 #include "sim_grass_fire.h"
 
-#define CHARS_S 4.0f /* over embers and flames; TASTE: true is some minutes */
 /* a step off the heat, and a spring back from flames at her feet */
 #define STEP_OFF_M 0.35f
 #define SPRING_OFF_M 0.9f
@@ -12,7 +11,6 @@
 
 static GrassFireAround around_of(Sim *sim);
 static void catch_from_lanterns(Sim *sim);
-static void char_wood(Sim *sim);
 static void warm_her(Sim *sim);
 static void frighten_horse(Sim *sim);
 
@@ -22,9 +20,6 @@ void sim_grass_fire_step(Sim *sim) {
     grass_fire_step(&sim->grass_fire, &around);
     if (sim->hero_entity != SIM_NO_HERO) {
         warm_her(sim);
-    }
-    if (sim->grass_fire.is_alive) {
-        char_wood(sim);
     }
     if (sim->grass_fire.burning > 0) {
         frighten_horse(sim);
@@ -37,7 +32,9 @@ bool sim_light_grass(Sim *sim, Vec2 at_m, bool with_oil) {
 }
 
 Flames sim_flames(const Sim *sim) {
-    return (Flames){ .grass = &sim->grass_fire, .wind_mps = sim->wind.mean_mps };
+    return (Flames){ .grass = &sim->grass_fire,
+                     .wood = &sim->wood,
+                     .wind_mps = sim->wind.mean_mps };
 }
 
 static GrassFireAround around_of(Sim *sim) {
@@ -47,7 +44,8 @@ static GrassFireAround around_of(Sim *sim) {
                               .fires = &sim->fires,
                               .grass = &sim->grass,
                               .rain_mm_h = sim->rain.rate_mm_h,
-                              .has_snow = snow_lies(&sim->snow) };
+                              .has_snow = snow_lies(&sim->snow),
+                              .wood_burns = sim->wood.burning > 0 };
 }
 
 /* The burning oil of a lantern splashes out where it has just hit the ground, and on away from her
@@ -70,25 +68,11 @@ static void catch_from_lanterns(Sim *sim) {
     }
 }
 
-/* ponytail: wood that lies in burning grass turns black and its paper is gone; it carries no fire
- * on. A flame of its own when somebody misses it. */
-static void char_wood(Sim *sim) {
-    for (int32_t i = 0; i < wood_count(&sim->wood); i++) {
-        WoodPiece *piece = &sim->wood.pieces[i];
-        const Vec3 at = vec3_add(sim->wood.origin, piece->at);
-        const GroundCell under = grass_fire_cell_of((Vec2){ at.x, at.y });
-        const GrassFireCell *cell = grass_fire_at(&sim->grass_fire, under);
-        if (cell) {
-            piece->charred = fminf(piece->charred + cell->glows * SIM_DT_S / CHARS_S, 1);
-        }
-    }
-}
-
 /* She backs away from flames as they get too hot; a key held goes first. */
 static void warm_her(Sim *sim) {
     const Vec3 her = sim->world.ents[sim->hero_entity].pos;
-    const GrassFireHeat heat =
-        grass_fire_heat_at(&sim->grass_fire, (Vec2){ her.x, her.y }, sim->wind.mean_mps);
+    const Flames flames = sim_flames(sim);
+    const GrassFireHeat heat = flames_heat_at(&flames, (Vec2){ her.x, her.y });
     const bool on_foot = !ride_carries(&sim->ride);
     const bool may = on_foot && !sim->swim.floats;
     hero_shy_feel(&sim->shy, heat, sim->rain.rate_mm_h, may, sim->rain_call.is_raised, her,

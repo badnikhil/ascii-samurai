@@ -48,7 +48,7 @@ typedef struct {
     uint32_t steps;
     int32_t caught;  /* cells, since the start */
     int32_t burning; /* now */
-    bool is_alive;   /* something burns, glows or is warm */
+    bool is_alive;   /* something burns, glows or is warm, or wood burns */
     float soaked;    /* 0 .. 1: how much of its heat goes into rain */
     float hisses;    /* 0 .. 1: rain that turns to steam on it now */
     float flames;    /* of all cells together, */
@@ -68,6 +68,7 @@ typedef struct { /* borrowed */
     Grass *grass;
     float rain_mm_h;
     bool has_snow;
+    bool wood_burns; /* so the rain still has something to put out: GrassFire.soaked */
 } GrassFireAround;
 
 MUST_CHECK bool grass_fire_init(GrassFire *fire, const GroundGrid *grid);
@@ -85,6 +86,8 @@ Vec2 grass_fire_way_off(const GrassFire *fire, Vec2 at_m, float reach_m);
 float grass_fire_flame_m(const GrassFireCell *cell, Vec2 wind_mps);
 /* What somebody who stands there feels of the flames that are near: at 1 it is too much for her. */
 GrassFireHeat grass_fire_heat_at(const GrassFire *fire, Vec2 at_m, Vec2 wind_mps);
+/* the part of that which a flame gives that is so large as seen and so far away */
+float grass_fire_felt(float seen_m2, float far_m);
 /* do flames stand on the way? */
 bool grass_fire_bars(const GrassFire *fire, Vec2 from_m, Vec2 to_m);
 

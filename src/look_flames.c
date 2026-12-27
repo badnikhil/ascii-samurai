@@ -3,7 +3,9 @@
 #include "hanging_cut.h"
 #include "look_scene.h"
 #include "sim.h"
+#include "wood_burn.h"
 
+#define OF_WOOD 0x10000u /* over all numbers of cloth */
 #define CLOTH_FLAME_M 1.1f
 
 typedef struct {
@@ -12,6 +14,7 @@ typedef struct {
 } FlameList;
 
 static void add_of_cloth(FlameList *to, const HungCloth *hung, int32_t number);
+static void add_of_wood(FlameList *to, const Wood *wood);
 
 static void add(FlameList *to, LookFlame flame) {
     if (to->count < LOOK_FLAMES_MAX) {
@@ -20,14 +23,29 @@ static void add(FlameList *to, LookFlame flame) {
 }
 
 int32_t look_flames_gather(const LookScene *look, const Sim *sim, LookFlame out[LOOK_FLAMES_MAX]) {
-    (void)sim;
     FlameList to = { out, 0 };
+    add_of_wood(&to, &sim->wood);
     for (int32_t i = 0; i < HANGINGS_AWAKE_MAX; i++) {
         if (look->hangings.which[i] >= 0 && look->hangings.awake[i].burns) {
             add_of_cloth(&to, &look->hangings.awake[i], i);
         }
     }
     return to.count;
+}
+
+static void add_of_wood(FlameList *to, const Wood *wood) {
+    for (int32_t i = 0; i < wood_count(wood) && wood->burning > 0; i++) {
+        const WoodPiece *piece = &wood->pieces[i];
+        Vec3 feet[WOOD_FLAMES];
+        const int32_t count = wood_flames(wood, piece, feet);
+        for (int32_t k = 0; k < count; k++) {
+            const float flames = fmaxf(piece->fire.flames, 0.01f);
+            add(to, (LookFlame){ .who = OF_WOOD + (uint32_t)(i * WOOD_FLAMES + k),
+                                 .foot_m = feet[k],
+                                 .long_m = wood_flame_m(piece) / flames,
+                                 .burns = piece->fire.flames });
+        }
+    }
 }
 
 /* at the end of each thread that burns */

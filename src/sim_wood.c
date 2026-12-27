@@ -1,10 +1,34 @@
 #include "sim_wood.h"
 
+#include "hash.h"
+#include "sim_grass_fire.h"
 #include "village_posts.h"
+#include "wood_burn.h"
 
 #define HER_BLADE_REACHES_M 1.6f /* arms and sword */
 #define KEEPS_OFF_M 0.5f /* what falls */
 #define STEPS_OFF_MPS 1.2f
+
+#define LIGHTS_EVERY_STEPS 12
+#define LIGHTS_LUCK 0.35f  /* that a flame then lights the grass under it */
+#define LIGHTS_UNDER_M 0.7f
+
+/* fire on wood goes over to the grass below it */
+static void light_grass(Sim *sim) {
+    const Wood *wood = &sim->wood;
+    const int32_t turn = wood->fire_steps / LIGHTS_EVERY_STEPS;
+    for (int32_t i = 0; i < wood_count(wood); i++) {
+        Vec3 feet[WOOD_FLAMES];
+        const int32_t count = wood_flames(wood, &wood->pieces[i], feet);
+        for (int32_t k = 0; k < count; k++) {
+            const Vec2 at = { feet[k].x, feet[k].y };
+            if (feet[k].z - terrain_height(&sim->terrain, at.x, at.y) < LIGHTS_UNDER_M &&
+                hash_unit(i * WOOD_FLAMES + k, turn, sim->seed) < LIGHTS_LUCK) {
+                (void)sim_light_grass(sim, at, false);
+            }
+        }
+    }
+}
 
 void sim_wood_step(Sim *sim) {
     const HeroSword *sword = &sim->sword;
@@ -20,6 +44,13 @@ void sim_wood_step(Sim *sim) {
                                 .blade_mps = vec3_scale(tip_by, 1 / SIM_DT_S),
                                 .her = has_her ? &sim->world.ents[sim->hero_entity].pos : NULL };
     wood_step(&sim->wood, &around, SIM_DT_S);
+    const Flames flames = sim_flames(sim);
+    if (flames_any(&flames) || sim->wood.is_hot) {
+        wood_burn_step(&sim->wood, &around, &flames, SIM_DT_S);
+        if (sim->wood.fire_steps % LIGHTS_EVERY_STEPS == 0) {
+            light_grass(sim);
+        }
+    }
     for (int32_t i = 0; i < sim->village.post_count; i++) {
         const LanternPost *post = &sim->village.posts[i];
         if (sim->wood.props_gone[post->prop] && !wood_has_flame(&sim->wood, post->prop)) {

@@ -137,7 +137,7 @@ void grass_fire_step(GrassFire *fire, const GrassFireAround *around) {
         return;
     }
     follow_ground(fire, around->grass->grid);
-    if (!lick_beside_fires(fire, around) && !fire->is_alive) {
+    if (!lick_beside_fires(fire, around) && !fire->is_alive && !around->wood_burns) {
         return;
     }
     soak(fire, around->rain_mm_h);
@@ -152,7 +152,7 @@ void grass_fire_step(GrassFire *fire, const GrassFireAround *around) {
     }
     int32_t burning = 0;
     float flames = 0;
-    bool is_alive = false;
+    bool is_alive = around->wood_burns;
     Vec2 sum_m = { 0, 0 };
     for (int32_t iy = rect.iy0; iy < rect.iy1; iy++) {
         for (int32_t ix = rect.ix0; ix < rect.ix1; ix++) {
@@ -309,6 +309,10 @@ float grass_fire_flame_m(const GrassFireCell *cell, Vec2 wind_mps) {
     return cell->flames * (BYRAM_M * powf(kw_per_m, BYRAM_POWER) + OIL_FLAME_M * cell->oil);
 }
 
+float grass_fire_felt(float seen_m2, float far_m) {
+    return seen_m2 / (far_m * far_m + FLAME_TOO_NEAR_M2) / TOO_MUCH;
+}
+
 GrassFireHeat grass_fire_heat_at(const GrassFire *fire, Vec2 at_m, Vec2 wind_mps) {
     if (fire->burning == 0) {
         return (GrassFireHeat){ 0 };
@@ -325,12 +329,12 @@ GrassFireHeat grass_fire_heat_at(const GrassFire *fire, Vec2 at_m, Vec2 wind_mps
         }
         const Vec2 way = vec2_sub(at_m, grass_fire_centre(cell));
         const float seen_m2 = GRASS_FIRE_CELL_M * grass_fire_flame_m(there, wind_mps);
-        const float heat = seen_m2 / (vec2_dot(way, way) + FLAME_TOO_NEAR_M2);
+        const float heat = grass_fire_felt(seen_m2, vec2_len(way));
         felt += heat;
         off = vec2_add(off, vec2_scale(way, heat / fmaxf(vec2_len(way), 0.01f)));
     }
     const float far = vec2_len(off);
-    return (GrassFireHeat){ felt / TOO_MUCH, far > 0 ? vec2_scale(off, 1 / far) : off };
+    return (GrassFireHeat){ felt, far > 0 ? vec2_scale(off, 1 / far) : off };
 }
 
 static float front_mps(Vec2 wind_mps, Vec2 way, float slope) {
