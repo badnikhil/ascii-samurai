@@ -101,7 +101,7 @@ void main() {
     const int ORDER[16] = int[](0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5);
     float begin = (float(ORDER[cell.x + 4 * cell.y]) + 0.5) / 16.0;
     float steps = clamp(ceil((to_m - from_m) * STEPS_A_METRE), STEPS_LEAST, uSteps), step_m = (to_m - from_m) / steps;
-    vec3 sun = SUN_GAIN * lit_rgb.rgb * to_light.w * thrown_on(dot(way, to_light.xyz)), sky_light = SKY_GAIN * (shade_rgb.rgb + sky.rgb);
+    vec3 sun = SUN_GAIN * lit_rgb.rgb * to_light.w * thrown_on(dot(way, to_light.xyz)), sky_light = SKY_GAIN * ((has(SKYLIGHT) ? vec3(0.0) : shade_rgb.rgb) + sky.rgb + bounced(eye.xyz + way * outFar));
     meet_lamps(way, from_m, to_m);
     for (int i = 0; i < int(steps); i++) {
         vec3 pos = eye.xyz + way * (from_m + (float(i) + begin) * step_m);

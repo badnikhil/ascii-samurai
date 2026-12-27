@@ -4,6 +4,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "glr_bounce.h"
 #include "glr_fire.h"
 #include "glr_frame.h"
 #include "glr_lamps.h"
@@ -35,6 +36,7 @@
     SHARED(SKY_SHADE_DEEP_M) SHARED(SHADOW_DEEP_M) SHARED(RINGS_TEXELS)          \
     SHARED(RINGS_TEXEL_M) SHARED(RINGS_M) SHARED(TILE_PX) SHARED(FIRES_SHOWN) SHARED(FIRE_BURSTS) \
     SHARED(FIRE_SMOKE) SHARED(FIRE_FLAME) SHARED(FIRE_EMBER) SHARED(FIRE_SPARK)                    \
+    SHARED(BOUNCE_CELLS) SHARED(BOUNCE_LAYERS) SHARED(BOUNCE_CELL_M)                             \
     "#define STREWN_TALL 1.375\n#define COMBED_M 8.0\n"
 /* clang-format on */
 
@@ -72,6 +74,8 @@ static const char *const SAMPLERS[UNIT_COUNT] = {
     [UNIT_SKY] = "uSky",
     [UNIT_RINGS] = "uWaves",
     [UNIT_YARDS] = "uYards",
+    [UNIT_BOUNCE] = "uBounce",
+    [UNIT_LIGHT_GRID] = "uLightGrid",
 };
 /* clang-format on */
 /* clang-format off */
@@ -120,6 +124,9 @@ static const char *const PROGRAMS[PROGRAM_COUNT] = {
     [PROGRAM_CORNERS] = "corners",
     [PROGRAM_RAYS_TRACE] = "rays",
     [PROGRAM_RAYS] = "rays",
+    [PROGRAM_BOUNCE_GRID] = "bounce",
+    [PROGRAM_BOUNCE_GATHER] = "bounce",
+    [PROGRAM_BOUNCE_SMOOTH] = "bounce",
     [PROGRAM_MIST_MARCH] = "mist",
     [PROGRAM_MIST_SMOOTH] = "mist",
     [PROGRAM_MIST] = "mist",
@@ -176,6 +183,9 @@ static const char *const DEFINED[PROGRAM_COUNT] = {
     [PROGRAM_CORNERS_COPY] = "#define COPY\n",
     [PROGRAM_CORNERS_FIND] = "#define FIND\n",
     [PROGRAM_RAYS_TRACE] = "#define TRACE\n",
+    [PROGRAM_BOUNCE_GRID] = "#define GRID\n",
+    [PROGRAM_BOUNCE_GATHER] = "#define GATHER\n",
+    [PROGRAM_BOUNCE_SMOOTH] = "#define SMOOTHED\n",
     [PROGRAM_MOTION_SPEED] = "#define SPEED\n",
     [PROGRAM_MOTION_FASTEST] = "#define FASTEST\n",
     [PROGRAM_LENS_MEASURE] = "#define MEASURE\n",

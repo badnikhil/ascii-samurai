@@ -215,11 +215,11 @@ vec3 lamps_mirrored(vec3 pos, float tight) {
 struct Lit { float not_shaded, open, from_sky; vec3 lamps; };
 Lit lit_place(float not_shaded, vec3 pos, vec3 normal) {
     float open = contact_at(pos, normal);
-    return Lit(not_shaded, open, sky_open(pos + before_wall(normal)), (lamp_seen(lamp_on_land(pos).x) + fly_lit(pos)) * mix(0.35, 1.0, open));
+    return Lit(not_shaded, open, sky_open(pos + before_wall(normal)), (lamp_seen(lamp_on_land(pos).x) + fly_lit(pos)) * mix(0.35, 1.0, open) + bounced(pos) * open);
 }
 vec3 stage_facing(Lit here, vec3 normal) {
     float faces = clamp(0.35 + 1.1 * dot(normal, to_light.xyz), 0.0, 1.0);
     float lit = here.not_shaded * max(mix(lit_rgb.w, faces, to_light.w), sky.w);
-    return (stage_mixed(lit, here.from_sky) + from_west(normal)) * here.open + here.lamps;
+    return max(stage_mixed(lit, here.from_sky) + from_west(normal) - sky_as_flat(normal, here.from_sky), 0.0) * here.open + here.lamps;
 }
 vec3 stage_with(float not_shaded, vec3 pos, vec3 normal) { return stage_facing(lit_place(not_shaded, pos, normal), normal); }

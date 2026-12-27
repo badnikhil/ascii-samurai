@@ -105,6 +105,7 @@ vec3 steel(vec3 normal, vec3 to_eye, inout vec3 colour, inout float tone, inout 
     }
     return WARM * sum * mix(0.06, 3.0, keen * keen);
 }
+const float BOUNCED_ON_HER = 6.0, BOUNCED_ON_FOLK = 2.5; // people stand brighter than the land in every light, so in this one too
 void main() {
 #ifndef WHOLE
     if (is_lost_under_water(vPos) || is_in_glare(gl_FragCoord.xy)) discard;
@@ -120,7 +121,7 @@ void main() {
     vec3 key = normalize(up_ * 0.62 - right.xyz * 0.78 - fwd.xyz * 0.42);
     float not_shaded = lit_at(vPos, geometry), sun = max(dot(normal, to_light.xyz), 0.0) * not_shaded, leads = SUN_LEADS * sun_leads();
     // Three lights, each with its own shade, colour and strength at this hour: sun or moon; her own lamp; and by day
-    // the sky from above with what the ground throws back, so that no side of her is black.
+    // the sky from above with what the ground throws back, so that no side of her is black (bounced() where it is on).
     float fold = fold_open(vStuff, vPlace);
     float behind_m = dot(vPos.xy - her.xy, normalize(fwd.xy)); // the arm and the leg on the far side stand back
     float back = fold * (is_folk(vStuff) ? 1.0 : mix(1.0, 0.74, smoothstep(0.04, 0.30, behind_m)));
@@ -131,8 +132,10 @@ void main() {
     float hour = of_hour() * mix(1.0, mix(0.40, 1.0, in_open) * mix(1.0, 0.30, low), lit_rgb.w); // where no sun comes to by day
     float by_sun = leads * shape(dot(normal, to_light.xyz)) * not_shaded * back;
     if (is_robe(vStuff)) by_sun += 0.34 * leads * max(-dot(normal, to_light.xyz), 0.0) * in_open * fold; // thin silk lets some through
-    float by_lamp = mix(1.0, FILL_LEFT, leads) * shape(dot(normal, key)) * mix(0.30, 1.0, vStuff == HAT ? 1.0 : hat_leaves(vPos, key)) * back * mix(0.42, 1.0, in_open);
-    float by_sky = (0.15 + 0.07 * normal.z) * mix(0.45, 1.0, fold) * (is_robe(vStuff) ? 1.5 : 1.0) * mix(is_robe(vStuff) ? 0.5 : 0.0, 1.0, lit_rgb.w) * mix(0.60, 1.0, in_open);
+    // it stands for the light from round about: it steps back where that is worked out
+    float fill = mix(has(SKYLIGHT) ? mix(1.0, 0.45, lit_rgb.w) : 1.0, has(BOUNCE) ? 0.4 * FILL_LEFT : FILL_LEFT, leads);
+    float by_lamp = fill * shape(dot(normal, key)) * mix(0.30, 1.0, vStuff == HAT ? 1.0 : hat_leaves(vPos, key)) * back * mix(0.42, 1.0, in_open);
+    float by_sky = has(SKYLIGHT) ? 0.0 : (0.15 + 0.07 * normal.z) * mix(0.45, 1.0, fold) * (is_robe(vStuff) ? 1.5 : 1.0) * mix(is_robe(vStuff) ? 0.5 : 0.0, 1.0, lit_rgb.w) * mix(0.60, 1.0, in_open);
     float tone = 1.0 - (1.0 - by_sun) * (1.0 - by_lamp) * (1.0 - by_sky), bright = smoothstep(0.22, 0.78, tone);
     if (is_folk(vStuff)) tone = max(tone * 0.85, vStuff == FOLK_FACE ? 0.42 * hour : 0.0); // nobody is as bright as she is
     vec3 of_sun = mix(vec3(0.92, 1.12, 1.45), hue(lit_rgb.rgb, 0.85) * mix(vec3(1.55), vec3(2.2, 2.5, 1.5), low), lit_rgb.w) * mix(0.45, 1.0, of_hour()) * mix(1.0, 0.60, low * lit_rgb.w);
@@ -217,6 +220,7 @@ void main() {
     float hatless = vStuff == HAT ? 1.0 : hat_leaves(vPos, vec3(0.0));
     if (vStuff == FACE || vStuff == EYE) hatless *= hatless * hatless * mix(0.01, 1.0, hat_leaves(vPos, key)); // nobody sees a face under it
     seen *= hatless;
+    seen += colour * bounced(vPos) * (is_folk(vStuff) ? BOUNCED_ON_FOLK : BOUNCED_ON_HER) * mix(0.35, 1.0, lit_rgb.w);
     // it comes from below, under the brim of her hat too
     seen += (colour + 0.02) * FIRELIGHT * 4.2 * fire.x * mix(0.40, 1.0, fold) * (vStuff == FACE || vStuff == EYE ? 0.35 : 1.0);
     // it is she who stands out, not the men
