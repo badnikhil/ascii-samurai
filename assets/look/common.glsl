@@ -43,6 +43,7 @@ layout(std140) uniform Frame {
     vec4 brights;       // and in what is bright; w: how much darker (over 0) the dim is to an eye that comes out of the light, powers of 2
     vec4 moon;          // where in the picture calm water shows it: slopes to the right and up; the middle of the field of uWaves, from the origin
     vec4 yards;         // of uYards (yards.glsl): its corner from the origin, 1 / its side, 0: no village
+    vec4 wetness;       // by the rain, 0..1: her cloth; her hat and steel; in the open: cloth, wood and thatch; steel, stone and tile
 };
 uniform sampler2D uClouds;  // look_clouds.h
 layout(std140) uniform Bones { vec4 bones[2 * 4 * (FORMS_MAX + 1)]; }; // FormBones in hero_form.h: for each part x, y, z and where from, twice

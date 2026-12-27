@@ -180,6 +180,7 @@ void look_scene_collect(LookScene *look, const LookFrom *from) {
     look->moon_hangs = MOON_HANGS;
     look->moon_wide = MOON_WIDE;
     look->rain = &sim->rain;
+    look->wetness = sim->wetness;
     look->puddles = &sim->puddles;
     look->snow = &sim->snow;
     look_deer_collect(look, from);

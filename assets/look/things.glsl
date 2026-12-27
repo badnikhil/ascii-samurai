@@ -96,13 +96,6 @@ vec3 seen_in_set(int stuff, float facing, vec3 stage) {
     return seen;
 }
 
-vec3 when_wet(vec3 seen, vec3 pos, float other) {
-    // wet boards and stones: darker, and here and there a sign that the sky or a lamp lights up
-    float wet = wet_at(pos.xy), glint = smoothstep(0.72, 1.0, other);
-    if (wet <= 0.0) return seen;
-    return seen * (1.0 - 0.38 * wet) + wet * (lamps_mirrored(pos, 0.3) * (0.10 + 0.9 * glint) + mix(vec3(0.05, 0.07, 0.12), vec3(0.26, 0.29, 0.32), lit_rgb.w) * glint);
-}
-
 void main() {
     const vec2 CORNER[6] = vec2[](vec2(-1, -1), vec2(1, -1), vec2(1, 1), vec2(-1, -1), vec2(1, 1), vec2(-1, 1));
     vec2 corner = CORNER[gl_VertexID % 6];
@@ -130,9 +123,8 @@ void main() {
         glyph = aPlace.x;
         seen = seen_in_set(stuff, facing, stage);
     }
-    if (aNormal.z > 0.3 && (stuff == FLAG || stuff == ROCK || stuff == PLANK || (stuff >= SHOJI && stuff != LANTERN && stuff != FLAME && stuff != SET_TILE))) {
-        seen = when_wet(seen, pos, other);
-    }
+    bool is_light = stuff == PAPER || stuff == LAMP || stuff == FIRE || stuff == SHOJI || stuff == LANTERN || stuff == FLAME;
+    if (!is_light && stuff != NEEDLE) seen = water_on_thing(stuff == PLANK || stuff == POST || stuff == BARK || stuff == SET_WOOD || stuff == SET_STRAW || stuff == SET_BAMBOO, seen, pos, aNormal, unit(hash_at(ivec2(floor((aPos.xy + aPos.z) * 64.0)), aSeed)));
     bool is_laden = has_snow() && stuff == NEEDLE && aNormal.z > 0.30 + 0.30 * other - 2.0 * min(snow_lies.y, 0.12); // a cushion on the spray
     if (has_snow() && stuff != PAPER && stuff != LAMP && stuff != FIRE && stuff != SHOJI && stuff != FLAME) {
         bool is_open = stuff == TILE || stuff == RIDGE || stuff == SET_TILE || stuff == NEEDLE || stuff == LANTERN;

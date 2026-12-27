@@ -247,6 +247,8 @@ void sim_step(Sim *sim, const Input *in) {
               &(RainAround){ &sim->atmosphere, &sim->wind, &sim->terrain, &sim->colliders,
                              activity_centre(sim), sim->clock.step },
               SIM_DT_S);
+    wetness_step(&sim->wetness, &sim->atmosphere, rain_rate_at(&sim->rain, activity_centre(sim)),
+                 clock_calendar_dt_s(&sim->clock) / (float)CLOCK_HOUR_S, SIM_DT_S);
     /* 10 water */
     puddles_step(&sim->puddles,
                  &(PuddlesAround){ &sim->atmosphere, &sim->sky, &sim->terrain, &sim->colliders,

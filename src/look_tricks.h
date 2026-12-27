@@ -34,7 +34,9 @@
     TRICK(LEAVES, "leaves")   /* that fall and lie */                          \
     TRICK(SOFT, "soft")       /* shadows softer the farther off the thing is that throws them */ \
     TRICK(SKIM, "skim")       /* the drops that a skipped stone throws up */                          \
-    TRICK(CUT, "cut")         /* the house she is in is laid open */
+    TRICK(CUT, "cut")         /* the house she is in is laid open */                                  \
+    TRICK(WET, "wet")         /* people and things in the rain and out of the water */                \
+    TRICK(BACKLIT, "backlit") /* light through leaves, blades, straw and silk */
 
 /* how much of the 3D picture a card has to do; auto: light on a slow one */
 typedef enum { DETAIL_AUTO, DETAIL_FULL, DETAIL_LIGHT } LookDetail;
