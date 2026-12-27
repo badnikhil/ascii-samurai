@@ -95,8 +95,7 @@ vec3 normal_of(Mirror m, float px_m) { // of its waves
     // the small ones that the swell carries: they break the picture into pieces and leave it where it is
     vec2 lies = vec2(dot(place, right.xy), 2.2 * dot(place, normalize(fwd.xy)));
     vec2 fine = 0.075 * (vec2(rough_at(lies + vec2(0.11, 0.17) * screen.w, 5.0), rough_at(lies - vec2(0.13, 0.15) * screen.w, 5.0)) - 0.5);
-    vec2 drops = flood.z > 0.0 ? 0.030 * sin(place.yx * vec2(23.0, 19.0) + screen.w * vec2(9.0, 11.0)) : vec2(0.0);
-    return normalize(vec3(-slope * 0.009 + fine + drops - ring_slope(m.at.xy), 1.0));
+    return normalize(vec3(-slope * 0.009 + fine - (m.kind == RIVER ? 0.25 : 0.6) * wave_slope(m.at.xy), 1.0));
 }
 
 #ifdef TRACE
@@ -159,7 +158,7 @@ void main() {
     float far = length(way), px_m = far / screen.z;
     way /= far;
     seen_from_m = far;
-    vec2 ring = m.kind == WET ? vec2(0.0) : ring_slope(m.at.xy);
+    vec2 ring = m.kind == WET ? vec2(0.0) : wave_slope(m.at.xy);
     vec3 ray = reflect(way, normal_of(m, px_m));
     ray.z = max(ray.z, 0.05);
     // By eye: true water gives back a fiftieth where one looks down on it, and one would see nothing. It does grow at a flat angle.
@@ -241,19 +240,22 @@ void main() {
         seen += (EYE_LIGHT + vec3(0.10, 0.25, 0.25)) * vShine[i] * smoothstep(1.5, 0.5, off_px) * m.strong;
     }
     vec3 spot = m.at + vec3(across * aside.x + ahead * aside.y, 0.0);
-    vec2 ring = ring_slope(spot.xy);
+    vec2 ring = wave_slope(spot.xy);
     float steep = length(ring), hides = 0.65 * found.z;
-    if (steep > 0.008) { // the side of a ring that is turned to the eye shows the light sky, its back is dark
+    // Light comes over the water from the far left: one side of a wave shows it, the other is dark. As light it is seen
+    // at the pixel, on the signs at their middle.
+    vec2 lit_from = 0.86 * ahead - 0.50 * across;
+    float strong = m.kind == RIVER ? 0.4 : 1.0, least = m.kind == RIVER ? 0.09 : 0.012, turned = dot(wave_slope(m.at.xy), lit_from), front = strong * smoothstep(least, least + 0.13, turned);
+    float line = strong * smoothstep(least, least + 0.13, dot(ring, lit_from)) * sign_ink(one_of(FOUR(94, 29, 13, 94), own >> 9), at, cell_m.x / px_m); // ~ = - ~, as all water
+    if (max(front, line) > 0.0) {
         vec3 from = normalize(spot - eye.xyz) * vec3(1.0, 1.0, -1.0);
-        float front = dot(ring, ahead) / steep, shown = smoothstep(0.008, 0.10, steep) * (m.kind == RIVER ? 0.5 : 1.0); // a current breaks it up
-        float line = sign_ink(one_of(FOUR(94, 29, 13, 94), own >> 9), at, cell_m.x / px_m); // ~ = - ~, as all water
-        seen += sky_in_water(sky_shown(from, ring), vec3(0.62, 1.12, 0.98), vec3(0.35, mix(0.030, 0.060, direct.w), 1.0)) * shown * max(0.15 + 0.85 * front, 0.0) * (0.12 + 3.6 * line) * world_left();
-        hides = max(hides, 0.40 * shown * max(-front, 0.0));
+        seen += sky_in_water(sky_shown(from, ring), vec3(0.62, 1.12, 0.98), vec3(0.35, mix(0.030, 0.060, direct.w), 1.0)) * (0.55 * front + 2.4 * line) * world_left();
     }
+    hides = max(hides, 0.60 * strong * smoothstep(least, least + 0.13, -turned));
     if (moon > 0.0) {
         vec4 there = to_screen * vec4(spot, 1.0);
         vec2 slope = normal_of(Mirror(m.kind, spot, m.flow, 1.0, 1.0), px_m).xy;
-        float moves = max(m.kind == RIVER ? 1.0 : 0.6 * flood.z, smoothstep(0.006, 0.05, steep)), sign_moon, body = disc(off) * (1.0 - smoothstep(0.1, 0.5, moves));
+        float moves = m.kind == RIVER ? 1.0 : smoothstep(0.012, 0.07, steep), sign_moon, body = disc(off) * (1.0 - smoothstep(0.1, 0.5, moves));
         float beat = 0.5 + 0.5 * sin(screen.w * (1.7 + 2.1 * chance(own, 0u)) + 44.0 * chance(own, 8u) + 60.0 * slope.y);
         sign_moon = moon_in(from_moon(there.xy / there.w * 0.5 + 0.5), vec2(dot(slope, across), dot(slope, ahead)), moves, beat);
         seen += vec3(1.0, 0.94, 0.80) * moon * (1.0 - 0.8 * found.z) * (0.18 * body + 1.5 * sign_moon * ink) * world_left();

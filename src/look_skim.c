@@ -16,7 +16,7 @@
 #define HARD_J 6.0f /* the first touch of a good throw */
 #define FAINT 0.25f /* the last ones still leave a ring */
 #define DROPS_LAST_S 0.8f
-#define RING_PUSH 3.0f
+#define RING_PUSH 5.0f
 #define SLAP_M 0.11f
 #define WAKE_M 0.08f
 #define WAKE_PUSH 0.12f

@@ -16,14 +16,12 @@
 
 static void collect_koi(LookLife *life, const Koi *koi, Vec3 origin, float alpha);
 static void collect_catch(LookCatch *taken, const Sim *sim, Vec3 origin, float alpha);
-static void collect_rings(LookLife *life, const Koi *koi, Vec3 origin);
 static void collect_flies(LookLife *life, const Sim *sim, Vec3 origin, float alpha);
 static void add_light(LookLife *life, Vec4 fly, float ground_m);
 
 void look_life_collect(LookLife *life, const Sim *sim, Vec3 origin, float alpha) {
     collect_koi(life, &sim->koi, origin, alpha);
     collect_catch(&life->taken, sim, origin, alpha);
-    collect_rings(life, &sim->koi, origin);
     collect_flies(life, sim, origin, alpha);
 }
 
@@ -81,18 +79,6 @@ static void collect_catch(LookCatch *taken, const Sim *sim, Vec3 origin, float a
     const float under_m = kneels ? kneel->surface_m - palm.z : -1;
     taken->dip = (Vec4){ palm.x - origin.x, palm.y - origin.y, DIP_RADIUS_M,
                          clampf((under_m + PALM_THICK_M) / DIP_WHOLE_M, 0, 1) };
-}
-
-static void collect_rings(LookLife *life, const Koi *koi, Vec3 origin) {
-    life->ring_count = 0;
-    for (int32_t i = 0; i < KOI_RINGS && koi->count > 0; i++) {
-        const KoiRing *ring = &koi->rings[i];
-        if (ring->age_s < KOI_RING_LASTS_S) {
-            life->rings[life->ring_count++] =
-                (Vec4){ ring->at_m.x - origin.x, ring->at_m.y - origin.y, ring->age_s,
-                        ring->strength };
-        }
-    }
 }
 
 static void collect_flies(LookLife *life, const Sim *sim, Vec3 origin, float alpha) {

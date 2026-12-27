@@ -29,7 +29,6 @@ layout(std140) uniform Frame {
     vec4 flood;         // x: the height of the still water that mirrors; from the origin; y: 1 with puddles; z: 1 when anything is wet
     vec4 fly_light;     // of uFlyLight: its corner from the origin, 1 / its size, 1 when there is a light
     vec4 clouds;        // where the origin is on the map of the clouds, metres; z: the share of the land under them
-    vec4 shock;         // of a blow that was stopped: its middle from the origin; how far its ring has run, metres; 0..1 how strong it is
     vec4 hat, hat_up;   // the apex of her hat from the origin, its radius or 0; its axis, how deep it is
     vec4 cracks[3];     // in the ground: their middle from the origin; how far they reach, metres, 0: none; a number of their own
     vec4 quality;       // quality[QUALITY_BLUR] and so on, 0..1: how much work an effect of that group may do (quality.h)
@@ -99,13 +98,6 @@ vec4 water_at(vec2 xy) {
     return texture(uWater, (clamp(xy + origin.xy, vec2(0.0), size - 1.0) + 0.5) / size) * vec4(LOOK_DEEP_M, LOOK_FAST_MPS, LOOK_FAST_MPS, 1.0);
 }
 const float STILL_MPS = 0.10; // slower than any river: the pond
-// she stands in water of this level: it parts round her, and rings go out from there; 0..1
-float ring_round_her(vec2 at, float level) {
-    if (swimmer.x > 0.0) return 0.0; // a swimmer: her strokes make the rings
-    float from_her = length(at - her.xy), going = fract(0.45 * screen.w);
-    float close_ = smoothstep(0.13, 0.04, abs(from_her - 0.45)), out_ = smoothstep(0.10, 0.03, abs(from_her - 0.5 - 0.9 * going)) * (1.0 - going);
-    return her.z < level - 0.05 ? max(close_, out_) : 0.0;
-}
 // below the level of the fresh water of the land: hidden by it
 bool is_under_water(vec3 pos) { return pond.z <= 0.0 && fresh.y > 0.0 && pos.z < fresh.x && water_at(pos.xy).x > 0.0; }
 // The sun on water, 0..1: a place shows it when the slope of its wave is the one that throws it into the eye.
@@ -120,11 +112,6 @@ vec3 sun_on_water() { return mix(vec3(1.25, 0.82, 0.38), vec3(1.05, 1.0, 0.85), 
 float sun_spark(float share, float own, float ripple) {
     float beat = 0.5 + 0.5 * sin(screen.w * (1.3 + 1.2 * own) + 44.0 * own);
     return smoothstep(0.98 - 0.62 * share, 1.12 - 0.62 * share, 0.62 * ripple + 0.38 * beat);
-}
-// what is left of the light of something in fresh water, by how far it is under the surface
-float under_water(vec3 pos) {
-    float over_m = water_at(pos.xy).x + height_at(pos.xy) - pos.z;
-    return over_m > 0.0 && counts.w == 0 ? 0.45 * exp(-3.0 * over_m) : 1.0;
 }
 vec3 normal_at(vec2 xy, float step_m) {
     float dx = height_at(xy + vec2(step_m, 0.0)) - height_at(xy - vec2(step_m, 0.0));
@@ -300,13 +287,6 @@ float hat_leaves(vec3 pos, vec3 way) {
     vec3 hit = off + way * (max(under, 0.0) / rise);
     return smoothstep(0.90, 1.06, length(hit + hat_up.xyz * (max(under, 0.0) - 0.0) * 0.0) / hat.w);
 }
-// the ring of a stopped blow on water: one crest, and two smaller ones behind it, wider the farther it has run; 0..1
-float shock_on_water(vec2 at) {
-    if (shock.w <= 0.0) return 0.0;
-    float behind = shock.z - length(at - shock.xy), grown = 1.0 + 0.28 * shock.z, sum = 0.0;
-    for (int i = 0; i < 3; i++) sum += exp(-pow((behind - 0.42 * grown * float(i)) / ((0.10 + 0.03 * float(i)) * grown), 2.0)) * (1.0 - 0.33 * float(i));
-    return min(sum * smoothstep(0.0, 0.25, shock.w), 1.0);
-}
 float world_left() { return 1.0 - air.w; }
 float world_left(bool is_lamp) { return is_lamp ? mix(world_left(), 1.0, shade_rgb.w) : world_left(); }
 
@@ -333,16 +313,6 @@ vec3 quiet(int stuff, vec3 colour) {
     return stuff == 11 || stuff == 3 ? mix(vec3(luminance(colour)), colour, 0.62) * 0.95 : colour;
 }
 
-uniform sampler2D uWaves; // rings.glsl
-// how fast the water rises there, to the east and north, from the rings that run over it; 0 where there are none
-vec2 ring_slope(vec2 xy) {
-    vec2 off = abs(xy - moon.zw);
-    if (on_rings.z <= 0.0 || max(off.x, off.y) > 0.48 * RINGS_M) return vec2(0.0);
-    vec2 uv = xy / RINGS_M + on_rings.xy;
-    const float ONE = 1.0 / float(RINGS_TEXELS);
-    return vec2(textureLod(uWaves, uv + vec2(ONE, 0.0), 0.0).r - textureLod(uWaves, uv - vec2(ONE, 0.0), 0.0).r,
-                textureLod(uWaves, uv + vec2(0.0, ONE), 0.0).r - textureLod(uWaves, uv - vec2(0.0, ONE), 0.0).r) / (2.0 * RINGS_TEXEL_M);
-}
 uniform sampler2D uSky; // the whole sky, round and by the root of the height (sky.glsl)
 // what shines from there; for all that mirrors it. The glow of a low sun lies round it, along the horizon
 vec3 sky_colour(vec3 way) {

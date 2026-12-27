@@ -90,6 +90,7 @@ typedef enum {
     PROGRAM_REEDS,
     PROGRAM_BAMBOO_CUT, /* stumps and what fell from them */
     PROGRAM_RINGS,
+    PROGRAM_RINGS_DROP,
     PROGRAM_SKY_SHADE,
     PROGRAM_CORNERS_COPY, /* these three: glr_corners.c */
     PROGRAM_CORNERS_FIND,

@@ -26,6 +26,7 @@
 
 static const float MOON_WIDE = 0.021f; /* four times the true one */
 static const Vec2 MOON_HANGS = { 0.068f, -0.075f };
+#define WADES_M 0.48f /* in the pond of a garden, under its rim */
 #define SHADOW_COMES_M 8.0f /* a man's, from beside the picture into it */
 #define EYES_LIT 2.5f       /* so much more light in them, by the story of her fight */
 #define CRACK_REACHES_M 1.9f
@@ -63,7 +64,8 @@ typedef struct {
 
 static float lamps_round_about(const LookScene *look);
 static float mist_in(const Atmosphere *air, float sun_z);
-static void collect_shock(LookScene *look, const Sim *sim);
+static void collect_cracks(LookScene *look, const Sim *sim);
+static float her_in_pond_m(const Sim *sim, Vec3 her);
 static void place_her(LookScene *look, const LookFrom *from);
 static void collect_her(LookScene *look, const LookFrom *from);
 static void collect_head(LookScene *look, const Sim *sim, const BodyPose *pose);
@@ -177,11 +179,11 @@ void look_scene_collect(LookScene *look, const LookFrom *from) {
     const LookMoment moment = { look->origin, (1 - from->alpha) * SIM_DT_S,
                                 sim->ground.calendar_day };
     look_clippings_collect(&look->clippings, &sim->clippings, &moment);
-    collect_shock(look, sim);
+    collect_cracks(look, sim);
     look->swimmer = (Vec4){ look->has_her ? sim->swim.share : 0,
                             look->her.z + sim->swim.wet_m - look->origin.z,
                             look->has_her ? hero_swim_wetness(&sim->swim) : 0, sim->hero_gone };
-    look_rings_collect(&look->rings, sim, look->origin, picture_time_s(from));
+    look_rings_collect(&look->rings, &(RingsFrom){ sim, look->leaves, look->origin, picture_time_s(from) });
     look_skim_collect(look, from);
     look->moon_hangs = MOON_HANGS;
     look->moon_wide = MOON_WIDE;
@@ -219,11 +221,8 @@ static float lamps_round_about(const LookScene *look) {
     return sum / (sum + LAMPS_HALF_AS_BRIGHT);
 }
 
-/* the ring of her power on its way over the ground, and the cracks it leaves */
-static void collect_shock(LookScene *look, const Sim *sim) {
-    const float shock_s = fmaxf(sim->shock.age_s - look->back_s, 0);
-    look->shock = (Vec4){ sim->shock.at.x - look->origin.x, sim->shock.at.y - look->origin.y,
-                          SHOCK_MPS * shock_s, shock_left(&sim->shock) };
+/* that a blow of her power leaves in the ground */
+static void collect_cracks(LookScene *look, const Sim *sim) {
     for (int32_t i = 0; i < CRACKS_MAX; i++) { /* they run outward within a tenth of a second */
         const WorldCrack *crack = &sim->fight_world.crack[i];
         const float runs = fminf(crack->age_s / CRACK_RUNS_S, 1);
@@ -243,12 +242,22 @@ static void place_her(LookScene *look, const LookFrom *from) {
     look->has_her = sim->hero_entity != SIM_NO_HERO;
     look->her = look->has_her ? entity_at(&sim->world.ents[sim->hero_entity], from->alpha)
                               : from->orbit->follow;
+    look->her.z -= look->has_her ? her_in_pond_m(sim, look->her) : 0;
     const FallWater water = sim_fall_water(sim);
     look->fall_on_her =
         look->has_her
             ? fminf(fall_weight_n(&water, look->her, HERO_RADIUS_M, HERO_HEIGHT_M) / FULL_LOAD_N, 1)
             : 0;
     look->has_fresh = look_land_level_near(&look->land, look->her, &look->fresh_m);
+}
+
+/* The ground of the simulation goes on under the pond of a garden: the picture lets her down to its bed. */
+static float her_in_pond_m(const Sim *sim, Vec3 her) {
+    const KoiPond *pond = &sim->koi.pond;
+    if (sim->koi.count == 0) {
+        return 0;
+    }
+    return WADES_M * (1 - smoothf(0.62f, 1, koi_shore(pond, (Vec2){ her.x, her.y })));
 }
 
 static void collect_her(LookScene *look, const LookFrom *from) {
@@ -260,11 +269,15 @@ static void collect_her(LookScene *look, const LookFrom *from) {
     const HeroFigure her = { &sim->gait, &sim->outfit, &sim->sword,
                              &sim->sit,  &sim->thrown, sim->hero_has_hat };
     look->sleeves.now_s = picture_time_s(from);
-    const BodyPose pose = body_pose_at(&sim->gait.body, from->alpha);
+    BodyPose pose = body_pose_at(&sim->gait.body, from->alpha);
+    const Vec3 over = { 0, 0, her_in_pond_m(sim, look->her) };
+    for (int32_t i = 0; i < JOINT_COUNT; i++) {
+        pose.joint[i] = vec3_sub(pose.joint[i], over);
+    }
     hero_hat_sway(&look->hat_sway, &pose, look->sleeves.now_s);
     look->sleeves.hat_turn = look->hat_sway.turn;
     const bool is_new = look->hero.vertex_count == 0;
-    hero_mesh_add(&look->hero, &her, look->origin, from->alpha, &look->bones, &look->sleeves);
+    hero_mesh_add(&look->hero, &her, vec3_add(look->origin, over), from->alpha, &look->bones, &look->sleeves);
     const FormFrame hips = { vec3_sub(pose.joint[JOINT_PELVIS], look->origin),
                              pose.axes[TURNS_WITH_PELVIS],
                              { 0, 0, 0 } };

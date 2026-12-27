@@ -1,13 +1,12 @@
-// koi, seen from above through the water: a dark body with whole letters on it that follow its outline, and the
-// rings that a mouth or a stone leaves on the surface. A fish is (s, t): s 0 at the nose .. 1 where the tail
+// koi, seen from above through the water: a dark body with whole letters on it that follow its outline.
+// A fish is (s, t): s 0 at the nose .. 1 where the tail
 // fin begins, t -1 at its right side .. 1 at its left. A wave runs from nose to tail and a turn bends it.
 #ifdef VERTEX
 uniform vec4 uKoi[27];  // three of each: LookKoi
-uniform vec4 uRipple[16]; // place, age, strength
 uniform vec4 uNose;       // w 1: it lies in her hand, out of the water, and points this way
 uniform vec4 uDrops[64];  // place, size
 uniform vec4 uDip;        // the water over her hand: x, y, radius, how much of it
-uniform int uRings, uIsRing; // 0 the fish, 1 rings, 2 drops, 3 the water over her hand
+uniform int uWhat; // 0 the fish, 1 drops, 2 the water over her hand
 out vec2 vAt;
 flat out vec4 vColour; // w: how solid
 flat out float vGlyph; // below 0: the body, all of it
@@ -24,15 +23,10 @@ float half_at(float s) {
     int i = int(at);
     return mix(WIDE[i], WIDE[i + 1], at - float(i));
 }
-// how far the rings on the water shift what is under them, and the small waves that are always there
+// how far the waves shift what is under them, and the small ones that are always there
 vec2 bent_by_water(vec2 xy, float under) {
     vec2 off = vec2(sin(xy.x * 13.0 + xy.y * 5.0 + screen.w * 1.9), sin(xy.y * 11.0 - xy.x * 6.0 + screen.w * 1.6)) * 0.022;
-    for (int i = 0; i < uRings; i++) {
-        vec2 way = xy - uRipple[i].xy;
-        float far = length(way), past = far - KOI_RING_MPS * uRipple[i].z;
-        off += way / max(far, 0.02) * 0.022 * min(uRipple[i].w, 1.5) * sin(past * 30.0) * exp(-past * past * 90.0) * exp(-uRipple[i].z * 0.8);
-    }
-    return off * clamp(under * 3.0, 0.15, 1.0);
+    return off * clamp(under * 3.0, 0.15, 1.0) + bent_by_waves(xy, under);
 }
 // in her hand it is as round as in the water, and one sees the side that looks this way
 vec3 its_left() { return normalize(cross(normalize(eye.xyz - uKoi[0].xyz), uNose.xyz)); }
@@ -78,28 +72,6 @@ void hide() { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); }
 
 // The land of the shadow map goes on over the pond as a lid: whoever asks at the level of the water lies in its shade.
 const vec3 OVER_RIM = vec3(0.0, 0.0, 0.20);
-void draw_ring() {
-    vec4 ring = uRipple[gl_InstanceID];
-    int nth = gl_VertexID / 6, crest = nth / 48;
-    float radius = 0.02 + KOI_RING_MPS * ring.z - 0.10 * float(crest) , old = ring.z / 3.0;
-    float letter = 0.055 * max(1.0, 8.0 * eye.w / screen.z / 0.055);
-    letter = min(letter, radius * 0.42); // a small ring has small signs: never fewer than 14, or it has corners
-    // each sign keeps its place on the ring and only moves outwards: 12 at first, and where the gaps have grown
-    // so wide that there is room, new ones come in softly between them, twice as many each time
-    int place = nth % 48, among = (place & 3) == 0 ? 12 : (place & 1) == 0 ? 24 : 48;
-    float room = 6.2831853 * radius / letter, comes = among == 12 ? 1.0 : smoothstep(0.75, 1.05, room / float(among));
-    if (radius < 0.05 || comes <= 0.0) { hide(); return; }
-    float turn = 6.2831853 * (float(place) + 0.5 * float(crest)) / 48.0;
-    vec2 out_ = vec2(cos(turn), sin(turn)), xy = ring.xy + out_ * radius;
-    if (pond_at(xy) > 0.94) { hide(); return; }
-    vGlyph = place % 5 == 3 ? 13.0 : 94.0; // ~ and now and then -, each lying along the ring
-    vec3 pos = vec3(xy, water_z() + 0.004);
-    vec3 light = stage_of(pos + OVER_RIM, vec3(0.0, 0.0, 1.0));
-    vColour = vec4(vec3(0.42, 0.56, 0.74) * (light * 0.55 + 0.16), min(0.45 + 0.3 * ring.w, 1.0) * (1.0 - old) * (1.0 - old) * (crest == 0 ? 1.0 : 0.55) * comes);
-    pos.xy += (vec2(out_.y, -out_.x) * vAt.x * 0.56 + out_ * vAt.y * 0.9) * letter;
-    gl_Position = to_screen * vec4(pos, 1.0);
-}
-
 void draw_drop(vec2 corner) {
     vec4 drop = uDrops[gl_InstanceID];
     float high = max(drop.w * 2.3, 4.0 * length(eye.xyz - drop.xyz) / screen.z);
@@ -121,13 +93,8 @@ void main() {
     int nth = gl_VertexID / 6;
     vAt = corner;
     vGlyph = 0.0; vColour = vec4(0.0);
-    if (uIsRing == 1) {
-        draw_ring();
-        vAt = vec2(corner.x, -corner.y) * 0.5 + 0.5;
-        return;
-    }
-    if (uIsRing == 2) { draw_drop(corner); vAt = vec2(corner.x, -corner.y) * 0.5 + 0.5; return; }
-    if (uIsRing == 3) { draw_dip(corner); return; }
+    if (uWhat == 1) { draw_drop(corner); vAt = vec2(corner.x, -corner.y) * 0.5 + 0.5; return; }
+    if (uWhat == 2) { draw_dip(corner); return; }
     vec4 at = uKoi[gl_InstanceID * 3], shape = uKoi[gl_InstanceID * 3 + 1];
     float long_ = shape.x, under = -at.z;
     vec3 middle = uNose.w > 0.0 ? at.xyz : vec3(at.xy, water_z());
@@ -197,7 +164,7 @@ void main() {
         vGlyph = float(int[](29, 29, 13)[step_]); // = = -
         seed_light = 0.55 - 0.08 * float(step_);
     }
-    vColour = vec4(koi_colour(s, t) * light * seed_light * 1.35, 0.96);
+    vColour = vec4(koi_colour(s, t) * light * seed_light * 1.35 * (uNose.w > 0.0 ? 1.0 : nets(pos.xy, under)), 0.96);
     vAt = vec2(corner.x, -corner.y) * 0.5 + 0.5;
     gl_Position = to_screen * vec4(pos, 1.0);
 }

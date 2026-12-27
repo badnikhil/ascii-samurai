@@ -15,7 +15,6 @@
 #define KOI_MAX 9
 #define KOI_RINGS 16
 #define KOI_RING_LASTS_S 3.0f
-#define KOI_RING_MPS 0.23f /* the slowest wave on water: (4 g tension / density) ^ 1/4 */
 #define KOI_ROCKS 4
 
 typedef struct {
