@@ -12,6 +12,7 @@
 /* A key is answered at once: what she did before begins to go over into the new move with this
  * speed already, in its whole ways per gather_s. */
 #define PRESS_KICK 1.2f
+#define RETURN_KICK 0.7f /* the same for the way back on guard: she does not wait after a blow */
 
 /* in ways of gather_s, and as a share of the way there */
 #define SETTLES_FROM 0.75f
@@ -86,7 +87,7 @@ void hero_sword_step(HeroSword *sword, const Input *in, bool running, float dt_s
         const bool draws = sword->move == MOVE_DRAW && sword->wish == WISH_LOW_CUT;
         sword->wish = draws ? WISH_LOW_CUT : WISH_NONE;
     } else if (by_itself != sword->move) {
-        hero_sword_begin(sword, by_itself, 0);
+        hero_sword_begin(sword, by_itself, by_itself == MOVE_GUARD ? RETURN_KICK : 0);
     }
     sword->time_s += dt_s * sword->pace;
 
