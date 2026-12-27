@@ -22,7 +22,7 @@
 #define UPHILL_MOST_DEG 30.0f
 
 /* the grass */
-#define LEAST_FUEL_M 0.02f
+#define LEAST_FUEL_M 0.04f
 #define FULL_FUEL_M 0.25f  /* thinner or shorter grass takes longer to catch, */
 #define THIN_CATCHES 0.4f  /* down to so much of its speed */
 #define WET_STOPS 0.5f     /* wetness of the ground from which on its grass does not catch */
@@ -37,6 +37,9 @@
 #define LOW_FROM 0.50f
 #define LOW 0.18f
 #define DIES_FROM 0.80f
+#define BLACK_AT 0.10f    /* the blades char at once, */
+#define GONE_AT 0.25f     /* and soon only stubble is left of them, */
+#define STUBBLE_CM 4.0f   /* too short to catch fire again: LEAST_FUEL_M */
 #define WARMS_FROM 0.15f /* flames of this height warm as well as any */
 #define GLOWS_S 11.0f
 
@@ -407,13 +410,14 @@ static void burn(GrassFire *fire, const GrassFireAround *around, GroundCell at) 
     throw_spark(fire, around, at);
 }
 
-/* Its blades burn down from their tips, and the ground is black before they are gone. */
+/* Its blades burn down from their tips while the flames are tall. */
 static void blacken(GrassFire *fire, Grass *grass, GroundCell cell, float share) {
     uint8_t *burnt = &fire->burnt[cell.iy * fire->burnt_cols + cell.ix];
-    *burnt = (uint8_t)fmaxf(*burnt, 255 * fminf(2 * share, 1));
+    *burnt = (uint8_t)fmaxf(*burnt, 255 * fminf(share / BLACK_AT, 1));
     for (int32_t i = 0; i < TUFTS; i++) {
         const int32_t tuft = tuft_of(grass, cell, i);
-        const float left_cm = fmaxf((float)grass->max_length_cm[tuft] * (1 - share), 1);
+        const float left_cm = fmaxf(
+            (float)grass->max_length_cm[tuft] * (1 - share / GONE_AT), STUBBLE_CM);
         if ((float)grass->length_cm[tuft] > left_cm) {
             grass->length_cm[tuft] = (uint8_t)left_cm;
         }

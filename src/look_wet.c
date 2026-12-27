@@ -63,7 +63,9 @@ void look_wet_add_burnt(LookScene *look, const GrassFire *fire, const Grass *gra
             }
             LookWet *there =
                 &look->wet[ix - awake.ix0 + (iy - awake.iy0) * GROUND_ACTIVE_COLS];
-            there->burnt = (uint8_t)(black * (UINT8_MAX - grown_back(grass, tuft)) / UINT8_MAX);
+            /* blades that are half gone are as black as any, not half golden */
+            const uint32_t gone = 2 * (UINT8_MAX - grown_back(grass, tuft));
+            there->burnt = (uint8_t)(gone < UINT8_MAX ? black * gone / UINT8_MAX : black);
             there->glows = now ? (uint8_t)(UINT8_MAX * now->glows) : 0;
         }
     }
