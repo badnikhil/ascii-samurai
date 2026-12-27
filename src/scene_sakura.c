@@ -18,8 +18,11 @@
 #define WATER_UNDER_M 0.05f /* the edge, as WATER_M in common.glsl */
 #define PATH_Y_M 5.9f
 #define PATH_HALF_M 1.05f
-#define BRIDGE_X_M -9.0f
-#define BRIDGE_HALF_M 0.95f /* half as wide */
+#define BRIDGE_X_M -8.96f /* so that both rails lie on cells of the rain map: petals settle there */
+#define BRIDGE_HALF_M 0.99f /* half as wide */
+#define BESIDE_BRIDGE_M 3.0f /* a tree, from its middle */
+#define RAIL_UP_M 0.825f     /* over the planks */
+#define RAIL_PIECES 24       /* a rail follows the arch in steps */
 #define BRIDGE_REACH_M 3.9f /* from the middle of the water to its end */
 #define BRIDGE_UP_M 0.95f
 #define BRIDGE_STEPS 22 /* so low each that she walks over it as over a slope */
@@ -72,6 +75,9 @@ static const Row ROWS[] = {
 #define PROP_LIMB_M 0.05f /* a limb at least so thick, its radius */
 #define PROP_FROM_TRUNK_M 1.5f
 
+#define ROOF_HALF_M 0.32f /* of a lantern, a square; its height at the middle, and how it falls */
+#define ROOF_TOP_M 1.61f
+#define ROOF_FALLS 0.55f
 #define LAMP_STRENGTH 4.0f /* it reaches up into the crowns */
 #define LANTERNS 7 /* PERF: whatever a lamp may light asks each of them */
 static const Vec2 LANTERNS_M[LANTERNS] = { { -20.6f, 4.35f }, { -14.8f, 7.5f }, { -5.9f, 7.55f },
@@ -83,6 +89,7 @@ static bool tree_at(int32_t row, int32_t nth, Tree *out);
 static int32_t props_of_limbs(Vec3 tops[PROPS_MAX]);
 static void plant(Sim *sim, Vec2 middle);
 static void sow(Sim *sim, Vec2 middle);
+static void add_lantern_roof(Sim *sim, Vec3 foot);
 static void add_bridge(Sim *sim, Vec3 at);
 static void dress(LookSet *set);
 static void dress_bridge(LookSet *set);
@@ -113,6 +120,7 @@ static void setup(Sim *sim) {
         const Vec2 foot = vec2_add(middle, LANTERNS_M[i]);
         const Shape post = shape_post((Vec3){ foot.x, foot.y, ground_m }, 0.3f, 1.5f);
         colliders_add(&sim->colliders, &post, &SURFACE_STONE);
+        add_lantern_roof(sim, (Vec3){ foot.x, foot.y, ground_m });
     }
     add_bridge(sim, (Vec3){ middle.x, middle.y, ground_m });
     plant(sim, middle);
@@ -164,8 +172,12 @@ static bool tree_at(int32_t row, int32_t nth, Tree *out) {
     const uint32_t seed = hash2_u32(nth, row, 77);
     const float along_m = r->apart_m * ((float)nth + 0.4f * (hash_unit(0, 0, seed) - 0.5f));
     const float aside_m = 0.6f * (hash_unit(1, 0, seed) - 0.5f);
-    const Vec2 at = vec2_add(r->from_m, r->goes_north ? (Vec2){ aside_m, along_m }
-                                                      : (Vec2){ along_m, aside_m });
+    Vec2 at = vec2_add(r->from_m, r->goes_north ? (Vec2){ aside_m, along_m }
+                                                : (Vec2){ along_m, aside_m });
+    const bool on_way = fabsf(at.x - BRIDGE_X_M) < BRIDGE_HALF_M + 0.8f && fabsf(at.y) < PATH_Y_M;
+    if (on_way && at.y < 0) { /* it stands beside the south end, and its petals fall on the bridge */
+        at.x = BRIDGE_X_M + BESIDE_BRIDGE_M;
+    }
     const bool weeps = nth >= r->weeps_from && (nth - r->weeps_from) % WEEPING_EVERY == 0;
     const float old = hash_unit(2, 0, seed);
     *out = (Tree){ .foot = { at.x, at.y, 0 },
@@ -176,10 +188,8 @@ static bool tree_at(int32_t row, int32_t nth, Tree *out) {
                    .seed = seed,
                    .kind = weeps ? TREE_WEEPING : TREE_CHERRY,
                    .leans_m = { 0, r->leans_m * lerpf(0.6f, 1.4f, hash_unit(4, 0, seed)) } };
-    const bool at_bridge =
-        fabsf(at.x - BRIDGE_X_M) < BRIDGE_HALF_M + 0.8f && fabsf(at.y) < PATH_Y_M;
     const bool in_water = fabsf(at.y) < CANAL_HALF_M + 0.6f && fabsf(at.x) < CANAL_LONG_M;
-    return !at_bridge && !in_water;
+    return !(on_way && at.y > 0) && !in_water;
 }
 
 /* where a post stands, and how high: under the first thick piece of a limb that comes by there */
@@ -242,6 +252,22 @@ static float bridge_up_m(float y_m) {
     return BRIDGE_UP_M * (1 - share * share);
 }
 
+/* what rain and petals fall on: four slopes */
+static void add_lantern_roof(Sim *sim, Vec3 foot) {
+    const float half = ROOF_HALF_M / 2;
+    for (int32_t i = 0; i < 4; i++) {
+        const float east = i & 1 ? 1 : -1, north = i & 2 ? 1 : -1;
+        const RainCover slope = { .at = { foot.x + east * half, foot.y + north * half },
+                                  .half_m = { half, half },
+                                  .top_m = foot.z + ROOF_TOP_M - ROOF_FALLS * ROOF_HALF_M,
+                                  .rise = { -east * ROOF_FALLS, -north * ROOF_FALLS },
+                                  .surface = RAIN_ON_SOLID };
+        if (!rain_add_cover(&sim->rain, &slope)) {
+            fprintf(stderr, "scene sakura: no room for the roof of a lantern\n");
+        }
+    }
+}
+
 /* slabs over each other, each a little shorter */
 static void add_bridge(Sim *sim, Vec3 at) {
     for (int32_t i = 1; i <= BRIDGE_STEPS; i++) {
@@ -252,10 +278,15 @@ static void add_bridge(Sim *sim, Vec3 at) {
         colliders_add(&sim->colliders, &slab, &SURFACE_WOOD);
     }
     for (int32_t side = -1; side <= 1; side += 2) {
-        const Shape rail = shape_wall(
-            (Vec3){ at.x + BRIDGE_X_M + (float)side * (BRIDGE_HALF_M + 0.05f), at.y, at.z },
-            (Vec2){ 0.05f, 0.8f * BRIDGE_REACH_M }, BRIDGE_UP_M + 0.7f);
-        colliders_add(&sim->colliders, &rail, &SURFACE_WOOD);
+        const float half_m = BRIDGE_REACH_M / RAIL_PIECES;
+        for (int32_t i = 0; i < RAIL_PIECES; i++) {
+            const float y = half_m * (float)(2 * i + 1 - RAIL_PIECES);
+            const Vec3 foot = { at.x + BRIDGE_X_M + (float)side * (BRIDGE_HALF_M + 0.05f),
+                                at.y + y, at.z };
+            const Shape rail =
+                shape_wall(foot, (Vec2){ 0.05f, half_m }, bridge_up_m(y) + RAIL_UP_M);
+            colliders_add(&sim->colliders, &rail, &SURFACE_WOOD);
+        }
     }
 }
 
