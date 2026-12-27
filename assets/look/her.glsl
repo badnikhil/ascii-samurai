@@ -24,7 +24,7 @@ in vec3 vWeave, vPos;
 in vec2 vPlace;
 flat in int vStuff, vPart;
 out vec4 outColour;
-const float GAIN = 0.75;
+const float GAIN = 0.58;
 const float FINER = 1.5;    // from one size of letters to the next
 const float NOBODY = 0.5;
 
@@ -90,7 +90,7 @@ vec3 in_shade(vec3 seen, float rim) {
 struct Sheet { vec3 colour; float ink; };
 // one size of letters; tall_m: how high they are
 Sheet letters(vec3 weave, float tall_m, vec2 dWx, vec2 dWy) {
-    float cols = cols_of(weave, tall_m);
+    float cols = vStuff == BLADE ? 2.0 : cols_of(weave, tall_m); // a blade: one column of signs on each face
     vec2 q = letters_at(weave, vStuff == HAT ? -1 : vPart, cols, tall_m);
     vec2 dx = vec2(dWx.x * cols, dWx.y / tall_m), dy = vec2(dWy.x * cols, dWy.y / tall_m);
     vec2 cell = floor(q), to_middle = cell + 0.5 - q;
@@ -140,8 +140,8 @@ void main() {
     if (shown_through <= 0.0) discard;
 #endif
 
-    // closer by nearly all of the gain goes into finer letters: they grow from 9 px to 13 at 7 m
-    float level = GAIN * log(USUAL_M / length(eye.xyz - her.xyz)) / log(FINER), whole = floor(level);
+    // closer by half of the gain goes into finer letters, the other into larger ones: smaller they are thread and no letters
+    float level = GAIN * log(closer_at(length(eye.xyz - her.xyz))) / log(FINER), whole = floor(level);
     float next = smoothstep(0.40, 0.60, level - whole);
     float tall_m = LETTER_M * pow(FINER, -whole) * finer_of(vStuff);
     Sheet sheet = letters(weave, next < 1.0 ? tall_m : tall_m / FINER, dWx, dWy);
