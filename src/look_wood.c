@@ -10,6 +10,7 @@
 #define CUT_OUT_M 0.075f /* towards the eye: before the face of a post, and the paper on a board */
 #define THROWS_FROM_NS 9.0f /* kg m/s, as WoodKnock.hard */
 #define THROWS_MOST_NS 30.0f
+#define CHIPS_MOST_J 40.0f
 #define THROWN_MOST 110
 #define THROWN_S 1.4f
 #define LIES_UP_M 0.012f
@@ -91,7 +92,7 @@ void look_wood_add_blow(LookScene *look, const Wood *wood, float alpha) {
     }
     for (int32_t i = 0; i < WOOD_KNOCKS; i++) {
         const WoodKnock *knock = &wood->knocks[i];
-        if (knock->kind == WOOD_THUD) {
+        if (knock->kind == WOOD_THUD || knock->kind == WOOD_CUT) {
             throw_up(look, knock, (uint32_t)i, alpha);
         }
     }
@@ -125,35 +126,41 @@ static void add_cut(LookScene *look, const Wood *wood, const WoodBlow *blow, flo
     }
 }
 
-/* Dots of earth and chips of wood along the edge that lands. They fly, fall, lie there and go. */
+/* Dots of earth and chips of wood along the edge that lands, or chips alone out of a cut. They fly,
+ * fall, lie there and go. */
 static void throw_up(LookScene *look, const WoodKnock *knock, uint32_t seed, float alpha) {
     const float t = ((float)knock->steps + alpha) * SIM_DT_S;
-    const float hard = fminf(knock->hard / THROWS_MOST_NS, 1);
+    const bool is_cut = knock->kind == WOOD_CUT;
+    const float hard = fminf(knock->hard / (is_cut ? CHIPS_MOST_J : THROWS_MOST_NS), 1);
     if (t > THROWN_S || knock->hard < THROWS_FROM_NS) {
         return;
     }
     const uint32_t own = hash_u32(seed);
     for (int32_t i = 0; i < (int32_t)(THROWN_MOST * hard); i++) {
-        const bool is_chip = i % 3 == 0;
+        const bool is_chip = is_cut || i % 3 == 0;
         const float turn = TAU_F * hash_unit(i, 1, own);
         const float out_mps = (0.2f + 0.9f * hash_unit(i, 2, own)) * hard;
         const float up_mps = (0.6f + 1.6f * hash_unit(i, 3, own)) * hard;
-        const float flies_s = 2 * up_mps / GRAVITY_MPS2, s = fminf(t, flies_s);
         const Vec3 from = vec3_lerp(knock->at_m, knock->to_m, hash_unit(i, 4, own));
+        const float ground_m = terrain_height(look->terrain, from.x, from.y);
+        const float high_m = is_cut ? fmaxf(from.z - ground_m, 0) : 0;
+        const float lands_mps = sqrtf(up_mps * up_mps + 2 * GRAVITY_MPS2 * high_m);
+        const float s = fminf(t, (up_mps + lands_mps) / GRAVITY_MPS2);
         Vec3 pos = { from.x + out_mps * s * cosf(turn), from.y + out_mps * s * sinf(turn), 0 };
-        pos.z = terrain_height(look->terrain, pos.x, pos.y) + LIES_UP_M +
+        pos.z = terrain_height(look->terrain, pos.x, pos.y) + LIES_UP_M + high_m +
                 s * (up_mps - 0.5f * GRAVITY_MPS2 * s);
         const float whirls = TAU_F * (hash_unit(i, 5, own) + (is_chip ? 3 * s : 0));
         const Vec3 along = vec3_add(vec3_scale(look->camera.right, cosf(whirls)),
                                     vec3_scale(look->camera.up, sinf(whirls)));
         const float half_m = is_chip ? CHIP_HALF_M : DOT_HALF_M;
+        const float white = is_cut ? BLOW_FRESH : BLOW_SOIL + (is_chip ? 0.9f : 0);
         const float dot = sign_of(DOT_SIGNS, hash2_u32(i, 6, own));
         const Vec3 over = vec3_norm(vec3_cross(vec3_sub(look->camera.eye, pos), along));
         add_letter(look, (BlowLetter){ .pos = pos,
                                        .along = vec3_scale(along, half_m),
                                        .over = vec3_scale(over, is_chip ? 0.5f * half_m : half_m),
                                        .light = 1 - t / THROWN_S,
-                                       .white = BLOW_SOIL + (is_chip ? 0.9f : 0),
+                                       .white = white,
                                        .glyph = is_chip ? '-' - ' ' : dot });
     }
 }

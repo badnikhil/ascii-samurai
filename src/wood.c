@@ -11,9 +11,10 @@
 #define BLOCK_M 0.37f     /* she steps onto nothing narrower: is_wide_enough in world.c */
 #define LOOKS_IN_BLOCK 4  /* places each way, for the height of a block */
 #define INTO_GROUND_M 0.3f
+#define CORD_TUGS_MPS 0.45f /* TASTE: so that a lantern falls on an edge */
 #define LIES_STEPS 10 /* it has not moved for so long: soon it sleeps */
-/* TASTE: some ten times what the push of the blade does to so heavy a thing, or nobody sees it */
-#define SHAKES_PER_J 0.02f /* rad/s */
+/* TASTE: some twenty times what the push of the blade does to so heavy a thing, to be seen */
+#define SHAKES_PER_J 0.04f /* rad/s */
 
 static void feel_blade(Wood *wood, const WoodAround *around);
 static int32_t prop_of(const Wood *wood, const Village *village, ColliderId id);
@@ -33,6 +34,7 @@ static bool is_being_cut(const Wood *wood, int32_t piece);
 static Plane plane_of(const WoodBlow *blow, Vec3 origin, Vec3 *out_middle);
 static bool is_held(const Wood *wood, const WoodPiece *piece, const Terrain *terrain);
 static void push(WoodPiece *piece, Vec3 at, Vec3 impulse_ns);
+static void tug_lantern(WoodPiece *lantern, Vec3 post);
 static WoodPiece *next_place(Wood *wood, Colliders *colliders);
 static void stand_blocks(const Wood *wood, WoodPiece *piece, const ColliderId *old, int32_t count,
                          Colliders *colliders);
@@ -178,6 +180,7 @@ static void end_blow(Wood *wood, WoodBlow *blow, const WoodAround *around) {
     const int32_t count = split_along(wood, blow, &plane, parts);
     wood_tell(wood, &(WoodKnock){ .kind = WOOD_CUT,
                                   .at_m = vec3_add(wood->origin, middle),
+                                  .to_m = vec3_add(wood->origin, middle),
                                   .hard = blow->energy_j });
     if (count < 2) {
         return;
@@ -198,6 +201,8 @@ static void end_blow(Wood *wood, WoodBlow *blow, const WoodAround *around) {
             stand_blocks(wood, &parts[i], from.blocks, from.block_count, around->colliders);
         } else if (parts[i].is_parted) {
             push(&parts[i], middle, push_ns);
+        } else if (parts[i].has_flame) {
+            tug_lantern(&parts[i], middle);
         }
     }
     wood_take_blocks(&from, around->colliders); /* after the new ones are there, see wood_step */
@@ -309,6 +314,21 @@ static bool is_held(const Wood *wood, const WoodPiece *piece, const Terrain *ter
 static void push(WoodPiece *piece, Vec3 at, Vec3 impulse_ns) {
     piece->vel_mps = vec3_scale(impulse_ns, 1 / piece->mass_kg);
     piece->momentum = vec3_cross(vec3_sub(at, piece->at), impulse_ns);
+}
+
+/* The cord holds for a moment, at the upper corner next to the post, before it tears. */
+static void tug_lantern(WoodPiece *lantern, Vec3 post) {
+    Vec3 corner = lantern->at;
+    float best_m = INFINITY;
+    for (int32_t i = 0; i < lantern->corner_count; i++) {
+        const Vec3 at = wood_from_piece(lantern, lantern->corners[i]);
+        const float far_m = hypotf(at.x - post.x, at.y - post.y) - (at.z - lantern->at.z);
+        if (far_m < best_m) {
+            best_m = far_m;
+            corner = at;
+        }
+    }
+    push(lantern, corner, (Vec3){ 0, 0, CORD_TUGS_MPS * lantern->mass_kg });
 }
 
 static WoodPiece *next_place(Wood *wood, Colliders *colliders) {

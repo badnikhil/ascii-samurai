@@ -233,7 +233,8 @@ static SwordMoveId wished(const HeroSword *sword, bool running) {
         const float rising_s = hero_sword_turn_s(sword, MOVE_RISING_CUT);
         return falling_s <= rising_s ? MOVE_FALLING_CUT : MOVE_RISING_CUT;
     }
-    if (sword->move == MOVE_GUARD && sword->next_learnt != MOVE_SHEATHED) {
+    const bool waits = sword->move == MOVE_GUARD || sword->move == MOVE_LOW_FINISH;
+    if (waits && sword->next_learnt != MOVE_SHEATHED) {
         return sword->next_learnt;
     }
     return still_out ? MOVE_FALLING_CUT : now->next;
@@ -285,7 +286,11 @@ static bool may_break_off(const HeroSword *sword) {
 /* what comes by itself */
 static SwordMoveId after(const HeroSword *sword, bool running) {
     const SwordMove *move = hero_sword_move(sword, sword->move);
-    const bool holds = sword->holds_end && sword->steps_in && move->cut_key > 0;
+    const bool finishes = move->cut_key > 0 || sword->move == MOVE_LOW_FINISH;
+    const bool holds = sword->holds_end && sword->steps_in && finishes;
+    if (holds && move->waits_in && !sword->blow_is_over && sword->time_s >= move->over_s) {
+        return move->waits_in;
+    }
     const bool ends = sword->blow_is_over || (sword->time_s >= move->over_s && !holds);
     const SwordMoveId then = ends ? move->then : sword->move;
     if (then == MOVE_GUARD || then == MOVE_CARRY) {

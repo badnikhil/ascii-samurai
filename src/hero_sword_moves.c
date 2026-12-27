@@ -59,6 +59,10 @@ static const SwordKey LOW_RETURN[] = {
     { 0.24f, { 62, 0.44f, 118,   20,   36, 0.75f, 0.32f, 0.55f,   1, 1, 0,        0, 0 } },
     { 0.59f, { -34, 0.46f, -50, -24,  -26, 0.85f, 0.32f, 0.55f,   1, 1, 0,        0, 0 } },
 };
+/* both hands on the hilt so low at her right, her left arm would go through her belly */
+static const SwordKey LOW_FINISH[] = {
+    { 0,    { -62, 0.58f, -28,    0,   -6, 0.06f, 0.08f, 0.45f,   1, 0, 1,        1, 0 } },
+};
 static const SwordKey SHAKE_OFF[] = {
     { 0,    { 12, 0.50f, 46,     -6,  -10, 0.02f, 0.05f, 0.34f,   1, 0, 1,        0, 0 } },
     { 0.12f, { 12, 0.50f, 46,    -6,  -10, 0.02f, 0.05f, 0.34f,   1, 0, 1,        0, 0 } },
@@ -90,7 +94,7 @@ const SwordMove SWORD_MOVES[MOVE_COUNT] = {
                         .next = MOVE_FALLING_CUT, .reach = { 0.54f, 0.04f, 0.16f } },
     [MOVE_FALLING_CUT] = { "falling cut", KEYS(FALLING_CUT), .cut_key = 2, .from_deg = 55,
                            .gather_s = 0.18f, .over_s = CUT_END_S + 0.15f, .then = MOVE_GUARD,
-                           .next = MOVE_RISING_CUT, .step_m = 0.25f,
+                           .waits_in = MOVE_LOW_FINISH, .next = MOVE_RISING_CUT, .step_m = 0.25f,
                            .reach = { 0.48f, 0.28f, 0.34f } },
     [MOVE_RISING_CUT] = { "rising cut", KEYS(RISING_CUT), .cut_key = 2, .from_deg = 235,
                           .gather_s = 0.18f, .over_s = CUT_END_S + 0.15f, .then = MOVE_GUARD,
@@ -112,4 +116,6 @@ const SwordMove SWORD_MOVES[MOVE_COUNT] = {
     [MOVE_SADDLE_CUT] = { "cut from the saddle", KEYS(SADDLE_CUT), .cut_key = 2, .from_deg = 322,
                           .gather_s = 0.18f, .over_s = CUT_END_S + 0.15f, .then = MOVE_CARRY,
                           .next = MOVE_SADDLE_CUT },
+    [MOVE_LOW_FINISH] = { "low finish", KEYS(LOW_FINISH), .from_deg = 125, .gather_s = 0.45f,
+                          .then = MOVE_GUARD, .next = MOVE_RISING_CUT },
 };

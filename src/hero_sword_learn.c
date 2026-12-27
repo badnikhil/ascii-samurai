@@ -76,6 +76,7 @@ static const SwordMove CUT = { .name = "cut",
                                .gather_s = 0.28f,
                                .over_s = 0.62f,
                                .then = MOVE_GUARD,
+                               .waits_in = MOVE_LOW_FINISH,
                                .lands_s = LANDS_S,
                                .step_m = STEP_IN_M,
                                .reach = { 0.52f, 0.34f, 0.40f } };

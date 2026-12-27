@@ -18,7 +18,7 @@ uniform sampler2D uHerForm;
 uniform sampler2DMS uDepth;
 uniform vec4 uScreenBefore[4]; // to_screen of the picture before
 uniform vec3 uMovedOrigin;     // from the origin then to that of now
-out vec4 outStreak; // right and up, pixels; 1 / how far off, 1 / m
+out vec4 outStreak; // right and up, pixels; 1 / how far off, 1 / m; 1: somebody
 const vec2 FAST_MPS = vec2(2.2, 4.0); // across the picture: slower than the first (she walks, the camera with her) all stays sharp
 const float BEFORE_IT_M = 1.2;
 void main() {
@@ -28,7 +28,8 @@ void main() {
     vec3 its_way = texelFetch(uHerWay, at, 0).xyz;
     // the horse, and the blades of grass close before it: as streaks they made its legs look like glass
     bool is_horse = its_way.z > 0.0 && per_m > 0.98 * its_way.z && 1.0 / its_way.z - deep_m < BEFORE_IT_M;
-    if (is_horse || is_somebody(uHerForm, uDepth, gl_FragCoord.xy)) {
+    bool is_one = is_somebody(uHerForm, uDepth, gl_FragCoord.xy);
+    if (is_horse || is_one) {
         way = its_way.xy;
     } else { // the land stands still: the camera alone moves it
         vec2 off = (gl_FragCoord.xy - 0.5 * screen.xy) / screen.z;
@@ -39,7 +40,7 @@ void main() {
     vec2 streak = way * uShutter.x;
     float px = length(streak), mps = px * uShutter.y * deep_m / screen.z;
     streak *= smoothstep(FAST_MPS.x, FAST_MPS.y, mps) * min(1.0, uShutter.z / max(px, 1e-3));
-    outStreak = vec4(streak, per_m, 0.0);
+    outStreak = vec4(streak, per_m, float(is_one));
 }
 
 #elif defined FASTEST
@@ -92,6 +93,7 @@ Streak streak_at(vec2 px, bool is_light_seen) {
         float before_it = clamp(0.5 + (there.z / max(here.z, 1e-4) - 1.0) * 20.0, 0.0, 1.0); // 1: it is the nearer one by some 3 %
         // either its streak lies over this pixel, or this pixel is on the move and lets it be seen
         float over = before_it * step(away, its_px) / max(its_px, 1.0);
+        if (there.a > 0.5 && dot(off, there.xy) < 0.0) over = 0.0; // a streak of somebody lies behind the part that moves, never before it
         float share = over + (1.0 - before_it) * step(away, own_px) / max(own_px, 1.0);
         sum += vec4(texelFetch(uSharp, from, 0).rgb, 1.0) * share;
         passing += over * step(0.75, before_it); // not she over herself
@@ -103,7 +105,8 @@ void main() {
     Streak here = streak_at(px, false);
     vec3 light = texelFetch(uSharp, ivec2(px), 0).rgb; // what moves little keeps its own signs
     float long_1080 = length(here.way) * 1080.0 / screen.y;
-    if (long_1080 > LETTERS_FROM.x) {
+    // somebody is never drawn as a streak: in a blow her sleeves became dots that one saw through
+    if (long_1080 > LETTERS_FROM.x && texelFetch(uStreaks, ivec2(px), 0).a < 0.5) {
         Streak there = streak_at(middle, true);
         if (there.is_moving != here.is_moving) there = streak_at(px, true); // the edge of a thing that moves goes through the cell
         // each character is turned the way the streak goes: - becomes a dash of it

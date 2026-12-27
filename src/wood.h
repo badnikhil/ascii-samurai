@@ -20,6 +20,7 @@
 #define WOOD_PIECES_MAX 64 /* one more takes the place of the oldest */
 #define WOOD_FACES_MAX 400 /* a cart has 264 */
 #define WOOD_CORNERS_MAX 400
+#define WOOD_EDGES_MAX 400
 #define WOOD_BLOCKS_MAX 100
 #define WOOD_KNOCKS 8
 #define WOOD_BLOW_PLACES 16
@@ -53,6 +54,8 @@ typedef struct {
     Timber timber;
     bool is_parted; /* the last blow went through it */
     bool has_flame; /* the lantern of a post, until it lands */
+    Vec3 edges[WOOD_EDGES_MAX]; /* places along its long edges, between the corners */
+    int32_t edge_count;
 
     bool is_fast; /* in the ground: it never moves, it only shudders when it is struck, */
     Vec3 tilts, tilt_rate; /* so far (rad, rad/s, as in rotation.h), and only for the eye, */

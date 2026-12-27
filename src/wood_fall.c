@@ -1,5 +1,5 @@
-/* How a piece of wood falls: one stiff body whose corners meet the ground, solid things, her and the
- * other pieces; and whose sides meet the corners of those. */
+/* How a piece of wood falls: one stiff body whose corners meet the ground, solid things, her and
+ * the other pieces; and whose sides meet the corners of those. */
 #include <math.h>
 
 #include "bodies.h"
@@ -10,7 +10,7 @@
 /* As in bamboo_fall.c: a step is so many short ones, so nothing has time to sink in deep. */
 #define SHORT_STEPS 8
 #define ROUNDS 6
-#define TOUCHES_MAX 48
+#define TOUCHES_MAX 64
 #define SHAPES_MAX 24
 #define LETS_M 0.001f      /* so deep nothing is done about it, or what lies would tremble */
 #define MENDS_SHARE 0.1f   /* of the depth in a short step */
@@ -28,6 +28,7 @@
 #define HER_TALL_M 1.6f
 #define THUD_LEAST_NS 1.5f /* kg m/s at once */
 #define THUD_AGAIN_STEPS 8 /* a harder one is told at once */
+#define TEARS_M 0.15f
 #define LIES_M 0.08f       /* a corner so near to the ground lands with the one that hits it */
 #define SHAKES_HZ 7.0f
 #define SHAKES_FOR_S 0.22f
@@ -49,6 +50,11 @@ typedef struct {
     const SurfaceProps *on;
     WoodPiece *other; /* it falls too and gives way; NULL: what is met stands or lies */
 } Meeting;
+
+typedef struct { /* places of one piece in the sides of another */
+    const WoodPiece *places, *sides;
+    float pushes; /* 1: the one with the places is the one that is stepped; -1: the other */
+} Pair;
 
 typedef struct { /* a corner on something */
     Vec3 arm;         /* from the middle of the piece */
@@ -81,6 +87,9 @@ static void short_step(Falling *of, const Wood *wood, const WoodAround *around, 
 static void touch_ground(Falling *of, const Wood *wood, const Terrain *terrain, float dt_s);
 static void touch_shapes(Falling *of, const Near *near, float dt_s);
 static void touch_pieces(Falling *of, const Near *near, float dt_s);
+static void touch_sides(Falling *of, const Pair *pair, const Vec3 *places, int32_t count,
+                        Meeting *met, float dt_s);
+static void tear_paper(WoodPiece *piece, Vec3 at);
 static float depth_in(const WoodPiece *piece, Vec3 at, Vec3 *out_normal);
 static void add_touch(Falling *of, const Meeting *met, float dt_s);
 static void shudder(WoodPiece *piece, float dt_s);
@@ -216,25 +225,33 @@ static void touch_shapes(Falling *of, const Near *near, float dt_s) {
     }
 }
 
-/* corners in sides, both ways. ponytail: two edges that cross pass through each other */
+/* corners and places along the edges of one in the sides of the other, both ways */
 static void touch_pieces(Falling *of, const Near *near, float dt_s) {
     const WoodPiece *piece = of->piece;
-    Vec3 normal = { 0, 0, 1 };
     for (int32_t n = 0; n < near->piece_count; n++) {
-        const WoodPiece *other = near->pieces[n];
-        Meeting met = { .on = &SURFACE_WOOD, .other = stands(other) ? NULL : near->pieces[n] };
-        for (int32_t i = 0; i < piece->corner_count; i++) {
-            met.at = wood_from_piece(piece, piece->corners[i]);
-            met.depth_m = depth_in(other, wood_to_piece(other, met.at), &normal);
-            met.normal = body_axes_vector(&other->axes, normal);
-            add_touch(of, &met, dt_s);
+        WoodPiece *other = near->pieces[n];
+        Meeting met = { .on = &SURFACE_WOOD, .other = stands(other) ? NULL : other };
+        const Pair ours = { piece, other, 1 }, theirs = { other, piece, -1 };
+        touch_sides(of, &ours, piece->corners, piece->corner_count, &met, dt_s);
+        touch_sides(of, &theirs, other->corners, other->corner_count, &met, dt_s);
+        touch_sides(of, &ours, piece->edges, piece->edge_count, &met, dt_s);
+        touch_sides(of, &theirs, other->edges, other->edge_count, &met, dt_s);
+    }
+}
+
+static void touch_sides(Falling *of, const Pair *pair, const Vec3 *places, int32_t count,
+                        Meeting *met, float dt_s) {
+    const WoodPiece *sides = pair->sides;
+    for (int32_t i = 0; i < count; i++) {
+        met->at = wood_from_piece(pair->places, places[i]);
+        const Vec3 at = wood_to_piece(sides, met->at);
+        if (vec3_dot(at, at) > sides->reach_m * sides->reach_m) { /* PERF: most are not near */
+            continue;
         }
-        for (int32_t i = 0; i < other->corner_count; i++) {
-            met.at = wood_from_piece(other, other->corners[i]);
-            met.depth_m = depth_in(piece, wood_to_piece(piece, met.at), &normal);
-            met.normal = vec3_scale(body_axes_vector(&piece->axes, normal), -1);
-            add_touch(of, &met, dt_s);
-        }
+        Vec3 out = { 0, 0, 1 };
+        met->depth_m = depth_in(sides, at, &out);
+        met->normal = vec3_scale(body_axes_vector(&sides->axes, out), pair->pushes);
+        add_touch(of, met, dt_s);
     }
 }
 
@@ -398,6 +415,18 @@ static Vec3 far_end_of(const Wood *wood, const WoodPiece *piece, Vec3 at, const 
     return far;
 }
 
+/* the sheets of a lantern whose lower edge is near the place it fell on */
+static void tear_paper(WoodPiece *piece, Vec3 at) {
+    for (int32_t i = 0; i < piece->face_count; i++) {
+        VillageFace *face = &piece->faces[i].face;
+        const float near_m = fminf(vec3_len(vec3_sub(face->corner[2], at)),
+                                   vec3_len(vec3_sub(face->corner[3], at)));
+        if (face->stuff == FACE_LANTERN && near_m < TEARS_M) {
+            face->stuff = FACE_TORN;
+        }
+    }
+}
+
 /* asleep once it has not moved for a while; the hardest touch of the step is told */
 static void end(Falling *of, Wood *wood, const WoodAround *around) {
     WoodPiece *piece = of->piece;
@@ -410,7 +439,10 @@ static void end(Falling *of, Wood *wood, const WoodAround *around) {
                                       .at_m = at,
                                       .to_m = far_end_of(wood, piece, at, around->terrain),
                                       .hard = of->met_ns });
-        piece->has_flame = piece->has_flame && of->met_wood; /* the ground snuffs it */
+        if (piece->has_flame && !of->met_wood) { /* the ground snuffs it */
+            piece->has_flame = false;
+            tear_paper(piece, wood_to_piece(piece, of->met_at));
+        }
         piece->quiet_steps = 0;
         piece->told_ns = of->met_ns;
     }

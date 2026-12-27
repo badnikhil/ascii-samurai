@@ -1,7 +1,7 @@
 // The village: flat faces of wood, thatch, paper and stone. A letter belongs to its place on its face; on every
 // face they are counted so that whole ones fit. Farther away one letter stands where four stood.
 const int DARK = 0, TIMBER = 1, BOARDS = 2, THATCH = 3, THATCH_END = 4, BUNDLE = 5, PLASTER = 6, PAPER = 7, DOOR = 8;
-const int TILE = 9, BLOCK = 10, SOIL = 11, LEAF = 12, FISH = 13, RED = 14, CANE = 15, WHITE = 16, LOGS = 17, STEP = 18, ON_RIBS = 19, FRESH = 20; // as FaceStuff
+const int TILE = 9, BLOCK = 10, SOIL = 11, LEAF = 12, FISH = 13, RED = 14, CANE = 15, WHITE = 16, LOGS = 17, STEP = 18, ON_RIBS = 19, FRESH = 20, TORN = 21; // as FaceStuff
 #ifdef VERTEX
 layout(location = 0) in vec3 aAboveLeft;
 layout(location = 1) in vec3 aAboveRight;
@@ -162,7 +162,12 @@ vec3 paper_on_ribs(vec2 dx_m, vec2 dy_m, vec3 stage) {
     bool is_crest = is_ring || is_leaf;
     float sign = is_crest ? (is_ring ? 79.0 : 10.0) : is_rib ? 29.0 : 13.0; // o * = -
     float ink = glyph_ink(sign, q - cell, dx_m / vSize * cells, dy_m / vSize * cells, 0.5);
-    return mix(is_crest ? paint * 0.35 : fill, is_crest ? paint : plain, ink);
+    vec3 seen = mix(is_crest ? paint * 0.35 : fill, is_crest ? paint : plain, ink);
+    if (vStuff != TORN) return seen;
+    // the hole goes up in rags from the edge it fell on; a few ribs still cross it
+    float along = floor(q.x / 3.0), rag = 0.30 + 0.30 * sin(along * 0.55 + unit(vSeed) * 6.0) + 0.22 * unit(hash_at(ivec2(along, 7), vSeed));
+    bool is_hole = 1.0 - (cell.y + 0.5) / cells.y < rag;
+    return is_hole ? NIGHT_BODY + (is_rib ? BEAM_IS * stage * 0.6 * ink : vec3(0.0)) : seen;
 }
 
 // a flat stone, worn: a line of signs along its rim, a few thrown inside
@@ -224,7 +229,7 @@ void main() {
     vec3 normal = dot(vNormal, eye.xyz - vPos) < 0.0 ? -vNormal : vNormal;
     vec3 stage = stage_of(middle + normal * 0.03, normal);
     stage += mix(vec3(0.10, 0.12, 0.16), vec3(0.62, 0.60, 0.57) * horizon.w, lit_rgb.w) * (0.35 + 0.65 * abs(dot(normal, fwd.xyz))); // the side to the eye is never quite black
-    if (vStuff == ON_RIBS) { outColour = vec4(paper_on_ribs(dx_m, dy_m, stage) * world_left(true), 1.0); return; }
+    if (vStuff == ON_RIBS || vStuff == TORN) { outColour = vec4(paper_on_ribs(dx_m, dy_m, stage) * world_left(true), 1.0); return; }
     if (vStuff == PAPER) { outColour = vec4(paper(dx_m, dy_m, stage) * world_left(true), 1.0); return; }
     if (vStuff == STEP) {
         outColour = flat_stone(dx_m, dy_m, stage) * vec4(vec3(world_left()), 1.0);

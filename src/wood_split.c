@@ -15,6 +15,7 @@
 #define LEAST_KG 0.03f   /* a chip: not worth a piece */
 #define SAME_CORNER_M 2e-3f
 #define RING_MAX 24
+#define ALONG_EDGE_M 0.12f
 
 typedef struct { /* a board or a beam, or what is on one side of the cut of it */
     uint8_t solid;
@@ -44,6 +45,8 @@ static uint8_t stuff_inside(const WoodPiece *from, uint8_t solid);
 static Vec3 out_of(const VillageFace *face);
 static void add_side(WoodPiece *piece, const VillageFace *face);
 static void add_corner(WoodPiece *piece, Vec3 at);
+static void add_edge(WoodPiece *piece, Vec3 from, Vec3 to);
+static bool is_among(const Vec3 *places, int32_t count, Vec3 at);
 
 int32_t wood_split(const WoodPiece *from, const WoodPlane *cut, WoodPiece *out, int32_t max) {
     Part parts[2 * SOLIDS_MAX];
@@ -370,8 +373,10 @@ void wood_weigh(WoodPiece *piece) {
         }
         if (face->solid != 0) {
             add_side(piece, face);
+            const Ring ring = ring_of(&piece->faces[i]);
             for (int32_t k = 0; k < 4; k++) {
-                add_corner(piece, face_part_corner(&piece->faces[i], k));
+                add_corner(piece, ring.at[k]);
+                add_edge(piece, ring.at[k], ring.at[(k + 1) % 4]);
             }
         }
     }
@@ -385,13 +390,28 @@ static void add_side(WoodPiece *piece, const VillageFace *face) {
 }
 
 static void add_corner(WoodPiece *piece, Vec3 at) {
-    for (int32_t i = 0; i < piece->corner_count; i++) {
-        if (vec3_len(vec3_sub(piece->corners[i], at)) < SAME_CORNER_M) {
-            return;
-        }
-    }
-    if (piece->corner_count < WOOD_CORNERS_MAX) {
+    if (piece->corner_count < WOOD_CORNERS_MAX &&
+        !is_among(piece->corners, piece->corner_count, at)) {
         piece->corners[piece->corner_count++] = at;
         piece->reach_m = fmaxf(piece->reach_m, vec3_len(at));
     }
+}
+
+/* even steps: from either end the places are the same */
+static void add_edge(WoodPiece *piece, Vec3 from, Vec3 to) {
+    const int32_t parts = (int32_t)(vec3_len(vec3_sub(to, from)) / ALONG_EDGE_M);
+    for (int32_t i = 1; i < parts && piece->edge_count < WOOD_EDGES_MAX; i++) {
+        const Vec3 at = vec3_lerp(from, to, (float)i / (float)parts);
+        if (!is_among(piece->edges, piece->edge_count, at)) {
+            piece->edges[piece->edge_count++] = at;
+        }
+    }
+}
+
+static bool is_among(const Vec3 *places, int32_t count, Vec3 at) {
+    bool is = false;
+    for (int32_t i = 0; i < count && !is; i++) {
+        is = vec3_len(vec3_sub(places[i], at)) < SAME_CORNER_M;
+    }
+    return is;
 }
