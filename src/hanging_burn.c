@@ -1,6 +1,7 @@
 #include "hanging_burn.h"
 
 #include <math.h>
+#include <string.h>
 
 #include "clock.h"
 #include "hanging_cut.h"
@@ -14,13 +15,18 @@
 #define WET_STOPS 0.3f
 /* Flames lick up along cloth that hangs and heat what is over them; on cloth that lies they creep.
  * TASTE: thin cotton held upright burns at 0.2 to 0.6 m/s. */
-#define CLIMBS_MPS 0.50f
+#define CLIMBS_MPS 0.60f
 #define CREEPS_MPS 0.10f
 #define UNEVEN 0.5f       /* one thread burns so much faster or slower than the next, by turns */
 #define TURN_TICKS 6
 #define CATCHES_UP_M 0.30f /* one that is so far behind its neighbour burns twice as fast */
 #define RAG 0.05f          /* of a thread: so much is left where it is held */
 
+typedef struct {
+    int32_t piece, thread;
+} Thread;
+
+static void burn_thread(const HungCloth *hung, const HangingAir *air, Thread at, HungPart *now);
 static float shorter_by_m(const HungCloth *hung, int32_t piece, int32_t thread);
 static bool is_beside_flames(const HungPart *part, int32_t thread, int32_t threads);
 static float mean_end(const HungPart *part, int32_t thread, int32_t threads);
@@ -36,44 +42,54 @@ void hanging_burn(HungCloth *hung, const HangingAir *air) {
     if ((!hung->burns && !has_flames) || ++hung->fire_steps % TICK_STEPS != 0) {
         return;
     }
-    const bool is_wet = fmaxf(hung->wet, air->flames ? air->flames->grass->soaked : 0) > WET_STOPS;
-    HungPart parts[CLOTH_PIECES_MAX];
-    bool is_shorter = false;
-    hung->burns = false;
+    const float soaked = air->flames ? air->flames->grass->soaked : 0;
+    const bool is_wet = fmaxf(hung->wet, soaked) > WET_STOPS;
+    HungPart parts[CLOTH_PIECES_MAX]; /* as they are after this tick */
+    bool burnt = false;
     for (int32_t i = 0; i < hung->cloth.piece_count; i++) {
-        const int32_t threads = threads_of(hung, &hung->cloth.pieces[i]);
-        const float long_m = hanging_breadth(hung, i).size_m.y;
-        const HungPart *was = &hung->parts[i];
-        parts[i] = *was;
-        for (int32_t k = 0; k < threads; k++) {
-            HungPart *now = &parts[i];
-            const float rag_at = now->from[k] + RAG;
+        parts[i] = hung->parts[i];
+        for (int32_t k = 0; k < threads_of(hung, &hung->cloth.pieces[i]); k++) {
+            burnt |= parts[i].burns[k];
             if (is_wet) {
-                now->burns[k] = false;
-                now->heat[k] = 0;
-            } else if (now->burns[k]) {
-                now->to[k] = fmaxf(now->to[k] - shorter_by_m(hung, i, k) / long_m, rag_at);
-                now->burns[k] = now->to[k] > rag_at;
-                is_shorter = true;
-            } else if (now->to[k] > rag_at) {
-                const Vec3 end = vec3_add(hung->origin, end_of(hung, i, k, 0));
-                const bool is_warmed = has_flames && flames_touch(air->flames, air->land, end);
-                now->heat[k] += is_beside_flames(was, k, threads) ? TICK_S / SIDEWAYS_S
-                                : is_warmed                       ? TICK_S / CATCHES_S
-                                                                  : -TICK_S / COOLS_S;
-                now->heat[k] = fmaxf(now->heat[k], 0);
-                now->burns[k] = now->heat[k] >= 1;
-                now->is_charred[k] |= now->burns[k];
+                parts[i].burns[k] = false;
+                parts[i].heat[k] = 0;
+            } else {
+                burn_thread(hung, air, (Thread){ i, k }, &parts[i]);
             }
-            hung->burns |= now->burns[k];
         }
     }
-    if (is_shorter) {
+    if (burnt && !is_wet) {
         hanging_shorten(hung, parts);
     } else {
-        for (int32_t i = 0; i < hung->cloth.piece_count; i++) {
-            hung->parts[i] = parts[i];
+        memcpy(hung->parts, parts, (size_t)hung->cloth.piece_count * sizeof parts[0]);
+    }
+    hung->burns = false;
+    for (int32_t i = 0; i < hung->cloth.piece_count; i++) {
+        for (int32_t k = 0; k < threads_of(hung, &hung->cloth.pieces[i]); k++) {
+            hung->burns |= hung->parts[i].burns[k];
         }
+    }
+}
+
+/* now: the part it is of, as it gets in this tick */
+static void burn_thread(const HungCloth *hung, const HangingAir *air, Thread at, HungPart *now) {
+    const int32_t k = at.thread;
+    const float rag_at = now->from[k] + RAG;
+    if (now->burns[k]) {
+        const float long_m = hanging_breadth(hung, at.piece).size_m.y;
+        now->to[k] = fmaxf(now->to[k] - shorter_by_m(hung, at.piece, k) / long_m, rag_at);
+        now->burns[k] = now->to[k] > rag_at;
+    } else if (now->to[k] > rag_at) {
+        const Vec3 end = vec3_add(hung->origin, end_of(hung, at.piece, k, 0));
+        const int32_t threads = threads_of(hung, &hung->cloth.pieces[at.piece]);
+        const bool is_beside = is_beside_flames(&hung->parts[at.piece], k, threads);
+        const bool is_in = air->flames && flames_touch(air->flames, air->land, end);
+        now->heat[k] += is_beside ? TICK_S / SIDEWAYS_S
+                        : is_in   ? TICK_S / CATCHES_S
+                                  : -TICK_S / COOLS_S;
+        now->heat[k] = fmaxf(now->heat[k], 0);
+        now->burns[k] = now->heat[k] >= 1;
+        now->is_charred[k] |= now->burns[k];
     }
 }
 

@@ -1,6 +1,7 @@
-/* look_grass_fire: a fire in the grass (grass_fire.h), and on what it has lit (look_flames.h), as the
- * 3D picture needs it: the places its flames, embers and smoke come from, which the card makes them
- * of (glr_fire.h), and a few lamps for all of its light. The black ground it leaves is in look_wet.h. */
+/* look_grass_fire: a fire in the grass (grass_fire.h), and on what it has lit (look_flames.h), as
+ * the 3D picture needs it: the places its flames, embers and smoke come from, which the card makes
+ * them of (glr_fire.h), and a few lamps for all of its light. The black ground it leaves is in
+ * look_wet.h. */
 #ifndef LOOK_GRASS_FIRE_H
 #define LOOK_GRASS_FIRE_H
 #include <stdint.h>
@@ -12,7 +13,8 @@ struct LookScene;
 struct Sim;
 
 /* A burning cell has a spot for as long as it burns, and so has each flame on a thing: what flies
- * from it knows it by that number. When more cells burn than there are spots some of them stay without flames. */
+ * from it knows it by that number. When more cells burn than there are spots some of them stay
+ * without flames. */
 #define GRASS_SPOTS 320
 #define GRASS_FIRE_LAMPS 6
 

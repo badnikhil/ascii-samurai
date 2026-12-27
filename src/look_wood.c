@@ -53,12 +53,13 @@ static void add_piece(VillageLook *look, const WoodPiece *piece, Vec3 from, floa
         body_axes_from(vec3_lerp(piece->was_axes.left, piece->axes.left, alpha),
                        vec3_lerp(piece->was_axes.up, piece->axes.up, alpha));
     const uint8_t lamp = lamp_of(look, piece->prop);
+    const float black_to_m = from.z + piece->fire.foot_m + piece->fire.up_m;
     const int32_t first_part = look->part_count;
     for (int32_t i = 0; i < piece->face_count && look->part_count < VILLAGE_PARTS_MAX; i++) {
         FacePart *part = &look->parts[look->part_count++];
         *part = piece->faces[i];
         part->face.lamp = lamp;
-        part->charred = (Vec2){ piece->fire.charred, from.z + piece->fire.foot_m + piece->fire.up_m };
+        part->charred = (Vec2){ piece->fire.charred, black_to_m };
         if (part->face.stuff == FACE_TORN) {
             const int32_t open = piece->torn_steps < TEARS_STEPS ? piece->torn_steps : TEARS_STEPS;
             part->face.solid = (uint8_t)(open * UINT8_MAX / TEARS_STEPS);

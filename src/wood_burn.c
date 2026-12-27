@@ -37,6 +37,9 @@
 #define LEAST_PART_KG 0.4f
 #define CRUMBLES_S 5.0f
 
+static void heat_props(Wood *wood, const WoodAround *around, const Flames *flames);
+static void burn_piece(Wood *wood, int32_t number, const WoodAround *around, const Flames *flames,
+                       float dt_s);
 static bool is_near_fire(const Flames *flames, Vec2 at);
 static float heat_on(const Flames *flames, const Plot *plot);
 static float catches_in_s(const Timber *timber);
@@ -44,56 +47,66 @@ static float heated(float heat, const Flames *flames, const Plot *plot, const Ti
 static void burn(WoodPiece *piece, float soaked, float dt_s);
 static void blacken(WoodFire *fire, float dt_s);
 static void break_at_foot(Wood *wood, int32_t number, const WoodAround *around, Vec2 wind_mps);
-static bool crumble(WoodPiece *piece, Colliders *colliders, float dt_s);
+static void crumble(WoodPiece *piece, Colliders *colliders, float dt_s);
 
 void wood_burn_step(Wood *wood, const WoodAround *around, const Flames *flames, float dt_s) {
-    const Village *village = around->village;
-    const float soaked = flames->grass->soaked;
-    bool is_hot = false;
     wood->fire_steps++;
-    for (int32_t i = 0; i < village->prop_count; i++) {
-        const PlacedProp *prop = &village->props[i];
-        const bool is_felt = (wood->fire_steps + i) % FELT_EVERY == 0;
+    wood->is_hot = false;
+    heat_props(wood, around, flames);
+    int32_t burning = 0;
+    for (int32_t i = 0; i < wood_count(wood); i++) {
+        if (wood->pieces[i].face_count > 0) { /* else it crumbled away */
+            burn_piece(wood, i, around, flames, dt_s);
+            burning += wood->pieces[i].fire.burns;
+        }
+    }
+    wood->burning = burning;
+}
+
+/* of those that stand as they were built */
+static void heat_props(Wood *wood, const WoodAround *around, const Flames *flames) {
+    for (int32_t i = 0; i < around->village->prop_count; i++) {
+        const PlacedProp *prop = &around->village->props[i];
+        float *heat = &wood->props_heat[i];
         if (wood->props_gone[i] || prop->what->timber.share <= 0) {
             continue;
         }
-        float *heat = &wood->props_heat[i];
-        *heat = is_felt ? heated(*heat, flames, &prop->plot, &prop->what->timber) : *heat;
-        is_hot |= *heat > 0;
+        if ((wood->fire_steps + i) % FELT_EVERY == 0) {
+            *heat = heated(*heat, flames, &prop->plot, &prop->what->timber);
+        }
+        wood->is_hot |= *heat > 0;
         if (*heat >= 1) {
             wood->pieces[wood_take_prop(wood, around, i)].fire.heat = 1;
         }
     }
-    int32_t burning = 0;
-    for (int32_t i = 0; i < wood_count(wood); i++) {
-        WoodPiece *piece = &wood->pieces[i];
-        WoodFire *fire = &piece->fire;
-        if (piece->face_count == 0) {
-            continue;
-        }
-        const Vec2 at = { wood->origin.x + piece->at.x, wood->origin.y + piece->at.y };
-        const Plot under = { .at_m = at };
-        if (!fire->burns && fire->burnt < 1 && fire->heat < 1 &&
-            (wood->fire_steps + i) % FELT_EVERY == 0) {
-            fire->heat = piece->torn_steps > 0 ? 1 /* it is full of burning oil */
-                                               : heated(fire->heat, flames, &under, &piece->timber);
-        }
-        fire->foot_m = terrain_height(around->terrain, at.x, at.y) - wood->origin.z;
-        burn(piece, soaked, dt_s);
-        blacken(fire, dt_s);
-        const bool is_gone = crumble(piece, around->colliders, dt_s);
-        burning += fire->burns;
-        is_hot |= fire->burns || (fire->heat > 0 && fire->burnt < 1) ||
-                  (fire->burnt >= 1 && !piece->is_fast && !is_gone);
-        if (piece->is_fast && !fire->has_broken && fire->burnt > BREAKS_AT) {
-            fire->has_broken = true;
-            break_at_foot(wood, i, around, flames->wind_mps);
-        }
-    }
-    wood->burning = burning;
-    wood->is_hot = is_hot;
 }
 
+static void burn_piece(Wood *wood, int32_t number, const WoodAround *around, const Flames *flames,
+                       float dt_s) {
+    WoodPiece *piece = &wood->pieces[number];
+    WoodFire *fire = &piece->fire;
+    const Vec2 at = { wood->origin.x + piece->at.x, wood->origin.y + piece->at.y };
+    const bool may_catch = !fire->burns && fire->burnt < 1;
+    if (piece->torn_steps > 0 && may_catch) {
+        fire->heat = 1; /* a lantern full of burning oil */
+    } else if (may_catch && (wood->fire_steps + number) % FELT_EVERY == 0) {
+        fire->heat = heated(fire->heat, flames, &(Plot){ .at_m = at }, &piece->timber);
+    }
+    fire->foot_m = terrain_height(around->terrain, at.x, at.y) - wood->origin.z;
+    burn(piece, flames->grass->soaked, dt_s);
+    blacken(fire, dt_s);
+    const bool goes = fire->burnt >= 1 && !piece->is_fast; /* to ashes */
+    if (goes) {
+        crumble(piece, around->colliders, dt_s);
+    }
+    wood->is_hot |= fire->burns || (goes && piece->face_count > 0) || (may_catch && fire->heat > 0);
+    if (piece->is_fast && !fire->has_broken && fire->burnt > BREAKS_AT) {
+        fire->has_broken = true;
+        break_at_foot(wood, number, around, flames->wind_mps);
+    }
+}
+
+/* what its heat is after FELT_EVERY steps more; plot: the ground it stands or lies on */
 static float heated(float heat, const Flames *flames, const Plot *plot, const Timber *timber) {
     const float felt = is_near_fire(flames, plot->at_m) ? heat_on(flames, plot) : 0;
     const float per_s = felt > LEAST_HEAT && flames->grass->soaked < 0.5f
@@ -118,7 +131,8 @@ static bool is_near_fire(const Flames *flames, Vec2 at) {
     const Wood *wood = flames->wood;
     for (int32_t i = 0; i < wood_count(wood) && !is_near; i++) {
         const WoodPiece *piece = &wood->pieces[i];
-        const Vec2 off = { wood->origin.x + piece->at.x - at.x, wood->origin.y + piece->at.y - at.y };
+        const Vec2 off = { wood->origin.x + piece->at.x - at.x,
+                           wood->origin.y + piece->at.y - at.y };
         is_near = piece->fire.burns && vec2_len(off) < near + piece->reach_m;
     }
     return is_near;
@@ -203,19 +217,13 @@ static void break_at_foot(Wood *wood, int32_t number, const WoodAround *around, 
     }
 }
 
-/* What lies there burnt out falls to pieces: true when nothing of it is left. */
-static bool crumble(WoodPiece *piece, Colliders *colliders, float dt_s) {
-    WoodFire *fire = &piece->fire;
-    if (fire->burnt < 1 || piece->is_fast) {
-        return false;
+/* What lies there burnt out falls to pieces, and then nothing of it is left. */
+static void crumble(WoodPiece *piece, Colliders *colliders, float dt_s) {
+    piece->fire.crumbled += dt_s / CRUMBLES_S;
+    if (piece->fire.crumbled >= 1) {
+        wood_take_blocks(piece, colliders);
+        *piece = (WoodPiece){ .is_asleep = true, .prop = piece->prop, .fire = piece->fire };
     }
-    fire->crumbled += dt_s / CRUMBLES_S;
-    if (fire->crumbled < 1) {
-        return false;
-    }
-    wood_take_blocks(piece, colliders);
-    *piece = (WoodPiece){ .is_asleep = true, .prop = piece->prop, .fire = *fire };
-    return true;
 }
 
 float wood_flame_m(const WoodPiece *piece) {
@@ -243,7 +251,8 @@ static Vec3 on_boards(const WoodPiece *piece, Vec3 at) {
 int32_t wood_flames(const Wood *wood, const WoodPiece *piece, Vec3 out_feet[WOOD_FLAMES]) {
     /* shares of the box round it: low ones at its ends, higher ones between them */
     static const Vec3 STAND[WOOD_FLAMES] = {
-        { 0.12f, 0.5f, 0.20f }, { 0.88f, 0.5f, 0.30f }, { 0.55f, 0.5f, 0.55f }, { 0.35f, 0.5f, 0.85f }
+        { 0.12f, 0.5f, 0.20f }, { 0.88f, 0.5f, 0.30f },
+        { 0.55f, 0.5f, 0.55f }, { 0.35f, 0.5f, 0.85f }
     };
     if (!piece->fire.burns || piece->board_count == 0) {
         return 0;

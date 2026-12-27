@@ -1,5 +1,5 @@
-/* wood_burn: wooden things of the village, and pieces of them (wood.h), that catch fire. What flames
- * heat long enough catches, thin slats soon and thick posts late; the fire climbs it, blackens it
+/* wood_burn: wooden things of the village, and pieces of them (wood.h), that catch fire. What
+ * flames heat long enough catches, thin slats soon and thick posts late; the fire climbs it, blackens it
  * and lights what is beside it. It burns the longer the heavier it is. What stands in the ground
  * breaks at its foot when that is eaten through; what lies there burnt out crumbles away, and a
  * black stump stays.

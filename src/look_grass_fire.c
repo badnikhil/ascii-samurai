@@ -71,8 +71,8 @@ int32_t look_grass_fire_collect(LookScene *scene, const Sim *sim, int32_t lamps)
     for (int32_t i = 0; i < GRASS_FIRE_LAMPS && lamps < LOOK_LAMPS; i++) {
         const GrassFireLamp *lamp = &look->lamp[i];
         const float leaps = 2 * noise2(scene->time_s * LAMP_LEAPS_HZ, 0.5f, (uint32_t)i) - 1;
-        const float up_m = terrain_height(&sim->terrain, lamp->at_m.x, lamp->at_m.y) + lamp->foot_m +
-                           fmaxf(LAMP_UP * lamp->flames_m, LAMP_LEAST_UP_M);
+        const float up_m = terrain_height(&sim->terrain, lamp->at_m.x, lamp->at_m.y) +
+                           lamp->foot_m + fmaxf(LAMP_UP * lamp->flames_m, LAMP_LEAST_UP_M);
         scene->set.lamp[lamps] = (LookLamp){ .kind = LAMP_FIRE };
         scene->set.lamps[lamps++] = (Vec4){ lamp->at_m.x - from->at.x, lamp->at_m.y - from->at.y,
                                             up_m - from->at.z,

@@ -104,8 +104,8 @@ static float loose_flames(const Sim *sim) {
     return sim->grass_fire.flames + WOOD_AS_CELLS * (float)sim->wood.burning;
 }
 
-/* A fire in the grass, and on wood that it has lit, as one fire of wood in the middle of its flames: it sounds four times as loud
- * when sixteen times as much burns, and crackles more. */
+/* A fire in the grass, and on wood that it has lit, as one fire of wood in the middle of its flames:
+ * it sounds four times as loud when sixteen times as much burns, and crackles more. */
 static Fire heard_in_grass(const Sim *sim) {
     const GrassFire *grass = &sim->grass_fire;
     const Vec2 at = grass->middle_m;

@@ -1,5 +1,6 @@
-/* flames: all that burns loose, asked as one: how near it is, how hot, and whether it touches a
- * thing: the grass (grass_fire.h) and wooden things (wood_burn.h). For whoever keeps out of its way and for whatever may catch fire. */
+/* flames: all that burns loose, the grass (grass_fire.h) and wooden things (wood_burn.h), asked as
+ * one: how near it is, how hot, and whether it touches a thing. For whoever keeps out of its way
+ * and for whatever may catch fire. */
 #ifndef FLAMES_H
 #define FLAMES_H
 #include "grass_fire.h"
