@@ -82,7 +82,7 @@ typedef struct {
     SwordHold held, held_before;
     Vec3 way, way_rate, turn, turn_rate;
     SwordGround ground;
-    float swims;      /* 0..1: she needs her left hand and lets go of the sheath; set by her owner */
+    float left_busy;  /* 0..1: her left hand is off the sheath, at something else; set outside */
     float raised_rad; /* the point, on guard, above where the table has it */
     float kick;       /* 1/s; see PRESS_KICK */
     /* what the blade met */

@@ -115,6 +115,18 @@ BodyAxes body_axes(Vec3 up, float heading_rad, float roll_rad);
  * so whoever places the end keeps it within reach if the bones are to keep their lengths. */
 Vec3 limb_middle_joint(Vec3 root, Vec3 end, LimbLengths bones, Vec3 pole);
 
+/* `share` 0: as `from` .. 1: as it is. Knees and elbows bend between: no bone gets shorter. */
+void skeleton_come_from(Skeleton *body, const Skeleton *from, float share);
+
+typedef struct {
+    Vec3 wrist, fingers; /* where the wrist belongs; the way the fingers point, unit */
+    Vec3 pole;           /* the side her elbow bends to */
+    float share;         /* 0 the arm stays as it is .. 1 it is there */
+} ArmGoal;
+/* Moves her arm from where it is towards the goal: round the shoulder, which goes first and gives a
+ * little to an arm that stretches; the hand turns last. What is out of reach it points at. */
+void skeleton_reach(Skeleton *body, int32_t side, const ArmGoal *goal);
+
 /* of the present joints, by the mass and the centre of each segment */
 Vec3 skeleton_com(const Skeleton *s);
 #endif

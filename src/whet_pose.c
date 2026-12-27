@@ -11,7 +11,6 @@
 
 #define SHOULDER_UP_M (SHOULDER_HEIGHT_M - HIP_HEIGHT_M - WAIST_TO_PELVIS_M - WAIST_TO_NECK_M)
 #define PALM_M (0.5f * HAND_M)
-#define ARM_M (0.995f * (UPPER_ARM_M + FOREARM_M))
 
 /* The blade lies flat across the stone, its edge away from her, and goes along it with the stroke;
  * meanwhile it slides along itself, so that more of the edge is ground than the stone is wide. */
@@ -406,9 +405,8 @@ static float pose_arm(const Reach *reach, int32_t side, float grip, Skeleton *bo
     const Vec3 shoulder = body->joint[JOINT_SHOULDER + side];
     const Vec3 to = vec3_norm(vec3_sub(reach->palm, shoulder)); /* a fist goes on the arm */
     const Vec3 fingers = vec3_norm(vec3_lerp(reach->fingers, to, grip));
-    const Vec3 arm = vec3_sub(vec3_sub(reach->palm, vec3_scale(fingers, PALM_M)), shoulder);
-    const float far_m = vec3_len(arm), held_m = fminf(far_m, ARM_M);
-    const Vec3 wrist = vec3_add(shoulder, vec3_scale(arm, held_m / fmaxf(far_m, 1e-6f)));
+    const Vec3 wrist = vec3_sub(reach->palm, vec3_scale(fingers, PALM_M));
+    const float far_m = vec3_len(vec3_sub(wrist, shoulder));
     /* the elbow hangs out and back; more so for a hand that is close to her, as at the sheath */
     const float near = 1 - smoothf(0.26f, 0.42f, far_m), out = side_sign(side);
     const Vec3 hangs = { -0.45f - 0.55f * near, (0.60f - 0.42f * near) * out, -0.55f };
@@ -416,11 +414,8 @@ static float pose_arm(const Reach *reach, int32_t side, float grip, Skeleton *bo
     const Vec3 round = { 0.40f, 0.85f, 0.05f };
     const Vec3 pole = body_axes_vector(
         &body->chest, side == SIDE_LEFT ? vec3_lerp(round, hangs, near) : hangs);
-    body->joint[JOINT_WRIST + side] = wrist;
-    body->joint[JOINT_ELBOW + side] =
-        limb_middle_joint(shoulder, wrist, (LimbLengths){ UPPER_ARM_M, FOREARM_M }, pole);
-    body->joint[JOINT_HAND + side] = vec3_add(wrist, vec3_scale(fingers, HAND_M));
-    return far_m - held_m;
+    skeleton_reach(body, side, &(ArmGoal){ wrist, fingers, pole, 1 });
+    return vec3_len(vec3_sub(wrist, body->joint[joint_of(JOINT_WRIST, side)]));
 }
 
 static void set_channel(HeroSword *sword, int32_t channel, float to, float dt_s) {

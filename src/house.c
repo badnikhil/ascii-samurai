@@ -251,6 +251,11 @@ int32_t house_hand_side(const Dwelling *house) {
     return house->from_inside ? SIDE_RIGHT : SIDE_LEFT;
 }
 
+float house_hand_way(const Dwelling *house) {
+    const float moved = fminf(house->pushed_m / HAND_MOVES_M, 1);
+    return house->opens ? moved : 1 - moved;
+}
+
 bool house_is_inside(const Dwelling *house, Vec3 at) {
     const Vec4 room = house->plan.room;
     return house->is_there && at.x > room.x && at.x < room.z && at.y > room.y && at.y < room.w &&

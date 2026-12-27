@@ -2,6 +2,9 @@
 
 #include <string.h>
 
+#define ARM_REACH_M (0.995f * (UPPER_ARM_M + FOREARM_M))
+#define SHOULDER_GIVES_M 0.04f /* TASTE: the blade and the collarbone go along */
+
 typedef struct {
     Joint from, to;
     float mass; /* fraction of the body */
@@ -111,6 +114,48 @@ Vec3 limb_middle_joint(Vec3 root, Vec3 end, LimbLengths bones, Vec3 pole) {
     float aside_m = sqrtf(fmaxf(bones.upper_m * bones.upper_m - along_m * along_m, 0));
     Vec3 aside = vec3_norm(vec3_sub(pole, vec3_scale(along, vec3_dot(pole, along))));
     return vec3_add(root, vec3_add(vec3_scale(along, along_m), vec3_scale(aside, aside_m)));
+}
+
+void skeleton_come_from(Skeleton *body, const Skeleton *from, float share) {
+    Vec3 *joint = body->joint;
+    for (int32_t i = 0; i < JOINT_COUNT; i++) {
+        joint[i] = vec3_lerp(from->joint[i], joint[i], share);
+    }
+    static const Joint ROOT[2] = { JOINT_HIP, JOINT_SHOULDER };
+    static const LimbLengths BONES[2] = { { THIGH_M, SHANK_M }, { UPPER_ARM_M, FOREARM_M } };
+    for (int32_t i = 0; i < 2 * SIDE_COUNT; i++) { /* a limb: its three joints lie in pairs */
+        Vec3 *root = &joint[ROOT[i / 2] + i % 2], *middle = root + SIDE_COUNT;
+        *middle = limb_middle_joint(*root, middle[SIDE_COUNT], BONES[i / 2],
+                                    vec3_sub(*middle, *root));
+    }
+    BodyAxes *now[] = { &body->pelvis, &body->chest, &body->head };
+    const BodyAxes *was[] = { &from->pelvis, &from->chest, &from->head };
+    for (int32_t i = 0; i < 3; i++) {
+        *now[i] = body_axes_from(vec3_lerp(was[i]->left, now[i]->left, share),
+                                 vec3_lerp(was[i]->up, now[i]->up, share));
+    }
+}
+
+void skeleton_reach(Skeleton *body, int32_t side, const ArmGoal *goal) {
+    Vec3 *shoulder = &body->joint[joint_of(JOINT_SHOULDER, side)];
+    Vec3 *elbow = &body->joint[joint_of(JOINT_ELBOW, side)];
+    Vec3 *wrist = &body->joint[joint_of(JOINT_WRIST, side)];
+    Vec3 *hand = &body->joint[joint_of(JOINT_HAND, side)];
+    const float share = clampf(goal->share, 0, 1), first = share * (2 - share);
+    const Vec3 was = vec3_sub(*wrist, *shoulder), to = vec3_sub(goal->wrist, *shoulder);
+    const Vec3 bent = vec3_norm(vec3_sub(*elbow, *shoulder));
+    const Vec3 points = vec3_norm(vec3_sub(*hand, *wrist));
+    const Vec3 fingers = vec3_lerp(points, goal->fingers, share * share);
+    const float stretched = clampf(2 * vec3_len(to) / ARM_REACH_M - 1, 0, 1);
+    const Vec3 gives = vec3_scale(vec3_norm(to), SHOULDER_GIVES_M * stretched * first);
+    const Vec3 there = vec3_sub(to, gives);
+    const Vec3 way = vec3_norm(vec3_lerp(vec3_norm(was), vec3_norm(there), share));
+    const float far_m = fminf(lerpf(vec3_len(was), vec3_len(there), share), ARM_REACH_M);
+    *shoulder = vec3_add(*shoulder, gives);
+    *wrist = vec3_add(*shoulder, vec3_scale(way, far_m));
+    *elbow = limb_middle_joint(*shoulder, *wrist, (LimbLengths){ UPPER_ARM_M, FOREARM_M },
+                               vec3_lerp(bent, vec3_norm(goal->pole), first));
+    *hand = vec3_add(*wrist, vec3_scale(vec3_norm(fingers), HAND_M));
 }
 
 Vec3 skeleton_com(const Skeleton *s) {

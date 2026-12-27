@@ -210,7 +210,9 @@ static HandPose hand_pose(const HeroFigure *her, const BodyPose *pose, int32_t s
     const float on_hilt = clampf(
         hero_sword_channel_at(sword, side == SIDE_LEFT ? SWORD_LEFT : SWORD_RIGHT, alpha), 0, 1);
     const float on_mouth =
-        side == SIDE_LEFT ? clampf(hero_sword_channel_at(sword, SWORD_LEFT_MOUTH, alpha), 0, 1) : 0;
+        side == SIDE_LEFT ? clampf(hero_sword_channel_at(sword, SWORD_LEFT_MOUTH, alpha), 0, 1) *
+                                (1 - sword->left_busy)
+                          : 0;
     const Vec3 to_tip = hero_sheath_at(sword, alpha).to_tip;
     HandLaid laid = { .weight = 0 };
     if (side == SIDE_RIGHT && her->thrown && her->thrown->state == KATANA_GRIPPED) {

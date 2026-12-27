@@ -156,28 +156,15 @@ static void put_arm(Skeleton *body, int32_t side, ArmWay way) {
         return;
     }
     const BodyAxes axes = round_her(body);
-    Vec3 *joint = body->joint;
-    const Vec3 shoulder = joint[JOINT_SHOULDER + side];
+    const Vec3 shoulder = body->joint[joint_of(JOINT_SHOULDER, side)];
     const float level = cosf(way.raised), hand = way.around + way.wrist;
     const Vec3 arm = body_axes_vector(
         &axes, (Vec3){ level * cosf(way.around), level * sinf(way.around), sinf(way.raised) });
     const Vec3 fingers =
         body_axes_vector(&axes, (Vec3){ level * cosf(hand), level * sinf(hand), sinf(way.raised) });
     const float reach_m = clampf(way.reach_m, ARM_FOLDED_M, ARM_MOST_M);
-    const Vec3 was = joint[JOINT_WRIST + side];
-    const Vec3 was_fingers = vec3_sub(joint[JOINT_HAND + side], was);
-    const Vec3 was_elbow = vec3_sub(joint[JOINT_ELBOW + side], shoulder);
-    Vec3 to =
-        vec3_sub(vec3_lerp(was, vec3_add(shoulder, vec3_scale(arm, reach_m)), weight), shoulder);
-    const float far_m = vec3_len(to);
-    to = vec3_scale(to, clampf(far_m, ARM_FOLDED_M, ARM_MOST_M) / fmaxf(far_m, 1e-4f));
-    joint[JOINT_WRIST + side] = vec3_add(shoulder, to);
     /* her elbow hangs, and stays behind the hand that swings */
     const Vec3 hangs = body_axes_vector(&axes, (Vec3){ -0.55f, 0.25f * side_sign(side), -0.80f });
-    joint[JOINT_ELBOW + side] = limb_middle_joint(shoulder, joint[JOINT_WRIST + side],
-                                                  (LimbLengths){ UPPER_ARM_M, FOREARM_M },
-                                                  vec3_lerp(vec3_norm(was_elbow), hangs, weight));
-    joint[JOINT_HAND + side] =
-        vec3_add(joint[JOINT_WRIST + side],
-                 vec3_scale(vec3_norm(vec3_lerp(vec3_norm(was_fingers), fingers, weight)), HAND_M));
+    const Vec3 wrist = vec3_add(shoulder, vec3_scale(arm, reach_m));
+    skeleton_reach(body, side, &(ArmGoal){ wrist, fingers, hangs, weight });
 }

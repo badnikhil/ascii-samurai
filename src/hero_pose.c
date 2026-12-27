@@ -44,6 +44,8 @@
 #define BOW_PELVIS_SHARE 0.6f /* the rest is in the small of the back */
 #define BOW_HIPS_BACK_M 0.14f /* at a right angle: the weight stays over the feet */
 #define HEAD_LEAN_SHARE 0.3f
+#define HAND_LAGS 0.10f   /* of a stride: a loose hand points where the forearm did before */
+#define HAND_DROOPS 0.15f /* tangent: and hangs from the wrist */
 
 typedef struct {
     float shoulder_rad, shoulder_swing_rad; /* the upper arm's middle and swing, forward above 0 */
@@ -61,6 +63,7 @@ static float vault_m(const BodyBuild *build, float step_m);
 static float bounce_m(float step_phase, Stride stride);
 static void pose_leg(HeroGait *gait, int32_t side);
 static void pose_arm(HeroGait *gait, int32_t side);
+static void arm_ways(const HeroGait *gait, int32_t side, float phase, Vec3 *upper, Vec3 *fore);
 static Vec3 arm_direction(const BodyAxes *chest, float forward_rad, float left);
 static ArmSwing arm_swing_mix(ArmSwing a, ArmSwing b, float t);
 
@@ -224,36 +227,45 @@ static void pose_leg(HeroGait *gait, int32_t side) {
                  vec3_scale(tip, build->toe_ahead_m - build->ball_ahead_m));
 }
 
-/* the arm is furthest back when the heel of the same side strikes, and bends as it comes forward */
 static void pose_arm(HeroGait *gait, int32_t side) {
     const BodyBuild *build = gait->build;
     Skeleton *body = &gait->body;
     const BodyAxes *chest = &body->chest;
-    const float out = side_sign(side);
-    ArmSwing arm = arm_swing_mix(arm_swing_mix(STAND_ARM, WALK_ARM, gait->vigour), RUN_ARM,
-                                 gait->run * gait->vigour);
-    arm = arm_swing_mix(arm, PUSH_ARM, vec2_len(gait->strives));
-    const float swing = -out * cosf(TAU_F * gait->phase);
-    const float shoulder_rad = arm.shoulder_rad + arm.shoulder_swing_rad * swing;
-    const float elbow_rad = arm.elbow_rad + arm.elbow_swing_rad * 0.5f * (1 + swing);
-    Vec3 upper = arm_direction(chest, shoulder_rad, out * arm.away);
-    Vec3 fore = arm_direction(chest, shoulder_rad + elbow_rad, -out * arm.across);
-    if (gait->walk) {
-        const WalkMoment real = hero_walk_at(gait->walk, gait->phase);
-        const float share =
-            hero_gait_recorded(gait) * gait->vigour * (1 - fminf(vec2_len(gait->strives), 1));
-        upper = vec3_norm(vec3_lerp(upper, body_axes_vector(chest, real.upper[side]), share));
-        fore = vec3_norm(vec3_lerp(fore, body_axes_vector(chest, real.fore[side]), share));
-    }
-    Vec3 shoulder = vec3_add(body->joint[JOINT_NECK],
-                             body_axes_vector(chest, (Vec3){ 0, out * build->half_shoulders_m,
-                                                             build->shoulder_over_neck_m }));
+    Vec3 upper, fore, then, was;
+    arm_ways(gait, side, gait->phase, &upper, &fore);
+    arm_ways(gait, side, gait->phase - HAND_LAGS, &then, &was);
+    const Vec3 fingers = vec3_norm(vec3_sub(was, vec3_scale(chest->up, HAND_DROOPS)));
+    const Vec3 out = { 0, side_sign(side) * build->half_shoulders_m, build->shoulder_over_neck_m };
+    Vec3 shoulder = vec3_add(body->joint[JOINT_NECK], body_axes_vector(chest, out));
     Vec3 elbow = vec3_add(shoulder, vec3_scale(upper, build->upper_arm_m));
     Vec3 wrist = vec3_add(elbow, vec3_scale(fore, build->forearm_m));
     body->joint[joint_of(JOINT_SHOULDER, side)] = shoulder;
     body->joint[joint_of(JOINT_ELBOW, side)] = elbow;
     body->joint[joint_of(JOINT_WRIST, side)] = wrist;
-    body->joint[joint_of(JOINT_HAND, side)] = vec3_add(wrist, vec3_scale(fore, build->hand_m));
+    body->joint[joint_of(JOINT_HAND, side)] = vec3_add(wrist, vec3_scale(fingers, build->hand_m));
+}
+
+/* the arm is furthest back when the heel of the same side strikes, and bends as it comes forward */
+static void arm_ways(const HeroGait *gait, int32_t side, float phase, Vec3 *upper, Vec3 *fore) {
+    const BodyAxes *chest = &gait->body.chest;
+    const float out = side_sign(side);
+    ArmSwing arm = arm_swing_mix(arm_swing_mix(STAND_ARM, WALK_ARM, gait->vigour), RUN_ARM,
+                                 gait->run * gait->vigour);
+    arm = arm_swing_mix(arm, PUSH_ARM, vec2_len(gait->strives));
+    const float swing = -out * cosf(TAU_F * phase);
+    const float shoulder_rad = arm.shoulder_rad + arm.shoulder_swing_rad * swing;
+    const float elbow_rad = arm.elbow_rad + arm.elbow_swing_rad * 0.5f * (1 + swing);
+    *upper = arm_direction(chest, shoulder_rad, out * arm.away);
+    *fore = arm_direction(chest, shoulder_rad + elbow_rad, -out * arm.across);
+    if (gait->walk) {
+        const WalkMoment walks = hero_walk_at(gait->walk, phase),
+                         runs = hero_run_at(gait->walk, phase);
+        const float share = gait->vigour * (1 - fminf(vec2_len(gait->strives), 1));
+        const Vec3 real_upper = vec3_lerp(walks.upper[side], runs.upper[side], gait->run),
+                   real_fore = vec3_lerp(walks.fore[side], runs.fore[side], gait->run);
+        *upper = vec3_norm(vec3_lerp(*upper, body_axes_vector(chest, real_upper), share));
+        *fore = vec3_norm(vec3_lerp(*fore, body_axes_vector(chest, real_fore), share));
+    }
 }
 
 /* hanging down at 0, straight ahead at a quarter turn */

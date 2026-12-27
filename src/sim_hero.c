@@ -47,7 +47,7 @@ void sim_set_hero(Sim *sim, int32_t entity) {
 }
 
 void sim_learn_moves(Sim *sim) {
-    free(sim->walk);
+    hero_walk_forget(sim->walk);
     sim->walk = hero_walk_learn();
     sim->gait.walk = sim->walk;
     hero_sword_forget(sim->lessons);
@@ -225,7 +225,7 @@ void sim_hero_body_step(Sim *sim, const FallWater *water) {
         }
         sim_lantern_body(sim);
         sim_koi_body(sim);
-        sim->sword.swims = hero_swim_takes_arms(&sim->swim, hero->pos.z);
+        sim->sword.left_busy = hero_swim_takes_arms(&sim->swim, hero->pos.z);
         if (whetstone_runs(&sim->whetstone) && sim->whet_pose.kneel.state >= KNEEL_DOWN) {
             sim_whet_body_step(sim, &near);
         } else {

@@ -38,8 +38,5 @@ void duel_opening_step(DuelOpening *opening, const HerParts *her, const Fighter 
                        const Terrain *terrain, float dt_s);
 /* in this step the steel stopped between her fingers */
 bool duel_opening_catches(const DuelOpening *opening, const HeroSit *sit);
-/* her trunk and legs between sitting on her heels and standing, `risen` 0 .. 1; not her arms */
-void duel_opening_body_between(const Skeleton *sat, const Skeleton *stands, float risen,
-                               Skeleton *body);
 bool duel_opening_drops(const DuelOpening *opening); /* and in this one it fell to the ground */
 #endif

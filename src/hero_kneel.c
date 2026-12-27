@@ -64,7 +64,6 @@ static StanceHand on_knee(const HeroKneel *kneel, const Skeleton *body);
 static StanceHand on_thigh(const HeroKneel *kneel, const Skeleton *body);
 static StanceHand reaching(const HeroKneel *kneel, const Skeleton *body, Vec3 palm, int32_t side);
 static StanceHand between(const StanceHand *a, const StanceHand *b, float share);
-static void take_over(Skeleton *body, const Skeleton *from, float share);
 static float eased(float share) {
     return shape_smooth(0, 1, share);
 }
@@ -196,7 +195,8 @@ void hero_kneel_pose(HeroKneel *kneel, HeroGait *gait, HeroSit *hands, float dt_
     }
     hands->hands_left = share;
     stance_pose(&stance, &HER_BUILD, body);
-    take_over(body, &stands, shape_smooth(0, 0.16f, kneel->down));
+    /* at the very beginning and end the posture is still that of the gait */
+    skeleton_come_from(body, &stands, shape_smooth(0, 0.16f, kneel->down));
 }
 
 /* Under the posture the gait may still set a foot right: that is no reason for a jerk. */
@@ -316,19 +316,6 @@ static StanceHand between(const StanceHand *a, const StanceHand *b, float share)
     return (StanceHand){ vec3_lerp(a->wrist, b->wrist, share),
                          body_axes_from(rotation_apply(turn, a->axes.left),
                                         rotation_apply(turn, a->axes.up)) };
-}
-
-/* at the very beginning and end the posture is still that of the gait */
-static void take_over(Skeleton *body, const Skeleton *from, float share) {
-    for (int32_t i = 0; i < JOINT_COUNT; i++) {
-        body->joint[i] = vec3_lerp(from->joint[i], body->joint[i], share);
-    }
-    BodyAxes *now[] = { &body->pelvis, &body->chest, &body->head };
-    const BodyAxes *was[] = { &from->pelvis, &from->chest, &from->head };
-    for (int32_t i = 0; i < 3; i++) {
-        *now[i] = body_axes_from(vec3_lerp(was[i]->left, now[i]->left, share),
-                                 vec3_lerp(was[i]->up, now[i]->up, share));
-    }
 }
 
 /* the joints are in the gait's */
