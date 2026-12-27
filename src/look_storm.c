@@ -42,6 +42,7 @@ static const Rgbf BOLT_LIT = { 1.30f, 1.60f, 2.20f }, BOLT_SHADE = { 0.022f, 0.0
 #define GLOW_WIDE 2.6f      /* so far out, in heights of a letter */
 #define LETTER_PX 17.0f     /* of a picture 1080 high */
 #define LETTER_LEAST_M 0.22f
+#define UNSEEN_LETTER_M 3.0f /* PERF: beside the picture it goes on in strides; most of a bolt is there */
 #define GLOWS_AFTER_S 0.16f
 #define AFTERGLOW 0.30f
 
@@ -49,6 +50,14 @@ typedef struct {
     Vec3 from, to;
     uint32_t seed;
 } Channel;
+
+/* PERF: of each wave the two knots that were asked for last: along a channel the next letter lies
+ * mostly between the same two. Without it a bolt took 6 ms. Begin with NO_KNOTS. */
+typedef struct {
+    int32_t knot[WAVES]; /* 1 + the first of the two; 0: none yet */
+    Vec2 aside[WAVES][2];
+} KnownKnots;
+#define NO_KNOTS { { 0 }, { { { 0, 0 } } } }
 
 typedef struct { /* how a channel is drawn */
     float light;
@@ -78,7 +87,8 @@ static void add_channel(LookScene *look, const Channel *channel, ChannelLook how
 static void add_glow_letters(LookScene *look, Vec3 at, Vec3 aside, float high_m, uint32_t own,
                              ChannelLook how);
 static Channel branch_of(const Channel *stem, int32_t nth, float ground_m);
-static Vec3 channel_at(const Channel *channel, float share);
+static Vec3 channel_at(const Channel *channel, float share, KnownKnots *known);
+static Vec2 knot_aside(int32_t knot, uint32_t seed);
 static float letter_m_at(const LookScene *look, Vec3 at);
 static bool is_seen(const LookScene *look, Vec3 at);
 static void add_scar(LookScene *look, const Sim *sim);
@@ -201,7 +211,8 @@ static void add_bolt(LookScene *look, const Strike *strike, float light) {
 /* it leaves the stem downward and to one side */
 static Channel branch_of(const Channel *stem, int32_t nth, float ground_m) {
     const uint32_t seed = hash2_u32(nth, 1, stem->seed);
-    const Vec3 from = channel_at(stem, 0.08f + 0.80f * hash_unit(nth, 2, stem->seed));
+    KnownKnots known = NO_KNOTS;
+    const Vec3 from = channel_at(stem, 0.08f + 0.80f * hash_unit(nth, 2, stem->seed), &known);
     const float turn = TAU_F * hash_unit(nth, 3, stem->seed);
     const float long_m = BRANCH_SHARE * vec3_len(vec3_sub(stem->to, from)) *
                          (0.25f + 0.75f * hash_unit(nth, 4, stem->seed));
@@ -212,17 +223,23 @@ static Channel branch_of(const Channel *stem, int32_t nth, float ground_m) {
 }
 
 /* a broken line: into each wave of it the next lays one of half the length */
-static Vec3 channel_at(const Channel *channel, float share) {
+static Vec3 channel_at(const Channel *channel, float share, KnownKnots *known) {
     const float long_m = vec3_len(vec3_sub(channel->to, channel->from));
     Vec2 off = { 0, 0 };
     float knots = FIRST_KNOTS, widest_m = BENDS * long_m;
     for (int32_t wave = 0; wave < WAVES; wave++) {
         const int32_t knot = (int32_t)(share * knots);
         const float part = share * knots - (float)knot;
-        const uint32_t seed = hash2_u32(wave, 7, channel->seed);
+        if (known->knot[wave] != knot + 1) {
+            const uint32_t seed = hash2_u32(wave, 7, channel->seed);
+            known->knot[wave] = knot + 1;
+            known->aside[wave][0] = knot_aside(knot, seed);
+            known->aside[wave][1] = knot_aside(knot + 1, seed);
+        }
+        const Vec2 *aside = known->aside[wave];
         const float wide_m = widest_m * fminf(fminf(share, 1 - share) * knots, 1); /* 0 at its ends */
-        off.x += wide_m * (lerpf(hash_unit(knot, 0, seed), hash_unit(knot + 1, 0, seed), part) - 0.5f);
-        off.y += wide_m * (lerpf(hash_unit(knot, 1, seed), hash_unit(knot + 1, 1, seed), part) - 0.5f);
+        off.x += wide_m * (lerpf(aside[0].x, aside[1].x, part) - 0.5f);
+        off.y += wide_m * (lerpf(aside[0].y, aside[1].y, part) - 0.5f);
         knots *= 2;
         widest_m *= FINER;
     }
@@ -230,17 +247,22 @@ static Vec3 channel_at(const Channel *channel, float share) {
     return (Vec3){ at.x + off.x, at.y + off.y, at.z };
 }
 
+static Vec2 knot_aside(int32_t knot, uint32_t seed) {
+    return (Vec2){ hash_unit(knot, 0, seed), hash_unit(knot, 1, seed) };
+}
+
 /* letters one after the other, each turned the way the channel goes there */
 static void add_channel(LookScene *look, const Channel *channel, ChannelLook how) {
     const float long_m = vec3_len(vec3_sub(channel->to, channel->from));
     Vec3 at = channel->from;
     float share = 0;
+    KnownKnots known = NO_KNOTS;
     for (int32_t nth = 0; share < 1 && how.light > 0.02f; nth++) {
-        const float high_m = how.large * letter_m_at(look, at);
+        const float high_m = how.large * (is_seen(look, at) ? letter_m_at(look, at) : UNSEEN_LETTER_M);
         Vec3 next = at;
         while (share < 1 && vec3_len(vec3_sub(next, at)) < LETTERS_APART * high_m) {
             share = fminf(share + 0.2f * high_m / long_m, 1);
-            next = channel_at(channel, share);
+            next = channel_at(channel, share, &known);
         }
         const Vec3 way = vec3_norm(vec3_sub(next, at)), middle = vec3_lerp(at, next, 0.5f);
         at = next;
