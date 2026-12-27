@@ -64,6 +64,7 @@ void storm_strike(Storm *storm, const StormAround *around, Vec2 near_m) {
 void storm_strike_at(Storm *storm, Vec3 foot) {
     Strike *strike = add_strike(storm, (Vec2){ foot.x, foot.y });
     strike->foot = foot;
+    strike->is_aimed = true;
     strike->bends = AIMED_BENDS;
 }
 

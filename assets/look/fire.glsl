@@ -33,7 +33,7 @@ void main() {
         f = int(abs(aGoes.w));
         fire = uSpot[f];
         is = vec4(uSpotBurns[f >> 2][f & 3], uSpotSteams, 0.0, 0.0);
-        tall = fire.w * is.x;
+        tall = max(fire.w, 0.0) * is.x;
     }
     vec2 half_m; // of the sign
     vec3 along = right.xyz, over = up.xyz;
@@ -66,10 +66,10 @@ void main() {
         } else {
             vNear = near;
             if (unit(hash_u(own ^ 5u)) < (of_grass ? 0.25 : 0.72) * vNear) { gl_Position = vec4(0.0, 0.0, 2.0, 1.0); return; }
-            float size = max(of_grass ? 0.014 + 0.032 * tall : 0.030 + 0.022 * tall, (of_grass ? 5.0 : 6.5) * px_m) * mix(1.1, 0.8, h);
+            float size = max(of_grass ? 0.006 + 0.036 * tall : 0.030 + 0.022 * tall, (of_grass ? 3.5 : 6.5) * px_m) * mix(1.1, 0.8, h);
             half_m = vec2(0.6, 1.0) * size;
             vColour = vec4(colour * mix(0.45, 1.25, unit(hash_u(own))) * (of_grass ? 0.6 : 1.0), 0.85); // one sign covers the next, or they would add up to paint
-            vGlyph = one_of(left > 0.62 ? FOUR(3, 6, 32, 5) : left > 0.3 ? FOUR(8, 9, 4, 83) : FOUR(62, 7, 94, 1), (own >> 3) + again); // # & @ % then ( ) $ s then ^ ' ~ !
+            vGlyph = of_grass && tall < 0.45 ? one_of(FOUR(7, 94, 14, 1), own >> 3) : one_of(left > 0.62 ? FOUR(3, 6, 32, 5) : left > 0.3 ? FOUR(8, 9, 4, 83) : FOUR(62, 7, 94, 1), (own >> 3) + again); // # & @ % then ( ) $ s then ^ ' ~ !
         }
     } else {
         bool is_puff = (id >> 5 & 15) == 0 && !of_grass; // on black ground they are grey discs
@@ -88,8 +88,8 @@ void main() {
             bool is_steam = aGoes.w < 0.0;
             vec3 from_below = WARM * 1.5 * max(is.x, 0.25) * (1.0 - is.y) * exp(-0.9 * max(at.z - fire.z - 0.5 * tall, 0.0));
             vec3 by_night = vec3(0.92, 0.98, 1.10) * luminance(lit_rgb.rgb) * mix(0.35, 0.8, lit_rgb.w);
-            half_m = vec2(0.6, 1.0) * max(is_steam ? 0.03 + 0.11 * old : 0.06 + 0.17 * old, mix(5.0, 11.0, is_far) * px_m);
-            vColour = vec4(is_steam ? by_night + 0.42 : (0.16 * by_night + 0.12 * from_below) * mix(0.25, 1.7, unit(hash_u(own ^ 9u))), 1.0) * world_left() * thick * (is_steam ? 0.85 : 0.95);
+            half_m = vec2(0.6, 1.0) * max(is_steam ? 0.022 + 0.10 * old : 0.06 + 0.17 * old, mix(5.0, 11.0, is_far) * px_m);
+            vColour = vec4(is_steam ? by_night + 0.20 : (0.16 * by_night + 0.12 * from_below) * mix(0.25, 1.7, unit(hash_u(own ^ 9u))), 1.0) * world_left() * thick * (is_steam ? 0.7 : 0.95);
         }
         vToFire = vec3(dot(way, right.xyz), dot(way, up.xyz), -dot(way, fwd.xyz)) / sqrt(far2);
     }

@@ -37,8 +37,8 @@ typedef struct {
     GrassSpot spot[GRASS_SPOTS];
     uint16_t spot_of[GRASS_FIRE_CELLS]; /* 1 + the spot of a cell, by grass_fire_index; 0: none */
     int32_t spot_count;                 /* all that are used come before this one */
-    /* for the card: the place from the origin, w: how long its flames are when it burns best; and
-     * how much it burns, 0..1 */
+    /* for the card: the place from the origin, w: how long its flames are when it burns best, or,
+     * when it has none left, 0 .. -1: how hot its embers are; and how much it burns, 0..1 */
     Vec4 spot_at[GRASS_SPOTS];
     float spot_burns[GRASS_SPOTS];
     float steams;

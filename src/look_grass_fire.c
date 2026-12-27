@@ -7,6 +7,7 @@
 
 #define RESTS_STEPS 60      /* the longest life of a flame */
 #define STEAMS_STEPS 120    /* and so much longer it steams in the rain */
+#define OUT_BELOW 0.05f /* flames so low are none */
 #define SPOTS_IN_USE 230.0f /* of a large fire: the rest are for its last flames */
 #define ASIDE_M 0.22f       /* of the middle of a cell, or the flames would stand in rows */
 
@@ -110,8 +111,9 @@ static void give_spots(LookGrassFire *look, const GrassFire *fire) {
     }
 }
 
-static float flames_at_best_m(const GrassFireCell *cell, Vec2 wind_mps) {
-    return cell->flames > 0 ? grass_fire_flame_m(cell, wind_mps) / cell->flames : 0;
+static float flames_or_embers(const GrassFireCell *cell, Vec2 wind_mps) {
+    return cell->flames > OUT_BELOW ? grass_fire_flame_m(cell, wind_mps) / cell->flames
+                                    : -cell->glows;
 }
 
 static void place_spots(LookScene *scene, const Sim *sim) {
@@ -127,7 +129,7 @@ static void place_spots(LookScene *scene, const Sim *sim) {
         look->spot_burns[i] = look->spot[i].is_used && cell ? cell->flames : 0;
         look->spot_at[i] = (Vec4){ on.x - scene->origin.x, on.y - scene->origin.y,
                                    terrain_height(scene->terrain, on.x, on.y) - scene->origin.z,
-                                   cell ? flames_at_best_m(cell, sim->wind.mean_mps) : 0 };
+                                   cell ? flames_or_embers(cell, sim->wind.mean_mps) : 0 };
     }
 }
 
