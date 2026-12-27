@@ -39,31 +39,47 @@ uniform sampler2D uPicture, uGlow, uHerForm;
 uniform sampler2DMS uDepth;
 const float GLOW_ON_HER = 0.35; // the rest would veil her: she stands clear before a glow
 out vec4 outColour;
+vec3 halo_at(vec2 px) { // of lamps and all that is bright
+    vec2 uv = px / screen.xy, half_texel = 0.5 / vec2(textureSize(uGlow, 0));
+    vec3 glow = vec3(0.0);
+    for (int tap = 0; tap < 4; tap++)
+        glow += textureLod(uGlow, uv + (vec2(tap & 1, tap >> 1) * 2.0 - 1.0) * half_texel, 0.0).rgb * 0.26 / 4.0;
+    return has(GRADE) ? glow * brights.rgb : glow;
+}
+vec3 eye_light_at(vec2 px) {
+    vec3 glow = vec3(0.0);
+    for (int i = 0; i < 2; i++) {
+        float z = vEyes[i].z, off = distance(px, vEyes[i].xy) / z, off2 = off * off;
+        if (off2 > 90.0 || vEyes[i].w <= 0.0) continue; // PERF: nothing of it reaches so far
+        vec3 far = EYE_LIGHT * 0.34 * exp(-7.0 * off2); // a point: with a halo her whole face shone from afar
+        vec3 between = EYE_LIGHT * vec3(0.55, 0.90, 1.0) * (0.24 * exp(-5.5 * off2) + 0.006 * exp(-0.9 * off2)); // the eyes are 1.8 z apart: two lights, not one
+        vec3 near = EYE_LIGHT * (0.110 * exp(-3.4 * off2) + 0.008 * exp(-0.8 * off2));
+        glow += vEyes[i].w * mix(mix(far, between, smoothstep(5.0, 7.0, z)), near, smoothstep(7.0, 22.0, z));
+    }
+    return glow;
+}
+const float HALO_WIDE = 6.0, EYE_WIDE = 5.0; // of the letters
+// The eye itself is no halo: what shines on it stays, and so does a glow no wider than a letter.
+vec3 eye_glow(vec2 px) {
+    vec2 cell = letter_cell(EYE_WIDE);
+    vec3 here = eye_light_at(px);
+    float off = min(distance(px, vEyes[0].xy) / vEyes[0].z, distance(px, vEyes[1].xy) / vEyes[1].z);
+    float halo = smoothstep(0.20, 0.27, off) * smoothstep(1.0, 2.0, vEyes[0].z / cell.x);
+    return mix(here, in_letters(eye_light_at(cell_middle(px, cell)), LETTERS_GLOW, px, cell), halo);
+}
 void main() {
-    vec2 off = (vUv - 0.5) * vec2(1.0, 0.8);
+    vec2 px = vUv * screen.xy, off = (vUv - 0.5) * vec2(1.0, 0.8);
     float shown = 1.25 * (1.0 - 0.45 * dot(off, off));
     vec3 seen = max(texture(uPicture, vUv).rgb * shown, 0.0);
     // Before any glow is added: a world that goes dark under a glow that stays would else turn towards the glow's
     // colour, and that one would get brighter.
     if (has(GRADE)) seen = graded(seen);
     if (has(GLOW)) {
-        vec2 half_texel = 0.5 / vec2(textureSize(uGlow, 0));
-        vec3 glow = vec3(0.0);
-        for (int tap = 0; tap < 4; tap++)
-            glow += textureLod(uGlow, vUv + (vec2(tap & 1, tap >> 1) * 2.0 - 1.0) * half_texel, 0.0).rgb * 0.26 / 4.0;
-        if (is_somebody(uHerForm, uDepth, vUv * screen.xy)) glow *= GLOW_ON_HER;
+        vec2 cell = letter_cell(HALO_WIDE);
+        vec3 glow = in_letters(halo_at(cell_middle(px, cell)), LETTERS_GLOW, px, cell);
+        if (is_somebody(uHerForm, uDepth, px)) glow *= GLOW_ON_HER;
         glow /= 1.0 + 1.5 * luminance(seen) / shown; // round a light, not over its own letters
-        if (has(GRADE)) glow *= brights.rgb;
-        for (int i = 0; i < 2; i++) {
-            float off = distance(vUv * screen.xy, vEyes[i].xy) / vEyes[i].z;
-            float z = vEyes[i].z, off2 = off * off;
-            if (off2 > 90.0 || vEyes[i].w <= 0.0) continue; // PERF: nothing of it reaches so far
-            vec3 far = EYE_LIGHT * 0.34 * exp(-7.0 * off2); // a point: with a halo her whole face shone from afar
-            vec3 between = EYE_LIGHT * vec3(0.55, 0.90, 1.0) * (0.24 * exp(-5.5 * off2) + 0.006 * exp(-0.9 * off2)); // the eyes are 1.8 z apart: two lights, not one
-            vec3 near = EYE_LIGHT * (0.110 * exp(-3.4 * off2) + 0.008 * exp(-0.8 * off2));
-            glow += vEyes[i].w * mix(mix(far, between, smoothstep(5.0, 7.0, z)), near, smoothstep(7.0, 22.0, z));
-        }
-        seen += shown * glow * mix(1.0, 1.4, lit_rgb.w);
+        seen += shown * (glow + eye_glow(px)) * mix(1.0, 1.4, lit_rgb.w);
     }
     if (has(TOE)) seen = with_toe(max(seen, 0.0));
     seen = seen * (1.0 + seen / 9.0) / (1.0 + seen * 0.85);
