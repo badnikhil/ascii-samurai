@@ -76,6 +76,7 @@ static const Vec3 THUMB_CLOSED[4] = {
 #define GRIP_AHEAD_M 0.070f
 #define GRIP_OFF_PALM_M 0.030f
 #define CLOSES_FROM 0.86f /* of the way to it the fingers begin to close */
+#define CLOSES_LATER 0.035f /* and the next finger after it, from the little one to the thumb */
 #define STANDS_OFF_M 0.030f /* the open palm, before it closes: the handle is not in it yet */
 #define STRETCHES 0.65f /* on the way there her fingers unbend by so much */
 /* From hanging to the hilt her right hand turns by 90 to 200 degrees clockwise. */
@@ -88,7 +89,7 @@ static void digit_points(int32_t side, const HandPose *pose, const BodyAxes *han
                          Vec3 *points);
 static FormFrame arm_frame(const FormFrame *hand, const HandPose *pose);
 static void thumb_points(float out, float closed, Vec3 *points);
-static float closed_by(float held);
+static float closed_by(float held, int32_t nth);
 static float curled(const HandPose *pose, int32_t nth);
 static FormFrame gripping_frame(int32_t side, const HandPose *pose);
 static FormFrame open_frame(int32_t side, const HandPose *pose);
@@ -170,7 +171,7 @@ static void digit_points(int32_t side, const HandPose *pose, const BodyAxes *han
                          Vec3 *points) {
     const float out = side_sign(side), free = 1 - pose->laid.weight;
     const float held = fmaxf(pose->grip.weight, pose->other.weight) * free;
-    const float closed = closed_by(held);
+    const float closed = closed_by(held, nth);
     if (nth < FINGERS) {
         Finger finger = finger_laid(nth, pose, hand);
         const float stretched = STRETCHES * shape_smooth(0.1f, 0.6f, held);
@@ -185,8 +186,8 @@ static void digit_points(int32_t side, const HandPose *pose, const BodyAxes *han
 }
 
 /* She takes a thing in this order: the hand is there, then it closes; and lets go the other way. */
-static float closed_by(float held) {
-    return shape_smooth(CLOSES_FROM, 1, held);
+static float closed_by(float held, int32_t nth) {
+    return shape_smooth(CLOSES_FROM, 1, held + CLOSES_LATER * (float)(nth < FINGERS ? nth : 0));
 }
 
 /* 0 at rest .. 1 curled; no two times are the same length */
@@ -300,7 +301,7 @@ static FormFrame gripping_frame(int32_t side, const HandPose *pose) {
     const FormFrame on = closed_frame(side, pose, &pose->grip);
     const FormFrame there = closed_frame(side, pose, &pose->other);
     FormFrame closed = turned_between(&on, &there, on_other / (on_grip + on_other), PI_F);
-    const float off_m = STANDS_OFF_M * (1 - closed_by(held));
+    const float off_m = STANDS_OFF_M * (1 - closed_by(held, 0));
     closed.at = vec3_sub(closed.at, vec3_scale(closed.axes.up, off_m));
     return turned_between(&open, &closed, held, side == SIDE_LEFT ? PI_F : RIGHT_TURNS_MOST_RAD);
 }

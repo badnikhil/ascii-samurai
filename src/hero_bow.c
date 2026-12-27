@@ -10,7 +10,11 @@
 #define PALM_TO 0.76f
 #define ON_THIGH_M 0.080f
 #define ROUND_THIGH 0.35f /* her fingers bend with it */
-#define LIES_BY 0.65f /* of the way down: there her palms lie on her thighs */
+/* of the way down: first her fingers let go of the hilt, then her hands go to her thighs and lie */
+#define LETS_GO_BY 0.24f
+#define SETS_OUT 0.12f
+#define LIES_BY 0.80f
+#define LETTING_GO 0.10f /* of all that the hand does */
 
 void hero_bow_begin(HeroBow *bow) {
     bow->hold_s = (1 - bow->depth) * DOWN_S + BELOW_S;
@@ -26,7 +30,8 @@ float hero_bow_rad(const HeroBow *bow, float deepest_rad) {
 }
 
 float hero_bow_hands(const HeroBow *bow, Skeleton *body) {
-    const float share = shape_smooth(0, LIES_BY, bow->depth);
+    const float share = lerpf(LETTING_GO * shape_smooth(0, LETS_GO_BY, bow->depth), 1,
+                              shape_smooth(SETS_OUT, LIES_BY, bow->depth));
     for (int32_t side = 0; side < SIDE_COUNT && share > 0; side++) {
         const Vec3 hip = body->joint[joint_of(JOINT_HIP, side)];
         const Vec3 thigh = vec3_sub(body->joint[joint_of(JOINT_KNEE, side)], hip);
