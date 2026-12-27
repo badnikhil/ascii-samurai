@@ -339,7 +339,7 @@ vec3 snow_ground(vec2 place, float px_m, Lit lit, vec3 form) {
     vec2 roofs = shelter_at(vPos.xy); // what hides the sun of the day hides a part of the sky
     vec3 light = snow_light(stage_facing(lit, normal) * mix(1.0, mix(0.62, 1.0, roofs.x * roofs.y), 1.0 - 0.7 * to_light.w), lit.open * mix(0.55, 1.0, roofs.x * roofs.y), normal);
     vec2 mark = strewn(vec2(dot(place, vec2(0.91, -0.42)), dot(place, vec2(0.42, 0.91))), px_m, 0.056 * coarse_at(px_m), SAND * 2 + 1);
-    mark.x *= smoothstep(0.0012, 0.0065, px_m); // close by quiet: a large . is a square. And a crystal here and there throws the light to the eye
+    mark.x *= smoothstep(0.0004, 0.0040, px_m); // close by quiet: a large . is a square. And a crystal here and there throws the light to the eye
     float glint = step(0.975, fract(mark.y * 91.7 + dot(eye.xy + origin.xy, vec2(0.37, 0.23)))) * mark.x * (1.0 - smoothstep(0.02, 0.05, px_m));
     // PERF: the ways are a tint of the snow: the earth itself drawn under them took a whole millisecond
     vec3 trodden = mix(vec3(1.0), vec3(0.50, 0.40, 0.33), 0.85 * snow_trodden(place - mod(origin.xy, 1024.0), place, vSnow));
