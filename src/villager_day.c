@@ -12,6 +12,8 @@
 #define DRESSES_S 5.0f
 #define AFTER_RAIN_S 12.0f
 #define NEAR_NODE_M 0.45f
+#define HER_PLACE_M 0.9f /* so near a place she stands on it, */
+#define PAST_HER_M 1.5f  /* and from so far it counts as reached */
 #define AT_SPOT_M 0.07f
 #define LOST_SPOT_M 0.35f  /* pushed off so far he goes back to it */
 #define SLOWS_M 0.55f
@@ -44,6 +46,7 @@ static bool finds_it_gone(const Villagers *all, Villager *v, const VillagersArou
 static Vec2 goal_of(const Villager *v, const VillagersAround *around);
 static float before_wall_m(const Villager *v, const VillagersAround *around);
 static float gap_to(const Villager *v, Vec2 to);
+static bool she_stands_on(const VillagersAround *around, Vec2 place);
 static const VillageSpot *spot_at(const VillagersAround *around, int32_t spot);
 
 void villager_day_begin(Villagers *all, Villager *v, int32_t house, const VillagersAround *around) {
@@ -202,15 +205,17 @@ static void set_out(Villager *v, const VillagersAround *around) {
 static void follow_way(Villager *v, const VillagersAround *around) {
     VillagerDay *day = &v->day;
     const VillageSpot *spot = spot_at(around, day->spot);
-    const float gap_m = gap_to(v, goal_of(v, around));
-    if (day->stage == DAY_OUT && gap_m < NEAR_NODE_M) {
+    const Vec2 goal = goal_of(v, around);
+    const float gap_m = gap_to(v, goal);
+    const float near_m = she_stands_on(around, goal) ? PAST_HER_M : NEAR_NODE_M;
+    if (day->stage == DAY_OUT && gap_m < near_m) {
         day->node = spot_at(around, day->home)->node;
         set_out(v, around);
     } else if (day->stage == DAY_IN && gap_m < 2 * AT_SPOT_M) {
         day->stage = DAY_INSIDE;
         day->round++;
         day->left_s = INDOORS_S * (0.7f + 0.6f * villager_any(v, day->round));
-    } else if (day->stage == DAY_WAY && gap_m < NEAR_NODE_M) {
+    } else if (day->stage == DAY_WAY && gap_m < near_m) {
         if (day->node != spot->node) {
             day->node = around->ways->next[day->node][spot->node];
         } else {
@@ -344,7 +349,8 @@ Vec2 villager_day_way(const Villager *v, const VillagersAround *around) {
     const Vec2 goal = goal_of(v, around);
     const Vec2 miss = vec2_sub(goal, (Vec2){ v->body.pos.x, v->body.pos.y });
     const float gap_m = vec2_len(miss);
-    if (gap_m < 1e-3f) {
+    const bool waits = gap_m < PAST_HER_M && she_stands_on(around, goal); /* until she goes */
+    if (gap_m < 1e-3f || waits) {
         return (Vec2){ 0, 0 };
     }
     const Vec2 to = vec2_scale(miss, 1 / gap_m);
@@ -409,6 +415,11 @@ static float before_wall_m(const Villager *v, const VillagersAround *around) {
 
 static float gap_to(const Villager *v, Vec2 to) {
     return vec2_len(vec2_sub(to, (Vec2){ v->body.pos.x, v->body.pos.y }));
+}
+
+static bool she_stands_on(const VillagersAround *around, Vec2 place) {
+    const Vec2 off = { around->her.pos.x - place.x, around->her.pos.y - place.y };
+    return around->her.is_there && vec2_len(off) < HER_PLACE_M;
 }
 
 static const VillageSpot *spot_at(const VillagersAround *around, int32_t spot) {

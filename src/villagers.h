@@ -148,7 +148,7 @@ typedef struct {
 
 typedef struct { /* what they see of her */
     Vec3 pos;
-    bool is_there, armed;
+    bool is_there, armed, stands;
     bool bows; /* is on her way down */
 } HerSigns;
 
