@@ -82,7 +82,7 @@ void main() {
         pos += (right.xyz * sin(0.8 * beat) + up.xyz * 0.6 * sin(beat + 1.0)) * CARRIED_M[kind] * blows;
     }
     vec3 stage = stage_there(pos, normal, aColour.w);
-    if (uWood < 0.5 && int(aOwn.z) >= BLOSSOM) stage = among_petals(stage);
+    if (uWood < 0.5 && int(aOwn.z) >= BLOSSOM) stage = among_petals(stage + (shade_rgb.w > 0.0 ? 0.8 * lamp_light(pos, vec3(0.0, 0.0, -1.0)) : vec3(0.0))); // the lamps shine up through them
     vec3 seen = colour * stage * 2.6 * mix(1.0, 0.62, lit_rgb.w);
     vColour = seen * min(1.0, mix(MOST_NIGHT, uWood < 0.5 && int(aOwn.z) >= BLOSSOM ? MOST_BLOSSOM : MOST_DAY, lit_rgb.w) / max(luminance(seen), 1e-4)) * shade;
     if (has_snow() && uWood < 0.5 && unit(hash_u(aSeed ^ 57u)) < smoothstep(0.15, 0.65, normal.z) * smoothstep(0.0, 0.03, snow_lies.y)) // it lies on the crowns
@@ -90,7 +90,7 @@ void main() {
     // What stands far on this side of her is dark: it frames the picture and does not cover it.
     float from_eye = length(eye.xyz - aAt.xyz) / eye.w;
     vColour *= mix(uWood < 0.5 && int(aOwn.z) >= BLOSSOM ? 0.75 : 0.16, 1.0, smoothstep(0.50, 0.85, from_eye));
-    vUnder = aColour.rgb * 0.012 + vec3(0.0009, 0.0010, 0.0018);
+    vUnder = uWood < 0.5 && int(aOwn.z) >= BLOSSOM ? vColour * vec3(0.42, 0.30, 0.36) : aColour.rgb * 0.012 + vec3(0.0009, 0.0010, 0.0018);
     vGlyph = glyph;
     vAt = corner * vec2(0.5, -0.5) + 0.5;
     vec2 flat_ = corner * vec2(0.25, 0.5) * tall * size;

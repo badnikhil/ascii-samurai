@@ -115,7 +115,7 @@ vec3 met_by(vec3 from, vec3 ray, float jitter, int steps) {
         vec2 uv = on_picture(at);
         if (any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0)))) break;
         float behind = at.w - far_at(uv);
-        if (behind > 0.0 && behind < THICK_M + along - was_m) {
+        if (behind > 0.0 && behind < THICK_M + along - was_m + (pond.z > 20.0 ? 0.3 * along : 0.0)) {
             float before = was_m, after = along;
             for (int k = 0; k < 4; k++) { // where it went in
                 float middle = 0.5 * (before + after);

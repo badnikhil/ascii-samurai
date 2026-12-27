@@ -15,7 +15,7 @@
 #define TEARS_IN_CALM 0.004f /* and still air so much of that: one now and then */
 #define TEARS_MOST 5.0f
 #define PETALS_LOOSER 1.4f  /* for them a wind counts so many times as hard */
-#define PETALS_ALWAYS 0.05f /* the share of TEARS_MPS that falls from a tree in bloom without any */
+#define PETALS_ALWAYS 0.15f /* the share of TEARS_MPS that falls from a tree in bloom without any */
 #define MOST_IN_A_STEP 12
 #define LYING_LEFT_FREE 1500 /* room for what still falls */
 #define DRIFTS 0.45f        /* the share that the wind has carried on until something held it */

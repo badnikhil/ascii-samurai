@@ -263,7 +263,7 @@ static void grow_limb(Growth *g, int32_t nth, int32_t limbs) {
 
 /* a string of flowers from a twig down towards the ground */
 static void add_hanging(Growth *g, const Limb *limb, Vec3 at, int32_t nth) {
-    const float half_m = 0.21f, apart_m = 1.5f * TREE_CLOUD_SHAPE[TREE_WEEPING].high * half_m;
+    const float half_m = 0.17f, apart_m = 1.2f * TREE_CLOUD_SHAPE[TREE_WEEPING].high * half_m;
     const float low_m = lerpf(1.1f, 2.2f, chance(g, nth, 13));
     for (Vec3 to = at; at.z - apart_m > low_m; at = to) {
         to.z = at.z - apart_m;
