@@ -95,7 +95,8 @@ typedef struct { /* a paper lantern on the arm of a post */
 
 typedef enum {
     BY_THE_WELL,   /* at at_m on the axes of the well */
-    BY_THE_GATE,   /* at at_m on the axes of the torii: x along it, y along the way through */
+    BY_THE_GATE,   /* at at_m on the axes of the torii: x along it, y along the way through; it is
+                      left out where it would stand on a path */
     NEAR_THE_WELL, /* on that side of it where the paths leave the most room */
     ON_THE_SQUARE  /* where the paths leave the most room, along the nearest one */
 } PropPlace;

@@ -293,9 +293,8 @@ static void add_props(Site *site) {
     Village *village = site->village;
     for (int32_t i = 0; i < VILLAGE_PROP_COUNT; i++) {
         const VillageProp *what = &VILLAGE_PROPS[i];
-        Plot plot = { .half_m = what->half_m };
+        Plot plot = { .half_m = what->half_m, .turn_rad = what->turn_rad };
         if (find_prop_place(site, what, &plot)) {
-            plot.turn_rad += what->turn_rad;
             village->props[village->prop_count++] = (PlacedProp){ what, plot };
         }
     }
@@ -307,19 +306,20 @@ static bool find_prop_place(const Site *site, const VillageProp *what, Plot *plo
     switch (what->place) {
     case BY_THE_WELL:
         plot->at_m = plot_to_world(&village->well, what->at_m);
-        plot->turn_rad = village->well.turn_rad;
+        plot->turn_rad += village->well.turn_rad;
         return village->has_well;
     case BY_THE_GATE:
         plot->at_m = plot_to_world(&village->torii, what->at_m);
-        plot->turn_rad = village->torii.turn_rad;
-        return village->has_torii;
+        plot->turn_rad += village->torii.turn_rad;
+        /* on some islands another path runs close by */
+        return village->has_torii && !is_on_a_way(site, plot, WAY_FREE_M);
     case NEAR_THE_WELL: return village->has_well && find_near_well(site, &plot->at_m);
     case ON_THE_SQUARE:
         if (free_place(site, VILLAGE_SQUARE_M - 2.0f, &plot->at_m) <= 1.7f) {
             return false;
         }
         way_near(site, plot->at_m, &way_at, &along);
-        plot->turn_rad = atan2f(along.y, along.x);
+        plot->turn_rad += atan2f(along.y, along.x);
         return true;
     }
     return false;
