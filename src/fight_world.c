@@ -19,8 +19,8 @@
 #define TEARS_J 600.0f
 #define WAVE_KEEPS_PER_S 1.8f /* of what others lose: 1 / SHOCK_FADES_S */
 #define DUST_RINGS 3
-#define GUST_HARD 3.5f
-#define GUST_DUSTS 5
+#define GUST_HARD 3.5f /* against a blade that is stopped; by eye: the grass parts */
+#define GUST_DUSTS 5   /* along the way */
 #define TIPS 90 /* of grass that it tears off along the way */
 #define TIPS_FROM_CM 12
 
@@ -128,6 +128,7 @@ static void tear_tips(const WorldParts *parts, Vec3 from, Vec3 to, uint32_t seed
             continue;
         }
         at.z += cm * GRASS_M_PER_CM;
+        const float long_m = 0.05f + 0.08f * hash_unit(i, 5, seed);
         const float aside_mps = 2.5f * off_m, mps = 1 + 3 * hash_unit(i, 2, seed);
         const Vec3 goes = { mps * way.x - aside_mps * way.y, mps * way.y + aside_mps * way.x,
                             1 + 3 * hash_unit(i, 3, seed) };
@@ -136,7 +137,7 @@ static void tear_tips(const WorldParts *parts, Vec3 from, Vec3 to, uint32_t seed
                                                      .vel_mps = goes,
                                                      .way = way,
                                                      .spin_rad_s = spin,
-                                                     .length_m = 0.05f + 0.08f * hash_unit(i, 5, seed),
+                                                     .length_m = long_m,
                                                      .cut_day = (float)grass->grid->calendar_day });
     }
 }

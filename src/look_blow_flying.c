@@ -70,13 +70,15 @@ void look_blow_add_dust(LookScene *look, const BanditKnock *knock, uint32_t seed
         return;
     }
     const float gone = 1 - expf(-3.5f * t);
+    const float lies_m =
+        snow_depth_m(look->snow, look->terrain, (Vec2){ knock->at.x, knock->at.y });
     for (int32_t i = 0; i < (int32_t)(DUST_MOST * hard); i++) {
         const float turn = TAU_F * hash_unit(i, 1, seed), own = hash_unit(i, 2, seed);
         const float far_m = 0.10f + (0.25f + 0.75f * own) * 0.9f * hard * gone;
         const float up_m = 0.03f + (0.04f + 0.30f * hash_unit(i, 3, seed) * hard) * gone;
         const float half_m = lerpf(0.010f, 0.026f, hash_unit(i, 4, seed)) * (1 + t);
         const Vec3 pos = { knock->at.x + far_m * cosf(turn), knock->at.y + far_m * sinf(turn),
-                           knock->at.z + up_m };
+                           knock->at.z + lies_m + up_m };
         const Vec3 across = { look->camera.eye.y - pos.y, pos.x - look->camera.eye.x, 0 };
         const float left = 1 - t / DUST_S;
         add_streak(look, pos, vec3_scale(vec3_norm(across), 0.6f * half_m), half_m,

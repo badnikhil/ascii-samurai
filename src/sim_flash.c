@@ -47,7 +47,8 @@ uint32_t sim_flash_hash(const Sim *sim) {
 static bool may_flash(const Sim *sim) {
     return sim->hero_entity != SIM_NO_HERO && sim->world.ents[sim->hero_entity].grounded &&
            sim->flash.pace.way_m > 0 && !sim->swim.floats && !hero_sword_in_cut(&sim->sword) &&
-           !sim->sit.sits && !sim->duel.runs && !sim->exchange.runs;
+           sim->kneel.state == KNEEL_NOT && !sim->sit.sits && !sim->duel.runs &&
+           !sim->exchange.runs;
 }
 
 /* She runs until the way is done or something is before her, and goes on at the speed she had. */

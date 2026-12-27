@@ -10,8 +10,8 @@
 #include "hero_sword.h"
 
 #define FLASH_IMAGES 3
-#define FLASH_GATHERS 3    /* steps from the key until she goes */
-#define FLASH_FELT_S 1.8f  /* so long the air she tore stays restless */
+#define FLASH_GATHERS 3   /* steps from the key until she goes */
+#define FLASH_FELT_S 1.8f /* so long the air she tore stays restless */
 
 typedef struct { /* she, somewhere on her way */
     HeroGait gait;

@@ -1,6 +1,6 @@
 /* look_flash: her flash step as the 3D picture shows it: she hangs along her way as she was there,
  * drawn in letters of the light of her eyes, streaks of light run through her, and a ring opens on
- * the ground where she left and where she landed. All of it are letters of look_blow. */
+ * the ground where she left and where she landed. All of it is letters of look_blow. */
 #ifndef LOOK_FLASH_H
 #define LOOK_FLASH_H
 #include "flash_step.h"

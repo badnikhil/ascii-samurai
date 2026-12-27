@@ -3,15 +3,15 @@
 scene lanterns
 picture 1080 1920
 seed 7
-time 200 19.55
-rain 1.2
+time 200 20.4
+rain 0.8
 wind 0.9 0.2
-lens 40
+lens 44
 lead 2
-length 5.6
+length 5.2
 
 pace 1.35
-start 10.6 2.2
+start 8.4 2.1
 go 6 1.95
 go 2.6 1.55
 go -0.05 0.75
@@ -19,7 +19,7 @@ go -4.0 -0.2
 go -7.4 -0.9
 go -12 -1.6
 
-eye 0  -7.5 -4.2 1.35  -0.4 0.9 1.1
+eye 0  -9.3 -4.2 1.35  -2.4 0 1.12
 
-key 1.2 flash 0.1 0 0
-key 2.7 flash 0.1 0 0
+key 0.8 flash 0.1 0 0
+key 2.1 flash 0.1 0 0
