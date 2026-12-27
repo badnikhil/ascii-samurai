@@ -75,9 +75,15 @@ void main() {
     // colour, and that one would get brighter.
     if (has(GRADE)) seen = graded(seen);
     if (has(GLOW)) {
-        vec2 cell = letter_cell(HALO_WIDE);
-        vec3 glow = in_letters(halo_at(cell_middle(px, cell)), LETTERS_GLOW, px, cell);
-        if (is_somebody(uHerForm, uDepth, px)) glow *= GLOW_ON_HER;
+        // The signs round a light take it on, the black between them hardly; over that a few sparks.
+        vec2 cell = letter_cell(HALO_WIDE), middle = cell_middle(px, cell);
+        vec3 glow = 1.6 * halo_at(px) * mix(0.25, 1.0, smoothstep(0.004, 0.060, luminance(seen)));
+        bool is_hers = is_somebody(uHerForm, uDepth, px);
+        if (!is_hers && unit(hash_at(ivec2(middle / cell), 91u)) < 0.10) {
+            vec3 there = halo_at(middle);
+            glow += 3.0 * there * letter_ink(letter_level(there), LETTERS_GLOW, px - middle, cell);
+        }
+        if (is_hers) glow *= GLOW_ON_HER;
         glow /= 1.0 + 1.5 * luminance(seen) / shown; // round a light, not over its own letters
         seen += shown * (glow + eye_glow(px)) * mix(1.0, 1.4, lit_rgb.w);
     }
