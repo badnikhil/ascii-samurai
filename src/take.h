@@ -22,7 +22,9 @@
  *   key WHEN NAME S X Y                       she aims there, the key is held S
  *   look WHEN X Y Z                           ahead WHEN
  *   eye SECOND X Y Z  X Y Z                   the camera, and the point it looks at; it goes softly
- *                                             from one eye to the next and rests before and after */
+ *                                             from one eye to the next and rests before and after
+ *   focus SECOND METRES                       so far from the camera all is sharp; it goes softly
+ *                                             from one to the next. Without it she is sharp */
 #ifndef TAKE_H
 #define TAKE_H
 #include <stdbool.h>
@@ -35,6 +37,7 @@
 #define TAKE_WAYS_MAX 32
 #define TAKE_CUES_MAX 96
 #define TAKE_EYES_MAX 16
+#define TAKE_FOCUS_MAX 8
 #define TAKE_NAME_CHARS 24
 
 typedef struct { /* a piece of her way */
@@ -68,6 +71,10 @@ typedef struct {
 } TakeEye;
 
 typedef struct {
+    float at_s, far_m;
+} TakeFocus;
+
+typedef struct {
     char scene[TAKE_NAME_CHARS];
     int32_t picture_w, picture_h, seed, day;
     float hour, rain_mm_h, lead_s, length_s, lens_deg;
@@ -78,7 +85,8 @@ typedef struct {
     TakeWay ways[TAKE_WAYS_MAX];
     TakeCue cues[TAKE_CUES_MAX];
     TakeEye eyes[TAKE_EYES_MAX];
-    int32_t way_count, cue_count, eye_count;
+    TakeFocus focus[TAKE_FOCUS_MAX];
+    int32_t way_count, cue_count, eye_count, focus_count;
 } Take;
 
 typedef struct { /* zeroed: before take_begin */

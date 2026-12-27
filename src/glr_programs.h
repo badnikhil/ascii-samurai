@@ -10,6 +10,8 @@
 
 #define FRAME_BINDING 0 /* of the uniform blocks */
 #define BONES_BINDING 2
+#define BONES_BEFORE_BINDING 4 /* 3 belongs to glr_deer.c */
+#define TILE_PX 32 /* a square of the picture: lens.glsl, motion.glsl */
 #define FIRST_UNIT 24 /* the flat views keep theirs, below */
 
 typedef enum {
@@ -93,6 +95,14 @@ typedef enum {
     PROGRAM_RAYS,
     PROGRAM_GLOW,
     PROGRAM_DEVELOP,
+    PROGRAM_HER_SPEED, /* these four: glr_motion.c */
+    PROGRAM_MOTION_SPEED,
+    PROGRAM_MOTION_FASTEST,
+    PROGRAM_MOTION,
+    PROGRAM_LENS_MEASURE, /* these four: glr_lens.c */
+    PROGRAM_LENS_NEAREST,
+    PROGRAM_LENS_SPREAD,
+    PROGRAM_LENS,
     PROGRAM_OVERLAY,
     PROGRAM_CLIPPINGS,
     PROGRAM_LEAVES,

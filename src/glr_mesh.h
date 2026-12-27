@@ -13,6 +13,7 @@
 typedef struct { /* a mesh on the card */
     GLuint vertices, indices, letters, letter_lamps, mesh_vao, letter_vao;
     GLuint motion;  /* 0, or where places and normals come from (glr_mesh_split) */
+    GLuint motion_before; /* the same in the picture before, for motion blur */
     uint32_t made;  /* FolkPlaces.made of what is there */
     uint32_t *sent; /* owned: the indices there. Hers never change, and they are a third of her */
     int32_t sent_count, sent_max;

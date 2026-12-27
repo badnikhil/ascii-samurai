@@ -339,6 +339,8 @@ void app_draw(App *app, float alpha) {
                                 app->scene.def->dress };
         app->scene.sim.hero_has_hat = s->hat; /* no step of the simulation reads it */
         look_scene_collect(&app->look, &from);
+        app->look.has_lens = s->depth_of_field;
+        app->look.has_motion_blur = s->motion_blur;
         if (app->scene.def->moon_hangs.y != 0) {
             app->look.moon_hangs = app->scene.def->moon_hangs;
             app->look.moon_wide = app->scene.def->moon_wide;

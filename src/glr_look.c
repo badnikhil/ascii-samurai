@@ -14,8 +14,10 @@
 #include "glr_lamps.h"
 #include "glr_land.h"
 #include "glr_leaves.h"
+#include "glr_lens.h"
 #include "glr_life.h"
 #include "glr_mesh.h"
+#include "glr_motion.h"
 #include "glr_overlay.h"
 #include "glr_people.h"
 #include "glr_programs.h"
@@ -143,6 +145,7 @@ void glr_look_shutdown(void) {
         glr_blow_shutdown, glr_bamboo_shutdown, glr_trees_shutdown, glr_reeds_shutdown,
         glr_glow_shutdown, glr_rays_shutdown, glr_sky_shade_shutdown, glr_rings_shutdown,
         glr_sky_shutdown, glr_through_shutdown, glr_fall_shutdown, glr_deer_shutdown,
+        glr_lens_shutdown, glr_motion_shutdown,
     };
     for (size_t i = 0; i < sizeof ENDS / sizeof ENDS[0]; i++) {
         ENDS[i]();
@@ -155,7 +158,8 @@ static bool targets_init(void) {
            glr_glow_init(FIRST_UNIT + UNIT_GLOW, L.width, L.height) &&
            glr_rays_init(L.width, L.height) && glr_rings_init() && glr_sky_shade_init() &&
            glr_sky_init(FIRST_UNIT + UNIT_GLOW, L.width, L.height) && her_target_init() &&
-           glr_through_init();
+           glr_through_init() && glr_lens_init(L.width, L.height) &&
+           glr_motion_init(L.width, L.height);
 }
 
 static bool shadow_targets_init(void) {
@@ -488,10 +492,19 @@ static void develop(const LookScene *look, const GlrLayer *text, GlrTarget targe
     }
     glr_program_use(PROGRAM_GLOW, PASS_PICTURE);
     glr_glow_draw(glr_program(PROGRAM_GLOW));
-    glBindFramebuffer(GL_FRAMEBUFFER, target.framebuffer);
-    glViewport((GLint)target.x, (GLint)target.y, (GLsizei)target.w, (GLsizei)target.h);
+    const bool has_lens = glr_lens_is_used(look), has_motion = glr_motion_begin(look);
+    const GlrTarget before_lens = has_lens ? glr_lens_input() : target;
+    const GlrTarget to = has_motion ? glr_motion_input() : before_lens;
+    glBindFramebuffer(GL_FRAMEBUFFER, to.framebuffer);
+    glViewport((GLint)to.x, (GLint)to.y, (GLsizei)to.w, (GLsizei)to.h);
     glr_program_use(PROGRAM_DEVELOP, PASS_PICTURE);
     glDrawArrays(GL_TRIANGLES, 0, 3);
+    if (has_motion) {
+        glr_motion_draw(look, &people, before_lens);
+    }
+    if (has_lens) {
+        glr_lens_draw(look, target);
+    }
     glr_overlay_draw(text, target, L.width, L.height);
 }
 

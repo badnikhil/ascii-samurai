@@ -117,3 +117,15 @@ GLuint glr_corners_make(int32_t count) {
                  GL_STATIC_DRAW);
     return buffer;
 }
+
+GLuint glr_target_texture(GLint kept, int32_t width, int32_t height, GLint filter) {
+    GLuint texture;
+    glGenTextures(1, &texture);
+    glBindTexture(GL_TEXTURE_2D, texture);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, filter);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, filter);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    glTexImage2D(GL_TEXTURE_2D, 0, kept, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+    return texture;
+}

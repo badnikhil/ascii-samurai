@@ -146,6 +146,7 @@ static bool is_setting(const char *key) {
     static const char *const KEYS[] = {
         "--view",      "--seed",        "--night",      "--detail",    "--blow_dim",
         "--blow_slow", "--camera_near", "--camera_far", "--blow_kick", "--hat",
+        "--depth_of_field", "--motion_blur",
     };
     for (size_t i = 0; i < sizeof KEYS / sizeof KEYS[0]; i++) {
         if (!strcmp(key, KEYS[i])) {

@@ -51,10 +51,10 @@ TEST_F(Studio, every_trick_can_be_left_out_alone_and_does_something) {
     for (int32_t i = 0; i < LOOK_TRICK_COUNT; i++) {
         /* only round a lamp: damp_air_shines_round_a_lantern; or with water, houses, a fish, deer;
          * or in the next test. Leaves (app.c gives them to the picture) and the drops of a skipped
-         * stone are in no picture here */
+         * stone are in no picture here, and nobody asked for the lens or motion blur */
         if ((1u << i) & (LOOK_AIR | LOOK_TREES | LOOK_SKY | LOOK_SNOW | LOOK_RAYS | LOOK_RINGS |
                          LOOK_CATCH | LOOK_DEER | LOOK_SKYSHADE | LOOK_THROUGH | LOOK_REEDS |
-                         LOOK_LEAVES | LOOK_SKIM | LOOK_CUT)) {
+                         LOOK_LEAVES | LOOK_SKIM | LOOK_CUT | LOOK_LENS | LOOK_MOTION)) {
             continue;
         }
         REQUIRE(take(fixture, (Change){ .tricks_off = 1u << i, .clouds = &fair }, other));
