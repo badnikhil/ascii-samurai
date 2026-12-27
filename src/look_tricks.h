@@ -38,7 +38,8 @@
     TRICK(CORNERS, "corners") /* dark where things meet, under eaves and brims */                 \
     TRICK(LENS, "lens")       /* what is nearer or farther than she is goes out of focus */ \
     TRICK(MOTION, "motion")   /* what is fast draws a streak */ \
-    TRICK(MIST, "mist")       /* in damp calm air: over water, in hollows, round lamps */
+    TRICK(MIST, "mist")       /* in damp calm air: over water, in hollows, round lamps */ \
+    TRICK(FIRE, "fire")       /* flames, embers, smoke, and the sparks of a blade */
 
 /* how much of the 3D picture a card has to do; auto: light on a slow one */
 typedef enum { DETAIL_AUTO, DETAIL_FULL, DETAIL_LIGHT } LookDetail;

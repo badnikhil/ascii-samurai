@@ -274,6 +274,7 @@ void sim_step(Sim *sim, const Input *in) {
     bamboo_snow_step(&sim->bamboo_snow, &sim->bamboo, &sim->snow,
                      clock_calendar_dt_s(&sim->clock) / (float)CLOCK_HOUR_S, SIM_DT_S);
     /* 12 fire */
+    fires_step(&sim->fires, sim->rain.rate_mm_h, SIM_DT_S);
     /* 13 objects */
     sim_skim_step(sim);
     /* 14 particles */
@@ -377,9 +378,9 @@ uint32_t sim_hash(const Sim *sim) {
         /* 15 light sources */
     };
     /* clang-format on */
-    /* 15 light sources: only when somebody touched a lamp, so that older hashes stand */
-    return lamp_orders_hash(fnv1a_bytes(FNV1A_OFFSET_BASIS, parts, sizeof parts),
-                            &sim->lamp_orders);
+    /* 12 fire and 15 light sources: only when there are any, so that older hashes stand */
+    const uint32_t hash = fnv1a_bytes(FNV1A_OFFSET_BASIS, parts, sizeof parts);
+    return lamp_orders_hash(fires_hash(hash, &sim->fires), &sim->lamp_orders);
 }
 
 uint32_t sim_seed(const Sim *sim) {

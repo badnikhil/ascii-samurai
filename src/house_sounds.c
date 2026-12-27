@@ -11,6 +11,9 @@
 #define OPEN_HZ 5200.0f
 /* TASTE: the fire at 1 m: a soft flutter of 40 dB, and cracks of 50 to 68 */
 #define FIRE_DB 40.0f
+#define OPEN_FIRE_DB 50.0f /* so wide a one in the open, */
+#define FIRE_DB_WIDE_M 0.40f
+#define HISS_DB 12.0f /* and so much more in hard rain */
 #define CRACKS_PER_S 2.2f
 #define CRACKLES_PER_S 26.0f
 #define CRACKLE_LASTS_S 0.35f
@@ -28,8 +31,11 @@ static const StruckSound RATTLE = { 0, 0.01f, 0, 0.002f, 0.060f, 54, { 900, 5000
 
 static void dulled(SoundBed *bed, float leaves, float most_hz);
 static void shut_out(const Dwelling *house, SoundStep *out);
+static void hear_open_fire(HouseSounds *sounds, const Fires *fires, const Ears *ears,
+                           SoundStep *out);
 static void hear_fire(HouseSounds *sounds, const Sim *sim, const Ears *ears, bool inside,
                       SoundStep *out);
+static void crackle(HouseSounds *sounds, const Ears *ears, Vec3 at, float burns, SoundStep *out);
 static void hear_door(HouseSounds *sounds, const Dwelling *house, const Ears *ears,
                       SoundStep *out);
 static void add(HouseSounds *sounds, const StruckSound *what, float hardness, const Ears *ears,
@@ -42,10 +48,13 @@ void house_sounds_init(HouseSounds *sounds, const Sim *sim) {
 
 void house_sounds_hear(HouseSounds *sounds, const HearingFrom *from, SoundStep *out) {
     const Dwelling *house = &from->sim->house;
+    const Ears ears = hearing_ears(from);
+    if (from->sim->fires.count > 0) {
+        hear_open_fire(sounds, &from->sim->fires, &ears, out);
+    }
     if (!house->is_there) {
         return;
     }
-    const Ears ears = hearing_ears(from);
     if (house->within > 0) {
         shut_out(house, out);
     }
@@ -84,6 +93,32 @@ static void shut_out(const Dwelling *house, SoundStep *out) {
     }
 }
 
+/* the one that is loudest at her ears */
+static void hear_open_fire(HouseSounds *sounds, const Fires *fires, const Ears *ears,
+                           SoundStep *out) {
+    const Fire *loudest = &fires->all[0];
+    float most_pa = 0;
+    for (int32_t i = 0; i < fires->count; i++) {
+        const Fire *fire = &fires->all[i];
+        const float far_m = fmaxf(vec3_len(vec3_sub(fire->at, ears->at)), 0.5f);
+        const float db = OPEN_FIRE_DB + HISS_DB * fire->hisses;
+        const float pa = sound_pascals(db) * fire->wide_m / FIRE_DB_WIDE_M * fire->burns / far_m;
+        if (pa > most_pa) {
+            most_pa = pa;
+            loudest = fire;
+        }
+    }
+    const SoundSides sides = ears_sides(ears, vec3_sub(loudest->at, ears->at));
+    out->bed[SOUND_BED_FIRE] = (SoundBed){
+        .pa = { most_pa * sides.left, most_pa * sides.right },
+        .noise = { lerpf(90, 1800, loudest->hisses), lerpf(900, 9000, loudest->hisses),
+                   lerpf(3000, SOUND_HZ, loudest->hisses) },
+        .unrest = 0.5f,
+        .unrest_hz = 6,
+    };
+    crackle(sounds, ears, loudest->at, loudest->burns, out);
+}
+
 static void hear_fire(HouseSounds *sounds, const Sim *sim, const Ears *ears, bool inside,
                       SoundStep *out) {
     const Dwelling *house = &sim->house;
@@ -100,18 +135,22 @@ static void hear_fire(HouseSounds *sounds, const Sim *sim, const Ears *ears, boo
         .unrest_hz = 6,
     };
     const int32_t first = out->strike_count;
+    crackle(sounds, ears, at, 1, out);
+    for (int32_t i = first; i < out->strike_count && !inside; i++) {
+        out->strikes[i].gain.left *= leaves;
+        out->strikes[i].gain.right *= leaves;
+        out->strikes[i].air_hz = most_hz;
+    }
+}
+
+static void crackle(HouseSounds *sounds, const Ears *ears, Vec3 at, float burns, SoundStep *out) {
     sounds->cracks_s = fmaxf(sounds->cracks_s - SIM_DT_S, 0);
-    if (rng_unit(&sounds->rng) < CRACKS_PER_S * SIM_DT_S) {
+    if (rng_unit(&sounds->rng) < CRACKS_PER_S * burns * SIM_DT_S) {
         const float hard = rng_range(&sounds->rng, 0.3f, 1.0f);
         add(sounds, hard > 0.75f ? &POP : &CRACK, 1.6f * hard * hard, ears, at, out);
         sounds->cracks_s = hard > 0.6f ? CRACKLE_LASTS_S * hard : sounds->cracks_s;
     } else if (sounds->cracks_s > 0 && rng_unit(&sounds->rng) < CRACKLES_PER_S * SIM_DT_S) {
         add(sounds, &CRACK, rng_range(&sounds->rng, 0.1f, 0.45f), ears, at, out);
-    }
-    for (int32_t i = first; i < out->strike_count && !inside; i++) {
-        out->strikes[i].gain.left *= leaves;
-        out->strikes[i].gain.right *= leaves;
-        out->strikes[i].air_hz = most_hz;
     }
 }
 

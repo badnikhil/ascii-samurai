@@ -11,6 +11,9 @@ void glr_village_init(void);
 void glr_village_shutdown(void);
 /* with the program in use, whose uFrom is at `from_at`; origin: what the picture counts from */
 void glr_village_draw(const VillageLook *village, Vec3 origin, GLint from_at);
-/* the same, blended over the picture; uSmoke[] is at `smoke_at` */
+/* what of it stands round the lamp number `light` at `at`, from the origin: throws its shadows */
+void glr_village_draw_round(const VillageLook *village, Vec3 origin, int32_t light, Vec3 at,
+                            GLint from_at);
+/* the same as the first, blended over the picture; uSmoke[] is at `smoke_at` */
 void glr_village_draw_smoke(const VillageLook *village, Vec3 origin, GLint smoke_at);
 #endif

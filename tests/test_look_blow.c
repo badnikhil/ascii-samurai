@@ -18,7 +18,6 @@ static int32_t still_there(const Yard *yard);
 static bool is_of_mark(const BlowLetter *letter);
 static bool is_band(const Yard *yard);
 static float least_row_apart(const Yard *yard);
-static Vec3 splinter_at(const Yard *yard);
 
 FIXTURE(Yard, yard_setup, yard_teardown)
 
@@ -94,33 +93,26 @@ TEST_F(Yard, band_seen_along_the_blade_is_no_thread) {
     }
 }
 
-TEST_F(Yard, sparks_fly_off_and_fall) {
+TEST_F(Yard, blow_throws_its_splinters_once) {
     const Blow *blow = &fixture->scene.blow;
+    const LookFires *fires = &fixture->look.fires;
+    look_at(fixture, 1);
     step(fixture, true);
     for (int32_t i = 0; i < DRAW_CUT_STEPS && blow->mark_count == 0; i++) {
+        look_at(fixture, 1);
+        CHECK_INT(fires->burst_count, 0);
         step(fixture, false);
     }
     REQUIRE(blow->mark_count == 1);
-    CHECK(blow->marks[0].is_wood);
-    idle(fixture, 2);
     look_at(fixture, 1);
-    const int32_t count = kind_count(fixture, BLOW_SPLINTER);
-    CHECK(count >= 4 && count <= 10);
-    CHECK_INT(kind_count(fixture, BLOW_SPARK), 0);
-    const Vec3 a = splinter_at(fixture);
-    idle(fixture, 6);
+    REQUIRE(fires->burst_count == 1);
+    CHECK(fires->burst[0].is_wood);
+    CHECK(fires->burst[0].count > 0);
+    look_at(fixture, 1); /* the same step once more, and the one after it */
+    CHECK_INT(fires->burst_count, 0);
+    step(fixture, false);
     look_at(fixture, 1);
-    const Vec3 b = splinter_at(fixture);
-    idle(fixture, 6);
-    look_at(fixture, 1);
-    const Vec3 c = splinter_at(fixture);
-    const float t = 6 * SIM_DT_S; /* the second difference of a throw is g t^2, sideways nothing */
-    CHECK_NEAR(a.z - 2 * b.z + c.z, -GRAVITY_MPS2 * t * t, 2e-3f);
-    CHECK_NEAR(a.x - 2 * b.x + c.x, 0, 2e-3f);
-    CHECK(vec3_len(vec3_sub(b, a)) > 0.1f);
-    idle(fixture, 12);
-    look_at(fixture, 1);
-    CHECK_INT(kind_count(fixture, BLOW_SPLINTER), 0);
+    CHECK_INT(fires->burst_count, 0);
 }
 
 TEST_F(Yard, hard_blow_holds_the_breath_and_lets_go) {
@@ -243,7 +235,7 @@ TEST_F(Yard, stone_that_flies_off_leaves_sparks_alone) {
     REQUIRE(blow->mark_count == 1);
     blow->marks[0].age = 6;
     look_at(fixture, 1);
-    CHECK(kind_count(fixture, BLOW_SPARK) >= 4);
+    CHECK_INT(fixture->look.fires.burst_count, 1);
     CHECK_INT(kind_count(fixture, 1), 0);
 }
 
@@ -315,14 +307,4 @@ static float least_row_apart(const Yard *yard) {
         }
     }
     return least;
-}
-
-/* the first of them, in the world */
-static Vec3 splinter_at(const Yard *yard) {
-    for (int32_t i = 0; i < yard->look.blow.letter_count; i++) {
-        if (yard->look.blow.letters[i].white == BLOW_SPLINTER) {
-            return vec3_add(yard->look.blow.letters[i].pos, yard->look.origin);
-        }
-    }
-    return (Vec3){ 0, 0, 0 };
 }

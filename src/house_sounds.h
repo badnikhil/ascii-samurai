@@ -1,4 +1,5 @@
-/* house_sounds: what is heard of a house (house.h): its fire that crackles, its door that rolls in
+/* house_sounds: what is heard of a fire in the open (fire.h), which hisses in the rain, or else of
+ * a house (house.h): its fire that crackles, its door that rolls in
  * the groove and knocks against the post, and its walls: from inside rain, wind and animals sound
  * dull and far, and from outside the fire does. An open door lets more of it through. It only
  * reads, after everything else has been heard, for it goes over what is in the step already. */

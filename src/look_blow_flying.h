@@ -7,8 +7,6 @@
 
 struct Sim;
 
-/* Sparks off stone, splinters off wood: letters thrown from where the blade hit. */
-void look_blow_add_sparks(LookScene *look, const BlowMark *mark, Vec3 from, float alpha);
 /* where a man comes down: a low ring of it goes out, slows and hangs for a moment */
 void look_blow_add_dust(LookScene *look, const BanditKnock *knock, uint32_t seed, float alpha);
 /* A blade that is stopped between two fingers: a short flash, then sparks: long thin streaks the

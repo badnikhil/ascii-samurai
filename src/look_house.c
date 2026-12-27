@@ -7,9 +7,9 @@
 #include "look_scene.h"
 #include "sim.h"
 
-#define FLAMES 90
-#define EMBERS 30
-#define SPARKS 5
+#define FIRE_WIDE_M 0.20f
+#define SMOKE_HOLE_M 2.3f /* over the ash: there it is out of the room */
+#define EMBERS_BURN 0.08f
 #define STEAM 22
 #define FIRST_GLYPH ' '
 #define ROOF_UP_M 9.0f /* there it is out of the picture: ROOF_GONE_M in cutaway.glsl */
@@ -22,7 +22,6 @@
 
 static void open_house(LookScene *look, const Dwelling *house, float alpha);
 static void put_out_lanterns(LookScene *look);
-static void add_fire(LookScene *look, Vec3 ash, float burns);
 static float fire_burns(const LookScene *look);
 static void add_steam(LookScene *look, Vec3 ash);
 static void add_sign(LookScene *look, Vec3 at, Vec2 size_m, char glyph, float tone,
@@ -37,9 +36,12 @@ void look_house_collect(LookScene *look, const LookFrom *from) {
     }
     open_house(look, house, from->alpha);
     const Vec2 fire = vec2_sub(house->plan.hearth, (Vec2){ look->origin.x, look->origin.y });
-    add_fire(look, (Vec3){ fire.x, fire.y,
-                           house->plan.door.z - LANE_FLOOR_M + LANE_ASH_M - look->origin.z },
-             fire_burns(look));
+    const Vec3 ash = { fire.x, fire.y,
+                       house->plan.door.z - LANE_FLOOR_M + LANE_ASH_M - look->origin.z };
+    look_fires_add(&look->fires, (LookFire){ .at = ash,
+                                             .wide_m = FIRE_WIDE_M,
+                                             .burns = fmaxf(fire_burns(look), EMBERS_BURN),
+                                             .roof_m = SMOKE_HOLE_M });
     if (fire_burns(look) > 0.5f) {
         add_steam(look, (Vec3){ fire.x, fire.y,
                                 house->plan.door.z - LANE_FLOOR_M + LANE_KETTLE_M - look->origin.z });
@@ -70,44 +72,6 @@ static void put_out_lanterns(LookScene *look) {
         LampLight *light = &look->lamps.lights[i];
         if (light->lamp >= 0 && look->set.lamp[light->lamp].kind == LAMP_HANGS) {
             light->now *= clampf(1 - look->cut.moves.y / LANTERN_OUT_UP_M, 0, 1);
-        }
-    }
-}
-
-/* Tongues that rise out of the embers, narrow, tear off and are gone; each sign is on its own way,
- * dense and nearly white below, thin and red at the tip. */
-static void add_fire(LookScene *look, Vec3 ash, float burns) {
-    const float t = look->time_s;
-    for (int32_t i = 0; i < EMBERS; i++) {
-        const float turn = TAU_F * draw(i, 1), far = 0.22f * sqrtf(draw(i, 2));
-        const float glows = 0.5f + 0.5f * sinf(t * (0.8f + 1.7f * draw(i, 3)) + 9 * draw(i, 4));
-        add_sign(look,
-                 (Vec3){ ash.x + far * cosf(turn), ash.y + far * sinf(turn), ash.z + 0.05f },
-                 (Vec2){ 0.055f, 0.065f }, "%#x&"[i & 3], 0.16f + 0.22f * glows, SET_FLAME);
-    }
-    for (int32_t i = 0; i < (int32_t)(burns * FLAMES); i++) {
-        const float turns = t * (1.25f + 0.9f * draw(i, 1)) + draw(i, 2), part = turns - floorf(turns);
-        const int32_t nth = i + 97 * (int32_t)fmodf(floorf(turns), 4096);
-        const float turn = TAU_F * draw(nth, 3), reach = 0.35f + 0.65f * draw(nth, 5);
-        const float far = 0.20f * sqrtf(draw(nth, 4)) * (1 - 0.85f * part);
-        /* all of them lean and swing with the air that they draw up */
-        const float sway = 0.07f * part * sinf(5.3f * t + 2.1f * part);
-        const Vec3 at = { ash.x + far * cosf(turn) + sway, ash.y + far * sinf(turn) - 0.5f * sway,
-                          ash.z + 0.05f + 0.80f * reach * part };
-        const float wide = 1.05f - 0.45f * part;
-        const char glyph = part < 0.25f ? "#@&%"[nth & 3] : part < 0.65f ? "()$*"[nth & 3]
-                                                                         : "^'!~"[nth & 3];
-        add_sign(look, at, (Vec2){ 0.062f * wide, 0.095f * wide }, glyph,
-                 (1.10f - 0.75f * part) * (0.55f + 0.45f * draw(nth, 6)), SET_FLAME);
-    }
-    for (int32_t i = 0; i < (int32_t)(burns * SPARKS); i++) {
-        const float turns = t * (0.33f + 0.2f * draw(i, 7)) + draw(i, 8), part = turns - floorf(turns);
-        const int32_t nth = i + 31 * (int32_t)fmodf(floorf(turns), 4096);
-        const float turn = TAU_F * draw(nth, 9), far = 0.08f + 0.30f * part;
-        const Vec3 at = { ash.x + far * cosf(turn + 2 * part), ash.y + far * sinf(turn + 2 * part),
-                          ash.z + 0.3f + 1.5f * part };
-        if (part < 0.55f + 0.4f * draw(nth, 10)) {
-            add_sign(look, at, (Vec2){ 0.032f, 0.046f }, '*', 0.8f * (1 - part), SET_FLAME);
         }
     }
 }

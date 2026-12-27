@@ -8,6 +8,7 @@
 #include "glr_corners.h"
 #include "glr_deer.h"
 #include "glr_fall.h"
+#include "glr_fire.h"
 #include "glr_frame.h"
 #include "glr_gl.h"
 #include "glr_glow.h"
@@ -110,6 +111,8 @@ void glr_look_draw(const LookScene *look, const GlrLayer *text, GlrTarget target
     upload(look);
     glBindVertexArray(L.empty_vao);
     glr_rings_step(look);
+    glr_fire_step(look);
+    glBindVertexArray(L.empty_vao);
     glEnable(GL_DEPTH_TEST);
     glDepthFunc(GL_LEQUAL);
     draw_sky_shade(look);
@@ -150,6 +153,7 @@ void glr_look_shutdown(void) {
         glr_corners_shutdown,
         glr_lens_shutdown, glr_motion_shutdown,
         glr_mist_shutdown,
+        glr_fire_shutdown,
     };
     for (size_t i = 0; i < sizeof ENDS / sizeof ENDS[0]; i++) {
         ENDS[i]();
@@ -232,6 +236,7 @@ static void buffers_init(void) {
     glr_reeds_init();
     glr_fall_init();
     glr_deer_init();
+    glr_fire_init();
     glBindVertexArray(L.empty_vao);
 }
 
@@ -309,20 +314,27 @@ static void draw_tree_shadows(const LookScene *look, LookPass pass, int32_t map)
 }
 
 static void draw_lamp_shadows(const LookScene *look) {
-    const LampMesh set = { L.set.mesh_vao,  L.set.indices,
-                           &look->set.mesh, vec3_sub(look->set.at, look->origin),
-                           0,               look->set.mesh.index_count };
+    LampCasters casters;
+    casters.set = (LampMesh){ L.set.mesh_vao,
+                           L.set.indices,
+                           &look->set.mesh,
+                           vec3_sub(look->set.at, look->origin),
+                           0,
+                           look->set.mesh.index_count };
     int32_t near_count, far_count; /* the coarse ones are fine enough for a shadow */
     forms_indices(false, &near_count);
     forms_indices(true, &far_count);
-    const LampMesh her = { L.hero.mesh_vao, L.hero.indices, &look->hero,
+    casters.her = (LampMesh){ L.hero.mesh_vao, L.hero.indices, &look->hero,
                            { 0, 0, 0 },     near_count,     far_count };
-    glr_lamps_draw(look, glr_program(PROGRAM_LAMP_SHADOW), &set, &her);
+    casters.stands = (LampMesh){ L.things.mesh_vao,        L.things.indices,
+                                 &look->things,            { 0, 0, 0 },
+                                 look->fires.stand_first, look->fires.stand_count };
+    glr_lamps_draw(look, &casters);
     glBindVertexArray(L.empty_vao);
     glr_lamps_draw_ground(look, glr_program(PROGRAM_LAMP_GROUND));
     const GLuint letters = glr_program(PROGRAM_LETTER_LAMPS);
     glr_lamps_light_letters(look, letters, L.set.letter_vao, L.set.letter_lamps,
-                            look->set.mesh.letter_count, set.from);
+                            look->set.mesh.letter_count, casters.set.from);
     glr_lamps_light_letters(look, letters, L.things.letter_vao, L.things.letter_lamps,
                             look->things.letter_count, (Vec3){ 0, 0, 0 });
     glr_lamps_light_letters(look, letters, L.shore.letter_vao, L.shore.letter_lamps,
@@ -423,6 +435,7 @@ static void draw_blended(const LookScene *look) {
     glr_snow_draw_fall(glr_program(PROGRAM_SNOWFALL), look, L.work->rain);
     glr_life_draw_seeds(look);
     glr_life_draw_fireflies(glr_program(PROGRAM_FIREFLIES), &look->life);
+    glr_fire_draw(look);
     glr_blow_draw(glr_program(PROGRAM_BLOW), look);
     glDepthMask(GL_TRUE);
     glDisable(GL_BLEND);

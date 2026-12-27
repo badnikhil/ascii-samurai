@@ -20,6 +20,7 @@
 #include "look_clouds.h"
 #include "look_deer.h"
 #include "look_fall.h"
+#include "look_fires.h"
 #include "look_folk.h"
 #include "look_grass.h"
 #include "look_house.h"
@@ -150,6 +151,7 @@ typedef struct LookScene {
     float air_c;
     float mist; /* 0 clear .. 1 as thick as it gets */
     float back_s;  /* so long before the end of the step is the moment of the picture */
+    LookFires fires;
     LookBlow blow; /* look_blow_collect fills it, after look_scene_collect */
     Vec4 hat;      /* its apex from the origin; w: its radius, 0 without one */
     Vec3 hat_up;
