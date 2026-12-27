@@ -224,7 +224,7 @@ typedef struct Sim {
     /* 12 fire */
     Fires fires; /* in the open; none until a scene lights one (fires_add) */
     GrassFire grass_fire; /* that has got away from one: sim_light_grass */
-    BannerFires banner_fires;
+    BannerFires banner_fires; /* and what it has set on fire of the village's banners */
     /* 13 objects */
     ThrownKatana thrown;
     Dwelling house; /* one she can go into; none until a scene builds it */

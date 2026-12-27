@@ -22,8 +22,10 @@
 #define RAIN_LAG_S (10 * MINUTE_S)
 #define HELD_LAG_S (20.0f / 3)  /* real; 95 % of the way in 20 s */
 #define HELD_RAIN_SOONER 0.6f   /* times that lag, once the sky lets it fall */
-#define SINGLE_DROPS_MM_H 0.1f /* with them every held rain begins; from there it grows by so */
-#define RAIN_GROWS 3.0f        /* many e-foldings in its lag, however hard it is going to be */
+/* A rain that is held begins with single drops and grows e-fold so many times in its lag, however
+ * hard it is going to be. */
+#define SINGLE_DROPS_MM_H 0.1f
+#define RAIN_GROWS 3.0f
 #define RAINS_FROM_COVER 0.35f
 #define POURS_FROM_COVER 0.90f
 #define COVER_WHILE_IT_RAINS 0.90f
