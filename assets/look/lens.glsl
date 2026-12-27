@@ -98,21 +98,41 @@ void main() {
 
 #else
 out vec4 outColour;
+const float WIDE[3] = float[](6.0, 8.0, 11.0); // of the letters: the larger the discs, the larger they are
+const vec2 LETTERS_FROM = vec2(2.0, 3.5);        // pixels of radius in a picture 1080 high: with less the letters of the things can still be read
 // Between the taps of a disc of that radius there are gaps: four looks half a gap away close them.
-vec4 closed(sampler2D discs, float radius) {
-    vec2 off = max(0.5 * radius * sqrt(3.14 / taps_for(radius)), 1.0) / screen.xy;
-    return 0.25 * (textureLod(discs, vUv + off, 0.0) + textureLod(discs, vUv - off, 0.0) +
-                   textureLod(discs, vUv + off * vec2(1.0, -1.0), 0.0) + textureLod(discs, vUv + off * vec2(-1.0, 1.0), 0.0));
+vec4 closed(sampler2D discs, vec2 px, float radius) {
+    vec2 uv = px / screen.xy, off = max(0.5 * radius * sqrt(3.14 / taps_for(radius)), 1.0) / screen.xy;
+    return 0.25 * (textureLod(discs, uv + off, 0.0) + textureLod(discs, uv - off, 0.0) +
+                   textureLod(discs, uv + off * vec2(1.0, -1.0), 0.0) + textureLod(discs, uv + off * vec2(-1.0, 1.0), 0.0));
+}
+vec3 light_of(vec4 disc) { return developed(disc.rgb / max(disc.a, 0.01)); }
+vec3 discs_in_letters(sampler2D discs, vec3 smooth_, vec2 px, float radius, int size) {
+    vec2 cell = letter_cell(WIDE[size]);
+    vec4 disc = closed(discs, cell_middle(px, cell), radius);
+    return in_letters(disc.a > 0.01 ? light_of(disc) : smooth_, smooth_, LETTERS_DISC, px, cell); // else the middle of the cell lies on something sharp
+}
+vec3 out_of_focus(sampler2D discs, vec4 disc, vec2 px, float radius) {
+    float radius_1080 = radius * 1080.0 / screen.y, size = clamp(log2(radius_1080 / 4.0), 0.0, 1.99);
+    int first = int(size);
+    vec3 smooth_ = light_of(disc);
+    vec3 letters = mix(discs_in_letters(discs, smooth_, px, radius, first), discs_in_letters(discs, smooth_, px, radius, first + 1),
+                       smoothstep(0.35, 0.65, fract(size)));
+    return mix(smooth_, letters, smoothstep(LETTERS_FROM.x, LETTERS_FROM.y, radius_1080));
 }
 void main() {
-    ivec2 at = ivec2(vUv * screen.xy);
+    vec2 px = vUv * screen.xy;
+    ivec2 at = ivec2(px);
     const int SAMPLES = IS_LIGHT ? 2 : 4; // as in glr_look.c
     float blurred = 0.0; // the share of the pixel that lies behind the focus: her edge covers only a part of one
     for (int i = 0; i < SAMPLES; i++) blurred += smoothstep(LEAST_PX, 1.5, radius_px(at, i)) / float(SAMPLES);
     vec4 measured = texelFetch(uMeasured, at, 0);
-    vec4 far = closed(uFar, abs(measured.a)), near = closed(uNear, textureLod(uNearest, vUv, 0.0).r);
-    vec3 light = far.a > 0.01 ? mix(measured.rgb, far.rgb / far.a, blurred) : measured.rgb;
-    outColour = on_screen(developed(light * (1.0 - near.a) + near.rgb), gl_FragCoord.xy);
+    float reach = textureLod(uNearest, vUv, 0.0).r;
+    vec4 far = closed(uFar, px, abs(measured.a)), near = closed(uNear, px, reach);
+    vec3 light = developed(measured.rgb);
+    if (far.a > 0.01 && blurred > 0.0) light = mix(light, out_of_focus(uFar, far, px, abs(measured.a)), blurred);
+    if (near.a > 0.01) light = mix(light, out_of_focus(uNear, near, px, reach), near.a);
+    outColour = on_screen(light, gl_FragCoord.xy);
 }
 #endif
 #endif
