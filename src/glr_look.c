@@ -16,6 +16,7 @@
 #include "glr_leaves.h"
 #include "glr_life.h"
 #include "glr_mesh.h"
+#include "glr_mist.h"
 #include "glr_overlay.h"
 #include "glr_people.h"
 #include "glr_programs.h"
@@ -143,6 +144,7 @@ void glr_look_shutdown(void) {
         glr_blow_shutdown, glr_bamboo_shutdown, glr_trees_shutdown, glr_reeds_shutdown,
         glr_glow_shutdown, glr_rays_shutdown, glr_sky_shade_shutdown, glr_rings_shutdown,
         glr_sky_shutdown, glr_through_shutdown, glr_fall_shutdown, glr_deer_shutdown,
+        glr_mist_shutdown,
     };
     for (size_t i = 0; i < sizeof ENDS / sizeof ENDS[0]; i++) {
         ENDS[i]();
@@ -153,7 +155,7 @@ void glr_look_shutdown(void) {
 static bool targets_init(void) {
     return shadow_targets_init() && samples_target_init() && picture_target_init() &&
            glr_glow_init(FIRST_UNIT + UNIT_GLOW, L.width, L.height) &&
-           glr_rays_init(L.width, L.height) && glr_rings_init() && glr_sky_shade_init() &&
+           glr_rays_init(L.width, L.height) && glr_mist_init(L.width, L.height) && glr_rings_init() && glr_sky_shade_init() &&
            glr_sky_init(FIRST_UNIT + UNIT_GLOW, L.width, L.height) && her_target_init() &&
            glr_through_init();
 }
@@ -486,6 +488,7 @@ static void develop(const LookScene *look, const GlrLayer *text, GlrTarget targe
     if (has_rays) {
         glr_rays_draw(look->quality.of[QUALITY_TRACED], L.samples_colour);
     }
+    glr_mist_draw(look, L.picture_fbo);
     glr_program_use(PROGRAM_GLOW, PASS_PICTURE);
     glr_glow_draw(glr_program(PROGRAM_GLOW));
     glBindFramebuffer(GL_FRAMEBUFFER, target.framebuffer);

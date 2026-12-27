@@ -46,10 +46,13 @@ void take_begin(const Take *take, TakeRun *run, Scene *scene) {
         sim_place_hero(sim, vec2_add(run->from_m, take->start_m));
     }
     wind_set_mean(&sim->wind, take->wind_mps);
+    if (take->has_own_weather) {
+        atmosphere_release(&sim->atmosphere);
+    }
     scene_start_at(scene, take->day, (double)take->hour * CLOCK_HOUR_S);
     if (take->has_snow) {
         scene_hold_snow(scene, take->snow_mm_h, take->snow_c);
-    } else {
+    } else if (!take->has_own_weather) {
         scene_hold_rain(scene, take->rain_mm_h);
     }
     clock_set_time_scale(&sim->clock, 0);

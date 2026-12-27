@@ -262,6 +262,7 @@ static void upload_land(const LookScene *look) {
         glr_unit_activate(UNIT_HEIGHT);
         glTexImage2D(GL_TEXTURE_2D, 0, GL_R32F, land->posts_x, land->posts_y, 0, GL_RED, GL_FLOAT,
                      land->height);
+        glGenerateMipmap(GL_TEXTURE_2D); /* for glr_mist.c; all others read the finest */
         T.has_map = false;
     }
     if (look->land.water && T.land_made != look->land.made) {

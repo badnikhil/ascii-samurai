@@ -148,6 +148,7 @@ typedef struct LookScene {
     const BambooSnow *bamboo_snow;
     Vec3 her_mps;
     float air_c;
+    float mist; /* 0 clear .. 1 as thick as it gets */
     float back_s;  /* so long before the end of the step is the moment of the picture */
     LookBlow blow; /* look_blow_collect fills it, after look_scene_collect */
     Vec4 hat;      /* its apex from the origin; w: its radius, 0 without one */

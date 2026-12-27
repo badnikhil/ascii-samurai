@@ -114,6 +114,8 @@ static const char *const PROGRAMS[PROGRAM_COUNT] = {
     [PROGRAM_SKY_SHADE] = "sky_shade",
     [PROGRAM_RAYS_TRACE] = "rays",
     [PROGRAM_RAYS] = "rays",
+    [PROGRAM_MIST_MARCH] = "mist",
+    [PROGRAM_MIST] = "mist",
     [PROGRAM_GLOW] = "glow",
     [PROGRAM_DEVELOP] = "develop",
     [PROGRAM_OVERLAY] = "overlay",
@@ -153,6 +155,8 @@ static const char *const DEFINED[PROGRAM_COUNT] = {
     [PROGRAM_HER_THROUGH] = "#define THROUGH\n",
     [PROGRAM_BAMBOO_CUT] = "#define CUT\n",
     [PROGRAM_RAYS_TRACE] = "#define TRACE\n",
+    [PROGRAM_MIST_MARCH] = "#define MARCH\n#undef LAMP_TAPS_PER_PIXEL\n"
+                           "#define LAMP_TAPS_PER_PIXEL 1\n",
     [PROGRAM_PLAIN_LAND] = "#define LAND LAND_PLAIN\n",
     [PROGRAM_BANK_LAND] = "#define LAND LAND_BANK\n",
     [PROGRAM_WILD_LAND] = "#define LAND LAND_WILD\n",
