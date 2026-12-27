@@ -47,7 +47,7 @@ typedef struct {
     const char *defined;
 } LookWork;
 /* clang-format off */
-static const LookWork FULL = { 4, 1, 1, 1, 512,
+static const LookWork FULL = { 4, 1, 1, 0.75f, 512,
                                "#define IS_LIGHT false\n#define LAMP_TAPS_PER_PIXEL 4\n" };
 static const LookWork LIGHT = { 2, 0.25f, 1.50f, 0.5f, 256,
                                 "#define IS_LIGHT true\n#define LAMP_TAPS_PER_PIXEL 1\n" };

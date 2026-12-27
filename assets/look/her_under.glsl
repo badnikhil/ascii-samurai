@@ -23,7 +23,7 @@ in vec3 vPos, vNormal, vWeave;
 in vec2 vPlace;
 flat in int vStuff, vPart;
 layout(location = 0) out vec4 outLight; // her colour in her light; a: how much light there is
-layout(location = 1) out vec4 outForm;  // which way she faces: right, up; how far away, metres; which form
+layout(location = 1) out vec4 outForm;  // which way she faces: right, up; how far away, metres; which form, and after its point how much of the light is on water
 const float TURN = 6.2831853;
 
 // Folds, metres high: sharp along their backs, as pressed or pulled cloth is.
@@ -110,7 +110,7 @@ void main() {
     if (is_lost_under_water(vPos) || is_in_glare(gl_FragCoord.xy)) discard;
     if (is_off_eye(vStuff, vPlace)) discard;
 #endif
-    float high_m = fold_m();
+    float wet = wet_on(vStuff, vPos, normalize(vNormal), vWeave), clings = wet > 0.0 ? wet_fold(vStuff, vWeave) : 0.0, high_m = fold_m() + WET_FOLD_M * wet * clings;
     vec3 to_eye = normalize(eye.xyz - vPos), geometry = normalize(vNormal);
     bool inside = dot(geometry, to_eye) < 0.0;
     if (inside) geometry = -geometry;
@@ -184,11 +184,8 @@ void main() {
             gleam += fresh.w * (3.4 * at_edge * exp(-off * off / 0.00035) + 0.45 * exp(-off * off / 0.018)) * mix(1.0, not_shaded, leads) * mix(0.6, 1.0, hour);
         }
     }
-    if (swimmer.z > 0.0 && !is_bandit(vStuff) && !is_skin(vStuff) && vStuff != EYE) { // wet cloth swallows light, and its folds glisten
-        float wet = swimmer.z * smoothstep(0.05, -0.04, vPos.z - swimmer.y);
-        colour *= mix(vec3(1.0), is_robe(vStuff) ? vec3(0.50, 0.55, 0.62) : vec3(0.42), wet);
-        gleam += wet * 0.30 * pow(max(dot(normal, normalize(key + to_eye)), 0.0), 40.0);
-    }
+    vec3 on_water = water_on(vStuff, colour, vPos, normal, vPlace, vWeave, wet, clings, not_shaded);
+    lamps_in_it += on_water + through_cloth(vStuff, colour, vPos, normal, vPlace, inside, in_open);
     if (is_skin(vStuff)) { // soft, and warm where the light leaves it
         colour = vStuff == SKIN ? linear(STUFF[SKIN]) : colour;
         tone = 0.34 + 0.66 * smoothstep(-0.35, 0.62, dot(normal, key)) * mix(1.0, 0.85 + 0.25 * sun, to_light.w);
@@ -228,6 +225,6 @@ void main() {
     seen += (colour + 0.10) * rim;
     seen *= mix(mix(0.85, 1.20, bright), 1.0, near); // far off she leads the eye
     outLight = vec4(seen, clamp((tone * mix(0.55, 1.0, hour) + gleam) * hatless + luminance(of_eyes) + 0.8 * lamp_lit + 1.3 * fire.x + 0.7 * luminance(rim) + luminance(lamps_in_it), 0.0, 1.0));
-    outForm = vec4(dot(normal, right.xyz), dot(normal, up_), length(eye.xyz - vPos), float(cloth_of(vStuff, vPart)));
+    outForm = vec4(dot(normal, right.xyz), dot(normal, up_), length(eye.xyz - vPos), float(cloth_of(vStuff, vPart)) + WATER_SHARE * luminance(on_water) / (luminance(seen) + luminance(on_water) + 0.02));
 }
 #endif

@@ -34,14 +34,26 @@ void main() {
 in vec2 vUv;
 flat in vec2 vShine;
 uniform sampler2DMS uDepth;
+uniform sampler2D uHerForm;
 out vec4 outColour;
-const int NONE = 0, POND = 1, PUDDLE = 2, STILL = 3, RIVER = 4, WET = 5;
+const int NONE = 0, POND = 1, PUDDLE = 2, STILL = 3, RIVER = 4, WET = 5, GLAZE = 6; // GLAZE: a level wet stone or plank
 struct Mirror { int kind; vec3 at; vec2 flow; float strong, bare; }; // bare: of wet ground, without grass
 
 // how far off the picture is there, along the way the camera looks
 float far_at(vec2 uv) {
     float z = texelFetch(uDepth, clamp(ivec2(uv * screen.xy), ivec2(0), ivec2(screen.xy) - 1), 0).r * 2.0 - 1.0;
     return 2.0 * ORBIT_FAR_M * ORBIT_NEAR_M / (ORBIT_FAR_M + ORBIT_NEAR_M - z * (ORBIT_FAR_M - ORBIT_NEAR_M));
+}
+vec3 place_at(vec2 uv) {
+    vec2 off = (uv - 0.5) * screen.xy / screen.z;
+    return eye.xyz + (fwd.xyz + right.xyz * off.x + up.xyz * off.y) * far_at(uv);
+}
+// Is the thing there level and flat for a hand's breadth? Grass and leaves are not
+bool is_level(vec2 uv, vec3 at, float far) {
+    vec2 by = max(0.022 * screen.z / far, 3.0) / screen.xy;
+    vec3 l = place_at(uv - vec2(by.x, 0.0)), r = place_at(uv + vec2(by.x, 0.0)), d = place_at(uv - vec2(0.0, by.y)), u = place_at(uv + vec2(0.0, by.y));
+    if (length(l + r - 2.0 * at) > 0.016 || length(u + d - 2.0 * at) > 0.016) return false;
+    return normalize(cross(r - l, u - d)).z > 0.93;
 }
 // what mirrors at that place of the picture
 Mirror mirror_at(vec2 uv) {
@@ -75,6 +87,10 @@ Mirror mirror_at(vec2 uv) {
         float bare = 1.0 - smoothstep(0.05, 0.4, tuft_at(at.xy, vec2(0.0)).r);
         float wet = smoothstep(0.1, 0.8, rain_on(at.xy).x);
         if (wet > 0.0) return Mirror(WET, at, vec2(0.0), wet, bare);
+    }
+    if (wetness.w > 0.0 && !is_somebody(uHerForm, uDepth, uv * screen.xy)) {
+        float wet = wet_thing(false, at, vec3(0.0, 0.0, 1.0));
+        if (wet > 0.0 && is_level(uv, at, far)) return Mirror(GLAZE, at, vec2(0.0), wet, 1.0);
     }
     return none;
 }
@@ -154,6 +170,10 @@ void main() {
     Mirror m = mirror_at(vUv);
     outColour.z = -1.0; // for the second pass: nothing mirrors here
     if (m.kind == NONE) return;
+    if (m.kind == GLAZE) { // PERF: no ray is followed: what counts in it is worked out in glazed()
+        outColour = vec4(0.0, 0.0, 0.0, -m.strong); // w below 0 tells the second pass
+        return;
+    }
     vec3 way = m.at - eye.xyz;
     float far = length(way), px_m = far / screen.z;
     way /= far;
@@ -176,6 +196,36 @@ void main() {
 uniform sampler2D uGlow;  // what TRACE has found
 uniform vec2 uFoundPx;    // so much of it is in use
 vec4 found_at(vec2 uv) { return textureLod(uGlow, clamp(uv * uFoundPx, vec2(0.5), uFoundPx - 0.5) / vec2(textureSize(uGlow, 0)), 0.0); }
+// The lanterns and lit doors in a wet stone: each where a mirror would show it, and a faint streak over and under it
+vec3 lanterns_in(vec3 pos, vec3 way) {
+    vec2 ahead = normalize(way.xy);
+    float up_m = -way.z / length(way.xy); // for each metre that the image lies before the lamp
+    vec3 sum = vec3(0.0);
+    for (int i = 0; i < lamp_count.x; i++) {
+        if (lamp_now[i].w <= 0.0) continue;
+        vec3 to = lamp_now[i].xyz - pos;
+        float before = dot(to.xy, ahead), aside = dot(to.xy, vec2(ahead.y, -ahead.x)), high = before * up_m - to.z;
+        if (before < 0.0 || before > 6.0) continue;
+        bool is_door = i < LAMPS_WITH_SHADOW && lamp_door[i].z > 0.0;
+        vec2 half_m = is_door ? vec2(0.60, 0.85) : vec2(0.15, 0.21), at = vec2(aside, high) / half_m;
+        float shape = is_door ? smoothstep(1.04, 0.96, max(abs(at.x), abs(at.y))) : smoothstep(1.15, 0.85, length(at));
+        vec2 bars = abs(fract(vec2(aside, high) / vec2(0.30, 0.24)) - 0.5); // of the door; a lantern has its ribs
+        shape *= is_door ? smoothstep(0.42, 0.37, max(bars.x, bars.y)) * 0.55 : 0.55 + 0.45 * sin(high * 150.0);
+        float streak = 0.10 * exp(-aside * aside / (half_m.x * half_m.x) - abs(high) / 0.7);
+        sum += min(lamp_now[i].w, 1.0) * ((is_door ? 0.40 : 1.0) * vec3(1.90, 0.95, 0.32) * shape + WARM * streak);
+    }
+    return sum;
+}
+// A wet stone or plank is a dark mirror: the lanterns and lit doors stand in it, and the sky where nothing else does.
+// Asked at the middle of a sign: the image is made of signs.
+vec3 glazed(vec3 at) {
+    vec3 way = normalize(at - eye.xyz);
+    vec2 place = to_world(at.xy);
+    float even = 0.35 + 1.1 * rough_at(vec2(dot(place, right.xy) * 4.0, dot(place, normalize(fwd.xy))), 2.3); // the film is not
+    vec3 sky_ = sky_colour(vec3(way.xy, -way.z)) * (0.06 + 0.45 * pow(1.0 + way.z, 3.0)); // by eye, as for the water below
+    way.z += (rough_at(place * 3.0, 2.3) - 0.5) * 0.03;
+    return even * (sky_ + 2.4 * lanterns_in(at, way)) * world_left();
+}
 // The moon. The camera never looks towards the true one: its image is hung where the camera can see it, but it is there only
 // when the moon is up, as strong and as full as that is. Calm water shows a disc; where the water moves each wave throws its
 // own glint, and they stand in a road towards whoever looks.
@@ -202,6 +252,17 @@ void main() {
     // PERF: most of a picture ends here, before it is asked what lies there
     if (round_.z <= -0.99 || round_.z <= -0.45 && round_.w < 0.004 && moon <= 0.0) discard;
     found.z = max(found.z, 0.0);
+    if (found.w < 0.0) { // a glaze, and so wet
+        if (is_somebody(uHerForm, uDepth, vUv * screen.xy)) discard;
+        vec3 at = place_at(vUv), across = vec3(right.xy, 0.0), ahead = vec3(normalize(fwd.xy), 0.0);
+        float px_m = length(at - eye.xyz) / screen.z;
+        vec2 cell_m = vec2(0.026, 0.050) * exp2(max(ceil(log2(px_m / 0.0045)), 0.0));
+        vec2 grid = vec2(dot(to_world(at.xy), across.xy), dot(to_world(at.xy), ahead.xy)) / cell_m, in_cell = grid - floor(grid), aside = (0.5 - in_cell) * cell_m;
+        uint own = hash_at(ivec2(floor(grid)), 119u);
+        float ink = sign_ink(one_of((own & 4u) == 0u ? FOUR(3, 24, 40, 56) : FOUR(6, 5, 46, 32), own >> 5), in_cell, cell_m.x / px_m); // # 8 H X & % N @
+        outColour = vec4(glazed(at + across * aside.x + ahead * aside.y) * ink, 0.80) * -found.w; // over the stone's own signs, which go dark
+        return;
+    }
     Mirror m = mirror_at(vUv);
     if (m.kind == NONE) discard;
     float px_m = length(m.at - eye.xyz) / screen.z;
@@ -226,7 +287,7 @@ void main() {
         float ink = sign_ink(one_of((own & 4u) == 0u ? FOUR(92, 1, 27, 26) : FOUR(8, 9, 92, 7), own >> 5), at, cell_m.x / px_m); // | ! ; : ( ) | '
         float film = smoothstep(0.30, 0.62, grain_), sign_ = ink * (0.5 + chance(own, 16u));
         // the streak of a lamp is light on the water that covers the earth, and the signs in it glitter
-        outColour = vec4(image * found.z * (0.14 + 2.4 * sign_) * film + WARM * round_.w * (0.22 + 3.4 * sign_) * (0.12 + 0.88 * film) * world_left(true), 0.0);
+        outColour = vec4(image * found.z * 2.7 * sign_ * film + WARM * round_.w * 3.8 * sign_ * (0.12 + 0.88 * film) * world_left(true), 0.0);
         return;
     }
     float ink = sign_ink(one_of((own & 4u) == 0u ? FOUR(3, 24, 40, 56) : FOUR(56, 5, 46, 11), own >> 5), at, cell_m.x / px_m); // # 8 H X X % N +

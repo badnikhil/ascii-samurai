@@ -184,13 +184,14 @@ void look_scene_collect(LookScene *look, const LookFrom *from) {
     collect_cracks(look, sim);
     look_flash_light(look, sim);
     look->swimmer = (Vec4){ look->has_her ? sim->swim.share : 0,
-                            look->her.z + sim->swim.wet_m - look->origin.z,
+                            look->her.z + hero_swim_wet_up_to_m(&sim->swim) - look->origin.z,
                             look->has_her ? hero_swim_wetness(&sim->swim) : 0, sim->hero_gone };
     look_rings_collect(&look->rings, &(RingsFrom){ sim, look->leaves, look->origin, picture_time_s(from) });
     look_skim_collect(look, from);
     look->moon_hangs = MOON_HANGS;
     look->moon_wide = MOON_WIDE;
     look->rain = &sim->rain;
+    look->wetness = sim->wetness;
     look->puddles = &sim->puddles;
     look->snow = &sim->snow;
     look_deer_collect(look, from);

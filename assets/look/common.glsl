@@ -26,7 +26,7 @@ layout(std140) uniform Frame {
     vec4 eyes[2];       // the middle of hers, left and right; w: 0 closed .. 1 open, above that: open, and lit so much brighter
     vec4 air;           // how far the wind has carried what floats in it, modulo 8 LOOK_SEED_BOX_M; z: how misty it is, 0..1; w: how dark a blow has made the world
     vec4 fresh;         // the level of rivers and ponds of the land beside her, from the origin; y: 1 if there is any; z: the level of the pond; w: her blade, 0 dull and grey .. 1 a clear mirror
-    vec4 flood;         // x: the height of the still water that mirrors; from the origin; y: 1 with puddles; z: 1 when anything is wet
+    vec4 flood;         // x: the height of the still water that mirrors; from the origin; y: 1 with puddles; z: 1 when anything is wet; w: so high up she is wet from the rain, from the origin
     vec4 fly_light;     // of uFlyLight: its corner from the origin, 1 / its size, 1 when there is a light
     vec4 clouds;        // where the origin is on the map of the clouds, metres; z: the share of the land under them
     vec4 hat, hat_up;   // the apex of her hat from the origin, its radius or 0; its axis, how deep it is
@@ -44,6 +44,7 @@ layout(std140) uniform Frame {
     vec4 yards;         // of uYards (yards.glsl): its corner from the origin, 1 / its side, 0: no village
     vec4 flash_from;    // where her last flash step began, on the ground, from the origin; w: its light, 1 .. 0
     vec4 flash_to;      // and ended; w: seconds since then
+    vec4 wetness;       // by the rain, 0..1: her cloth; her hat and steel; in the open: cloth, wood and thatch; steel, stone and tile
 };
 uniform sampler2D uClouds;  // look_clouds.h
 layout(std140) uniform Bones { vec4 bones[2 * 4 * (FORMS_MAX + 1)]; }; // FormBones in hero_form.h: for each part x, y, z and where from, twice

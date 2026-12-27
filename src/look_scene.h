@@ -36,6 +36,7 @@
 #include "look_trees.h"
 #include "look_tricks.h"
 #include "look_wet.h"
+#include "wetness.h"
 #include "look_wind.h"
 #include "look_yards.h"
 #include "mat4.h"
@@ -157,6 +158,7 @@ typedef struct LookScene {
     LookBlow blow; /* look_blow_collect fills it, after look_scene_collect */
     Vec4 hat;      /* its apex from the origin; w: its radius, 0 without one */
     Vec3 hat_up;
+    Wetness wetness;         /* the sim's */
     Vec4 swimmer; /* how far she lies in water, 0..1; wet up to that height; how wet; gone, 0..1 */
     Vec4 cracks[CRACKS_MAX]; /* x, y; so far they reach, metres, 0: none; a number of its own */
     uint64_t tricks_off;     /* LOOK_ bits */
