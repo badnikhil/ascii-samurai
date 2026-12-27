@@ -1,6 +1,7 @@
 #include "glr_bamboo.h"
 
 #include <stddef.h>
+#include <string.h>
 
 #include "glr_gl.h"
 
@@ -9,7 +10,6 @@
 #define LEAVES (TWIGS * 2 * 7)
 #define TWIG_PARTS 2
 #define LITTER 120
-#define CORNERS 6
 #define BAMBOO_ALL_LEAVES_M 20.0f  /* seen from farther a culm has fewer and larger ones */
 #define BAMBOO_SHADOW_LEAVES 0.35f /* the share that throws a shadow */
 
@@ -21,6 +21,9 @@ typedef enum {               /* as uPart in bamboo.glsl */
                BAMBOO_FACES   /* where it was cut */
 } BambooLayer;
 
+/* those that a pass draws */
+static const BambooGroup GROUP[] = { BAMBOO_IN_SIGHT, BAMBOO_SHADES_NEAR, BAMBOO_SHADES_FAR };
+
 /* how many a culm has, as a share, and how much larger each is */
 typedef struct {
     float share, larger;
@@ -29,10 +32,14 @@ typedef struct {
 static struct {
     GLuint vao, instances;
     GLuint piece_vao, pieces; /* what blades made of them */
+    GLuint corners;           /* of squares: leaves, twigs, faces */
 } B;
 
+static void draw_culms(const LookScene *look, LookPass pass, float share_of_leaves,
+                       LookCulms culms);
 static void draw_pieces(const LookBamboo *look, LookPass pass, BambooLeafage leafage);
 static void draw_part(ProgramId id, BambooLayer part, int32_t count, BambooLeafage leafage);
+static void draw_squares(int32_t squares, int32_t count);
 static BambooLeafage leafage_of(const LookScene *look, LookPass pass, float share_of_leaves);
 
 void glr_bamboo_init(void) {
@@ -40,6 +47,10 @@ void glr_bamboo_init(void) {
     glGenBuffers(1, &B.instances);
     glGenVertexArrays(1, &B.piece_vao);
     glGenBuffers(1, &B.pieces);
+    glBindVertexArray(B.vao);
+    B.corners = glr_corners_make(LEAVES + 1);
+    glBindVertexArray(B.piece_vao);
+    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, B.corners);
 }
 
 void glr_bamboo_shutdown(void) {
@@ -47,7 +58,8 @@ void glr_bamboo_shutdown(void) {
     glDeleteBuffers(1, &B.instances);
     glDeleteVertexArrays(1, &B.piece_vao);
     glDeleteBuffers(1, &B.pieces);
-    B.vao = B.instances = B.piece_vao = B.pieces = 0;
+    glDeleteBuffers(1, &B.corners);
+    memset(&B, 0, sizeof B);
 }
 
 void glr_bamboo_fallen(const LookBamboo *look) {
@@ -111,8 +123,25 @@ static void point_at_pieces(int32_t first) {
 }
 
 void glr_bamboo_draw(const LookScene *look, LookPass pass, float share_of_leaves) {
-    static const BambooGroup GROUP[] = { BAMBOO_IN_SIGHT, BAMBOO_SHADES_NEAR, BAMBOO_SHADES_FAR };
     const LookCulms culms = look->bamboo.group[GROUP[pass]];
+    draw_culms(look, pass, share_of_leaves, culms);
+    draw_pieces(&look->bamboo, pass, leafage_of(look, pass, share_of_leaves));
+}
+
+void glr_bamboo_draw_half(const LookScene *look, LookPass pass, float share_of_leaves,
+                          int32_t half) {
+    const LookCulms all = look->bamboo.group[GROUP[pass]];
+    const int32_t first = all.count / 2;
+    const LookCulms culms = half == 0 ? (LookCulms){ all.first, first }
+                                      : (LookCulms){ all.first + first, all.count - first };
+    draw_culms(look, pass, share_of_leaves, culms);
+    if (half == 1) {
+        draw_pieces(&look->bamboo, pass, leafage_of(look, pass, share_of_leaves));
+    }
+}
+
+static void draw_culms(const LookScene *look, LookPass pass, float share_of_leaves,
+                       LookCulms culms) {
     const BambooLeafage leafage = leafage_of(look, pass, share_of_leaves);
     glr_program_use(PROGRAM_BAMBOO, pass);
     point_at(culms.first);
@@ -121,7 +150,6 @@ void glr_bamboo_draw(const LookScene *look, LookPass pass, float share_of_leaves
     if (pass == PASS_PICTURE) { /* too thin to throw a shadow */
         draw_part(PROGRAM_BAMBOO, BAMBOO_TWIGS, culms.count, leafage);
     }
-    draw_pieces(&look->bamboo, pass, leafage);
 }
 
 /* the stumps have no leaves */
@@ -184,11 +212,13 @@ static void draw_part(ProgramId id, BambooLayer part, int32_t count, BambooLeafa
         break;
     case BAMBOO_LEAVES:
     case BAMBOO_LITTER:
-        glDrawArraysInstanced(GL_TRIANGLES, 0, ((int32_t)leaves + 1) * CORNERS, count);
+        draw_squares((int32_t)leaves + 1, count);
         break;
-    case BAMBOO_TWIGS:
-        glDrawArraysInstanced(GL_TRIANGLES, 0, TWIGS * TWIG_PARTS * CORNERS, count);
-        break;
-    case BAMBOO_FACES: glDrawArraysInstanced(GL_TRIANGLES, 0, 2 * CORNERS, count); break;
+    case BAMBOO_TWIGS: draw_squares(TWIGS * TWIG_PARTS, count); break;
+    case BAMBOO_FACES: draw_squares(2, count); break;
     }
+}
+
+static void draw_squares(int32_t squares, int32_t count) {
+    glDrawElementsInstanced(GL_TRIANGLES, squares * CORNER_INDICES, GL_UNSIGNED_SHORT, NULL, count);
 }
