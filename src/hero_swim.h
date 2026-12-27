@@ -74,6 +74,13 @@ static inline float hero_swim_wetness(const HeroSwim *swim) {
     return swim->wet_m > 0 ? fmaxf(1 - swim->dry_s / SWIM_DRIES_S, 0) : 0;
 }
 
+/* The water line on her clothes, from her soles: cloth sucks it a hand higher in the first seconds,
+ * then it sinks as she dries from the top. */
+static inline float hero_swim_wet_up_to_m(const HeroSwim *swim) {
+    const float sucked_m = 0.12f * fminf(swim->dry_s / 6, 1);
+    return (swim->wet_m + sucked_m) * fminf(1.25f * hero_swim_wetness(swim), 1);
+}
+
 /* put somewhere at once, dry */
 void hero_swim_reset(HeroSwim *swim);
 /* What her hands are free for: a swimmer neither cuts nor throws, and puts her sword away. */

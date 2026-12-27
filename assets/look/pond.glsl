@@ -39,8 +39,9 @@ void main() {
         bank = max(bank, step(1.02, pond_at(there)) * step(0.2, tuft.r) * smoothstep(-0.05, 0.12, tuft.g * 2.55 - far * from.z / length(from.xy)));
     }
     vec3 mirror = mix(heaven, vec3(0.012, 0.045, 0.022) * (0.4 + 0.9 * luminance(lit_rgb.rgb)), bank * 0.85);
+    float net = is_puddle ? 1.0 : nets(vPos.xy, 0.4);
     float depth = 1.0 - smoothstep(0.35, 1.0, shore); // it is dark in the middle
-    vec3 deep = vec3(0.0010, 0.0105, 0.0125) * mix(0.6, 1.5, direct.w) * mix(1.5, 0.75, depth);
+    vec3 deep = vec3(0.0010, 0.0105, 0.0125) * mix(0.6, 1.5, direct.w) * mix(1.5, 0.75, depth) * net;
     vec3 streak = is_puddle ? lamps_mirrored(vec3(centre, vPos.z), 1.0) : vec3(0.0);
     vec3 lamp = lamp_seen(lamp_on_land(vec3(centre, vPos.z)).x) + fly_lit(vec3(centre, vPos.z));
     vec3 body = deep + mirror * mirror_of(sky_) + lamp * 0.0035;
@@ -68,6 +69,7 @@ void main() {
     float bottom = smoothstep(0.80, 0.99, shore) * step(shore, 1.0) * (1.0 - 0.5 * crest);
     float open;
     vec3 mud = vec3(0.115, 0.085, 0.050) * (0.7 + 0.6 * unit(more)) * ((stage_unlit(vec3(centre, vPos.z + WATER_M), vec3(0.0, 0.0, 1.0), open) + lamp) * 0.55 + 0.06);
+    mud *= net;
     if (unit(hash_u(more)) < bottom * 0.8) { glyph = int[](79, 14, 79, 26)[more & 3u]; sign_ = mix(sign_, mud * 1.5, bottom); } // o . o :
     body = mix(body, mud * 0.16, bottom * 0.7);
 

@@ -7,8 +7,12 @@
 
 #define MEETS_M 14.0f      /* from her start to the first of them */
 #define SHORTEST_WAY 6     /* points, up to 3 m apart */
+#define GATE_FIRE_WIDE_M 0.24f
+#define GATE_FIRE_UP_M 0.92f
+#define GATE_FIRE_ASIDE_M 0.95f /* of the posts */
 
 static void settle(Sim *sim);
+static void light_gate(Sim *sim);
 static int32_t point_off(VillagerPath path, Vec2 from, float off_m);
 static VillagerPath dry_way(const Biomes *map, VillagerPath path, int32_t point);
 static bool is_dry(const Biomes *map, Vec2 at);
@@ -28,7 +32,26 @@ const SceneDef scene_island = {
 
 void scene_island_setup(Sim *sim) {
     scene_island_land(sim);
+    light_gate(sim);
     settle(sim);
+}
+
+/* a brazier on each side of the torii; the village keeps them burning */
+static void light_gate(Sim *sim) {
+    const Plot *torii = &sim->village.torii;
+    for (int32_t side = -1; side <= 1 && sim->village.has_torii; side += 2) {
+        const Vec2 at = plot_to_world(
+            torii, (Vec2){ (float)side * (torii->half_m.x + GATE_FIRE_ASIDE_M), 0 });
+        const Vec3 foot = { at.x, at.y, terrain_height(&sim->terrain, at.x, at.y) };
+        Fire *fire =
+            fires_add(&sim->fires, (Vec3){ at.x, at.y, foot.z + GATE_FIRE_UP_M }, GATE_FIRE_WIDE_M);
+        if (fire) {
+            fire->up_m = GATE_FIRE_UP_M;
+            fire->is_kept = true;
+        }
+        const Shape bowl = shape_post(foot, GATE_FIRE_WIDE_M, GATE_FIRE_UP_M);
+        colliders_add(&sim->colliders, &bowl, &SURFACE_STONE);
+    }
 }
 
 void scene_island_land(Sim *sim) {

@@ -286,6 +286,7 @@ void leaf() {
     tone *= own_light * (1.0 + 1.3 * turned * roof);
     vec3 light = mix(shade_rgb.rgb * 0.8, lit_rgb.rgb, roof * mix(0.6, faces, to_light.w));
     vColour = green * tone * (light * 1.25 + 0.10 * horizon.w) + green * (lamp_light(at, vec3(0.0, 0.0, -1.0)) + fly_lit(at)) * tone;
+    vColour += through_leaf(green, at, roof * (0.4 + 1.2 * luck), lamp_light(at, normalize(at - eye.xyz)));
     float white = min(1.9 * snowy(), 1.0) * mix(0.55, 1.15, roof) * mix(0.6, 1.2, along);
     if (unit(hash_u(two ^ 19u)) < white) vColour = snow_light(light + lamp_light(at, vec3(0.0, 0.0, 1.0)), 1.0, normalize(vec3(out_.xy * 0.4, 1.0))) * mix(0.75, 1.25, luck);
 }

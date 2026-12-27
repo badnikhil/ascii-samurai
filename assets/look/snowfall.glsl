@@ -4,7 +4,9 @@
 uniform int uKind;   // 0 flakes; 1 the few between her and the eye, large and soon past; 2 her breath; 3 what falls off her
 uniform vec4 uHers;  // her way, m/s; how much of it there is, 0..1. Of kind 4, snow off a bamboo: where from; since when, s
 uniform vec3 uAbout; // what the picture is of: she, or what a camera that stands looks at
-uniform vec2 uDump;  // the ground under it; how much it was, 0..1
+// the ground under it; how much it was, 0..1. Of kind 5, clods round a print: uHers is where, how far the foot was drawn
+// out ahead, since when it stands; uDump the way of the toes, since when it is out (below 0: not yet), its number
+uniform vec3 uDump;
 out vec2 vAt;
 flat out vec4 vColour;
 flat out float vGlyph;
@@ -68,6 +70,28 @@ void dump(vec2 corner, uint one, uint two) {
     float tall = mix(26.0, 8.0, sqrt(fine)) * screen.y / 1080.0 * clamp(sqrt(screen.z / length(eye.xyz - pos) / 140.0), 0.8, 2.0);
     put(pos, corner * vec2(0.5, 1.0) * 0.5 * tall, hour_light() * mix(vec3(0.17, 0.24, 0.40), vec3(1.0), step(0.40, unit(hash_u(one)))), mix(1.0, 0.75, fine) * smoothstep(5.0, 3.0, age));
 }
+// A foot that comes down throws a little out before it, one that is pulled out drops what lies on it. They stay lying.
+void clods(vec2 corner, uint one, uint two) {
+    uint own = hash_u(two ^ hash_u(uint(uDump.z) + 917u)), more = hash_u(own), last = hash_u(more);
+    bool falls = (gl_InstanceID & 1) == 1; // off the foot in the air
+    float age = falls ? uDump.y - 0.30 * unit(one) : uHers.w;
+    if (age < 0.0 || falls && uDump.y < 0.0) return;
+    vec2 ahead = vec2(cos(uDump.x), sin(uDump.x)), left_ = vec2(-ahead.y, ahead.x);
+    float side = unit(own) * 2.0 - 1.0, up = falls ? 0.0 : mix(0.4, 1.1, unit(more)), high = falls ? mix(0.05, 0.13, unit(more)) : 0.0;
+    vec2 from = falls ? ahead * (0.19 + uHers.z + 1.6 * (uDump.y - age)) + left_ * side * 0.05
+                      : ahead * (0.06 + 0.17 * sqrt(1.0 - side * side)) + left_ * side * 0.10;
+    vec2 goes = falls ? ahead * mix(0.2, 0.9, unit(last)) + left_ * side * 0.15 : ahead * mix(0.1, 0.8, unit(last)) + left_ * side * 0.45;
+    float flies = (up + sqrt(up * up + 2.0 * 9.81 * high)) / 9.81, t = min(age, flies);
+    vec2 xy = uHers.xy + from + goes * t;
+    float size = mix(0.006, 0.017, unit(last ^ own) * unit(more ^ one));
+    vec3 pos = vec3(xy, height_at(xy) + snow_depth(xy, normal_at(xy, 0.7)) + high + up * t - 4.905 * t * t + 0.35 * size);
+    float px_m = screen.z / max(dot(pos - eye.xyz, fwd.xyz), 0.1), tall = 2.2 * size * px_m;
+    if (tall < 1.5) return; // smaller than a sign
+    vec3 up_ = vec3(0.0, 0.0, 1.0);
+    vec2 roofs = shelter_at(xy);
+    vGlyph = (own & 3u) == 0u ? STAR : (own & 4u) == 0u ? QUOTE : DOT;
+    put(pos, corner * vec2(0.5, 1.0) * tall, 1.08 * snow_light(stage_of(pos, up_), mix(0.55, 1.0, roofs.x * roofs.y), up_), 0.95);
+}
 void main() {
     const vec2 CORNER[6] = vec2[](vec2(-1, -1), vec2(1, -1), vec2(1, 1), vec2(-1, -1), vec2(1, 1), vec2(-1, 1));
     vec2 corner = CORNER[gl_VertexID % 6];
@@ -78,6 +102,7 @@ void main() {
     if (uKind == 2) { breath(corner, one, two); return; }
     if (uKind == 3) { shed(corner, one, two); return; }
     if (uKind == 4) { dump(corner, one, two); return; }
+    if (uKind == 5) { clods(corner, one, two); return; }
     // Wet ones stick together, are larger and fall faster: 0.5 to 0.8 m/s fine, to 1.6 m/s
     float fast = mix(0.45, 0.80, unit(four)) + wet * mix(0.25, 0.80, large);
     const float BOX = LOOK_SEED_BOX_M;
@@ -102,6 +127,7 @@ void main() {
     vec3 world = pos + mod(origin.xyz, 1024.0);
     pos += swirl(world, screen.w) * mix(1.0, 0.6, wet);
     pos.xy += (wind_at(pos.xy) - wind.zw) * 0.22; // a gust takes all of them along
+    pos = knocked_aside(pos);
     float ground = height_at(pos.xy);
     if (pos.z < ground || edge < 0.0) return;
     if (pos.z < ground + 3.0 && shelter_at(pos.xy).x < 0.35) return; // under a roof
@@ -124,6 +150,7 @@ void main() {
     }
     vec3 light = hour_light() + lamp_seen(lamps) * 0.55;
     float shows = mix(0.65, 1.0, unit(hash_u(four ^ 9u))) * clamp(edge / 1.2, 0.0, 1.0);
+    shows *= behind_torn(pos);
     if (uKind == 1) shows *= (four & 768u) == 0u ? 0.30 : 0.55;
     put(pos, at, light, shows);
 }

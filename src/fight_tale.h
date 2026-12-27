@@ -37,7 +37,8 @@ typedef enum {
     SIGN_CRACK, /* the ground under her takes what she takes */
     SIGN_RING,  /* a pressure outward from her */
     SIGN_WAVE,  /* the same, and it carries far: over the river */
-    SIGN_STREAK /* where she went faster than eyes */
+    SIGN_STREAK, /* where she went faster than eyes */
+    SIGN_GUST /* the same without a blade: only the air is torn, all along her way */
 } TaleSignKind;
 
 typedef struct { /* what the world should answer to, in the step it happens */

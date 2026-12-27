@@ -13,6 +13,7 @@
 #include "physics_constants.h"
 #include "rng.h"
 #include "sim_deer.h"
+#include "sim_flash.h"
 #include "sim_folk.h"
 #include "sim_grass.h"
 #include "sim_hero.h"
@@ -30,7 +31,6 @@ static void settle_weather(Sim *sim);
 static void sky_of_moment(Sim *sim);
 static GroundRect ground_extent_of(const Terrain *terrain);
 static Vec2 activity_centre(const Sim *sim);
-static void world_answers_her(Sim *sim);
 static void blade_meets_bamboo(Sim *sim);
 static BambooAround bamboo_around(Sim *sim);
 static void sink_stones(Sim *sim);
@@ -151,7 +151,7 @@ void sim_shutdown(Sim *sim) {
     /*  7 hero body */
     exchange_free(&sim->exchange);
     hero_sword_forget(sim->lessons);
-    free(sim->walk);
+    hero_walk_forget(sim->walk);
     /*  6 bodies */
     bodies_shutdown(&sim->bodies);
     colliders_shutdown(&sim->colliders);
@@ -201,6 +201,7 @@ void sim_step(Sim *sim, const Input *in) {
     if (!sim->whetstone.has_blade) {
         hero_sword_step(&sim->sword, in, sim->gait.running, SIM_DT_S);
     }
+    sim_flash_step(sim, in);
     const Entity hero_before = sim_hero_apply_input(sim, in, &surface);
     sim_hero_step_bow(sim, in);
     sim_deer_step(sim);
@@ -233,9 +234,7 @@ void sim_step(Sim *sim, const Input *in) {
     grass_step(&sim->grass, SIM_DT_S);
     sim_bodies_touch_grass(sim);
     sim_blade_meets_grass(sim);
-    if (sim->duel.runs) {
-        world_answers_her(sim);
-    }
+    sim_flash_world(sim);
     bamboo_set_day(&sim->bamboo, &sim->colliders, sim->clock.day_of_year);
     blade_meets_bamboo(sim);
     bamboo_step(&sim->bamboo, &sim->wind, activity_centre(sim), SIM_DT_S);
@@ -247,6 +246,8 @@ void sim_step(Sim *sim, const Input *in) {
               &(RainAround){ &sim->atmosphere, &sim->wind, &sim->terrain, &sim->colliders,
                              activity_centre(sim), sim->clock.step },
               SIM_DT_S);
+    wetness_step(&sim->wetness, &sim->atmosphere, rain_rate_at(&sim->rain, activity_centre(sim)),
+                 clock_calendar_dt_s(&sim->clock) / (float)CLOCK_HOUR_S, SIM_DT_S);
     /* 10 water */
     puddles_step(&sim->puddles,
                  &(PuddlesAround){ &sim->atmosphere, &sim->sky, &sim->terrain, &sim->colliders,
@@ -274,6 +275,7 @@ void sim_step(Sim *sim, const Input *in) {
     bamboo_snow_step(&sim->bamboo_snow, &sim->bamboo, &sim->snow,
                      clock_calendar_dt_s(&sim->clock) / (float)CLOCK_HOUR_S, SIM_DT_S);
     /* 12 fire */
+    fires_step(&sim->fires, sim->rain.rate_mm_h, SIM_DT_S);
     /* 13 objects */
     sim_skim_step(sim);
     /* 14 particles */
@@ -336,7 +338,7 @@ uint32_t sim_hash(const Sim *sim) {
         stones_hash(&sim->stones),
         /*  7 hero body */
         hero_gait_hash(&sim->gait) ^ hero_swim_hash(&sim->swim), /* 0 while she is dry */
-        hero_sword_hash(&sim->sword),
+        hero_sword_hash(&sim->sword) ^ sim_flash_hash(sim),
         fnv1a_bytes(FNV1A_OFFSET_BASIS, &sim->bow, sizeof sim->bow),
         hero_cloth_hash(&sim->outfit),
         fnv1a_bytes(FNV1A_OFFSET_BASIS, &sim->bow, sizeof sim->bow),
@@ -377,9 +379,9 @@ uint32_t sim_hash(const Sim *sim) {
         /* 15 light sources */
     };
     /* clang-format on */
-    /* 15 light sources: only when somebody touched a lamp, so that older hashes stand */
-    return lamp_orders_hash(fnv1a_bytes(FNV1A_OFFSET_BASIS, parts, sizeof parts),
-                            &sim->lamp_orders);
+    /* 12 fire and 15 light sources: only when there are any, so that older hashes stand */
+    const uint32_t hash = fnv1a_bytes(FNV1A_OFFSET_BASIS, parts, sizeof parts);
+    return lamp_orders_hash(fires_hash(hash, &sim->fires), &sim->lamp_orders);
 }
 
 uint32_t sim_seed(const Sim *sim) {
@@ -427,13 +429,6 @@ static GroundRect ground_extent_of(const Terrain *terrain) {
     const int32_t tiles_x = (int32_t)ceilf((float)terrain->posts_x * GROUND_TILES_PER_M);
     const int32_t tiles_y = (int32_t)ceilf((float)terrain->posts_y * GROUND_TILES_PER_M);
     return (GroundRect){ 0, 0, tiles_x * GROUND_TILE_CELLS, tiles_y * GROUND_TILE_CELLS };
-}
-
-/* after the grass has been stepped: it bends it, tears it and blows its tops about */
-static void world_answers_her(Sim *sim) {
-    const WorldParts parts = { &sim->grass, &sim->clippings, &sim->terrain };
-    fight_world_step(&sim->fight_world, &parts, &sim->duel.tale.sign, SIM_DT_S);
-    sim->shock = sim->outfit.shock = sim->bandits.shock = sim->fight_world.ring;
 }
 
 /* where the systems that work only around the hero do so; without one, the middle of the map */

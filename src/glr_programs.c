@@ -4,6 +4,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "glr_fire.h"
 #include "glr_frame.h"
 #include "glr_lamps.h"
 #include "glr_rings.h"
@@ -28,11 +29,12 @@
     SHARED(FACE_SQUARE_M) SHARED(PLEAT_STEEP) SHARED(FORMS_MAX)                                    \
     SHARED(LOOK_DEEP_M) SHARED(LOOK_FAST_MPS) SHARED(GRAIN_TEXELS) SHARED(LOOK_YARDS_CART_M)       \
     SHARED(STREWN_TEXELS) SHARED(STREWN_CELLS) SHARED(COMBED_LAYER) SHARED(LOOK_WATER_MM)          \
-    SHARED(KOI_RING_MPS) SHARED(LAND_PLAIN) SHARED(LAND_BANK) SHARED(LAND_WILD)                    \
+    SHARED(KOI_ROCKS) SHARED(LAND_PLAIN) SHARED(LAND_BANK) SHARED(LAND_WILD)                    \
     SHARED(LAND_CRACKED) SHARED(LAND_OPEN) SHARED(LOOK_SQUARE_M) SHARED(QUALITY_BLUR) SHARED(QUALITY_TRACED)         \
     SHARED(QUALITY_FAR) SHARED(QUALITY_SMALL) SHARED(ORBIT_HALF_VIEW) SHARED(ORBIT_FAR_M)          \
-    SHARED(SKY_SHADE_DEEP_M) SHARED(SHADOW_DEEP_M) SHARED(RINGS_MAX) SHARED(RINGS_TEXELS)          \
-    SHARED(RINGS_TEXEL_M) SHARED(RINGS_M)          \
+    SHARED(SKY_SHADE_DEEP_M) SHARED(SHADOW_DEEP_M) SHARED(RINGS_TEXELS)          \
+    SHARED(RINGS_TEXEL_M) SHARED(RINGS_M) SHARED(TILE_PX) SHARED(FIRES_SHOWN) SHARED(FIRE_BURSTS) \
+    SHARED(FIRE_SMOKE) SHARED(FIRE_FLAME) SHARED(FIRE_EMBER) SHARED(FIRE_SPARK)                    \
     "#define STREWN_TALL 1.375\n#define COMBED_M 8.0\n"
 /* clang-format on */
 
@@ -111,11 +113,26 @@ static const char *const PROGRAMS[PROGRAM_COUNT] = {
     [PROGRAM_REEDS] = "reeds",
     [PROGRAM_BAMBOO_CUT] = "bamboo",
     [PROGRAM_RINGS] = "rings",
+    [PROGRAM_RINGS_DROP] = "rings",
     [PROGRAM_SKY_SHADE] = "sky_shade",
+    [PROGRAM_CORNERS_COPY] = "corners",
+    [PROGRAM_CORNERS_FIND] = "corners",
+    [PROGRAM_CORNERS] = "corners",
     [PROGRAM_RAYS_TRACE] = "rays",
     [PROGRAM_RAYS] = "rays",
+    [PROGRAM_MIST_MARCH] = "mist",
+    [PROGRAM_MIST_SMOOTH] = "mist",
+    [PROGRAM_MIST] = "mist",
     [PROGRAM_GLOW] = "glow",
     [PROGRAM_DEVELOP] = "develop",
+    [PROGRAM_HER_SPEED] = "her_speed",
+    [PROGRAM_MOTION_SPEED] = "motion",
+    [PROGRAM_MOTION_FASTEST] = "motion",
+    [PROGRAM_MOTION] = "motion",
+    [PROGRAM_LENS_MEASURE] = "lens",
+    [PROGRAM_LENS_NEAREST] = "lens",
+    [PROGRAM_LENS_SPREAD] = "lens",
+    [PROGRAM_LENS] = "lens",
     [PROGRAM_OVERLAY] = "overlay",
     [PROGRAM_CLIPPINGS] = "clippings",
     [PROGRAM_LEAVES] = "leaves",
@@ -123,6 +140,7 @@ static const char *const PROGRAMS[PROGRAM_COUNT] = {
     [PROGRAM_VILLAGE] = "village",
     [PROGRAM_SMOKE] = "smoke",
     [PROGRAM_LAMP_SHADOW] = "lamp_shadow",
+    [PROGRAM_LAMP_SHADOW_VILLAGE] = "lamp_shadow",
     [PROGRAM_LAMP_GROUND] = "lamp_ground",
     [PROGRAM_LETTER_LAMPS] = "letter_lamps",
     [PROGRAM_FALL_ROCK] = "fall_rock",
@@ -136,6 +154,8 @@ static const char *const PROGRAMS[PROGRAM_COUNT] = {
     [PROGRAM_DEER] = "deer",
     [PROGRAM_DEER_SHADOW] = "deer",
     [PROGRAM_SKIM] = "skim",
+    [PROGRAM_FIRE_STEP] = "fire_step",
+    [PROGRAM_FIRE] = "fire",
 };
 /* clang-format on */
 
@@ -144,6 +164,7 @@ static const char *const PROGRAMS[PROGRAM_COUNT] = {
  * costs all of them, for the card keeps room for what is in it. */
 static const char *const DEFINED[PROGRAM_COUNT] = {
     [PROGRAM_MESH_SHADOW] = "#define DEPTH_ONLY\n",
+    [PROGRAM_LAMP_SHADOW_VILLAGE] = "#define VILLAGE\n",
     [PROGRAM_LAND_SHADOW] = "#define DEPTH_ONLY\n",
     [PROGRAM_TREE_BODY] = "#define RAGGED\n",
     [PROGRAM_TREE_SHADOW] = "#define DEPTH_ONLY\n",
@@ -152,7 +173,18 @@ static const char *const DEFINED[PROGRAM_COUNT] = {
     [PROGRAM_HER_WHOLE] = "#define WHOLE\n",
     [PROGRAM_HER_THROUGH] = "#define THROUGH\n",
     [PROGRAM_BAMBOO_CUT] = "#define CUT\n",
+    [PROGRAM_CORNERS_COPY] = "#define COPY\n",
+    [PROGRAM_CORNERS_FIND] = "#define FIND\n",
     [PROGRAM_RAYS_TRACE] = "#define TRACE\n",
+    [PROGRAM_MOTION_SPEED] = "#define SPEED\n",
+    [PROGRAM_MOTION_FASTEST] = "#define FASTEST\n",
+    [PROGRAM_LENS_MEASURE] = "#define MEASURE\n",
+    [PROGRAM_LENS_NEAREST] = "#define NEAREST\n",
+    [PROGRAM_LENS_SPREAD] = "#define SPREAD\n",
+    [PROGRAM_MIST_MARCH] = "#define MARCH\n#undef LAMP_TAPS_PER_PIXEL\n"
+                           "#define LAMP_TAPS_PER_PIXEL 1\n",
+    [PROGRAM_MIST_SMOOTH] = "#define EVEN_OUT\n",
+    [PROGRAM_RINGS_DROP] = "#define DROP\n",
     [PROGRAM_PLAIN_LAND] = "#define LAND LAND_PLAIN\n",
     [PROGRAM_BANK_LAND] = "#define LAND LAND_BANK\n",
     [PROGRAM_WILD_LAND] = "#define LAND LAND_WILD\n",
@@ -163,10 +195,10 @@ static const char *const DEFINED[PROGRAM_COUNT] = {
 };
 
 /* what every program begins with, in this order */
-static const char *const SHARED_PARTS[] = { "common",      "snow",  "meadow",      "falling_water",
-                                            "still_water", "yards", "seen", "lamps",
-                                            "letter_ramp", "stuff",
-                                            "cutaway" };
+static const char *const SHARED_PARTS[] = { "common",      "sun_shadow",    "waves",       "snow",
+                                            "meadow",      "falling_water", "still_water", "yards",
+                                            "seen",        "lamps",         "letter_ramp", "stuff",
+                                            "cutaway",     "wet",           "backlight" };
 #define SHARED_CHARS (sizeof SHARED_PARTS / sizeof SHARED_PARTS[0] * SHADER_CHARS)
 
 static GLuint program[PROGRAM_COUNT];
@@ -195,7 +227,8 @@ bool glr_programs_init(const char *defined, size_t frame_bytes) {
 }
 
 static bool is_program_ready(ProgramId id, size_t frame_bytes) {
-    if (!program[id] || (id == PROGRAM_LETTER_LAMPS && !glr_lamps_keep_letters(program[id]))) {
+    if (!program[id] || (id == PROGRAM_LETTER_LAMPS && !glr_lamps_keep_letters(program[id])) ||
+        (id == PROGRAM_FIRE_STEP && !glr_fire_keeps(program[id]))) {
         fprintf(stderr, "look: the shader %s does not work\n", PROGRAMS[id]);
         return false;
     }
@@ -230,6 +263,10 @@ static bool bind_block(GLuint id, size_t frame_bytes) {
     const GLuint bones = glGetUniformBlockIndex(id, "Bones");
     if (bones != GL_INVALID_INDEX) {
         glUniformBlockBinding(id, bones, BONES_BINDING);
+    }
+    const GLuint bones_before = glGetUniformBlockIndex(id, "BonesBefore");
+    if (bones_before != GL_INVALID_INDEX) {
+        glUniformBlockBinding(id, bones_before, BONES_BEFORE_BINDING);
     }
     const GLuint block = glGetUniformBlockIndex(id, "Frame");
     if (block == GL_INVALID_INDEX) { /* a program that reads nothing of it */

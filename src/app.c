@@ -134,6 +134,7 @@ static bool start_world(App *app) {
     scene_set_look_ahead(&app->scene, s->look_ahead_pct);
     scene_set_camera_breath(&app->scene, s->camera_breath);
     sim_set_hero_pace(&app->scene.sim, s->hero_pace);
+    app->scene.sim.flash.pace = s->flash;
     if (a->has_place && !go_to_wanted_place(app)) {
         fprintf(stderr, "main: the scene \"%s\" with seed %u has no such --place\n",
                 app->scene.def->name, (unsigned)s->seed);
@@ -338,7 +339,10 @@ void app_draw(App *app, float alpha) {
                                 (float)s->fb_w / (float)s->fb_h,
                                 app->scene.def->dress };
         app->scene.sim.hero_has_hat = s->hat; /* no step of the simulation reads it */
+        app->look.leaves = app->scene.leaves;
         look_scene_collect(&app->look, &from);
+        app->look.has_lens = s->depth_of_field;
+        app->look.has_motion_blur = s->motion_blur;
         if (app->scene.def->moon_hangs.y != 0) {
             app->look.moon_hangs = app->scene.def->moon_hangs;
             app->look.moon_wide = app->scene.def->moon_wide;
@@ -347,7 +351,6 @@ void app_draw(App *app, float alpha) {
         const LeafSight sight = { &app->look.to_screen, app->look.origin, (1 - alpha) * SIM_DT_S,
                                   lerpf(0.4f, 1, app->look.quality.of[QUALITY_SMALL]) };
         leaves_show(app->scene.leaves, &sight);
-        app->look.leaves = app->scene.leaves;
     }
     app_draw_hud(app);
     menu_draw(&app->ui.menu, &app->ui.settings, &app->hud);

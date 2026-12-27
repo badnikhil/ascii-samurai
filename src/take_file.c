@@ -37,6 +37,7 @@ static bool parse_way(Take *take, const Words *words);
 static bool parse_cue(Take *take, const Words *words);
 static bool parse_key(Take *take, const Words *words);
 static bool parse_eye(Take *take, const Words *words);
+static bool parse_focus(Take *take, const Words *words);
 static bool parse_numbers(const Words *words, int32_t first, Numbers numbers);
 static bool parse_number(const char *word, float *out);
 static bool parse_whole(const Words *words, int32_t most, int32_t *out);
@@ -93,7 +94,8 @@ bool take_parse_line(Take *take, const char *line) {
         words.word[words.count++] = word;
     }
     return words.count == 0 || parse_header(take, &words) || parse_way(take, &words) ||
-           parse_cue(take, &words) || parse_key(take, &words) || parse_eye(take, &words);
+           parse_cue(take, &words) || parse_key(take, &words) || parse_eye(take, &words) ||
+           parse_focus(take, &words);
 }
 
 static bool is(const Words *words, const char *order) {
@@ -132,6 +134,10 @@ static bool parse_header(Take *take, const Words *words) {
     }
     if (is(words, "dry")) {
         take->is_dry = true;
+        return words->count == 1;
+    }
+    if (is(words, "weather")) {
+        take->has_own_weather = true;
         return words->count == 1;
     }
     if (is(words, "snow")) {
@@ -256,6 +262,18 @@ static bool parse_eye(Take *take, const Words *words) {
         return false;
     }
     return take->eye_count++ == 0 || eye->at_s > eye[-1].at_s;
+}
+
+static bool parse_focus(Take *take, const Words *words) {
+    if (!is(words, "focus") || take->focus_count == TAKE_FOCUS_MAX) {
+        return false;
+    }
+    TakeFocus *focus = &take->focus[take->focus_count];
+    if (!parse_numbers(words, 1, (Numbers){ { &focus->at_s, &focus->far_m }, 2 }) ||
+        focus->far_m < ORBIT_NEAR_M) {
+        return false;
+    }
+    return take->focus_count++ == 0 || focus->at_s > focus[-1].at_s;
 }
 
 static bool parse_numbers(const Words *words, int32_t first, Numbers numbers) {

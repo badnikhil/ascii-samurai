@@ -57,6 +57,7 @@
 #include "hero_sit.h"
 #include "hero_swim.h"
 #include "hero_sword.h"
+#include "flash_step.h"
 #include "hero_sword_learn.h"
 #include "whet_pose.h"
 #include "whetstone.h"
@@ -67,6 +68,7 @@
 #include "trees.h"
 /*  9 precipitation */
 #include "rain.h"
+#include "wetness.h"
 /* 10 water */
 #include "knocker_hand.h"
 #include "koi.h"
@@ -78,6 +80,7 @@
 #include "bamboo_snow.h"
 #include "snow.h"
 /* 12 fire */
+#include "fire.h"
 /* 13 objects */
 #include "house.h"
 #include "shock.h"
@@ -169,6 +172,7 @@ typedef struct Sim {
     HeroWalk *walk;         /* owned; NULL: she walks by formulas */
     HeroCloth outfit;       /* her hair and clothes; the same */
     HeroBow bow;            /* the same */
+    FlashStep flash;
     HeroSit sit;            /* zeroed: she is on her feet */
     HeroKneel kneel;        /* zeroed: the same */
     KneelWish kneel_wish;   /* of the keys, in this step */
@@ -190,6 +194,7 @@ typedef struct Sim {
     Trees trees;       /* none until a scene plants them */
     /*  9 precipitation */
     Rain rain; /* the drops round her; a scene adds what keeps them off (rain_add_cover) */
+    Wetness wetness; /* that it leaves on her and on things; for the picture alone */
     /* 10 water */
     Puddles puddles;      /* what of it lies on the ground, by the cells of the ground grid */
     Koi koi;              /* none until a scene has a pond for them (koi_live_in) */
@@ -202,6 +207,7 @@ typedef struct Sim {
     Snow snow; /* what falls and lies, and her prints in it */
     BambooSnow bamboo_snow;
     /* 12 fire */
+    Fires fires; /* in the open; none until a scene lights one (fires_add) */
     /* 13 objects */
     ThrownKatana thrown;
     Dwelling house; /* one she can go into; none until a scene builds it */

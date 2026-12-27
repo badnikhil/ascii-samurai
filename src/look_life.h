@@ -45,8 +45,6 @@ typedef struct {
     LookCatch taken;
     LookKoi koi[KOI_MAX]; /* the deepest first */
     int32_t koi_count;
-    Vec4 rings[KOI_RINGS]; /* place from the origin, age in seconds, strength */
-    int32_t ring_count;
     Vec4 flies[FIREFLIES_MAX]; /* place from the origin; w: glow 0..1. Only those that glow */
     int32_t fly_count;
     Vec2 light_first_m; /* south-west corner of the lit square, from the origin */

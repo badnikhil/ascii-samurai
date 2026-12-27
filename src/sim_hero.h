@@ -11,6 +11,8 @@ Entity sim_hero_apply_input(Sim *sim, const Input *in, const SurfaceQuery *surfa
 void sim_hero_step_bow(Sim *sim, const Input *in);
 void sim_hero_carry_body(Sim *sim);
 void sim_hero_end_step(Sim *sim, const Entity *before);
+/* the water where a body like hers is */
+HeroWater sim_water_round(const Sim *sim, const Entity *hero);
 /* slot 7: her joints, the sword, the clothes and the bandits */
 void sim_hero_body_step(Sim *sim, const FallWater *water);
 #endif

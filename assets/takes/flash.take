@@ -1,0 +1,22 @@
+# The flash step: autumn, the low sun of the afternoon. She walks in from the left, is three metres
+# nearer, turns, takes two steps, is three metres nearer again and stops. The camera stands far off
+# with a long lens, so that she is large in all of it.
+scene leaves
+picture 1080 1920
+seed 7
+time 328 15.2
+wind 1.5 -0.5
+lens 5.6
+lead 1
+length 5.2
+
+pace 1.35
+start 2.15 2.80
+go 1.24 -3.20
+go 0.99 -3.86
+stop -1.99 -7.55 9
+
+eye 0  -13.54 -31.36 4.6  0.12 -4.08 0.72
+
+key 0.95 flash 0.1 0 0
+key 2.2 flash 0.1 0 0

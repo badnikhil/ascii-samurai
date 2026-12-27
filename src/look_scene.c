@@ -46,6 +46,7 @@ static const Vec2 MOON_HANGS = { 0.068f, -0.075f };
 #define BLINK_SALT 0xb11cu
 #define FALL_MORE_SHOWN 0.6f /* what is there already hides a part of what comes in addition */
 #define FULL_LOAD_N 500.0f
+#define BURNS_LOW 0.40f
 
 /* the longest first: she, the trees, the ground, the men; then the wind and the tiles */
 enum { PART_HER, PART_TREES, PART_GROUND, PART_MEN, PARTS_BESIDES = PART_MEN + 2 };
@@ -57,7 +58,7 @@ typedef struct {
 } Living;
 
 static float lamps_round_about(const LookScene *look);
-static void collect_shock(LookScene *look, const Sim *sim);
+static void collect_cracks(LookScene *look, const Sim *sim);
 static void place_her(LookScene *look, const LookFrom *from);
 static void collect_her(LookScene *look, const LookFrom *from);
 static void collect_head(LookScene *look, const Sim *sim, const BodyPose *pose);
@@ -87,6 +88,7 @@ bool look_scene_init(LookScene *look) {
         !look_bamboo_init(&look->bamboo) || !look_trees_init(&look->trees) ||
         !look_deer_init(&look->deer) ||
         !mesh_init(&look->hero, HERO_VERTICES, HERO_INDICES, HERO_LETTERS) ||
+        !mesh_init(&look->flash.body, HERO_VERTICES, HERO_INDICES, HERO_LETTERS) ||
         !hero_shown_init(&look->shown, HERO_VERTICES) ||
         !mesh_init(&look->folk, FOLK_VERTICES, FOLK_INDICES, 1) ||
         !look_skim_init(&look->skim) ||
@@ -121,6 +123,7 @@ void look_scene_shutdown(LookScene *look) {
     look_deer_shutdown(&look->deer);
     look_reeds_free(&look->reeds);
     mesh_shutdown(&look->hero);
+    mesh_shutdown(&look->flash.body);
     mesh_shutdown(&look->folk);
     hero_shown_shutdown(&look->shown);
     look_skim_shutdown(&look->skim);
@@ -171,21 +174,24 @@ void look_scene_collect(LookScene *look, const LookFrom *from) {
     const LookMoment moment = { look->origin, (1 - from->alpha) * SIM_DT_S,
                                 sim->ground.calendar_day };
     look_clippings_collect(&look->clippings, &sim->clippings, &moment);
-    collect_shock(look, sim);
+    collect_cracks(look, sim);
+    look_flash_light(look, sim);
     look->swimmer = (Vec4){ look->has_her ? sim->swim.share : 0,
-                            look->her.z + sim->swim.wet_m - look->origin.z,
+                            look->her.z + hero_swim_wet_up_to_m(&sim->swim) - look->origin.z,
                             look->has_her ? hero_swim_wetness(&sim->swim) : 0, sim->hero_gone };
-    look_rings_collect(&look->rings, sim, look->origin, picture_time_s(from));
+    look_rings_collect(&look->rings, &(RingsFrom){ sim, look->leaves, look->origin, picture_time_s(from) });
     look_skim_collect(look, from);
     look->moon_hangs = MOON_HANGS;
     look->moon_wide = MOON_WIDE;
     look->rain = &sim->rain;
+    look->wetness = sim->wetness;
     look->puddles = &sim->puddles;
     look->snow = &sim->snow;
     look_deer_collect(look, from);
     look->bamboo_snow = &sim->bamboo_snow;
     look->her_mps = sim_hero_motion(sim).vel;
     look->air_c = sim_atmosphere(sim)->temp_c;
+    look->mist = look_mist_in(sim_atmosphere(sim), sim_sky(sim)->sun_dir.z);
     look_life_collect(&look->life, sim, look->origin, from->alpha);
     look->air_m = look_wind_air_at(&sim->wind, look->back_s);
     look->heaven = look_sky_at(sim, look->back_s);
@@ -204,11 +210,8 @@ static float lamps_round_about(const LookScene *look) {
     return sum / (sum + LAMPS_HALF_AS_BRIGHT);
 }
 
-/* the ring of her power on its way over the ground, and the cracks it leaves */
-static void collect_shock(LookScene *look, const Sim *sim) {
-    const float shock_s = fmaxf(sim->shock.age_s - look->back_s, 0);
-    look->shock = (Vec4){ sim->shock.at.x - look->origin.x, sim->shock.at.y - look->origin.y,
-                          SHOCK_MPS * shock_s, shock_left(&sim->shock) };
+/* that a blow of her power leaves in the ground */
+static void collect_cracks(LookScene *look, const Sim *sim) {
     for (int32_t i = 0; i < CRACKS_MAX; i++) { /* they run outward within a tenth of a second */
         const WorldCrack *crack = &sim->fight_world.crack[i];
         const float runs = fminf(crack->age_s / CRACK_RUNS_S, 1);
@@ -228,6 +231,7 @@ static void place_her(LookScene *look, const LookFrom *from) {
     look->has_her = sim->hero_entity != SIM_NO_HERO;
     look->her = look->has_her ? entity_at(&sim->world.ents[sim->hero_entity], from->alpha)
                               : from->orbit->follow;
+    look->her.z -= look->has_her ? look_swim_in_pond_m(sim, look->her) : 0;
     const FallWater water = sim_fall_water(sim);
     look->fall_on_her =
         look->has_her
@@ -245,15 +249,22 @@ static void collect_her(LookScene *look, const LookFrom *from) {
     const HeroFigure her = { &sim->gait, &sim->outfit, &sim->sword,
                              &sim->sit,  &sim->thrown, sim->hero_has_hat };
     look->sleeves.now_s = picture_time_s(from);
-    const BodyPose pose = body_pose_at(&sim->gait.body, from->alpha);
+    BodyPose pose = body_pose_at(&sim->gait.body, from->alpha);
+    const Vec3 over = { 0, 0, look_swim_in_pond_m(sim, look->her) };
+    for (int32_t i = 0; i < JOINT_COUNT; i++) {
+        pose.joint[i] = vec3_sub(pose.joint[i], over);
+    }
     hero_hat_sway(&look->hat_sway, &pose, look->sleeves.now_s);
     look->sleeves.hat_turn = look->hat_sway.turn;
     const bool is_new = look->hero.vertex_count == 0;
-    hero_mesh_add(&look->hero, &her, look->origin, from->alpha, &look->bones, &look->sleeves);
+    hero_mesh_add(&look->hero, &her, vec3_add(look->origin, over), from->alpha, &look->bones, &look->sleeves);
     const FormFrame hips = { vec3_sub(pose.joint[JOINT_PELVIS], look->origin),
                              pose.axes[TURNS_WITH_PELVIS],
                              { 0, 0, 0 } };
     const VertexRange moving = { look->bones.moving_first, look->bones.moving_end };
+    if (look->flash.made != sim->flash.count) { /* she is not led there from where she was */
+        look->shown.count = 0;
+    }
     hero_shown_glide(&look->shown, &look->hero, moving, &hips, picture_time_s(from));
     /* the forms on her bones lie there from the first picture on */
     mesh_motion(&look->hero, is_new ? 0 : moving.first,
@@ -366,7 +377,7 @@ static void collect_villagers(LookScene *look, const LookFrom *from) {
 /* above 1: wide open and lit, while she uses her power */
 static float her_eyes_open(const Sim *sim, float time_s) {
     const float open = sim->sit.sits ? sim->sit.eyes_open : eyes_open_at(time_s);
-    const float lit = sim->duel.runs ? sim->duel.tale.eyes : 0;
+    const float lit = sim->duel.runs ? sim->duel.tale.eyes : flash_crouch(&sim->flash);
     return fmaxf(open, lit) + EYES_LIT * lit;
 }
 
@@ -412,13 +423,23 @@ static void collect_village(LookScene *look, const Village *village) {
     }
 }
 
+/* How much of the house's inside counts: all of it with her in there. A camera that stands in the
+ * empty room sees the fire burn low. */
+static float seen_within(const LookScene *look, const LookFrom *from) {
+    const Dwelling *house = &from->sim->house;
+    const bool eye_is_in = house->is_there && house_is_inside(house, look->camera.eye);
+    return fmaxf(lerpf(house->prev_within, house->within, from->alpha), eye_is_in ? BURNS_LOW : 0);
+}
+
 static void collect_lamps(LookScene *look, const LookFrom *from) {
     const Sim *sim = from->sim;
     const float alpha = from->alpha;
-    const int32_t fixed = sim->village.is_there ? look->set.lamp_count : look->lamps_of_set;
+    const int32_t fixed = look_fires_collect(
+        look, from, sim->village.is_there ? look->set.lamp_count : look->lamps_of_set);
     look_river_lanterns_collect(look, &sim->lanterns, fixed, alpha);
     const LampMoment moment = { .sky = sim_sky(sim),
                                 .wind = &sim->wind,
+                                .shock = &sim->shock,
                                 .orders = &sim->lamp_orders,
                                 .now_s = sim_time_s(sim) - (double)look->back_s,
                                 .calendar_day = clock_calendar_day(sim_clock(sim)),
@@ -429,8 +450,7 @@ static void collect_lamps(LookScene *look, const LookFrom *from) {
                                 .her = look->her,
                                 .door_open_m = lerpf(sim->house.prev_open_m, sim->house.open_m,
                                                      from->alpha),
-                                .within = lerpf(sim->house.prev_within, sim->house.within,
-                                                from->alpha) };
+                                .within = seen_within(look, from) };
     look_lamps_collect(&look->lamps, &look->set, &moment);
     look_river_lanterns_glow(look, &sim->lanterns, fixed, alpha);
     look->lamps.haze = look_lamp_haze(atmosphere_relative_humidity(sim_atmosphere(sim)));

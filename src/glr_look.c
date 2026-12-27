@@ -5,8 +5,10 @@
 #include "glr_bamboo.h"
 #include "glr_blow.h"
 #include "glr_clippings.h"
+#include "glr_corners.h"
 #include "glr_deer.h"
 #include "glr_fall.h"
+#include "glr_fire.h"
 #include "glr_frame.h"
 #include "glr_gl.h"
 #include "glr_glow.h"
@@ -14,8 +16,11 @@
 #include "glr_lamps.h"
 #include "glr_land.h"
 #include "glr_leaves.h"
+#include "glr_lens.h"
 #include "glr_life.h"
 #include "glr_mesh.h"
+#include "glr_mist.h"
+#include "glr_motion.h"
 #include "glr_overlay.h"
 #include "glr_people.h"
 #include "glr_programs.h"
@@ -42,7 +47,7 @@ typedef struct {
     const char *defined;
 } LookWork;
 /* clang-format off */
-static const LookWork FULL = { 4, 1, 1, 1, 512,
+static const LookWork FULL = { 4, 1, 1, 0.75f, 512,
                                "#define IS_LIGHT false\n#define LAMP_TAPS_PER_PIXEL 4\n" };
 static const LookWork LIGHT = { 2, 0.25f, 1.50f, 0.5f, 256,
                                 "#define IS_LIGHT true\n#define LAMP_TAPS_PER_PIXEL 1\n" };
@@ -59,14 +64,13 @@ static struct {
 } L;
 
 static bool targets_init(void);
-static bool shadow_targets_init(void);
 static bool samples_target_init(void);
 static bool picture_target_init(void);
-static bool her_target_init(void);
 static void buffers_init(void);
 static void upload(const LookScene *look);
 static void draw_sky_shade(const LookScene *look);
 static void draw_shadows(const LookScene *look);
+static void draw_tree_shadows(const LookScene *look, LookPass pass, int32_t map);
 static void draw_lamp_shadows(const LookScene *look);
 static void draw_picture(const LookScene *look);
 static void draw_mirrored(const LookScene *look);
@@ -79,7 +83,7 @@ static void draw_her_under(const LookScene *look);
 static GlrPeople people_of(const LookScene *look);
 static void draw_people(const LookScene *look, ProgramId id, LookPass pass);
 static void develop(const LookScene *look, const GlrLayer *text, GlrTarget target);
-static bool is_off(const LookScene *look, uint32_t trick);
+static bool is_off(const LookScene *look, uint64_t trick);
 
 bool glr_look_init(const GlrLookConfig *config) {
     memset(&L, 0, sizeof L);
@@ -104,8 +108,9 @@ bool glr_look_init(const GlrLookConfig *config) {
 void glr_look_draw(const LookScene *look, const GlrLayer *text, GlrTarget target) {
     glr_textures_bind();
     upload(look);
-    glBindVertexArray(L.empty_vao);
     glr_rings_step(look);
+    glr_fire_step(look);
+    glBindVertexArray(L.empty_vao);
     glEnable(GL_DEPTH_TEST);
     glDepthFunc(GL_LEQUAL);
     draw_sky_shade(look);
@@ -143,6 +148,8 @@ void glr_look_shutdown(void) {
         glr_blow_shutdown, glr_bamboo_shutdown, glr_trees_shutdown, glr_reeds_shutdown,
         glr_glow_shutdown, glr_rays_shutdown, glr_sky_shade_shutdown, glr_rings_shutdown,
         glr_sky_shutdown, glr_through_shutdown, glr_fall_shutdown, glr_deer_shutdown,
+        glr_corners_shutdown, glr_lens_shutdown, glr_motion_shutdown, glr_mist_shutdown,
+        glr_fire_shutdown,
     };
     for (size_t i = 0; i < sizeof ENDS / sizeof ENDS[0]; i++) {
         ENDS[i]();
@@ -151,26 +158,13 @@ void glr_look_shutdown(void) {
 }
 
 static bool targets_init(void) {
-    return shadow_targets_init() && samples_target_init() && picture_target_init() &&
-           glr_glow_init(FIRST_UNIT + UNIT_GLOW, L.width, L.height) &&
-           glr_rays_init(L.width, L.height) && glr_rings_init() && glr_sky_shade_init() &&
-           glr_sky_init(FIRST_UNIT + UNIT_GLOW, L.width, L.height) && her_target_init() &&
-           glr_through_init();
-}
-
-static bool shadow_targets_init(void) {
-    glGenFramebuffers(2, L.shadow_fbo);
-    for (int32_t i = 0; i < 2; i++) {
-        glBindFramebuffer(GL_FRAMEBUFFER, L.shadow_fbo[i]);
-        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D,
-                               glr_texture_of(UNIT_SHADOW_NEAR + i), 0);
-        glDrawBuffer(GL_NONE);
-        glReadBuffer(GL_NONE);
-        if (!glr_fbo_is_whole("shadow")) {
-            return false;
-        }
-    }
-    return true;
+    const int32_t w = L.width, h = L.height;
+    return glr_frame_shadow_targets(L.shadow_fbo) && samples_target_init() &&
+           picture_target_init() && glr_glow_init(FIRST_UNIT + UNIT_GLOW, w, h) &&
+           glr_corners_init(w, h) && glr_rays_init(w, h) && glr_mist_init(w, h) &&
+           glr_motion_init(w, h) && glr_lens_init(w, h) && glr_rings_init() &&
+           glr_sky_shade_init() && glr_sky_init(FIRST_UNIT + UNIT_GLOW, w, h) &&
+           glr_people_target_init(&L.her_fbo, &L.her_depth, w, h) && glr_through_init();
 }
 
 static bool samples_target_init(void) {
@@ -194,22 +188,6 @@ static bool picture_target_init(void) {
     glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D,
                            glr_texture_of(UNIT_PICTURE), 0);
     return glr_fbo_is_whole("picture");
-}
-
-static bool her_target_init(void) {
-    glGenFramebuffers(1, &L.her_fbo);
-    glGenRenderbuffers(1, &L.her_depth);
-    glBindFramebuffer(GL_FRAMEBUFFER, L.her_fbo);
-    glBindRenderbuffer(GL_RENDERBUFFER, L.her_depth);
-    glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH_COMPONENT32F, L.width, L.height);
-    glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, L.her_depth);
-    static const GLenum TARGETS[2] = { GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1 };
-    for (int32_t i = 0; i < 2; i++) {
-        glFramebufferTexture2D(GL_FRAMEBUFFER, TARGETS[i], GL_TEXTURE_2D,
-                               glr_texture_of(UNIT_HER_LIGHT + i), 0);
-    }
-    glDrawBuffers(2, TARGETS);
-    return glr_fbo_is_whole("her");
 }
 
 static void buffers_init(void) {
@@ -236,6 +214,7 @@ static void buffers_init(void) {
     glr_reeds_init();
     glr_fall_init();
     glr_deer_init();
+    glr_fire_init();
     glBindVertexArray(L.empty_vao);
 }
 
@@ -274,13 +253,13 @@ static void draw_sky_shade(const LookScene *look) {
     draw_other_bodies(look, PASS_SHADOW_NEAR);
     draw_village(look, PASS_SHADOW_NEAR);
     glr_bamboo_draw(look, PASS_SHADOW_NEAR, L.work->blades);
+    draw_tree_shadows(look, PASS_SHADOW_NEAR, 1);
     glBindVertexArray(L.empty_vao);
     glr_sky_shade_make();
     glr_frame_lend_shadow(NULL);
 }
 
 static void draw_shadows(const LookScene *look) {
-    glViewport(0, 0, SHADOW_TEXELS, SHADOW_TEXELS);
     glEnable(GL_POLYGON_OFFSET_FILL);
     glPolygonOffset(1.5f, 2);
     for (int32_t i = 0; i < 2; i++) {
@@ -288,16 +267,15 @@ static void draw_shadows(const LookScene *look) {
         if (pass == PASS_SHADOW_FAR && !glr_frame_draws_far_shadow()) {
             continue;
         }
+        const int32_t texels = i == 0 ? SHADOW_NEAR_TEXELS : SHADOW_FAR_TEXELS;
+        glViewport(0, 0, texels, texels);
         glBindFramebuffer(GL_FRAMEBUFFER, L.shadow_fbo[i]);
         glClear(GL_DEPTH_BUFFER_BIT);
         glr_land_draw(look, pass);
         draw_bodies(look, pass);
         draw_village(look, pass);
         glr_bamboo_draw(look, pass, L.work->blades);
-        if (!is_off(look, LOOK_TREES)) {
-            glr_program_use(PROGRAM_TREE_SHADOW, pass);
-            glr_trees_draw_shadows(glr_program(PROGRAM_TREE_SHADOW), &look->trees, i);
-        }
+        draw_tree_shadows(look, pass, i);
         if (pass == PASS_SHADOW_NEAR) { /* the other one is too coarse for them */
             glr_leaves_draw_shadows(look, pass);
         }
@@ -305,24 +283,33 @@ static void draw_shadows(const LookScene *look) {
     glDisable(GL_POLYGON_OFFSET_FILL);
 }
 
+/* map: whose trees, 0 those near her, 1 those of the far map */
+static void draw_tree_shadows(const LookScene *look, LookPass pass, int32_t map) {
+    if (!is_off(look, LOOK_TREES)) {
+        glr_program_use(PROGRAM_TREE_SHADOW, pass);
+        glr_trees_draw_shadows(glr_program(PROGRAM_TREE_SHADOW), &look->trees, map);
+    }
+}
+
 static void draw_lamp_shadows(const LookScene *look) {
-    const LampMesh set = { L.set.mesh_vao,
-                           L.set.indices,
-                           &look->set.mesh,
-                           vec3_sub(look->set.at, look->origin),
-                           0,
-                           look->set.mesh.index_count };
+    LampCasters casters;
+    casters.set = (LampMesh){ L.set.mesh_vao,  L.set.indices,
+                              &look->set.mesh, vec3_sub(look->set.at, look->origin),
+                              0,               look->set.mesh.index_count };
     int32_t near_count, far_count; /* the coarse ones are fine enough for a shadow */
     forms_indices(false, &near_count);
     forms_indices(true, &far_count);
-    const LampMesh her = { L.hero.mesh_vao, L.hero.indices, &look->hero,
+    casters.her = (LampMesh){ L.hero.mesh_vao, L.hero.indices, &look->hero,
                            { 0, 0, 0 },     near_count,     far_count };
-    glr_lamps_draw(look, glr_program(PROGRAM_LAMP_SHADOW), &set, &her);
+    casters.stands = (LampMesh){ L.things.mesh_vao,        L.things.indices,
+                                 &look->things,            { 0, 0, 0 },
+                                 look->fires.stand_first, look->fires.stand_count };
+    glr_lamps_draw(look, &casters);
     glBindVertexArray(L.empty_vao);
     glr_lamps_draw_ground(look, glr_program(PROGRAM_LAMP_GROUND));
     const GLuint letters = glr_program(PROGRAM_LETTER_LAMPS);
     glr_lamps_light_letters(look, letters, L.set.letter_vao, L.set.letter_lamps,
-                            look->set.mesh.letter_count, set.from);
+                            look->set.mesh.letter_count, casters.set.from);
     glr_lamps_light_letters(look, letters, L.things.letter_vao, L.things.letter_lamps,
                             look->things.letter_count, (Vec3){ 0, 0, 0 });
     glr_lamps_light_letters(look, letters, L.shore.letter_vao, L.shore.letter_lamps,
@@ -362,8 +349,9 @@ static void draw_picture(const LookScene *look) {
         glr_deer_draw(look, PASS_OUTLINE);
         glDisable(GL_CULL_FACE);
     }
+    glr_snow_draw_holes(glr_program(PROGRAM_FOOTPRINTS), look);
     glr_land_draw(look, PASS_PICTURE);
-    glr_snow_draw_prints(glr_program(PROGRAM_FOOTPRINTS), look);
+    glr_snow_draw_lips(glr_program(PROGRAM_FOOTPRINTS), look);
     glr_leaves_draw(look); /* PERF: after the land, whose depth ends most that are hidden */
     glBindVertexArray(L.empty_vao);
     if (look->terrain->sea_level_m > -1000) {
@@ -422,6 +410,7 @@ static void draw_blended(const LookScene *look) {
     glr_snow_draw_fall(glr_program(PROGRAM_SNOWFALL), look, L.work->rain);
     glr_life_draw_seeds(look);
     glr_life_draw_fireflies(glr_program(PROGRAM_FIREFLIES), &look->life);
+    glr_fire_draw(look);
     glr_blow_draw(glr_program(PROGRAM_BLOW), look);
     glDepthMask(GL_TRUE);
     glDisable(GL_BLEND);
@@ -475,26 +464,36 @@ static void draw_people(const LookScene *look, ProgramId id, LookPass pass) {
 }
 
 static void develop(const LookScene *look, const GlrLayer *text, GlrTarget target) {
-    const bool has_rays = glr_rays_has_mirror(look) && !is_off(look, LOOK_RAYS);
     glBindFramebuffer(GL_READ_FRAMEBUFFER, L.samples_fbo);
     glBindFramebuffer(GL_DRAW_FRAMEBUFFER, L.picture_fbo);
     glBlitFramebuffer(0, 0, L.width, L.height, 0, 0, L.width, L.height, GL_COLOR_BUFFER_BIT,
                       GL_NEAREST);
+    glr_corners_draw(look, L.picture_fbo, L.samples_colour);
     const GlrPeople people = people_of(look);
     glr_through_draw(look, &people);
     glBindVertexArray(L.empty_vao);
-    if (has_rays) {
+    if (glr_rays_has_mirror(look) && !is_off(look, LOOK_RAYS)) {
         glr_rays_draw(look->quality.of[QUALITY_TRACED], L.samples_colour);
     }
+    glr_mist_draw(look, L.picture_fbo);
     glr_program_use(PROGRAM_GLOW, PASS_PICTURE);
     glr_glow_draw(glr_program(PROGRAM_GLOW));
-    glBindFramebuffer(GL_FRAMEBUFFER, target.framebuffer);
-    glViewport((GLint)target.x, (GLint)target.y, (GLsizei)target.w, (GLsizei)target.h);
+    const bool has_lens = glr_lens_is_used(look), has_motion = glr_motion_begin(look);
+    const GlrTarget before_lens = has_lens ? glr_lens_input() : target;
+    const GlrTarget to = has_motion ? glr_motion_input() : before_lens;
+    glBindFramebuffer(GL_FRAMEBUFFER, to.framebuffer);
+    glViewport((GLint)to.x, (GLint)to.y, (GLsizei)to.w, (GLsizei)to.h);
     glr_program_use(PROGRAM_DEVELOP, PASS_PICTURE);
     glDrawArrays(GL_TRIANGLES, 0, 3);
+    if (has_motion) {
+        glr_motion_draw(look, &people, before_lens);
+    }
+    if (has_lens) {
+        glr_lens_draw(look, target);
+    }
     glr_overlay_draw(text, target, L.width, L.height);
 }
 
-static bool is_off(const LookScene *look, uint32_t trick) {
+static bool is_off(const LookScene *look, uint64_t trick) {
     return (look->tricks_off & trick) != 0;
 }

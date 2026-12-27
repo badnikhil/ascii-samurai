@@ -12,7 +12,6 @@
 #define PALM_M (0.5f * HAND_M)
 #define PALM_THICK_M 0.018f
 #define TOUCHES_M 0.03f
-#define ARM_M (0.995f * (UPPER_ARM_M + FOREARM_M))
 
 static Vec3 place_for_palm(const WaterKnocker *knocker) {
     return knocker_place(knocker, knocker->turn_rad, KNOCKER_HAND_AT_M,
@@ -55,21 +54,18 @@ void knocker_hand_reach(KnockerHand *hand, const WaterKnocker *knocker, Skeleton
     Vec3 *joint = body->joint;
     const float share = smoothf(0, 1, hand->reach);
     const Vec3 shoulder = joint[joint_of(JOINT_SHOULDER, hand->side)];
-    const Vec3 palm = place_for_palm(knocker), was = joint[joint_of(JOINT_WRIST, hand->side)];
-    const Vec3 was_way = vec3_sub(joint[joint_of(JOINT_HAND, hand->side)], was);
+    const Vec3 palm = place_for_palm(knocker);
     /* the fingers lie level across the tube, away from her */
-    const Vec3 to = { palm.x - shoulder.x, palm.y - shoulder.y, 0 };
-    const Vec3 fingers = vec3_norm(vec3_lerp(vec3_norm(was_way), vec3_norm(to), share));
-    const Vec3 way =
-        vec3_sub(vec3_lerp(was, vec3_sub(palm, vec3_scale(fingers, PALM_M)), share), shoulder);
-    const float far_m = vec3_len(way);
-    const Vec3 wrist = vec3_add(shoulder, vec3_scale(way, fminf(1, ARM_M / far_m)));
+    const Vec3 fingers = vec3_norm((Vec3){ palm.x - shoulder.x, palm.y - shoulder.y, 0 });
     const Vec3 elbow_to =
         body_axes_vector(&body->chest, (Vec3){ -0.5f, 0.7f * side_sign(hand->side), -0.4f });
-    joint[joint_of(JOINT_ELBOW, hand->side)] =
-        limb_middle_joint(shoulder, wrist, (LimbLengths){ UPPER_ARM_M, FOREARM_M }, elbow_to);
-    joint[joint_of(JOINT_WRIST, hand->side)] = wrist;
-    joint[joint_of(JOINT_HAND, hand->side)] = vec3_add(wrist, vec3_scale(fingers, HAND_M));
+    const ArmGoal goal = { .wrist = vec3_sub(palm, vec3_scale(fingers, PALM_M)),
+                           .fingers = fingers,
+                           .pole = elbow_to,
+                           .share = share,
+                           .palm = { 0, 0, -1 } };
+    skeleton_reach(body, hand->side, &goal);
+    const Vec3 wrist = joint[joint_of(JOINT_WRIST, hand->side)];
     const Vec3 really = vec3_add(wrist, vec3_scale(fingers, PALM_M));
     hand->is_on = vec3_len(vec3_sub(really, palm)) < TOUCHES_M;
 }

@@ -32,6 +32,7 @@ vec3 lit_air() {
         if (lamp_now[i].w * halo <= 0.0 || (i < LAMPS_WITH_SHADOW && lamp_door[i].z > 0.0)) continue;
         vec3 to = lamp_now[i].xyz - eye.xyz;
         float along = dot(to, way), far2 = dot(to, to) - along * along;
+        if (is_fire(i)) halo *= 0.5; // or its glow would veil the meadow
         float reach = min(AIR_REACH_M, AIR_WIDEST * along); // close to the eye it would fill the whole picture
         if (reach <= 0.0 || far2 > reach * reach) continue;
         float far_m = sqrt(far2 + AIR_ROUND_M * AIR_ROUND_M), edge = 1.0 - far2 / (reach * reach);

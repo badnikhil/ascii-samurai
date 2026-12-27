@@ -223,6 +223,7 @@ void main() {
     if (vStuff == PAPER) { outColour = vec4(paper(dx_m, dy_m, stage) * world_left(true), 1.0); return; }
     if (vStuff == STEP) {
         outColour = flat_stone(dx_m, dy_m, stage) * vec4(vec3(world_left()), 1.0);
+        outColour.rgb = water_on_thing(false, outColour.rgb, vPos, normal, unit(hash_at(ivec2(floor(vAt / 0.08)), vSeed)));
         return;
     }
     uint flake = hash_at(ivec2(cell), vSeed ^ 77u);
@@ -249,6 +250,7 @@ void main() {
     float ink = glyph_ink(letter.glyph, in_cell, dx_m / step_m, dy_m / step_m, 0.35);
     vec3 seen = letter.colour * letter.bright * stage * mix(1.0, 0.62, lit_rgb.w) * slid;
     if (vStuff == THATCH || vStuff == TILE || vStuff == BUNDLE) seen *= mix(0.50, 0.80, lit_rgb.w); // wide surfaces: they outshine neither her nor the windows
+    seen = water_on_thing(vStuff != TILE && vStuff != BLOCK && vStuff != PLASTER, seen, middle, normal, unit(hash_u(flake)));
     if (vStuff == LEAF || vStuff == WHITE) {
         outColour = vec4(seen * world_left(), ink < 0.05 ? 0.0 : ink);
         return;

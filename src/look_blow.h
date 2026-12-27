@@ -8,7 +8,7 @@
 
 #include "blow.h"
 
-#define BLOW_LETTERS 2400
+#define BLOW_LETTERS 12000
 #define BLOW_NEAR 4096
 
 struct LookScene;
@@ -32,7 +32,9 @@ typedef struct {        /* as blow.glsl reads it */
 #define BLOW_SPLINTER 3.0f /* the same */
 #define BLOW_DUST 4.0f     /* the same */
 #define BLOW_DROP 5.0f     /* the same: water */
+#define BLOW_IMAGE 6.0f    /* the same: she in light, where she was a moment ago; up to 1 more: at her outline */
 #define BLOW_HALO -1.0f    /* no sign: a soft light */
+#define BLOW_BODY -2.0f    /* no sign: the whole cell, dark light behind the letters of an image */
 
 typedef struct {
     BlowLetter letters[BLOW_LETTERS];

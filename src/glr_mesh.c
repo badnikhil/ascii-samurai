@@ -6,10 +6,11 @@
 
 #include "hero_mesh.h"
 
-static GLuint bones_buffer;
+static GLuint bones_buffer, bones_before;
 
 static void send_all_of_her(MeshBuffers *buffers, const LookScene *look);
 static bool is_sent(MeshBuffers *buffers, const SolidMesh *mesh);
+static void copy_buffer(GLuint from, GLuint to, GLintptr first, GLsizeiptr size);
 
 void glr_mesh_init(MeshBuffers *buffers) {
     glGenBuffers(1, &buffers->vertices);
@@ -57,11 +58,15 @@ void glr_mesh_split(MeshBuffers *buffers) {
     const GLsizei stride = sizeof(MeshMotion);
     glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, stride, (void *)offsetof(MeshMotion, pos));
     glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, stride, (void *)offsetof(MeshMotion, normal));
+    glGenBuffers(1, &buffers->motion_before);
+    glBindBuffer(GL_ARRAY_BUFFER, buffers->motion_before);
+    glVertexAttribPointer(7, 3, GL_FLOAT, GL_FALSE, stride, (void *)offsetof(MeshMotion, pos));
+    glEnableVertexAttribArray(7);
 }
 
 void glr_mesh_shutdown(MeshBuffers *buffers) {
     const GLuint held[] = { buffers->vertices, buffers->indices, buffers->letters,
-                            buffers->letter_lamps, buffers->motion };
+                            buffers->letter_lamps, buffers->motion, buffers->motion_before };
     glDeleteBuffers(sizeof held / sizeof held[0], held);
     glDeleteVertexArrays(1, &buffers->mesh_vao);
     glDeleteVertexArrays(1, &buffers->letter_vao);
@@ -70,14 +75,18 @@ void glr_mesh_shutdown(MeshBuffers *buffers) {
 }
 
 void glr_bones_init(void) {
-    glGenBuffers(1, &bones_buffer);
-    glBindBuffer(GL_UNIFORM_BUFFER, bones_buffer);
-    glBufferData(GL_UNIFORM_BUFFER, sizeof(((FormBones *)0)->of), NULL, GL_STREAM_DRAW);
+    GLuint *const BUFFERS[2] = { &bones_buffer, &bones_before };
+    for (int32_t i = 0; i < 2; i++) {
+        glGenBuffers(1, BUFFERS[i]);
+        glBindBuffer(GL_UNIFORM_BUFFER, *BUFFERS[i]);
+        glBufferData(GL_UNIFORM_BUFFER, sizeof(((FormBones *)0)->of), NULL, GL_STREAM_DRAW);
+    }
 }
 
 void glr_bones_shutdown(void) {
     glDeleteBuffers(1, &bones_buffer);
-    bones_buffer = 0;
+    glDeleteBuffers(1, &bones_before);
+    bones_buffer = bones_before = 0;
 }
 
 void glr_mesh_upload(MeshBuffers *buffers, const SolidMesh *mesh) {
@@ -101,7 +110,11 @@ void glr_mesh_upload_folk(MeshBuffers *buffers, const LookScene *look) {
         return;
     }
     glBindVertexArray(buffers->mesh_vao);
-    if (buffers->made != look->folk_places.made) {
+    const GLsizeiptr size = mesh->vertex_count * (GLsizeiptr)sizeof(MeshMotion);
+    const bool are_the_same = buffers->made == look->folk_places.made;
+    if (are_the_same) {
+        copy_buffer(buffers->motion, buffers->motion_before, 0, size);
+    } else {
         buffers->made = look->folk_places.made;
         glBindBuffer(GL_ARRAY_BUFFER, buffers->vertices);
         glBufferData(GL_ARRAY_BUFFER, mesh->vertex_count * (GLsizeiptr)sizeof(MeshVertex),
@@ -110,8 +123,17 @@ void glr_mesh_upload_folk(MeshBuffers *buffers, const LookScene *look) {
                      mesh->indices, GL_STATIC_DRAW);
     }
     glBindBuffer(GL_ARRAY_BUFFER, buffers->motion);
-    glBufferData(GL_ARRAY_BUFFER, mesh->vertex_count * (GLsizeiptr)sizeof(MeshMotion),
-                 look->folk_motion, GL_STREAM_DRAW);
+    glBufferData(GL_ARRAY_BUFFER, size, look->folk_motion, GL_STREAM_DRAW);
+    if (!are_the_same) { /* others than before: they have not moved yet */
+        glBindBuffer(GL_ARRAY_BUFFER, buffers->motion_before);
+        glBufferData(GL_ARRAY_BUFFER, size, look->folk_motion, GL_STREAM_DRAW);
+    }
+}
+
+static void copy_buffer(GLuint from, GLuint to, GLintptr first, GLsizeiptr size) {
+    glBindBuffer(GL_COPY_READ_BUFFER, from);
+    glBindBuffer(GL_COPY_WRITE_BUFFER, to);
+    glCopyBufferSubData(GL_COPY_READ_BUFFER, GL_COPY_WRITE_BUFFER, first, first, size);
 }
 
 /* PERF: her forms go to the card once, and both sets of their triangles with them. A picture brings
@@ -123,10 +145,14 @@ void glr_mesh_upload_her(MeshBuffers *buffers, const LookScene *look) {
         return;
     }
     const FormBones *bones = &look->bones;
+    copy_buffer(bones_buffer, bones_before, 0, sizeof bones->of);
+    glBindBufferBase(GL_UNIFORM_BUFFER, BONES_BEFORE_BINDING, bones_before);
     glBindBuffer(GL_UNIFORM_BUFFER, bones_buffer);
     glBufferData(GL_UNIFORM_BUFFER, sizeof bones->of, bones->of, GL_STREAM_DRAW);
     const GLsizeiptr one = sizeof(MeshMotion);
     if (buffers->sent_count == mesh->vertex_count) {
+        copy_buffer(buffers->motion, buffers->motion_before, bones->moving_first * one,
+                    (bones->moving_end - bones->moving_first) * one);
         glBindBuffer(GL_ARRAY_BUFFER, buffers->motion);
         glBufferSubData(GL_ARRAY_BUFFER, bones->moving_first * one,
                         (bones->moving_end - bones->moving_first) * one,
@@ -144,6 +170,9 @@ static void send_all_of_her(MeshBuffers *buffers, const LookScene *look) {
     glBufferData(GL_ARRAY_BUFFER, count * (GLsizeiptr)sizeof(MeshVertex), look->hero.vertices,
                  GL_STATIC_DRAW);
     glBindBuffer(GL_ARRAY_BUFFER, buffers->motion);
+    glBufferData(GL_ARRAY_BUFFER, count * (GLsizeiptr)sizeof(MeshMotion), look->hero_motion,
+                 GL_DYNAMIC_DRAW);
+    glBindBuffer(GL_ARRAY_BUFFER, buffers->motion_before);
     glBufferData(GL_ARRAY_BUFFER, count * (GLsizeiptr)sizeof(MeshMotion), look->hero_motion,
                  GL_DYNAMIC_DRAW);
     int32_t near_count, far_count;

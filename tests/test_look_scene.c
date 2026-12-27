@@ -149,14 +149,14 @@ TEST_F(Meadow, grass_that_has_risen_again_is_told_no_way_to_lie) {
 }
 
 TEST(tricks_are_switched_off_by_name) {
-    uint32_t off = 0;
+    uint64_t off = 0;
     CHECK(look_tricks_parse("glow", &off) && off == LOOK_GLOW);
     CHECK(look_tricks_parse("letters,rim", &off) && off == (LOOK_LETTERS | LOOK_RIM));
     CHECK(look_tricks_parse("", &off) && off == 0);
     CHECK(!look_tricks_parse("letter", &off));
     CHECK(!look_tricks_parse("glow,sparkle", &off));
     for (int32_t i = 0; i < LOOK_TRICK_COUNT; i++) {
-        CHECK(look_tricks_parse(look_trick_name(i), &off) && off == 1u << i);
+        CHECK(look_tricks_parse(look_trick_name(i), &off) && off == UINT64_C(1) << i);
     }
 }
 

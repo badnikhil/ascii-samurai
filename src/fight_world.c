@@ -19,6 +19,10 @@
 #define TEARS_J 600.0f
 #define WAVE_KEEPS_PER_S 1.8f /* of what others lose: 1 / SHOCK_FADES_S */
 #define DUST_RINGS 3
+#define GUST_HARD 3.5f /* against a blade that is stopped; by eye: the grass parts */
+#define GUST_DUSTS 5   /* along the way */
+#define TIPS 90 /* of grass that it tears off along the way */
+#define TIPS_FROM_CM 12
 
 static Vec3 ground_under(const Terrain *terrain, Vec3 at) {
     return (Vec3){ at.x, at.y, terrain_height(terrain, at.x, at.y) };
@@ -110,6 +114,34 @@ static void tear_grass(const WorldParts *parts, Vec3 from, Vec3 to, float dt_s) 
     grass_step_cuts(parts->grass, &cut, parts->terrain, parts->clippings);
 }
 
+/* The air pulls tips off tall grass and takes them along. */
+static void tear_tips(const WorldParts *parts, Vec3 from, Vec3 to, uint32_t seed) {
+    const Grass *grass = parts->grass;
+    const Vec3 way = vec3_norm(vec3_sub(to, from));
+    for (int32_t i = 0; i < TIPS && grass->is_sown; i++) {
+        const float off_m = 1.2f * (hash_unit(i, 1, seed) - 0.5f);
+        Vec3 at = vec3_lerp(from, to, hash_unit(i, 0, seed));
+        at = ground_under(parts->terrain, (Vec3){ at.x - off_m * way.y, at.y + off_m * way.x, 0 });
+        const GroundTaps taps = ground_taps(grass->grid, (Vec2){ at.x, at.y });
+        const float cm = ground_sample_u8(grass->length_cm, taps);
+        if (cm < TIPS_FROM_CM || ground_sample_u8(grass->cover, taps) < 1) {
+            continue;
+        }
+        at.z += cm * GRASS_M_PER_CM;
+        const float long_m = 0.05f + 0.08f * hash_unit(i, 5, seed);
+        const float aside_mps = 2.5f * off_m, mps = 1 + 3 * hash_unit(i, 2, seed);
+        const Vec3 goes = { mps * way.x - aside_mps * way.y, mps * way.y + aside_mps * way.x,
+                            1 + 3 * hash_unit(i, 3, seed) };
+        const Vec3 spin = { 0, 0, 25 * (hash_unit(i, 4, seed) - 0.5f) };
+        clippings_add(parts->clippings, &(Clipping){ .at = at,
+                                                     .vel_mps = goes,
+                                                     .way = way,
+                                                     .spin_rad_s = spin,
+                                                     .length_m = long_m,
+                                                     .cut_day = (float)grass->grid->calendar_day });
+    }
+}
+
 /* where the ring has got to, so far out it raises dust */
 static void ring_goes_on(FightWorld *world, const WorldParts *parts, float dt_s) {
     static const float FAR_M[DUST_RINGS] = { 0.7f, 1.6f, 2.8f };
@@ -118,8 +150,10 @@ static void ring_goes_on(FightWorld *world, const WorldParts *parts, float dt_s)
     for (int32_t i = 0; i < DUST_RINGS; i++) {
         for (int32_t k = 0; was_m <= FAR_M[i] && FAR_M[i] < is_m && k < 3 + 2 * i; k++) {
             const float turn = TAU_F * ((float)k + 0.4f * (float)i) / (float)(3 + 2 * i);
-            const Vec3 at = { ring->at.x + FAR_M[i] * cosf(turn),
-                              ring->at.y + FAR_M[i] * sinf(turn), ring->at.z };
+            const float on = 0.5f - 0.5f * cosf(turn); /* the way it runs from */
+            const Vec3 at = { ring->at.x + ring->runs.x * on + FAR_M[i] * cosf(turn),
+                              ring->at.y + ring->runs.y * on + FAR_M[i] * sinf(turn),
+                              ring->at.z };
             raise_dust(world, parts->terrain, at, 0.55f * shock_left(ring));
         }
     }
@@ -153,6 +187,16 @@ void fight_world_step(FightWorld *world, const WorldParts *parts, const TaleSign
     case SIGN_WAVE:
         begin_ring(world, parts->terrain, sign->at, sign->hard);
         world->carries = true;
+        break;
+    case SIGN_GUST:
+        begin_ring(world, parts->terrain, sign->at, GUST_HARD * sign->hard);
+        world->ring.runs = (Vec2){ sign->to.x - sign->at.x, sign->to.y - sign->at.y };
+        world->ring.along = vec2_norm(world->ring.runs);
+        for (int32_t i = 0; i < GUST_DUSTS; i++) {
+            const float share = (float)i / (GUST_DUSTS - 1);
+            raise_dust(world, parts->terrain, vec3_lerp(sign->at, sign->to, share), sign->hard);
+        }
+        tear_tips(parts, sign->at, sign->to, (uint32_t)world->dusts);
         break;
     case SIGN_STREAK:
         if (vec3_len(vec3_sub(sign->to, sign->at)) > 0.01f) {

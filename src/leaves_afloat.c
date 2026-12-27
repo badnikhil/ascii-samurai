@@ -13,6 +13,7 @@
 #define RAFT_FROM 0.50f       /* until the noise is so high, some farther in than others: */
 #define RAFT_DEEP 0.22f       /* so a raft is full and its edge is loose */
 #define CHANGES_PER_S 0.015f  /* the pattern itself */
+#define RING_RUNS_MPS 0.9f    /* as the waves of rings.glsl */
 #define RING_PUSHES_MPS 0.35f /* a ring that runs out from a mouth */
 #define RING_BROAD_M 0.16f
 #define FISH_NEAR_M 0.10f /* under the surface: closer than this it shoves them aside */
@@ -43,7 +44,7 @@ Vec2 leaf_pond_drift_mps(const Sim *sim, Vec2 at, uint32_t own) {
     for (int32_t i = 0; i < KOI_RINGS; i++) {
         const KoiRing *ring = &koi->rings[i];
         const Vec2 off = vec2_sub(at, ring->at_m);
-        const float out_m = vec2_len(off), runs_m = KOI_RING_MPS * ring->age_s;
+        const float out_m = vec2_len(off), runs_m = RING_RUNS_MPS * ring->age_s;
         if (ring->strength > 0 && ring->age_s < KOI_RING_LASTS_S && out_m > 1e-3f &&
             out_m < runs_m + RING_BROAD_M) {
             const float left = ring->strength * (1 - ring->age_s / KOI_RING_LASTS_S);

@@ -166,6 +166,9 @@ uint32_t hero_gait_hash(const HeroGait *gait) {
     }
     hash = fnv1a_bytes(hash, state, sizeof state);
     hash = fnv1a_bytes(hash, &flags, sizeof flags);
+    if (gait->snow_m > 0) { /* the hashes of walks on bare ground stay as they were */
+        hash = fnv1a_bytes(hash, &gait->snow_m, sizeof gait->snow_m);
+    }
     if (!gait->gaze.is_led) { /* so that the hashes from before a take could lead her stand */
         return hash;
     }

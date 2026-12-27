@@ -80,12 +80,11 @@ vec3 still_water(vec2 top, float z, float deep, vec3 bed, float px_m) {
     float bank = bank_before(top + 0.05 * swell_slope(place, screen.w), z, sky_, rough_at(vec2(3.2 * dot(place, across), 0.35 * dot(place, ahead)), 5.0));
     vec3 heaven = sky_in_water(sky_, vec3(0.30, 1.16, 1.12), vec3(0.35, mix(0.012, 0.030, direct.w), 1.0)) * (1.0 - 0.88 * bank);
     float middle = smoothstep(0.05, 0.9, deep), bottom = smoothstep(0.34, 0.03, deep);
-    vec3 dark = vec3(0.0010, 0.0105, 0.0125) * mix(0.6, 1.5, direct.w) * mix(1.5, 0.75, middle);
+    vec3 dark = vec3(0.0010, 0.0105, 0.0125) * mix(0.6, 1.5, direct.w) * mix(1.5, 0.75, middle) * nets(top, deep);
     vec3 body = mix(dark + heaven * mirror_of(sky_), bed * 0.22, bottom * 0.7);
     float glyph = one_of((seed & 4u) == 0u ? FOUR(94, 13, 94, 29) : FOUR(94, 14, 13, 94), seed); // ~ - ~ = ~ . - ~
     float light = 0.20 + mix(0.55, 1.5 * wave * wave, direct.w) * (0.6 + 0.8 * unit(hash_u(seed ^ 3u)));
     float crest = smoothstep(0.76, 0.92, wave + 0.10 * unit(more));
-    if (on_rings.z <= 0.0) crest = max(crest, ring_round_her(centre, z));
     vec3 sign_ = (dark * 1.6 + heaven) * light + heaven * mix(vec3(2.6), 3.0 * lit_rgb.rgb / max(luminance(lit_rgb.rgb), 1e-3), 0.85 * lit_rgb.w) * crest; // a low sun gilds the crests
     bottom *= 1.0 - 0.5 * crest;
     if (unit(hash_u(more)) < bottom * 0.8) { glyph = one_of(FOUR(79, 14, 79, 26), more); sign_ = mix(sign_, bed * 1.3, bottom); } // o . o :

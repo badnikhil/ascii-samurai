@@ -10,6 +10,8 @@
 
 #define FRAME_BINDING 0 /* of the uniform blocks */
 #define BONES_BINDING 2
+#define BONES_BEFORE_BINDING 4 /* 3 belongs to glr_deer.c */
+#define TILE_PX 32 /* a square of the picture: lens.glsl, motion.glsl */
 #define FIRST_UNIT 24 /* the flat views keep theirs, below */
 
 typedef enum {
@@ -88,11 +90,26 @@ typedef enum {
     PROGRAM_REEDS,
     PROGRAM_BAMBOO_CUT, /* stumps and what fell from them */
     PROGRAM_RINGS,
+    PROGRAM_RINGS_DROP,
     PROGRAM_SKY_SHADE,
+    PROGRAM_CORNERS_COPY, /* these three: glr_corners.c */
+    PROGRAM_CORNERS_FIND,
+    PROGRAM_CORNERS,
     PROGRAM_RAYS_TRACE, /* these two: glr_rays.c */
     PROGRAM_RAYS,
+    PROGRAM_MIST_MARCH, /* these three: glr_mist.c */
+    PROGRAM_MIST_SMOOTH,
+    PROGRAM_MIST,
     PROGRAM_GLOW,
     PROGRAM_DEVELOP,
+    PROGRAM_HER_SPEED, /* these four: glr_motion.c */
+    PROGRAM_MOTION_SPEED,
+    PROGRAM_MOTION_FASTEST,
+    PROGRAM_MOTION,
+    PROGRAM_LENS_MEASURE, /* these four: glr_lens.c */
+    PROGRAM_LENS_NEAREST,
+    PROGRAM_LENS_SPREAD,
+    PROGRAM_LENS,
     PROGRAM_OVERLAY,
     PROGRAM_CLIPPINGS,
     PROGRAM_LEAVES,
@@ -100,6 +117,7 @@ typedef enum {
     PROGRAM_VILLAGE,
     PROGRAM_SMOKE,
     PROGRAM_LAMP_SHADOW,
+    PROGRAM_LAMP_SHADOW_VILLAGE,
     PROGRAM_LAMP_GROUND,
     PROGRAM_LETTER_LAMPS,
     PROGRAM_FALL_ROCK,
@@ -113,6 +131,8 @@ typedef enum {
     PROGRAM_DEER,
     PROGRAM_DEER_SHADOW,
     PROGRAM_SKIM,
+    PROGRAM_FIRE_STEP, /* these two: glr_fire.c */
+    PROGRAM_FIRE,
     PROGRAM_COUNT
 } ProgramId;
 

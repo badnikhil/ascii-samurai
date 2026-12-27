@@ -223,11 +223,6 @@ TEST_F(Water, two_that_meet_make_room) {
     CHECK(apart_m[0] > apart_m[1] + 0.08f);
 }
 
-/* (4 g tension / density) ^ 1/4, water at 20 degrees; the shader draws them by it */
-TEST(rings_run_as_the_slowest_wave_on_water) {
-    CHECK_NEAR(KOI_RING_MPS, pow(4 * (double)GRAVITY_MPS2 * 0.0728 / 998, 0.25), 0.005);
-}
-
 TEST_F(Water, rain_sends_them_a_little_deeper) {
     Water *w = fixture;
     swim_for(w, 30);

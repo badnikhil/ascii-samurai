@@ -14,19 +14,19 @@ TEST(a_drop_on_water_makes_one_ring) {
     sim->gait.foot[0].planted = sim->gait.foot[1].planted = true;
     LookRings rings = { 0 };
     const Vec3 origin = { 10, 7, 0 };
-    look_rings_collect(&rings, sim, origin, 100);
+    look_rings_collect(&rings, &(RingsFrom){ sim, NULL, origin, 100 });
     CHECK(rings.is_new);
     CHECK_INT(rings.count, 0);
     const RainLanding on_water = { .at = WATER_AT, .diameter_mm = 2, .surface = RAIN_ON_WATER };
     const RainLanding on_stone = { .at = WATER_AT, .diameter_mm = 2, .surface = RAIN_ON_SOLID };
     sim->rain.landings[sim->rain.landed++] = on_stone;
     sim->rain.landings[sim->rain.landed++] = on_water;
-    look_rings_collect(&rings, sim, origin, 100.02);
+    look_rings_collect(&rings, &(RingsFrom){ sim, NULL, origin, 100.02 });
     CHECK(!rings.is_new);
     CHECK_INT(rings.count, 1);
     CHECK_NEAR(rings.drops[0].x, 2.5f, 1e-6);
     CHECK_NEAR(rings.drops[0].y, 0.25f, 1e-6);
-    look_rings_collect(&rings, sim, origin, 100.04);
+    look_rings_collect(&rings, &(RingsFrom){ sim, NULL, origin, 100.04 });
     CHECK_INT(rings.count, 0);
     free(sim);
 }

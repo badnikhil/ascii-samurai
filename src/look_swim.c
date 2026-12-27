@@ -1,9 +1,11 @@
 #include "look_swim.h"
 
+#include "hero_hat.h"
 #include "look_blow_letters.h"
 #include "physics_constants.h"
 #include "sim.h"
 
+#define WADES_M 0.48f /* in the pond of a garden, under its rim */
 #define WAKE_PUSH 0.15f /* in one step, for each m/s she goes through the water */
 #define DROPS_MOST 120
 #define DROP_MPS 3.1f /* the fastest go up half a metre */
@@ -12,6 +14,11 @@
 #define BEFORE_CLOTH_M 0.05f
 #define RUNS_OFF_FADES_S 1.9f
 #define RUNS_OFF_EVERY_S 0.62f
+#define HAT_DRIPS 34     /* places on the rim, in a downpour */
+#define DRIP_HANGS 0.45f /* of its time, before a drop falls */
+#define SCABBARD_M 0.73f /* as SHEATH_M in hero_katana.c */
+
+static const Vec2 DRIP_EVERY_S = { 0.55f, 1.3f }; /* from the quickest place to the slowest */
 
 static const float MARK_PUSH[] = {
     [SWIM_STEP] = 0, [SWIM_PLUNGE] = 2.0f, [SWIM_PULL] = 1.3f, [SWIM_KICK] = 3.2f,
@@ -23,6 +30,7 @@ static const char DROP_SIGNS[] = "o'*.";
 static void add_drop(LookScene *look, Vec3 pos, Vec3 vel, float size_m, uint32_t pick);
 static void add_splash(LookScene *look, const SwimMark *mark, uint32_t seed);
 static void add_running_off(LookScene *look, const Sim *sim);
+static void add_drips(LookScene *look, const Sim *sim);
 
 /* The shader puts none where the ground is trodden, and under deep water nobody sees that it is. */
 void look_swim_clear_pool(LookLand *land, const RiverPool *pool, const Terrain *t) {
@@ -47,9 +55,8 @@ void look_swim_rings(LookRings *rings, const Sim *sim) {
     const Vec2 ahead = { cosf(sim->hero.heading_rad), sinf(sim->hero.heading_rad) };
     const Vec3 neck = sim->gait.body.joint[JOINT_NECK];
     const float there = 1 - sim->hero_gone, push = WAKE_PUSH * vec2_len(through) * there;
-    look_rings_drop(rings, vec2_add((Vec2){ neck.x, neck.y }, vec2_scale(ahead, 0.25f)), 0.20f,
+    look_rings_wake(rings, vec2_add((Vec2){ neck.x, neck.y }, vec2_scale(ahead, 0.05f)), ahead, 0.20f,
                     push);
-    look_rings_drop(rings, (Vec2){ hero->pos.x, hero->pos.y }, 0.20f, -push);
     for (int32_t i = 0; i < SWIM_MARKS && i < swim->marked; i++) {
         const SwimMark *mark = &swim->marks[i];
         if (mark->age_s <= 1.5f * SIM_DT_S) {
@@ -69,6 +76,7 @@ void look_swim_drops(LookScene *look, const Sim *sim) {
         add_splash(look, &swim->marks[nth % SWIM_MARKS], hash2_u32(nth, 0, DROP_SALT));
     }
     add_running_off(look, sim);
+    add_drips(look, sim);
 }
 
 static void add_drop(LookScene *look, Vec3 pos, Vec3 vel, float size_m, uint32_t pick) {
@@ -137,4 +145,65 @@ static void add_running_off(LookScene *look, const Sim *sim) {
             add_drop(look, at, vel, 0.007f, (uint32_t)i);
         }
     }
+}
+
+/* One drop after the other gathers at a place, hangs there and falls. nth: a number of the place */
+static void drip(LookScene *look, const Sim *sim, Vec3 at, int32_t nth) {
+    const float every_s = lerpf(DRIP_EVERY_S.x, DRIP_EVERY_S.y, hash_unit(nth, 7, DROP_SALT));
+    const float now_s = (float)fmod(sim_time_s(sim) - (double)look->back_s, 600);
+    const float turn = now_s / every_s + hash_unit(nth, 6, DROP_SALT), part = turn - floorf(turn);
+    const float t = fmaxf(part - DRIP_HANGS, 0) * every_s, grown = fminf(part / DRIP_HANGS, 1);
+    at.z -= 0.5f * GRAVITY_MPS2 * t * t;
+    if (at.z > look->her.z) {
+        const Vec3 vel = { 0.02f, 0, -0.1f - GRAVITY_MPS2 * t };
+        add_drop(look, at, vel, lerpf(0.003f, 0.009f, grown), (uint32_t)nth);
+    }
+}
+
+/* The heavier the rain, the more places on her let drops go; when it is over fewer and fewer do. */
+static void add_drips(LookScene *look, const Sim *sim) {
+    const Wetness *wet = &look->wetness;
+    const float rains = fminf(rain_rate_at(&sim->rain, (Vec2){ look->her.x, look->her.y }) / 12, 1);
+    const float from_hat = wet->hers.hard * lerpf(0.3f, 1, rains);
+    const float from_cloth = wet->hers.soft * wet->hers.soft * lerpf(0.3f, 1, rains);
+    if (!look->has_her || (look->tricks_off & LOOK_WET)) {
+        return;
+    }
+    const float alpha = 1 - look->back_s / SIM_DT_S;
+    int32_t nth = 0;
+    if (look->hat.w > 0) {
+        const Vec3 up = look->hat_up, apex = { look->hat.x, look->hat.y, look->hat.z };
+        const Vec3 rim = vec3_add(look->origin, vec3_sub(apex, vec3_scale(up, HAT_DEEP_M)));
+        const Vec3 aside = vec3_norm(vec3_cross(up, (Vec3){ 0, 1, 0 }));
+        const Vec3 ahead = vec3_cross(up, aside);
+        for (; nth < (int32_t)(HAT_DRIPS * from_hat); nth++) {
+            const float turn = TAU_F * hash_unit(nth, 5, DROP_SALT);
+            drip(look, sim, vec3_add(rim, vec3_add(vec3_scale(aside, HAT_RADIUS_M * cosf(turn)),
+                                                   vec3_scale(ahead, HAT_RADIUS_M * sinf(turn)))),
+                 nth);
+        }
+    }
+    /* the lowest row of each cloth: corners of the sleeves, the hem, the ends of sash and scarf */
+    const Cloth *cloth = &sim->outfit.cloth;
+    for (int32_t i = OUTFIT_TAIL; i < OUTFIT_COUNT; i++) {
+        const ClothPiece *piece = &cloth->pieces[i];
+        for (int32_t col = 0; col < piece->cols; col++) {
+            const int32_t node = piece->first + (piece->rows - 1) * piece->cols + col;
+            if (hash_unit(node, 8, DROP_SALT) < from_cloth) {
+                drip(look, sim, hero_cloth_at(&sim->outfit, node, alpha), HAT_DRIPS + node);
+            }
+        }
+    }
+    const Sheath sheath = hero_sheath_at(&sim->sword, alpha);
+    if (from_hat > 0.2f) {
+        drip(look, sim, vec3_add(sheath.mouth, vec3_scale(sheath.to_tip, SCABBARD_M)), 5);
+    }
+}
+
+float look_swim_in_pond_m(const Sim *sim, Vec3 her) {
+    const KoiPond *pond = &sim->koi.pond;
+    if (sim->koi.count == 0) {
+        return 0;
+    }
+    return WADES_M * (1 - smoothf(0.62f, 1, koi_shore(pond, (Vec2){ her.x, her.y })));
 }

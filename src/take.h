@@ -8,6 +8,7 @@
  * she comes within M metres of the place the line names.
  *   scene NAME      picture WIDTH HEIGHT      seed N       time DAY HOUR     the clock stands there
  *   place NAME X Y   on the island: all places count from there
+ *   weather          the sky of that seed, day and hour, with its mist; instead of rain
  *   snow MM DEGREES  it lies, and so much falls; instead of rain
  *   rain MM         wind EAST NORTH           length S     lead S            so long it runs unseen
  *   lens DEGREES                              from top to bottom; 18 as in the game
@@ -23,7 +24,9 @@
  *   key WHEN NAME S X Y                       she aims there, the key is held S
  *   look WHEN X Y Z                           ahead WHEN
  *   eye SECOND X Y Z  X Y Z                   the camera, and the point it looks at; it goes softly
- *                                             from one eye to the next and rests before and after */
+ *                                             from one eye to the next and rests before and after
+ *   focus SECOND METRES                       so far from the camera all is sharp; it goes softly
+ *                                             from one to the next. Without it she is sharp */
 #ifndef TAKE_H
 #define TAKE_H
 #include <stdbool.h>
@@ -36,6 +39,7 @@
 #define TAKE_WAYS_MAX 32
 #define TAKE_CUES_MAX 96
 #define TAKE_EYES_MAX 16
+#define TAKE_FOCUS_MAX 8
 #define TAKE_NAME_CHARS 24
 
 typedef struct { /* a piece of her way */
@@ -70,17 +74,22 @@ typedef struct {
 } TakeEye;
 
 typedef struct {
+    float at_s, far_m;
+} TakeFocus;
+
+typedef struct {
     char scene[TAKE_NAME_CHARS];
     int32_t picture_w, picture_h, seed, day;
     float hour, rain_mm_h, lead_s, length_s, lens_deg;
     Vec2 wind_mps, start_m, off_place_m;
-    bool has_place, has_snow, is_dry, shows_through;
+    bool has_place, has_snow, has_own_weather, is_dry, shows_through;
     PlaceKind place;
     float snow_mm_h, snow_c;
     TakeWay ways[TAKE_WAYS_MAX];
     TakeCue cues[TAKE_CUES_MAX];
     TakeEye eyes[TAKE_EYES_MAX];
-    int32_t way_count, cue_count, eye_count;
+    TakeFocus focus[TAKE_FOCUS_MAX];
+    int32_t way_count, cue_count, eye_count, focus_count;
 } Take;
 
 typedef struct { /* zeroed: before take_begin */

@@ -1,6 +1,6 @@
 #!/bin/bash
 # Starts the game in the 3D view at a place, in plain words:
-# ./play [village|sun|sunset|lake|beach|river|waterfall|house|door|meadow|bamboo|grove|forest|dusk|knocker|lantern|deer|koi|stone|swim|leaves|sakura|whetstone|people|duel|take|crossing|onestone|hearth|SCENE] [hour] [rain|storm|snow|mm/h] [more options of ./game]
+# ./play [village|flash|sun|sunset|lake|beach|river|waterfall|house|door|meadow|bamboo|grove|forest|dusk|knocker|lantern|deer|koi|stone|swim|leaves|sakura|whetstone|people|duel|take|crossing|onestone|hearth|fire|SCENE] [hour] [rain|storm|snow|mm/h] [more options of ./game]
 # without anything: on the island, near the village. Best picture: HIGH=1 ./play ...
 cd "$(dirname "$0")" || exit 1
 s=island at= o= h=18 day=172 place=village
@@ -41,12 +41,14 @@ case "$place" in
   deer)    s=deer h=5.8 ;; # stand still, then B: she bows, and the tame one bows back
   stone)   s=skim day=186 h=20 o=60:17:14 ;; # E: a stone; hold F and let go: it skips and breaks the moon
   swim)    s=lake day=186 h=11 ;; # walk in: she swims, Shift swims harder
+  flash)   s=lanterns h=19.3 ;; # walk and press G: she is three metres on
   leaves)  s=leaves day=328 h=15.1 ;; # an autumn garden
   sakura)  s=sakura day=97 h=8.6 ;; # cherries in bloom along a canal; also at 17.7 and 20.5
   whetstone) s=whetstone h=21 ;; # E at the water: she sharpens her sword
+  fire)    s=fire day=262 h=21 ;; # a campfire in the meadow by night
   koi)     s=koi h=7.6 ;; # X at the edge: she kneels, the keys move her hand, E puts it in
   bandits|bones|core|exchange|fight|fireflies|flat|hero|island|lane|lanterns|meadow|pins|shadows|sky|slash|slope|trees|weather|windtunnel) s=$place ;;
-  *) echo "./play knows no \"$place\". Places: village sun sunset lake beach river waterfall house door meadow bamboo grove forest dusk knocker lantern deer koi stone swim leaves sakura whetstone people duel take crossing onestone hearth"
+  *) echo "./play knows no \"$place\". Places: village flash sun sunset lake beach river waterfall house door meadow bamboo grove forest dusk knocker lantern deer koi stone swim leaves sakura whetstone people duel take crossing onestone hearth fire"
      echo "then, if you like: the hour (0 to 24), and rain, storm or snow. Example: ./play beach 17 rain"; exit 1 ;;
 esac
 h=${hour:-$h}

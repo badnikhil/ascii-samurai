@@ -14,7 +14,8 @@
 static inline float letter_height(const LookScene *look) {
     const float far_m = vec3_len(vec3_sub(look->camera.eye, look->her));
     const float size = LETTER_POWER * log2f(far_m / LETTER_USUAL_M);
-    return LETTER_M * exp2f(roundf(3 * size) / 3);
+    const float lens = fminf(look->camera.half_view / ORBIT_HALF_VIEW, 1); /* a long one is near */
+    return lens * LETTER_M * exp2f(roundf(3 * size) / 3);
 }
 
 static inline void add_letter(LookScene *look, BlowLetter letter) {
