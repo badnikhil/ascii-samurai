@@ -293,7 +293,7 @@ void main() {
     float up_ = clamp(middle + half_, 0.0, 1.0), rise = up_ * mix(0.75, 1.0, vRise); // one colour a sign
     vec3 seen = vGlyph < -1.5 ? vColour * (0.75 + 0.75 * up_)
               : vColour * mix(0.10, 1.15, smoothstep(0.05, 0.85, rise)) + vTips * smoothstep(0.62, 1.0, rise);
-    seen /= 1.0 + 1.6 * luminance(seen); // or in the sun all far blades are one bright green
+    seen /= 1.0 + mix(0.4, 1.6, lit_rgb.w) * luminance(seen); // or in the sun all far blades are one bright green
     outColour = vec4((seen + BLACK) * world_left(), ink);
 }
 #endif

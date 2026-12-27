@@ -175,7 +175,7 @@ void main() {
         float there = form_at(px + LIT[i]).z;
         rim = max(rim, smoothstep(0.06, 0.16, there - form.z));
     }
-    if (has(RIM) && vStuff != HAIR && vStuff != TAIL && vStuff != BLADE) seen += (light.rgb * 0.5 + mix(vec3(0.16, 0.21, 0.30), vec3(0.24, 0.21, 0.16), lit_rgb.w)) * rim * smoothstep(0.05, 0.35, light.a) * mix(1.7, 1.0, near) * (0.55 + 0.45 * horizon.w) * (is_folk(vStuff) ? 0.35 : 1.0);
+    if (has(RIM) && vStuff != HAIR && vStuff != TAIL && vStuff != BLADE && !is_skin(vStuff)) seen += (light.rgb * 0.5 + mix(vec3(0.16, 0.21, 0.30), vec3(0.24, 0.21, 0.16), lit_rgb.w)) * rim * smoothstep(0.05, 0.35, light.a) * mix(1.7, 1.0, near) * (0.55 + 0.45 * horizon.w) * (is_folk(vStuff) ? 0.35 : 1.0);
     seen *= min(1.0, (is_steel(vStuff) ? 3.6 : mix(2.2, 1.35, shade_rgb.w)) / max(max(seen.r, max(seen.g, seen.b)), 1e-3)); // all of it, or orange light on white silk is cut to white. The glow begins at 2.3
     float glows = min(luminance(glow_rgb.rgb) / 0.030, 1.0);
     if (has(RIM) && glows > 0.0 && !is_folk(vStuff) && vStuff != EYE) { // a low sun burns along her edge on its side, and the sky there after it
