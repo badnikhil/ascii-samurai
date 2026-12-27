@@ -50,14 +50,15 @@ Vec2 villager_with_room(const Villagers *all, const Villager *v, const HerSigns 
         }
     }
     if (her) {
-        sum = vec2_add(sum, room_from(v, her->pos, false, vel));
+        sum = vec2_add(sum, room_from(v, her->pos, her->stands, vel));
     }
     const float most = fmaxf(vec2_len(vel), BACK_MPS), speed = vec2_len(sum);
     return speed > most ? vec2_scale(sum, most / speed) : sum;
 }
 
 /* To the left past whoever is ahead, and straight away from whoever is too near. One who stays where
- * he is, on a bench perhaps, is passed on the side one is on: behind him there may be no way out. */
+ * he is, on a bench perhaps, or she who just stands there, is passed on the side one is on: behind
+ * them there may be no way out. */
 static Vec2 room_from(const Villager *v, Vec3 other, bool stays, Vec2 vel) {
     const VillagerWay way = villager_way_to(v, other);
     const float pace = vec2_len(vel);

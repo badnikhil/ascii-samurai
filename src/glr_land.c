@@ -19,6 +19,15 @@ void glr_land_init(void) {
     L.corners = glr_corners_make(RING_SQUARES * RING_SQUARES);
 }
 
+void glr_land_warm_up(void) {
+    glBindVertexArray(L.vao);
+    glViewport(0, 0, 0, 0);
+    for (ProgramId id = PROGRAM_WILD_LAND; id <= PROGRAM_LAND_IN_SNOW; id++) {
+        glr_program_use(id, PASS_PICTURE);
+        glDrawElements(GL_TRIANGLES, CORNER_INDICES, GL_UNSIGNED_SHORT, NULL);
+    }
+}
+
 void glr_land_shutdown(void) {
     glDeleteBuffers(1, &L.corners);
     glDeleteVertexArrays(1, &L.vao);

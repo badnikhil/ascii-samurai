@@ -22,6 +22,8 @@
 #define AWAY_M 4.0f    /* from a drawn sword */
 #define SAFE_M 5.0f
 #define PUSH_MPS2 1.6f  /* of the feet, in everyday walking */
+#define BRAKES_MPS2 1.2f /* and what is left of it while he also turns aside */
+#define BEFORE_HER_M 0.6f /* from her middle to his: he stops here at the latest */
 #define CATCH_MPS2 3.0f /* and of those who fight for their balance; both not measured */
 #define FELT_MPS 0.35f  /* a jolt that puts them off their stride */
 #define STEADY_MPS 0.15f
@@ -53,6 +55,7 @@ static void notice_her(Villager *v, const VillagersAround *around);
 static void choose_next(Villagers *all, Villager *v);
 static void look_about(Villagers *all, Villager *v, const VillagersAround *around);
 static Vec2 wanted(const Villagers *all, Villager *v, const VillagersAround *around);
+static Vec2 not_into_her(const Villager *v, const HerSigns *her, Vec2 vel);
 static float pace_mps(const Villager *v);
 static void sit_down(Villager *v, const VillagersAround *around);
 static void turn(const Villagers *all, Villager *v, const VillagersAround *around, Vec2 vel);
@@ -146,7 +149,7 @@ void villagers_walk(Villagers *all, const VillagersAround *around) {
         if (v->left_s <= 0 && v->does < VILLAGER_BACKS_OFF && v->day.stage == DAY_NONE) {
             choose_next(all, v);
         }
-        const Vec2 aim = wanted(all, v, around);
+        const Vec2 aim = not_into_her(v, &around->her, wanted(all, v, around));
         const Vec2 was = v->vel_mps, miss = vec2_sub(aim, was);
         const float gap = vec2_len(miss);
         const float most = (v->does == VILLAGER_STUMBLES ? CATCH_MPS2 : PUSH_MPS2) * dt_s;
@@ -426,6 +429,17 @@ static Vec2 wanted(const Villagers *all, Villager *v, const VillagersAround *aro
         vel = villager_along_path(v, VILLAGER_PEOPLE[v->kind].pace_mps * hero_slope_factor(rise));
     }
     return villager_with_room(all, v, around->her.is_there ? &around->her : NULL, vel);
+}
+
+/* Towards her no faster than his feet can still stop: nobody pushes her about. */
+static Vec2 not_into_her(const Villager *v, const HerSigns *her, Vec2 vel) {
+    if (!her->is_there) {
+        return vel;
+    }
+    const VillagerWay way = villager_way_to(v, her->pos);
+    const float may_mps = sqrtf(2 * BRAKES_MPS2 * fmaxf(way.m - BEFORE_HER_M, 0));
+    const float over_mps = fmaxf(vec2_dot(vel, way.to) - may_mps, 0);
+    return vec2_sub(vel, vec2_scale(way.to, over_mps));
 }
 
 static void turn(const Villagers *all, Villager *v, const VillagersAround *around, Vec2 vel) {

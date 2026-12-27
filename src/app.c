@@ -23,6 +23,10 @@
 #define MICROPHONE_TO_HER 0.65f
 #define MICROPHONE_LEAVES_M 1.5f /* she is no farther before the camera: it lets go of her, */
 #define MICROPHONE_BEHIND (-3.0f) /* and is so many times as far off on the other side */
+/* what each adds to a picture of the RTX 2050 as it begins */
+#define STRIKE_MS 0.5f
+#define CALLED_RAIN_MS 1.0f /* other rain comes so slowly that quality_watch keeps up */
+#define GRASS_FIRE_MS 0.7f
 #define HANDS 3 /* threads that help with a picture: with ours one for each core */
 
 static void use_baked_cell_size(Settings *s);
@@ -38,6 +42,9 @@ static Vec3 microphone_at(const App *app);
 static void leave_out_water(SoundStep *heard, int32_t first_of_nature);
 static float loudness_of(const App *app);
 static void keep_to_budget(App *app, HudSample sample);
+static bool is_governed(const App *app);
+static float budget_ms(const App *app);
+static void save_for_what_begins(App *app);
 static uint64_t rows_left_out(const App *app);
 
 bool app_init(App *app) {
@@ -347,6 +354,7 @@ void app_draw(App *app, float alpha) {
         app->look.leaves = app->scene.leaves;
         app->look.has_soft_lightning = s->soft_lightning;
         app->look.tricks_off = rows_left_out(app);
+        save_for_what_begins(app);
         look_scene_collect(&app->look, &from);
         app->look.has_lens = s->depth_of_field;
         app->look.has_motion_blur = s->motion_blur;
@@ -426,14 +434,40 @@ void app_record_frame_stats(App *app) {
  * pictures. */
 static void keep_to_budget(App *app, HudSample sample) {
     const Args *a = &app->args;
-    const float budget_ms =
-        a->budget_ms > 0 ? a->budget_ms : (float)MS_PER_S / (float)platform_display_hz();
     if (app->showcase.step > 0) { /* or a step would show less than it is */
         quality_hold(&app->look.quality, 1);
     } else if (a->quality >= 0) {
         quality_hold(&app->look.quality, a->quality);
-    } else if ((a->budget_ms > 0 || !a->headless) && glr_has_look()) {
+    } else if (is_governed(app)) {
         quality_watch(&app->look.quality, fmaxf(sample.gpu_ms, sample.step_ms + sample.draw_ms),
-                      budget_ms, sample.frame_ms / (float)MS_PER_S);
+                      budget_ms(app), sample.frame_ms / (float)MS_PER_S);
+    }
+}
+
+static bool is_governed(const App *app) {
+    const Args *a = &app->args;
+    return app->showcase.step == 0 && a->quality < 0 && (a->budget_ms > 0 || !a->headless) &&
+           glr_has_look();
+}
+
+static float budget_ms(const App *app) {
+    const float asked_ms = app->args.budget_ms;
+    return asked_ms > 0 ? asked_ms : (float)MS_PER_S / (float)platform_display_hz();
+}
+
+/* The simulation knows of a bolt before the card has drawn the first picture of it. */
+static void save_for_what_begins(App *app) {
+    const Sim *sim = &app->scene.sim;
+    const Atmosphere *air = &sim->atmosphere;
+    const DearThings was = app->dear;
+    const DearThings now = { .strikes = sim->storm.count,
+                             .has_called_rain = air->held_lag_s > 0 && air->rain_rate_mm_h > 0,
+                             .has_grass_fire = sim->grass_fire.burning > 0 };
+    app->dear = now;
+    const float more_ms = (now.strikes != was.strikes ? STRIKE_MS : 0) +
+                          (now.has_called_rain && !was.has_called_rain ? CALLED_RAIN_MS : 0) +
+                          (now.has_grass_fire && !was.has_grass_fire ? GRASS_FIRE_MS : 0);
+    if (more_ms > 0 && is_governed(app)) {
+        quality_expect(&app->look.quality, more_ms, budget_ms(app));
     }
 }
