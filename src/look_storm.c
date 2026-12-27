@@ -49,6 +49,11 @@ static const Rgbf BOLT_LIT = { 1.30f, 1.60f, 2.20f }, BOLT_SHADE = { 0.022f, 0.0
 #define UNSEEN_STRIDE_M 1.0f /* PERF: beside the picture, where most of a bolt is, no letters */
 #define GLOWS_AFTER_S 0.24f
 #define AFTERGLOW 0.50f
+/* after the last stroke the channel breaks: each piece of it goes out in its own time */
+#define BREAKS_FROM_S 0.26f
+#define BREAKS_FOR_S 0.20f
+#define PIECE_GOES_OUT_S 0.05f
+#define PIECE_M 0.7f
 
 typedef struct {
     Vec3 from, to;
@@ -66,6 +71,7 @@ typedef struct {
 
 typedef struct { /* how a channel is drawn */
     float light;
+    float age_s; /* since the first stroke */
     float large;    /* its letters, against LETTER_PX */
     const char *signs;
     float glows; /* 0..1: how many of the signs in the air beside it */
@@ -92,6 +98,7 @@ static Vec3 comes_from(const Strike *strike, Vec3 at);
 static void add_bolt(LookScene *look, const Strike *strike, float light);
 static void throw_sparks(LookScene *look, const Strike *strike);
 static void add_channel(LookScene *look, const Channel *channel, ChannelLook how);
+static float piece_left(int32_t piece, uint32_t seed, float age_s);
 static void add_glow_letters(LookScene *look, Vec3 at, Vec3 aside, float high_m, uint32_t own,
                              ChannelLook how);
 static Channel branch_of(const Channel *stem, int32_t nth, float share, float ground_m);
@@ -171,8 +178,13 @@ void look_storm_add(LookScene *look, const Sim *sim) {
     if (look->tricks_off & LOOK_STORM) {
         return;
     }
-    const Strike *strike = storm_last(&sim->storm);
-    if (strike && !strike->is_in_cloud) {
+    const Strike *last = storm_last(&sim->storm);
+    if (last && !last->is_in_cloud) {
+        Strike there = *last;
+        const Strike *strike = &there;
+        if (last->is_aimed && sim->sword.move == MOVE_RAISED) {
+            there.foot = sim->sword.sweep.tip; /* it clings to the blade, which goes on moving */
+        }
         const float age_s = fmaxf(strike->age_s - look->back_s, 0);
         const float shines = strokes_light(age_s, look->has_soft_lightning);
         const float light = fmaxf(shines, AFTERGLOW * expf(-age_s / GLOWS_AFTER_S));
@@ -209,18 +221,19 @@ static void throw_sparks(LookScene *look, const Strike *strike) {
 static void add_bolt(LookScene *look, const Strike *strike, float light) {
     const Channel stem = { strike->cloud, strike->foot, strike->shape, strike->bends };
     const float finer = lerpf(0.4f, 1, look->quality.of[QUALITY_SMALL]);
-    const float in_branches = strike->age_s < STROKE[1].at_s ? 1 : 0.35f;
+    const float age_s = strike->age_s, in_branches = age_s < STROKE[1].at_s ? 1 : 0.35f;
     for (int32_t i = 0; i < BRANCHES + NEAR_BRANCHES; i++) {
         const float share = i < BRANCHES ? forks_at(&stem, i) : forks_near_foot(&stem, i);
         const Channel branch = branch_of(&stem, i, share, strike->foot.z);
         const float fades = light * in_branches;
-        add_channel(look, &branch, (ChannelLook){ 0.75f * fades, 0.9f, "|I!l", 0.3f * finer, 0 });
+        add_channel(look, &branch,
+                    (ChannelLook){ 0.75f * fades, age_s, 0.9f, "|I!l", 0.3f * finer, 0 });
         for (int32_t k = 0; k < TWIGS; k++) {
             const Channel twig = branch_of(&branch, k, forks_at(&branch, k), strike->foot.z);
-            add_channel(look, &twig, (ChannelLook){ 0.45f * fades, 0.7f, "|!:|", 0, 0 });
+            add_channel(look, &twig, (ChannelLook){ 0.45f * fades, age_s, 0.7f, "|!:|", 0, 0 });
         }
     }
-    add_channel(look, &stem, (ChannelLook){ light, 1, "#XNH", finer, 1 });
+    add_channel(look, &stem, (ChannelLook){ light, age_s, 1, "#XNH", finer, 1 });
 }
 
 static float forks_at(const Channel *stem, int32_t nth) {
@@ -278,17 +291,19 @@ static Vec2 knot_aside(int32_t knot, uint32_t seed) {
 }
 
 /* letters one after the other, each turned the way the channel goes there */
-static void add_channel(LookScene *look, const Channel *channel, ChannelLook how) {
+static void add_channel(LookScene *look, const Channel *channel, ChannelLook whole) {
     const float long_m = vec3_len(vec3_sub(channel->to, channel->from));
     Vec3 at = channel->from;
     float share = 0;
     KnownKnots known = NO_KNOTS;
-    for (int32_t nth = 0; share < 1 && how.light > 0.02f; nth++) {
+    for (int32_t nth = 0; share < 1 && whole.light > 0.02f; nth++) {
         if (!is_seen(look, at)) {
             share = fminf(share + UNSEEN_STRIDE_M / long_m, 1);
             at = channel_at(channel, share, &known);
             continue;
         }
+        ChannelLook how = whole;
+        how.light *= piece_left((int32_t)(share * long_m / PIECE_M), channel->seed, how.age_s);
         const float high_m = how.large * letter_m_at(look, at);
         Vec3 next = at;
         while (share < 1 && vec3_len(vec3_sub(next, at)) < LETTERS_APART * high_m) {
@@ -314,6 +329,12 @@ static void add_channel(LookScene *look, const Channel *channel, ChannelLook how
         }
         add_glow_letters(look, middle, aside, high_m, own, how);
     }
+}
+
+/* 1, and 0 once this piece of the broken channel is out */
+static float piece_left(int32_t piece, uint32_t seed, float age_s) {
+    const float from_s = BREAKS_FROM_S + BREAKS_FOR_S * hash_unit(piece, 11, seed);
+    return 1 - smoothf(from_s, from_s + PIECE_GOES_OUT_S, age_s);
 }
 
 /* the air beside a letter of the bolt: most signs close to it, those farther out thinner */
