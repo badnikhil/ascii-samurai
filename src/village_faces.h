@@ -4,7 +4,7 @@
 #define VILLAGE_FACES_H
 #include "village_look.h"
 
-typedef struct { /* where something is built, and out of what its letters are drawn by chance */
+typedef struct Site3 { /* where something is built, and out of what its letters are drawn by chance */
     VillageLook *look;
     const Terrain *terrain;
     Plot plot;    /* x and y of all places are along its axes */

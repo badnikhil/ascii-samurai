@@ -50,7 +50,7 @@ static void add_house(const Survey *s, int32_t i);
 static void add_home(const Survey *s, int32_t i);
 static void add_side_eaves(const Survey *s, int32_t i, const HouseParts *parts);
 static void add_plot(const Survey *s, int32_t i);
-static void add_bench_and_well(const Survey *s);
+static void add_seats_and_well(const Survey *s);
 static void add_talk(const Survey *s);
 static bool is_clear_of_spots(const Survey *s, Vec2 at);
 static void add_posts(const Survey *s);
@@ -75,7 +75,7 @@ void village_ways_make(VillageWays *ways, const Village *village, MappedLand lan
     for (int32_t i = 0; i < village->plot_count; i++) {
         add_plot(&s, i);
     }
-    add_bench_and_well(&s);
+    add_seats_and_well(&s);
     add_posts(&s);
     add_talk(&s);
     add_path_nodes(&s);
@@ -264,23 +264,25 @@ static void add_plot(const Survey *s, int32_t i) {
     }
 }
 
-static void add_bench_and_well(const Survey *s) {
+static void add_seats_and_well(const Survey *s) {
     const Village *village = s->village;
-    if (village->has_bench) {
-        const Plot *bench = &village->bench;
-        const float ground_m = terrain_height(s->land.terrain, bench->at_m.x, bench->at_m.y);
-        for (int32_t k = 0; k < 2; k++) {
-            const float x = k ? 0.42f : -0.42f, edge = -bench->half_m.y;
-            const VillageSpot spot = { SPOT_SEAT,
-                                       plot_to_world(bench, (Vec2){ x, edge - 0.26f }),
-                                       bench->turn_rad - 0.5f * PI_F,
-                                       0,
-                                       -1,
-                                       ground_m + 0.44f,
-                                       false,
-                                       bench->at_m };
-            add_spot(s, spot, plot_to_world(bench, (Vec2){ x, edge - 0.75f }));
+    for (int32_t i = 0; i < 2 * village->prop_count; i++) {
+        const PlacedProp *prop = &village->props[i / 2];
+        if (!prop->what->is_seat) {
+            continue;
         }
+        const Plot *seat = &prop->plot;
+        const float x = i & 1 ? 0.42f : -0.42f, edge = -seat->half_m.y;
+        const float ground_m = terrain_height(s->land.terrain, seat->at_m.x, seat->at_m.y);
+        const VillageSpot spot = { SPOT_SEAT,
+                                   plot_to_world(seat, (Vec2){ x, edge - 0.26f }),
+                                   seat->turn_rad - 0.5f * PI_F,
+                                   0,
+                                   -1,
+                                   ground_m + prop->what->tall_m,
+                                   false,
+                                   seat->at_m };
+        add_spot(s, spot, plot_to_world(seat, (Vec2){ x, edge - 0.75f }));
     }
     for (int32_t k = 0, found = 0; village->has_well && k < 12 && found < WELL_PLACES; k++) {
         const float turn = TAU_F * (float)((k * 5) % 12) / 12;

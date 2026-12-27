@@ -31,9 +31,7 @@
 #define HOUSE_STEP_UP_M 0.21f
 #define HOUSE_STEP_DEEP_M 0.36f
 #define HOUSE_STEP_HALF_M 0.62f
-#define VILLAGE_BUCKETS 2
-#define VILLAGE_BUCKET_HALF_M 0.17f
-#define VILLAGE_BUCKET_TALL_M 0.30f
+#define VILLAGE_PROPS_MAX 16
 #define VILLAGE_POSTS_MAX 8
 #define VILLAGE_POST_UP_M 2.35f
 #define VILLAGE_POST_HALF_M 0.05f
@@ -95,6 +93,33 @@ typedef struct { /* a paper lantern on the arm of a post */
     float arm_rad; /* the way of the arm, from east to north */
 } LanternPost;
 
+typedef enum {
+    BY_THE_WELL,   /* at at_m on the axes of the well */
+    BY_THE_GATE,   /* at at_m on the axes of the torii: x along it, y along the way through */
+    NEAR_THE_WELL, /* on that side of it where the paths leave the most room */
+    ON_THE_SQUARE  /* where the paths leave the most room, along the nearest one */
+} PropPlace;
+
+struct Site3; /* village_faces.h */
+typedef struct { /* a small still thing: a row of VILLAGE_PROPS in village_props.c */
+    const char *name;
+    void (*add_faces)(struct Site3 *site); /* its shape; 0, 0, 0 is the ground under its middle */
+    Vec2 half_m;                           /* of the ground it takes; the long side is x */
+    float tall_m;                          /* it is solid up to there */
+    PropPlace place;
+    Vec2 at_m;      /* BY_THE_WELL and BY_THE_GATE only */
+    float turn_rad; /* against what it stands by */
+    float free_m;   /* no house, plot or rack comes nearer; at 0 they only do not stand on it */
+    bool is_seat;   /* two villagers can sit on it, looking out at its front (-y) */
+} VillageProp;
+extern const VillageProp VILLAGE_PROPS[];
+extern const int32_t VILLAGE_PROP_COUNT;
+
+typedef struct {
+    const VillageProp *what;
+    Plot plot;
+} PlacedProp;
+
 typedef struct {
     bool is_there;
     Vec2 middle_m;
@@ -109,8 +134,8 @@ typedef struct {
     int32_t fence_count;
     bool has_well;
     Plot well;
-    bool has_bench, has_cart;
-    Plot bench, cart; /* on the square; the cart is long along x */
+    PlacedProp props[VILLAGE_PROPS_MAX];
+    int32_t prop_count;
     bool has_torii;
     Plot torii;                              /* the way goes through along y */
     LanternPost posts[VILLAGE_POSTS_MAX]; /* none but where a scene has set them up */
@@ -139,7 +164,8 @@ void village_clear_grass(const Village *village, Grass *grass);
 bool village_covers(const Village *village, Vec2 at_m, float margin_m);
 /* for the picture and for what is solid alike */
 HouseParts house_parts(const House *house, const Terrain *terrain);
-Vec2 village_bucket_m(const Village *village, int32_t i); /* beside the well */
+/* where the prop of that name stands; NULL: there was no room for it */
+const Plot *village_prop(const Village *village, const char *name);
 /* the height of the top of the roof over a place, -INFINITY where there is none */
 float house_roof_m(const House *house, Vec2 at_m);
 

@@ -1,6 +1,7 @@
 /* the plots of a village as shapes on the ground, and what the rest of the sim gets of it: solid
  * things and ground without grass */
 #include <math.h>
+#include <string.h>
 
 #include "hash.h"
 #include "village.h"
@@ -14,8 +15,6 @@
 #define FENCE_TALL_M 1.25f
 #define RACK_TALL_M 2.0f
 #define WELL_TALL_M 0.85f
-#define BENCH_TALL_M 0.44f
-#define CART_TALL_M 0.85f
 #define STEP_POST_M 0.19f
 #define WOOD_POST_M 0.21f
 #define CLOSE_STEP_M 0.30f /* between the posts of low things */
@@ -28,8 +27,7 @@
 #define BARE_ROUND_WAY_M 1.1f
 
 static void add_house(const House *house, Colliders *colliders);
-static void add_well(const Village *village, const Terrain *t, Colliders *colliders);
-static void add_long_thing(const Plot *plot, float tall_m, const Terrain *t, Colliders *colliders);
+static void add_prop(const PlacedProp *prop, const Terrain *t, Colliders *colliders);
 static void add_torii(const Plot *torii, const Terrain *t, Colliders *colliders);
 static void add_parts(const House *house, const Terrain *t, Colliders *colliders);
 static void add_row(Vec2 from, Vec2 to, Shape post,
@@ -121,14 +119,15 @@ bool village_covers(const Village *village, Vec2 at, float margin_m) {
     for (int32_t i = 0; i < village->rack_count && !covered; i++) {
         covered = plot_gap(&village->racks[i], at) < margin_m;
     }
+    for (int32_t i = 0; i < village->prop_count && !covered; i++) {
+        covered = plot_gap(&village->props[i].plot, at) < margin_m;
+    }
     for (int32_t i = 0; i < village->hanging_count && !covered; i++) {
         const Hanging *what = &village->hangings[i];
         const Vec2 off = vec2_sub(at, (Vec2){ what->at.x, what->at.y });
         covered = what->tall_m > 0 && vec2_len(off) < what->half_m + margin_m;
     }
     return covered || (village->has_well && plot_gap(&village->well, at) < margin_m) ||
-           (village->has_bench && plot_gap(&village->bench, at) < margin_m) ||
-           (village->has_cart && plot_gap(&village->cart, at) < margin_m) ||
            (village->has_torii && plot_gap(&village->torii, at) < margin_m);
 }
 
@@ -149,13 +148,11 @@ void village_add_colliders(Village *village, const Terrain *t, Colliders *collid
                  plot_to_world(rack, (Vec2){ rack->half_m.x, 0 }), &pole, t, colliders);
     }
     if (village->has_well) {
-        add_well(village, t, colliders);
+        const Shape well = shape_post((Vec3){ 0, 0, 0 }, village->well.half_m.x, WELL_TALL_M);
+        add_line(village->well.at_m, village->well.at_m, &well, t, colliders);
     }
-    if (village->has_bench) {
-        add_long_thing(&village->bench, BENCH_TALL_M, t, colliders);
-    }
-    if (village->has_cart) {
-        add_long_thing(&village->cart, CART_TALL_M, t, colliders);
+    for (int32_t i = 0; i < village->prop_count; i++) {
+        add_prop(&village->props[i], t, colliders);
     }
     if (village->has_torii) {
         add_torii(&village->torii, t, colliders);
@@ -172,25 +169,13 @@ void village_add_colliders(Village *village, const Terrain *t, Colliders *collid
     village->end_collider = colliders->id_end;
 }
 
-/* and the buckets beside it */
-static void add_well(const Village *village, const Terrain *t, Colliders *colliders) {
-    const Shape well = shape_post((Vec3){ 0, 0, 0 }, village->well.half_m.x, WELL_TALL_M);
-    add_line(village->well.at_m, village->well.at_m, &well, t, colliders);
-    const Shape bucket =
-        shape_post((Vec3){ 0, 0, 0 }, VILLAGE_BUCKET_HALF_M, VILLAGE_BUCKET_TALL_M);
-    for (int32_t i = 0; i < VILLAGE_BUCKETS; i++) {
-        const Vec2 at = village_bucket_m(village, i);
-        add_line(at, at, &bucket, t, colliders);
-    }
-}
-
-/* a bench, the bed of a cart: posts in a row, as thick as it is wide */
-static void add_long_thing(const Plot *plot, float tall_m, const Terrain *t,
-                           Colliders *colliders) {
-    const Shape shape = shape_post((Vec3){ 0, 0, 0 }, plot->half_m.y, tall_m);
-    add_line(plot_to_world(plot, (Vec2){ plot->half_m.y - plot->half_m.x, 0 }),
-             plot_to_world(plot, (Vec2){ plot->half_m.x - plot->half_m.y, 0 }), &shape, t,
-             colliders);
+/* posts in a row, as thick as it is wide; one post when it is as long as wide */
+static void add_prop(const PlacedProp *prop, const Terrain *t, Colliders *colliders) {
+    const Plot *plot = &prop->plot;
+    const Shape post = shape_post((Vec3){ 0, 0, 0 }, plot->half_m.y, prop->what->tall_m);
+    const float end = plot->half_m.x - plot->half_m.y;
+    add_line(plot_to_world(plot, (Vec2){ -end, 0 }), plot_to_world(plot, (Vec2){ end, 0 }), &post,
+             t, colliders);
 }
 
 static void add_torii(const Plot *torii, const Terrain *t, Colliders *colliders) {
@@ -311,10 +296,13 @@ static void add_fence(Village *village, const Plot *plot, Vec2 from, Vec2 to) {
     }
 }
 
-Vec2 village_bucket_m(const Village *village, int32_t i) {
-    const float half = village->well.half_m.x;
-    return plot_to_world(&village->well, i ? (Vec2){ -half - 0.10f, -half - 0.50f }
-                                           : (Vec2){ -half - 0.45f, -half - 0.15f });
+const Plot *village_prop(const Village *village, const char *name) {
+    for (int32_t i = 0; i < village->prop_count; i++) {
+        if (!strcmp(village->props[i].what->name, name)) {
+            return &village->props[i].plot;
+        }
+    }
+    return NULL;
 }
 
 /* posts from the first point up to the last, which the next row has as its first */

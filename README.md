@@ -256,6 +256,9 @@ racks for fish and a torii on the way to the shrine. `src/village_ground.c` make
 round a house, `src/village_look.c`, `village_house.c` and `village_yard.c` build it out of flat faces for the 3D view,
 and `assets/look/village.glsl` writes the letters on them. The flat views show it as plain posts.
 
+A small still thing (the bench, the cart, a bucket) is one row of the table in `src/village_props.c` and one function for
+its shape beside it. From the row it is placed, drawn, solid and kept free of trees; nothing else has to be edited.
+
 ### What the ground looks like
 
 `src/ground_material.h` holds the one rule for what lies where: earth, sand below 1.2 m, wet sand at the water, rock

@@ -1,5 +1,5 @@
 /* what stands between the houses: vegetables in rows, fences of bamboo, racks with fish on them,
- * the well, and the torii over the way to the shrine */
+ * the well, and the torii over the way to the shrine; small things are in village_props.c */
 #include <math.h>
 
 #include "village_faces.h"
@@ -13,10 +13,10 @@
 #define POLE_UP_M 1.85f
 #define FISH_M 0.36f
 #define SHAPED_M 1.0f /* long things follow the ground in pieces of this length */
-#define CART_WHEEL_M 0.52f
 #define TORII_UP_M 3.9f
 #define TORII_POST_M 0.17f
 
+static void stand_at(Site3 *site, Plot plot);
 static void add_plot(Site3 *site);
 static void add_row(Site3 *site, float y);
 static void add_plant(Site3 *site, float x, float y, bool is_tall);
@@ -24,10 +24,6 @@ static void add_fence(Site3 *site, float long_m);
 static void add_rack(Site3 *site);
 static void add_fish(Site3 *site, float x, Vec2 at);
 static void add_well(Site3 *site);
-static void add_bucket(Site3 *site, Vec2 at);
-static void add_bench(Site3 *site);
-static void add_cart(Site3 *site);
-static void add_wheel(Site3 *site, float x, float y);
 static void add_torii(Site3 *site);
 static void add_paper_lantern(Site3 *site, Vec3 hook);
 static void add_lantern_post(Site3 *site);
@@ -48,35 +44,28 @@ void yard_add_faces(VillageLook *look, const Village *village, const Terrain *te
         add_rack(&site);
     }
     if (village->has_well) {
-        site.plot = village->well;
-        site.base_m = ground_at(&(Site3){ .terrain = terrain, .plot = site.plot }, 0, 0);
+        stand_at(&site, village->well);
         add_well(&site);
-        for (int32_t i = 0; i < VILLAGE_BUCKETS; i++) {
-            add_bucket(&site, plot_to_local(&site.plot, village_bucket_m(village, i)));
-        }
-        site.base_m = 0;
     }
-    if (village->has_bench) {
-        site.plot = village->bench;
-        add_bench(&site);
-    }
-    if (village->has_cart) {
-        site.plot = village->cart;
-        site.base_m = ground_at(&(Site3){ .terrain = terrain, .plot = site.plot }, 0, 0);
-        add_cart(&site);
-        site.base_m = 0;
+    for (int32_t i = 0; i < village->prop_count; i++) {
+        stand_at(&site, village->props[i].plot);
+        village->props[i].what->add_faces(&site);
     }
     if (village->has_torii) {
-        site.plot = village->torii;
-        site.base_m = ground_at(&(Site3){ .terrain = terrain, .plot = site.plot }, 0, 0);
+        stand_at(&site, village->torii);
         add_torii(&site);
     }
     for (int32_t i = 0; i < village->post_count; i++) {
         const LanternPost *post = &village->posts[i];
-        site.plot = (Plot){ post->foot_m, { 0, 0 }, post->arm_rad };
-        site.base_m = terrain_height(terrain, post->foot_m.x, post->foot_m.y);
+        stand_at(&site, (Plot){ post->foot_m, { 0, 0 }, post->arm_rad });
         add_lantern_post(&site);
     }
+}
+
+/* heights are from the ground under its middle on */
+static void stand_at(Site3 *site, Plot plot) {
+    site->plot = plot;
+    site->base_m = terrain_height(site->terrain, plot.at_m.x, plot.at_m.y);
 }
 
 static void add_plot(Site3 *site) {
@@ -248,77 +237,6 @@ static void add_well(Site3 *site) {
     add_beam(site, (Vec3){ 0.05f, 0, 2.0f }, (Vec3){ 0.05f, 0, 1.12f }, 0.014f, FACE_CANE);
     add_pole(site, (Vec3){ 0.05f, 0, 0.84f }, (Vec3){ 0.05f, 0, 1.12f }, (Vec2){ 0.12f, 0.15f },
              FACE_WOOD);
-}
-
-/* staves, a hoop, water in it, and a handle over it */
-static void add_bucket(Site3 *site, Vec2 at) {
-    const float x = at.x, y = at.y, ground = ground_at(site, x, y), wide = VILLAGE_BUCKET_HALF_M;
-    const float top = ground + VILLAGE_BUCKET_TALL_M;
-    add_pole(site, (Vec3){ x, y, ground - 0.05f }, (Vec3){ x, y, top },
-             (Vec2){ wide * 0.84f, wide }, FACE_BOARDS);
-    add_pole(site, (Vec3){ x, y, ground + 0.19f }, (Vec3){ x, y, ground + 0.24f },
-             (Vec2){ wide * 1.03f, wide * 1.05f }, FACE_CANE);
-    const float in = 0.66f * wide, water = top - 0.03f, grip = top + 0.15f;
-    add_face(site,
-             (Vec3[4]){ { x - in, y + in, water },
-                        { x + in, y + in, water },
-                        { x - in, y - in, water },
-                        { x + in, y - in, water } },
-             FACE_DARK);
-    for (int32_t s = -1; s <= 1; s += 2) {
-        const float side = x + (float)s * wide;
-        add_beam(site, (Vec3){ side, y, top - 0.04f }, (Vec3){ side, y, grip }, 0.022f, FACE_WOOD);
-    }
-    add_beam(site, (Vec3){ x - wide, y, grip }, (Vec3){ x + wide, y, grip }, 0.022f, FACE_WOOD);
-}
-
-static void add_bench(Site3 *site) {
-    const Vec2 half = site->plot.half_m;
-    const float up = ground_at(site, 0, 0) + 0.42f;
-    add_box(site, (Vec3){ -half.x, -half.y, up - 0.06f }, (Vec3){ half.x, half.y, up },
-            FACE_BOARDS);
-    for (int32_t i = 0; i < 4; i++) {
-        const float x = (i & 1 ? 1.0f : -1.0f) * (half.x - 0.14f);
-        const float y = (i & 2 ? 1.0f : -1.0f) * (half.y - 0.05f);
-        add_beam(site, (Vec3){ x, y, up - 0.05f }, (Vec3){ x, y, ground_at(site, x, y) - 0.1f },
-                 0.035f, FACE_WOOD);
-    }
-}
-
-/* two high wheels, a flat bed with bundles of straw on it, and the shafts down on the ground */
-static void add_cart(Site3 *site) {
-    const Vec2 half = site->plot.half_m;
-    const float bed = CART_WHEEL_M + 0.10f, wide = half.y - 0.10f, end = -half.x - 0.42f;
-    add_box(site, (Vec3){ -half.x + 0.45f, -wide, bed - 0.06f }, (Vec3){ half.x, wide, bed },
-            FACE_BOARDS);
-    for (int32_t s = -1; s <= 1; s += 2) {
-        const float y = (float)s * wide;
-        add_beam(site, (Vec3){ half.x, y, bed - 0.05f }, (Vec3){ end - 0.08f, y, 0.10f }, 0.04f,
-                 FACE_WOOD);
-        add_wheel(site, 0.45f, (float)s * (half.y + 0.02f));
-    }
-    add_beam(site, (Vec3){ end, -wide, 0.13f }, (Vec3){ end, wide, 0.13f }, 0.03f, FACE_WOOD);
-    static const Vec2 BUNDLES[3] = { { -0.16f, 0.17f }, { 0.16f, 0.17f }, { 0, 0.44f } };
-    for (int32_t i = 0; i < 3; i++) {
-        const float y = BUNDLES[i].x, z = bed + BUNDLES[i].y;
-        add_pole(site, (Vec3){ 0.05f, y, z }, (Vec3){ 1.15f, y, z }, (Vec2){ 0.18f, 0.16f },
-                 FACE_THATCH_END);
-    }
-}
-
-/* a rim of pieces and four spokes from the hub */
-static void add_wheel(Site3 *site, float x, float y) {
-    enum { PIECES = 12 };
-    const float r = CART_WHEEL_M - 0.045f;
-    for (int32_t i = 0; i < PIECES; i++) {
-        const float a = TAU_F * (float)i / PIECES, b = TAU_F * (float)(i + 1) / PIECES;
-        const Vec3 from = { x + r * cosf(a), y, CART_WHEEL_M + r * sinf(a) };
-        add_beam(site, from, (Vec3){ x + r * cosf(b), y, CART_WHEEL_M + r * sinf(b) }, 0.045f,
-                 FACE_WOOD);
-        if (i % 3 == 0) {
-            add_beam(site, from, (Vec3){ x, y, CART_WHEEL_M }, 0.028f, FACE_WOOD);
-        }
-    }
 }
 
 /* two posts that lean in, a tie through them, and two beams over all, the upper one bent up */
