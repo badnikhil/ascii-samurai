@@ -270,7 +270,6 @@ static void draw_sky_shade(const LookScene *look) {
 }
 
 static void draw_shadows(const LookScene *look) {
-    glViewport(0, 0, SHADOW_TEXELS, SHADOW_TEXELS);
     glEnable(GL_POLYGON_OFFSET_FILL);
     glPolygonOffset(1.5f, 2);
     for (int32_t i = 0; i < 2; i++) {
@@ -278,6 +277,8 @@ static void draw_shadows(const LookScene *look) {
         if (pass == PASS_SHADOW_FAR && !glr_frame_draws_far_shadow()) {
             continue;
         }
+        const int32_t texels = i == 0 ? SHADOW_NEAR_TEXELS : SHADOW_FAR_TEXELS;
+        glViewport(0, 0, texels, texels);
         glBindFramebuffer(GL_FRAMEBUFFER, L.shadow_fbo[i]);
         glClear(GL_DEPTH_BUFFER_BIT);
         glr_land_draw(look, pass);
