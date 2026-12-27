@@ -46,9 +46,12 @@ typedef struct {         /* as the shader reads it */
     uint8_t stuff, glow; /* a FaceStuff; paper: how much light is behind it; boards: above 0 they
                             lay flat as they were built, and keep those letters when they fall */
     uint8_t lamp; /* 1 + the lamp behind the paper, which goes dark with it; 0: none */
-    uint8_t solid; /* the faces of one board or beam have one number; 0: a mere sheet */
+    uint8_t solid; /* the faces of one board or beam have one number; 0: a mere sheet, or
+                      SOLID_CORD */
     uint32_t seed;
 } VillageFace;
+
+#define SOLID_CORD UINT8_MAX /* it tears when what it hangs on is cut */
 
 typedef struct { /* what a blade has left of a face; its letters stay where they were */
     VillageFace face;
@@ -64,6 +67,8 @@ typedef struct {
     Vec3 at;           /* the middle of the village, metres in the world */
     Vec4 lamps[VILLAGE_LAMPS_MAX]; /* from `at`; w: how strong */
     int32_t lamp_count;
+    bool is_on_post[VILLAGE_LAMPS_MAX];    /* a lantern in the open; false: behind a window */
+    Vec3 lamps_moved_m[VILLAGE_LAMPS_MAX]; /* so far it has fallen with a post that was cut */
     Vec4 smokes[VILLAGE_SMOKES_MAX]; /* where it leaves a roof, from `at`; w: a number of its own */
     int32_t smoke_count;
     int32_t prop_faces[VILLAGE_PROPS_MAX + 1]; /* prop i: from [i] up to [i + 1] */

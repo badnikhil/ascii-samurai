@@ -54,6 +54,7 @@ typedef enum {
 
 typedef enum {
     LAMP_PLAIN,   /* shines as long as it is dark, and nothing stops its light */
+    LAMP_ON_POST, /* the same, but she throws a shadow in it */
     LAMP_FLAME,   /* stands; what is round it throws shadows */
     LAMP_IN_ROOM, /* the same, and its halo ends at the walls */
     LAMP_HANGS,   /* a flame that swings in the wind */
@@ -66,6 +67,7 @@ typedef enum {
 /* what a lamp is, beside its place in LookSet.lamps; look_lamps.h fills it in */
 typedef struct {
     uint8_t kind, house; /* LampKind; the lamps of one house are lit and go out together */
+    Vec3 moved_m;        /* LAMP_ON_POST: so far it has fallen from its place */
     float cord_m;        /* LAMP_HANGS: from its flame up to its hook */
     Vec3 left_up, right_up, left_low; /* LAMP_DOOR: the paper, seen from outside, from `at` */
     Vec2 squares;                     /* LAMP_DOOR: of the lattice, across and down */

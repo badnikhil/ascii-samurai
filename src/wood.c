@@ -20,6 +20,7 @@ static int32_t prop_of(const Wood *wood, const Village *village, ColliderId id);
 static int32_t piece_of(const Wood *wood, ColliderId id);
 static WoodBlow *blow_through(Wood *wood, int32_t piece);
 static bool goes_on(const WoodBlow *blow);
+static Vec3 first_place(const WoodAround *around, const BladeThrough *cut);
 static void note_swept(WoodBlow *blow, const BladeLine *blade);
 static void end_blow(Wood *wood, WoodBlow *blow, const WoodAround *around);
 static int32_t take_prop(Wood *wood, const WoodAround *around, int32_t prop);
@@ -78,6 +79,7 @@ static void feel_blade(Wood *wood, const WoodAround *around) {
         wood->is_struck = true;
         if (blow->energy_j == 0) {
             note_swept(blow, &around->blade_was);
+            blow->line[blow->line_count++] = on_middle_of(wood, blow, first_place(around, cut));
         }
         if (blow->steps > 0 || blow->energy_j == 0) { /* its first touch in this step */
             note_swept(blow, &around->blade);
@@ -88,7 +90,7 @@ static void feel_blade(Wood *wood, const WoodAround *around) {
         blow->blade_mps = around->blade_mps;
         shake(&wood->pieces[piece], around->blade_mps, cut->energy_j);
         if (cut->is_out && blow->count < WOOD_BLOW_PLACES) {
-            blow->line[blow->count] = on_middle_of(wood, blow, cut->at);
+            blow->line[blow->line_count++] = on_middle_of(wood, blow, cut->at);
             blow->at[blow->count++] = cut->at;
             blow->normals = vec3_add(blow->normals, cut->normal);
         }
@@ -113,6 +115,12 @@ static WoodBlow *blow_through(Wood *wood, int32_t piece) {
     const WoodPiece *of = &wood->pieces[piece];
     *longest_over = (WoodBlow){ .piece = piece, .across = of->axes.left, .stays = of->is_fast };
     return longest_over;
+}
+
+/* Where the blade went in. It is known of the last thing it met in the step only; for the others
+ * the place at the end of the step will do. */
+static Vec3 first_place(const WoodAround *around, const BladeThrough *cut) {
+    return around->strike->collider == cut->collider ? around->strike->at : cut->at;
 }
 
 static bool goes_on(const WoodBlow *blow) {
@@ -188,7 +196,7 @@ static void end_blow(Wood *wood, WoodBlow *blow, const WoodAround *around) {
             parts[i].tilt_rate = from.tilt_rate;
             parts[i].foot = from.foot;
             stand_blocks(wood, &parts[i], from.blocks, from.block_count, around->colliders);
-        } else {
+        } else if (parts[i].is_parted) {
             push(&parts[i], middle, push_ns);
         }
     }
@@ -254,6 +262,7 @@ static int32_t take_prop(Wood *wood, const WoodAround *around, int32_t prop) {
     *out = (WoodPiece){ .is_fast = true,
                         .prop = prop,
                         .timber = placed->what->timber,
+                        .has_flame = built.lamp_count > 0,
                         .face_count = built.face_count,
                         .axes = { { cosf(turn), sinf(turn), 0 },
                                   { -sinf(turn), cosf(turn), 0 },
@@ -406,6 +415,14 @@ bool wood_falls_near(const Wood *wood, Vec3 at, float far_m) {
         const bool falls =
             !piece->is_fast && !piece->is_asleep && piece->still_steps < LIES_STEPS;
         any = falls && vec3_len(off) < far_m + piece->reach_m;
+    }
+    return any;
+}
+
+bool wood_has_flame(const Wood *wood, int32_t prop) {
+    bool any = false;
+    for (int32_t i = 0; i < wood_count(wood); i++) {
+        any = any || (wood->pieces[i].prop == prop && wood->pieces[i].has_flame);
     }
     return any;
 }

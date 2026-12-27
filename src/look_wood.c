@@ -7,7 +7,7 @@
 
 #define CUT_STEPS 24.0f /* so long after the blade the line of the cut is seen */
 #define CUT_LETTER 0.6f /* of the size of the arc's */
-#define CUT_OUT_M 0.045f /* the face of a post, and the paper on the board, before its middle */
+#define CUT_OUT_M 0.075f /* towards the eye: before the face of a post, and the paper on a board */
 #define THROWS_FROM_NS 9.0f /* kg m/s, as WoodKnock.hard */
 #define THROWS_MOST_NS 30.0f
 #define THROWN_MOST 110
@@ -22,6 +22,7 @@ static void add_piece(VillageLook *look, const WoodPiece *piece, Vec3 from, floa
 static void add_cut(LookScene *look, const Wood *wood, const WoodBlow *blow, float alpha);
 static void throw_up(LookScene *look, const WoodKnock *knock, uint32_t seed, float alpha);
 static uint8_t lamp_of(const VillageLook *look, int32_t prop);
+static void move_lamp(VillageLook *look, int32_t lamp, int32_t first_part);
 
 void look_wood_collect(VillageLook *look, const Wood *wood, float alpha) {
     look->part_count = 0;
@@ -41,6 +42,7 @@ static void add_piece(VillageLook *look, const WoodPiece *piece, Vec3 from, floa
         body_axes_from(vec3_lerp(piece->was_axes.left, piece->axes.left, alpha),
                        vec3_lerp(piece->was_axes.up, piece->axes.up, alpha));
     const uint8_t lamp = lamp_of(look, piece->prop);
+    const int32_t first_part = look->part_count;
     for (int32_t i = 0; i < piece->face_count && look->part_count < VILLAGE_PARTS_MAX; i++) {
         FacePart *part = &look->parts[look->part_count++];
         *part = piece->faces[i];
@@ -50,6 +52,27 @@ static void add_piece(VillageLook *look, const WoodPiece *piece, Vec3 from, floa
             const Vec3 off = rotation_apply(piece->tilts, vec3_sub(stands, foot));
             part->face.corner[k] = vec3_add(foot, off);
         }
+    }
+    if (piece->has_flame) {
+        move_lamp(look, lamp - 1, first_part);
+    }
+}
+
+/* to the middle of the paper round it */
+static void move_lamp(VillageLook *look, int32_t lamp, int32_t first_part) {
+    Vec3 sum = { 0, 0, 0 };
+    float corners = 0;
+    for (int32_t i = first_part; i < look->part_count; i++) {
+        const VillageFace *face = &look->parts[i].face;
+        for (int32_t k = 0; k < 4 && face->stuff == FACE_LANTERN; k++) {
+            sum = vec3_add(sum, face->corner[k]);
+            corners++;
+        }
+    }
+    if (lamp >= 0 && corners > 0) {
+        const Vec4 at = look->lamps[lamp];
+        look->lamps_moved_m[lamp] =
+            vec3_sub(vec3_scale(sum, 1 / corners), (Vec3){ at.x, at.y, at.z });
     }
 }
 
@@ -78,14 +101,13 @@ void look_wood_add_blow(LookScene *look, const Wood *wood, float alpha) {
  * still stands, and goes out. */
 static void add_cut(LookScene *look, const Wood *wood, const WoodBlow *blow, float alpha) {
     const float age = (float)blow->steps + alpha, light = 1 - age / CUT_STEPS;
-    if (blow->count < 2 || !blow->stays || light <= 0) {
+    if (blow->line_count < 2 || !blow->stays || light <= 0) {
         return;
     }
     const float high_m = CUT_LETTER * letter_height(look);
     const Vec3 to_eye_side = vec3_sub(look->camera.eye, vec3_add(wood->origin, blow->line[0]));
-    const float out_m = copysignf(CUT_OUT_M, vec3_dot(blow->across, to_eye_side));
-    const Vec3 out = vec3_scale(blow->across, out_m);
-    for (int32_t i = 0; i + 1 < blow->count; i++) {
+    const Vec3 out = vec3_scale(vec3_norm(to_eye_side), CUT_OUT_M);
+    for (int32_t i = 0; i + 1 < blow->line_count; i++) {
         const Vec3 from = vec3_add(vec3_add(wood->origin, out), blow->line[i]);
         const Vec3 way = vec3_sub(blow->line[i + 1], blow->line[i]);
         const int32_t count = 1 + (int32_t)(vec3_len(way) / (LETTER_BROAD * high_m));

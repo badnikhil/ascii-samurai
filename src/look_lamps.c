@@ -49,6 +49,10 @@
 #define FIRE_SHOWS_M 0.25f /* the door is so far open when all of its light comes out */
 #define FIRE_FLICKERS 2.2f /* times what an oil lamp does */
 
+/* a lantern that falls: its flame is shaken; by eye, and no faster than LIGHT-03 allows */
+#define SHAKEN_FASTER 1.8f
+#define SHAKEN_FLICKERS 2.5f
+
 #define DOOR_LAMP_IN_M 2.2f /* so far behind the paper stands the lamp in the room */
 #define DOOR_LAMP_UP 0.70f  /* of the paper's height */
 #define DOOR_CLEAR_M 0.05f  /* the paper and its frame do not shade themselves */
@@ -56,7 +60,8 @@
 #define DAMP_AIR 0.95f      /* at the second it hangs in mist */
 #define HAZE_WHEN_DRY 0.04f
 #define HALO_FADE_M 0.8f    /* and its halo: shorter, or four in a tight row would all be dim */
-#define OUT_IS_FAR_M 100.0f /* a lamp that is out stands behind all that burn */
+#define OUT_IS_FAR_M 100.0f /* a lamp that is out stands behind all that burn, */
+#define GOES_BACK_AT 0.05f   /* and goes there when so little of its light is left */
 #define LAMPLIGHT_HALF 0.5f /* so much of it, near one lamp, is half of the brightest place */
 #define FADE_M 1.5f         /* a lamp loses its shadow, or its light, over so much distance */
 
@@ -233,7 +238,8 @@ void look_lamps_collect(LookLamps *lamps, const LookSet *set, const LampMoment *
 static Vec4 state_of(const LookLamps *lamps, const LookSet *set, int32_t i,
                      const LampMoment *moment) {
     const LookLamp *lamp = &set->lamp[i];
-    const bool is_plain = lamp->kind == LAMP_PLAIN; /* of no house that could go dark */
+    /* of no house that could go dark */
+    const bool is_plain = lamp->kind == LAMP_PLAIN || lamp->kind == LAMP_ON_POST;
     const float own = is_plain ? 1
                                : look_lamp_lit(moment->calendar_day, moment->sky->sun_dir.z,
                                                lamp->house, i, moment->seed);
@@ -252,6 +258,11 @@ static Vec4 state_of(const LookLamps *lamps, const LookSet *set, int32_t i,
         /* and it is only embers when the house has gone to bed */
         const float burns = fmaxf(own, 1 - moment->dusk);
         return (Vec4){ 0, 0, 0, fmaxf(moment->within, shows * burns) };
+    }
+    if (vec3_len(lamp->moved_m) > 0) {
+        const float flicker =
+            look_lamp_flicker(SHAKEN_FASTER * moment->time_s, hash2_u32(i, 1, moment->seed));
+        return (Vec4){ 0, 0, 0, lit * fmaxf(1 + SHAKEN_FLICKERS * (flicker - 1), 0) };
     }
     if (lamp->kind != LAMP_HANGS) {
         return (Vec4){ 0, 0, 0, lit };
@@ -315,7 +326,7 @@ static int32_t nearest(const LookLamps *lamps, const LookSet *set, const LampMom
         }
         const Vec2 way = { set->at.x + set->lamps[i].x - moment->her.x,
                            set->at.y + set->lamps[i].y - moment->her.y };
-        const float out_m = OUT_IS_FAR_M * fmaxf(1 - lamps->state[i].w, 0);
+        const float out_m = OUT_IS_FAR_M * fmaxf(1 - lamps->state[i].w / GOES_BACK_AT, 0);
         const Near here = { i, vec2_len(way) + out_m };
         int32_t to = count < LAMPS_SHINING + 1 ? count++ : LAMPS_SHINING + 1;
         while (to > 0 && out_near[to - 1].far_m > here.far_m) {
@@ -376,7 +387,7 @@ static void shine(LampLight *light, const LookLamps *lamps, const LookSet *set,
     const Vec4 at = set->lamps[i], state = lamps->state[i];
     const Vec3 from = vec3_sub(set->at, moment->origin);
     const float cord_m = set->lamp[i].cord_m;
-    light->rest = vec3_add(from, (Vec3){ at.x, at.y, at.z });
+    light->rest = vec3_add(vec3_add(from, (Vec3){ at.x, at.y, at.z }), set->lamp[i].moved_m);
     const Vec3 below = lantern_swing_turned((Vec2){ state.x, state.y }, (Vec3){ 0, 0, -cord_m });
     light->at = vec3_add(light->rest, (Vec3){ below.x, below.y, below.z + cord_m });
     const uint32_t own = hash2_u32(i, 0, moment->seed);

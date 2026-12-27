@@ -156,8 +156,8 @@ vec3 paper_on_ribs(vec2 dx_m, vec2 dy_m, vec3 stage) {
     bool is_rib = mod(cell.y, 3.0) < 0.5;
     float tone = 0.45 + 0.75 * exp(-14.0 * dot(at, at)); // the flame is behind the middle
     vec3 hot = mix(SHOJI_DARK, SHOJI_HOT, clamp(tone - 0.2, 0.0, 1.0)) * tone * 1.10 * vGlow;
-    vec3 fill = mix(max(hot * 0.42, NIGHT_BODY), vec3(0.20, 0.18, 0.14) * 0.8, day);
-    vec3 plain = mix(max(hot, SHOJI_IS * stage * 0.20), SHOJI_IS * 0.40, day) * (is_rib ? 0.55 : 1.0);
+    vec3 fill = mix(max(max(hot * 0.42, NIGHT_BODY), SHOJI_IS * stage * 0.16), vec3(0.20, 0.18, 0.14) * 0.8, day); // out, it is still pale paper
+    vec3 plain = mix(max(hot, SHOJI_IS * stage * 0.55), SHOJI_IS * 0.40, day) * (is_rib ? 0.55 : 1.0);
     vec3 paint = mix(max(vec3(0.30, 0.035, 0.012) * vGlow, RED_IS * stage * 0.16), RED_IS * 0.25, day);
     bool is_crest = is_ring || is_leaf;
     float sign = is_crest ? (is_ring ? 79.0 : 10.0) : is_rib ? 29.0 : 13.0; // o * = -

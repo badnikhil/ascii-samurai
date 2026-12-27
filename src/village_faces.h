@@ -26,6 +26,8 @@ void add_board(Site3 *site, const Vec3 corners[4], float thick_m, FaceStuff stuf
 void add_beam(Site3 *site, Vec3 from, Vec3 to, float half_m, FaceStuff stuff);
 /* a round post of eight sides that gets thinner upwards */
 void add_pole(Site3 *site, Vec3 foot, Vec3 top, Vec2 radius_m, FaceStuff stuff);
+/* a cord, drawn as a thin beam */
+void add_cord(Site3 *site, Vec3 from, Vec3 to, float half_m, FaceStuff stuff);
 /* a round beam between any two points, with its ends */
 void add_round_beam(Site3 *site, Vec3 foot, Vec3 top, Vec2 radius_m, FaceStuff stuff);
 /* four sheets of paper between two boards, on a cord from the hook, and its lamp */

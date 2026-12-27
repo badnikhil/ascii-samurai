@@ -245,7 +245,7 @@ static void add_torii(Site3 *site) {
 
 void add_paper_lantern(Site3 *site, Vec3 hook) {
     const float half = 0.17f, top = hook.z - 0.14f, low = top - 0.48f, board = half + 0.03f;
-    add_beam(site, hook, (Vec3){ hook.x, hook.y, top }, 0.012f, FACE_WOOD);
+    add_cord(site, hook, (Vec3){ hook.x, hook.y, top }, 0.012f, FACE_WOOD);
     for (int32_t i = 0; i < 2; i++) {
         const float up = i ? low : top;
         add_board(site,
@@ -271,6 +271,7 @@ void add_paper_lantern(Site3 *site, Vec3 hook) {
         const Vec2 at = vec2_sub(plot_to_world(&site->plot, (Vec2){ hook.x, hook.y }),
                                  (Vec2){ site->look->at.x, site->look->at.y });
         const float up_m = 0.5f * (top + low) + site->base_m - site->look->at.z;
+        site->look->is_on_post[site->look->lamp_count] = true;
         site->look->lamps[site->look->lamp_count++] = (Vec4){ at.x, at.y, up_m, 1.2f };
     }
 }

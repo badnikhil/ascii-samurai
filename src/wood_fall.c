@@ -15,6 +15,12 @@
 #define LETS_M 0.001f      /* so deep nothing is done about it, or what lies would tremble */
 #define MENDS_SHARE 0.1f   /* of the depth in a short step */
 #define MENDS_MPS 0.4f     /* and no faster */
+/* TASTE: a beam on grass, or on another, gives back less than a stone does: the earth and the
+ * fibres take the blow */
+#define GIVES_BACK_MOST 0.15f
+/* What it lies on is dented over about so much: that holds against turning, as the weight on a
+ * lever of this length. Without it a piece that hangs on its stump rocks for seconds. */
+#define DENT_M 0.012f
 #define DEEPEST_M 0.12f    /* what is farther in was in it from the start: it may leave */
 #define BESIDE_M 0.004f    /* so near to the edge of a cut a corner still stands on it */
 #define FACE_FIRST_M 0.03f /* so near to a fresh face it is that which holds, not a side */
@@ -53,6 +59,7 @@ typedef struct { /* a corner on something */
     float leaves_mps; /* so fast it shall part */
     float pushed_ns;
     Vec3 held_ns; /* by friction */
+    Vec3 stilled; /* of the turning, by the dent, kg m^2 / s */
     const SurfaceProps *on; /* what the corner is on */
 } Touch;
 
@@ -78,6 +85,7 @@ static float depth_in(const WoodPiece *piece, Vec3 at, Vec3 *out_normal);
 static void add_touch(Falling *of, const Meeting *met, float dt_s);
 static void shudder(WoodPiece *piece, float dt_s);
 static void hold(Falling *of, Touch *touch);
+static void hold_turning(Falling *of, Touch *touch);
 static void give(Falling *of, const Touch *touch, Vec3 impulse_ns);
 static void push(WoodPiece *piece, Vec3 impulse_ns, Vec3 turns);
 static Vec3 spin_of(const WoodPiece *piece, Vec3 momentum);
@@ -171,6 +179,7 @@ static void short_step(Falling *of, const Wood *wood, const WoodAround *around, 
     touch_pieces(of, near, dt_s);
     for (int32_t i = 0; i < ROUNDS * of->count; i++) {
         hold(of, &of->touches[i % of->count]);
+        hold_turning(of, &of->touches[i % of->count]);
     }
     for (int32_t i = 0; i < of->count; i++) {
         if (of->touches[i].pushed_ns > of->met_ns) {
@@ -294,7 +303,7 @@ static void add_touch(Falling *of, const Meeting *met, float dt_s) {
     }
     touch->per_ns = per_ns_of(of, touch, met->normal);
     const float comes_mps = -vec3_dot(speed_at(of, touch), met->normal);
-    const float gives_back = fminf(met->on->restitution, SURFACE_WOOD.restitution);
+    const float gives_back = fminf(met->on->restitution, GIVES_BACK_MOST);
     const float bounces = comes_mps > BODIES_REST_SPEED_MPS ? gives_back * comes_mps : 0;
     const float mends = MENDS_SHARE * fmaxf(met->depth_m - LETS_M, 0) / dt_s;
     touch->leaves_mps = fmaxf(bounces, fminf(mends, MENDS_MPS));
@@ -322,6 +331,30 @@ static void hold(Falling *of, Touch *touch) {
     const float most_ns = friction * touch->pushed_ns, asks_ns = vec3_len(held_ns);
     touch->held_ns = asks_ns > most_ns ? vec3_scale(held_ns, most_ns / asks_ns) : held_ns;
     give(of, touch, vec3_sub(touch->held_ns, was_ns));
+}
+
+/* as friction does, but against the turning of one on the other */
+static void hold_turning(Falling *of, Touch *touch) {
+    WoodPiece *piece = of->piece, *other = touch->other;
+    const Vec3 others = other ? spin_of(other, other->momentum) : (Vec3){ 0, 0, 0 };
+    const Vec3 spin = vec3_sub(of->spin, others);
+    const float radps = vec3_len(spin);
+    if (radps == 0) {
+        return;
+    }
+    const Vec3 about = vec3_scale(spin, 1 / radps);
+    const float per_turn = vec3_dot(about, spin_of(piece, about)) +
+                           (other ? vec3_dot(about, spin_of(other, about)) : 0);
+    const Vec3 was = touch->stilled;
+    const Vec3 asks = vec3_sub(was, vec3_scale(spin, 1 / per_turn));
+    const float most = DENT_M * touch->pushed_ns, long_asks = vec3_len(asks);
+    touch->stilled = long_asks > most ? vec3_scale(asks, most / long_asks) : asks;
+    const Vec3 by = vec3_sub(touch->stilled, was);
+    push(piece, (Vec3){ 0, 0, 0 }, by);
+    of->spin = vec3_add(of->spin, spin_of(piece, by));
+    if (other) {
+        push(other, (Vec3){ 0, 0, 0 }, vec3_scale(by, -1));
+    }
 }
 
 /* and the opposite to the other one */
@@ -377,6 +410,7 @@ static void end(Falling *of, Wood *wood, const WoodAround *around) {
                                       .at_m = at,
                                       .to_m = far_end_of(wood, piece, at, around->terrain),
                                       .hard = of->met_ns });
+        piece->has_flame = piece->has_flame && of->met_wood; /* the ground snuffs it */
         piece->quiet_steps = 0;
         piece->told_ns = of->met_ns;
     }

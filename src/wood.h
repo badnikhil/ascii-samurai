@@ -51,6 +51,8 @@ typedef struct {
     Vec3 turns[3]; /* the inverse of its moments of inertia: its spin is turns * momentum */
     int32_t prop;  /* what it is of: Village.props */
     Timber timber;
+    bool is_parted; /* the last blow went through it */
+    bool has_flame; /* the lantern of a post, until it lands */
 
     bool is_fast; /* in the ground: it never moves, it only shudders when it is struck, */
     Vec3 tilts, tilt_rate; /* so far (rad, rad/s, as in rotation.h), and only for the eye, */
@@ -88,9 +90,11 @@ typedef struct { /* one blow on its way through one thing */
                                       until just after */
     int32_t swept_count;
     Vec3 at[WOOD_BLOW_PLACES];   /* in the world: where the blade came out of it */
-    Vec3 line[WOOD_BLOW_PLACES]; /* from Wood.origin: the same on the long middle of the thing */
+    /* from Wood.origin: the same on the long middle of the thing, for the eye */
+    Vec3 line[WOOD_BLOW_PLACES + 1];
     Vec3 across;                 /* unit, level: from there to its front or back */
     int32_t count;
+    int32_t line_count; /* one more than `count`: line[0] is where it went in */
     Vec3 normals; /* the sum of the ways square to the blade and its way */
     Vec3 blade_mps;
     float energy_j; /* 0: there is no blow */
@@ -127,6 +131,9 @@ void wood_step(Wood *wood, const WoodAround *around, float dt_s);
 uint32_t wood_hash(const Wood *wood, uint32_t hash);
 /* whether a piece is still falling, any of it within far_m of a place in the world */
 bool wood_falls_near(const Wood *wood, Vec3 at, float far_m);
+
+/* whether a lantern of this prop, which is in pieces, may still burn */
+bool wood_has_flame(const Wood *wood, int32_t prop);
 
 static inline int32_t wood_count(const Wood *wood) {
     return wood->made < WOOD_PIECES_MAX ? (int32_t)wood->made : WOOD_PIECES_MAX;

@@ -18,7 +18,8 @@
 
 typedef struct { /* a board or a beam, or what is on one side of the cut of it */
     uint8_t solid;
-    float side; /* 1 over the plane, -1 under it, 0 the blade did not part it */
+    float side; /* 1 over the plane, -1 under it, 0 it goes through but the blade did not */
+    bool is_parted;
     Vec3 low, high;
     int32_t group; /* parts that hold together have the same */
 } Part;
@@ -70,7 +71,7 @@ static int32_t find_parts(const WoodPiece *from, const WoodPlane *cut, Part *par
     bool is_known[UINT8_MAX + 1] = { false };
     for (int32_t i = 0; i < from->face_count && count < 2 * SOLIDS_MAX - 1; i++) {
         const uint8_t solid = from->faces[i].face.solid;
-        if (is_known[solid]) {
+        if (is_known[solid] || solid == SOLID_CORD) {
             continue;
         }
         is_known[solid] = true;
@@ -78,7 +79,7 @@ static int32_t find_parts(const WoodPiece *from, const WoodPlane *cut, Part *par
         const bool is_crossed = section.count > (solid == 0 ? 1 : 2);
         if (is_crossed && is_reached(&section, cut)) {
             for (int32_t side = -1; side <= 1; side += 2) {
-                parts[count] = (Part){ .solid = solid, .side = (float)side };
+                parts[count] = (Part){ .solid = solid, .side = (float)side, .is_parted = true };
                 box_of(from, &cut->plane, &parts[count++]);
             }
         } else {
@@ -149,7 +150,8 @@ static void join_parts(Part *parts, int32_t count) {
 }
 
 static void add_part(WoodPiece *to, const WoodPiece *from, const Plane *plane, const Part *part) {
-    const bool is_parted = part->side != 0;
+    const bool is_parted = part->is_parted;
+    to->is_parted = to->is_parted || is_parted;
     for (int32_t i = 0; i < from->face_count; i++) {
         const VillageFace *face = &from->faces[i].face;
         const bool runs_out = face->stuff == FACE_DARK; /* the water in a bucket */
@@ -157,6 +159,8 @@ static void add_part(WoodPiece *to, const WoodPiece *from, const Plane *plane, c
             const Ring whole = ring_of(&from->faces[i]);
             const Ring ring = is_parted ? clip(&whole, plane, part->side) : whole;
             add_ring(to, face, &ring);
+            /* it goes with its paper, and out when the blade goes through that */
+            to->has_flame |= from->has_flame && face->stuff == FACE_LANTERN && !is_parted;
         }
     }
     if (is_parted && part->solid != 0) {

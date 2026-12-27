@@ -17,6 +17,7 @@
 #include "look_swim.h"
 #include "look_taper.h"
 #include "look_things.h"
+#include "look_wood.h"
 #include "look_whet.h"
 #include "sim.h"
 #include "villager_day.h"
@@ -69,7 +70,7 @@ static void collect_part(void *about, int32_t part);
 static float her_eyes_open(const Sim *sim, float time_s);
 static float eyes_open_at(float time_s);
 static void collect_set(LookScene *look, const LookFrom *from);
-static void collect_village(LookScene *look, const Village *village);
+static void collect_village(LookScene *look, const LookFrom *from);
 static void collect_bamboo(LookScene *look, const LookFrom *from);
 static void collect_trees(LookScene *look, const LookFrom *from);
 static void collect_lamps(LookScene *look, const LookFrom *from);
@@ -164,7 +165,7 @@ void look_scene_collect(LookScene *look, const LookFrom *from) {
     collect_living(look, from);
     look->is_filmed = from->orbit->tripod.stands;
     look->about = look->is_filmed ? from->orbit->tripod.to : look->her;
-    collect_village(look, &sim->village);
+    collect_village(look, from);
     look_hangings_collect(look, from);
     look_yards_collect(&look->yards, &sim->village, &sim->ways);
     look_knocker_collect(look, &sim->knocker, from->alpha);
@@ -417,8 +418,10 @@ static void collect_set(LookScene *look, const LookFrom *from) {
 }
 
 /* its lamps take the place of those of a set: a scene has one or the other */
-static void collect_village(LookScene *look, const Village *village) {
+static void collect_village(LookScene *look, const LookFrom *from) {
+    const Village *village = &from->sim->village;
     village_look_collect(&look->village, village, look->terrain);
+    look_wood_collect(&look->village, &from->sim->wood, from->alpha);
     if (village->is_there) {
         look->set.at = (Vec3){ 0, 0, 0 };
         look->set.lamp_count = look->village.lamp_count;
@@ -426,6 +429,9 @@ static void collect_village(LookScene *look, const Village *village) {
             const Vec4 lamp = look->village.lamps[i];
             look->set.lamps[i] = (Vec4){ look->village.at.x + lamp.x, look->village.at.y + lamp.y,
                                          look->village.at.z + lamp.z, lamp.w };
+            look->set.lamp[i] = (LookLamp){ .kind = look->village.is_on_post[i] ? LAMP_ON_POST
+                                                                                : LAMP_PLAIN,
+                                            .moved_m = look->village.lamps_moved_m[i] };
         }
     }
 }

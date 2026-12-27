@@ -20,7 +20,7 @@ void sim_wood_step(Sim *sim) {
     wood_step(&sim->wood, &around, SIM_DT_S);
     for (int32_t i = 0; i < sim->village.post_count; i++) {
         const LanternPost *post = &sim->village.posts[i];
-        if (sim->wood.props_gone[post->prop]) { /* a blow puts the flame out for good */
+        if (sim->wood.props_gone[post->prop] && !wood_has_flame(&sim->wood, post->prop)) {
             const Vec2 lamp = village_post_lamp_m(post);
             (void)lamp_orders_put_out(&sim->lamp_orders, lamp, sim_time_s(sim));
         }
