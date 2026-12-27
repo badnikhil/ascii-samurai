@@ -45,7 +45,7 @@ uniform int uPass;
 out vec4 outColour;
 vec3 stage_here(vec3 normal) { // stage_of, with the light of the lamps from the corners
     float open;
-    vec3 stage = stage_unlit(vPos + normal * 0.02, normal, open);
+    vec3 pos = vPos + normal * 0.02, stage = stage_unlit(lit_at(pos, normal), pos, normal, 0.0, open);
     return stage + (lamp_seen(vLamps) + fly_lit(vPos)) * mix(0.35, 1.0, open);
 }
 void main() {

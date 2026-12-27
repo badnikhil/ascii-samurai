@@ -190,11 +190,11 @@ vec3 lit_ground(vec2 xy, vec2 place, int kind, float trodden, float wet, Lit lit
     tint = mix(tint, vec3(0.085, 0.165, 0.030), 0.8 * moss);
     if (kind != ROCK) tint = mix(tint, vec3(0.060, 0.116, 0.036), 0.75 * smoothstep(0.10, 0.6, tuft.r)); // under the grass
     float shade_ = mix(0.45, 1.0, IS_LIGHT ? vShade : stand_shade(xy, 0.0));
-    vec3 stage = less_orange(stage_facing(Lit(lit.not_shaded, lit.open, lit.from_sky, vec3(0.0)), normal)) * shade_;
+    vec3 stage = less_orange(stage_facing(Lit(lit.not_shaded, lit.open, lit.from_sky, lit.in_sign, vec3(0.0), vec3(0.0)), normal)) * shade_;
     float slant = clamp(1.0 - 0.95 * rise, 0.18, 1.9);
     vec3 soil = tint * max(here.y, 0.05) * slant * hollow * mix(1.0, 0.42, wet), seen = soil * (stage + 0.05 * horizon.w);
     seen *= mix(MOON_GAIN, DAY_GAIN, lit_rgb.w);
-    return mix(mix(luminance(seen) * vec3(0.62, 0.98, 1.70), seen, 0.38), seen, lit_rgb.w) + soil * lit.lamps * shade_; // little colour by the moon, its own by a lamp
+    return mix(mix(luminance(seen) * vec3(0.62, 0.98, 1.70), seen, 0.38), seen, lit_rgb.w) + soil * (lit.lamps + lit.in_sign * lit.thrown) * shade_; // little colour by the moon, its own by a lamp
 }
 // how bright the ground is by its signs, against its own light
 const float BODY = 0.19;
@@ -339,9 +339,10 @@ vec3 snow_ground(vec2 place, float px_m, Lit lit, vec3 form) {
     float STEP_M = 0.10, here = snow_high(place);
     vec3 normal = normalize(form - vec3(snow_high(place + vec2(STEP_M, 0.0)) - here, snow_high(place + vec2(0.0, STEP_M)) - here, 0.0) * 1.5 / STEP_M);
     vec2 roofs = shelter_at(vPos.xy); // what hides the sun of the day hides a part of the sky
-    vec3 light = snow_light(stage_facing(lit, normal) * mix(1.0, mix(0.62, 1.0, roofs.x * roofs.y), 1.0 - 0.7 * to_light.w), lit.open * mix(0.55, 1.0, roofs.x * roofs.y), normal);
     vec2 mark = strewn(vec2(dot(place, vec2(0.91, -0.42)), dot(place, vec2(0.42, 0.91))), px_m, 0.056 * coarse_at(px_m), SAND * 2 + 1);
     mark.x *= smoothstep(0.0012, 0.0065, px_m); // close by quiet: a large . is a square. And a crystal here and there throws the light to the eye
+    lit.in_sign = mark.x;
+    vec3 light = snow_light(stage_facing(lit, normal) * mix(1.0, mix(0.62, 1.0, roofs.x * roofs.y), 1.0 - 0.7 * to_light.w), lit.open * mix(0.55, 1.0, roofs.x * roofs.y), normal);
     float glint = step(0.975, fract(mark.y * 91.7 + dot(eye.xy + origin.xy, vec2(0.37, 0.23)))) * mark.x * (1.0 - smoothstep(0.02, 0.05, px_m));
     // PERF: the ways are a tint of the snow: the earth itself drawn under them took a whole millisecond
     vec3 trodden = mix(vec3(1.0), vec3(0.50, 0.40, 0.33), 0.85 * snow_trodden(place - mod(origin.xy, 1024.0), place, vSnow));
@@ -417,8 +418,9 @@ void main() {
     Lit lit = lit_place(not_shaded, vPos, form);
     float wet = max(smoothstep(-0.14, -0.02, water.x), kind == WET_SAND ? mix(0.35, 0.85, smoothstep(0.34, 0.06, z - origin.w)) : 0.0);
     wet = max(wet, rained.x);
+    float low_gain = low_grass_gain(lawn_of(tuft_at(xy, vec2(0.0))));
     vec4 low = vec4(0.0); // the low layer of the meadow, up to its edge
-    if (!HAS_WATER || !is_wet && kind != ROCK && kind != SAND && kind != WET_SAND) low = low_grass(vPos, Slow(vGround, vSlow.x, vSlow.y, vSlow.z, vShade), stage_facing(Lit(lit.not_shaded, lit.open, lit.from_sky, lit.lamps / low_grass_gain(lawn_of(tuft_at(xy, vec2(0.0))))), form), vec3(0.0));
+    if (!HAS_WATER || !is_wet && kind != ROCK && kind != SAND && kind != WET_SAND) low = low_grass(vPos, Slow(vGround, vSlow.x, vSlow.y, vSlow.z, vShade), stage_facing(Lit(lit.not_shaded, lit.open, lit.from_sky, 1.0, lit.lamps / low_gain, lit.thrown / low_gain), form), vec3(0.0));
     vec4 large = vec4(-1.0), small = vec4(-1.0); // stones of the bank
     if (!IS_PLAIN && !is_wet && (kind == PEBBLES || (water.x > -0.8 && kind != ROCK && water.w > -0.3))) { // they lie over the rim of the bank
         large = bank_stone(place, vec2(0.0), 0.95, 0.42, 63u);
@@ -428,13 +430,15 @@ void main() {
     bool is_hidden = low.a > 0.97 || max(large.x, small.x) >= 0.0;
     Yard yard = yard_frayed(xy, place);
     if (kind != EARTH && kind != TRODDEN) yard.is_there = false;
+    float marks = is_hidden ? 1.0 : kind_signs(place, px_m, yard.is_there ? TRODDEN : kind);
+    lit.in_sign = smoothstep(BODY, 0.60, marks);
     vec3 seen = is_hidden ? vec3(0.0) : lit_ground(xy, place, yard.is_there ? TRODDEN : kind, yard.is_there ? 0.5 : -water.w, wet, lit, frays); // 0.5: no ruts of its own
     if (HAS_WATER && kind == WET_SAND) seen += 0.10 * sky_colour(normalize(vec3(way_in.xy, -way_in.z))) * smoothstep(0.30, 0.02, z - origin.w);
     if (is_wet) {
         seen = under_clouds(water_over(water, top, stone, not_shaded, seen, px_m, way_in), xy);
     } else if (low.a <= 0.97) {
         if (!is_hidden) {
-            float signs = yard.is_there ? 1.0 : kind_signs(place, px_m, kind);
+            float signs = marks;
             if (kind == EARTH || kind == MUD || kind == TRODDEN) signs = mix(0.70, signs, mix(0.60, 0.85, lit_rgb.w)) * mix(0.67, 0.85, lit_rgb.w); // soil is dull
             vec2 at = xy + origin.xy; // a carpet of straw: it ends in tongues and islands, not along a line
             float frayed = 0.5 * sin(at.x * 2.3 + 1.7 * sin(at.y * 1.9)) + 0.3 * sin(at.y * 4.1 + 1.5 * sin(at.x * 3.7)) + 0.2 * sin(at.x * 8.3 + 2.0 * sin(at.y * 6.1));
@@ -444,7 +448,7 @@ void main() {
             if (!yard.is_there) seen *= signs;
         }
         vec3 light = less_orange(stage_facing(lit, up)) * mix(MOON_GAIN, DAY_GAIN + 0.2, lit_rgb.w);
-        if (yard.is_there && !is_hidden) seen = yard_ground(yard, seen, max(yard.walked, yard.swept) > 0.60 ? 0.7 : kind_signs(place, px_m, TRODDEN), place, px_m, light);
+        if (yard.is_there && !is_hidden) seen = yard_ground(yard, seen, max(yard.walked, yard.swept) > 0.60 ? 0.7 : marks, place, px_m, light);
         if (!IS_PLAIN && max(large.x, small.x) > -0.45) {
             seen = boulder_over(seen, place, small, 0.36, light, px_m, 1.0 - 0.45 * wet);
             seen = boulder_over(seen, place, large, 0.95, light, px_m, 1.0 - 0.45 * wet);

@@ -73,7 +73,7 @@ void main() {
     if (vSnow > 0.0 && snow_white(vSnow, along) > 0.99) { // PERF: closed: all that is dear is under it
         if (pond_at(vPos.xy) < 1.0) discard;
         float open_sky;
-        vec3 light = stage_unlit(vPos, normal_at(vPos.xy, 0.7), open_sky);
+        vec3 up = normal_at(vPos.xy, 0.7), light = stage_unlit(lit_at(vPos, up), vPos, up, snow_mark, open_sky);
         light += (lamp_seen(lamp_on_land(vPos).x) + fly_lit(vPos)) * mix(0.35, 1.0, open_sky);
         outColour = vec4((BLACK + snow_seen(snow_light(light, open_sky, vec3(0.0, 0.0, 1.0)), vec2(snow_mark, unit(hash_u(seed))))) * world_left(), 1.0);
         return;
@@ -123,10 +123,10 @@ void main() {
         mark = max(mark, sunny * 0.75 * ink_here); // under short grass one sees the ground too, and it is of signs
         // the lamps shine under the stand of grass that hides sun and moon, and are asked once for soil and signs
         vec3 lamps = (lamp_seen(lamp_on_land(vPos).x) + fly_lit(vPos)) * mix(0.35, 1.0, open_);
-        vec3 fall = (stage + lamps) * by_day + 0.16 * horizon.w, fall_here = (stage_unlit(vPos, normal, open_) * mix(0.25, 1.0, stand_shade(vPos.xy, 0.0)) + lamps) * by_day + 0.16 * horizon.w;
+        vec3 fall = (stage + lamps) * by_day + 0.16 * horizon.w, fall_here = (stage_unlit(lit_at(vPos, normal), vPos, normal, 0.0, open_) * mix(0.25, 1.0, stand_shade(vPos.xy, 0.0)) + lamps) * by_day + 0.16 * horizon.w;
         float dark = mix(1.0, 0.55, water.x) * (1.0 - band);
         vec3 seen = (soil * fall_here + what * mark * (0.45 + 0.55 * unit(hash_u(kind))) * fall) * dark + gleam * (0.02 + 0.5 * mark);
-        outColour = vec4((BLACK + snow_over(seen, along, stage_unlit(vPos, normal, open_) + lamps, open_, snow_mark, seed)) * world_left(), 1.0);
+        outColour = vec4((BLACK + snow_over(seen, along, stage_unlit(lit_at(vPos, normal), vPos, normal, snow_mark, open_) + lamps, open_, snow_mark, seed)) * world_left(), 1.0);
         return;
     }
     colour *= mix(1.0, 0.55, water.x) * (1.0 - band);

@@ -37,22 +37,31 @@ uniform sampler2D uPicture;
 uniform vec3 uLastCorner;
 uniform float uLayer;
 const int TRIES = 6;
-const float NEW_SHARE = 0.12, FORGETS = 0.0005; // a picture; what nobody sees any more fades in some ten seconds
+const float NEW_SHARE = 0.22, FORGETS = 0.001; // each time; what nobody sees any more fades in some ten seconds
 // By eye: colours are thrown on more strongly than they are, dim ones most, or nobody sees it. What is bright is held:
 // snow under a bench would light itself brighter and brighter, and the light of a flame comes from lamps.glsl already.
 const float STRENGTH = 40.0, HELD = 20.0;
+// how far a place lies behind what the picture shows there, metres; px: where that is
+float behind_picture(vec3 at, out vec2 px) {
+    vec4 there = to_screen * vec4(at, 1.0);
+    px = (there.xy / there.w * 0.5 + 0.5) * screen.xy;
+    if (there.w <= 0.0 || any(lessThan(px, vec2(1.0))) || any(greaterThan(px, screen.xy - 1.0))) return 1e6; // beside the picture: as good as hidden
+    return distance(at, eye.xyz) - seen_m(uDepth, px);
+}
 void main() {
     vec3 slot = vec3(floor(gl_FragCoord.xy), uLayer), cell = uCorner + mod(slot - uCorner, CELLS); // the grid wraps, so nothing moves in it when she walks
     bool is_known = all(greaterThanEqual(cell, uLastCorner)) && all(lessThan(cell, uLastCorner + CELLS));
     outColour = is_known ? texelFetch(uLightGrid, ivec3(slot), 0) * (1.0 - FORGETS) : vec4(0.0);
     vec3 sum = vec3(0.0);
     float seen = 0.0, filled = 0.0, weights = 1e-4;
-    for (int i = 0; i < TRIES; i++) {
-        vec3 at = (cell + vec3(roll(), roll(), roll())) * BOUNCE_CELL_M - origin.xyz;
-        vec4 there = to_screen * vec4(at, 1.0);
-        vec2 px = (there.xy / there.w * 0.5 + 0.5) * screen.xy;
-        if (there.w <= 0.0 || any(lessThan(px, vec2(1.0))) || any(greaterThan(px, screen.xy - 1.0))) continue;
-        float behind_m = distance(at, eye.xyz) - seen_m(uDepth, px);
+    vec2 px;
+    // PERF: most cells lie deep in the ground or high in the air: one look at the middle is enough for them
+    float middle_m = behind_picture((cell + 0.5) * BOUNCE_CELL_M - origin.xyz, px);
+    if (middle_m > 1.5 * BOUNCE_CELL_M) return;
+    bool is_in_air = middle_m < -1.5 * BOUNCE_CELL_M;
+    if (is_in_air) seen = 1.0;
+    for (int i = 0; i < TRIES && !is_in_air; i++) {
+        float behind_m = behind_picture((cell + vec3(roll(), roll(), roll())) * BOUNCE_CELL_M - origin.xyz, px);
         if (behind_m > 0.5 * BOUNCE_CELL_M) continue; // hidden
         seen += 1.0;
         if (behind_m < -0.5 * BOUNCE_CELL_M) continue; // empty
@@ -105,7 +114,7 @@ void main() {
     vec2 px = floor(vUv * screen.xy) + 0.5;
     float far = seen_m(uDepth, px);
     vec3 at = place_at(px), normal = normal_there(px, at), sum = vec3(0.0);
-    int rays = 2 + int(6.0 * quality[QUALITY_TRACED] + 0.5);
+    int rays = 2 + int(2.0 * quality[QUALITY_TRACED] + 0.5);
     for (int i = 0; i < rays; i++) {
         float z = 2.0 * roll() - 1.0, turn = 6.2831853 * roll();
         vec3 ball = vec3(sqrt(1.0 - z * z) * vec2(cos(turn), sin(turn)), z);
@@ -113,7 +122,7 @@ void main() {
     }
     vec4 there = to_last * vec4(at, 1.0), before = textureLod(uBounce, there.xy / there.w * 0.5 + 0.5, 0.0);
     bool is_known = all(lessThan(abs(there.xy), vec2(there.w))) && abs(before.a - far) < 0.25;
-    outColour = vec4(mix(sum / float(rays), before.rgb, is_known ? 0.92 : 0.0), far);
+    outColour = vec4(mix(sum / float(rays), before.rgb, is_known ? 0.94 : 0.0), far);
 }
 #endif
 

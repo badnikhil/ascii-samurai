@@ -6,7 +6,7 @@
 #include "glr_programs.h"
 #include "glr_textures.h"
 
-#define COARSER 4        /* pixels of the picture to one place that is asked for, each way */
+#define COARSER 5         /* pixels of the picture to one place that is asked for, each way */
 #define LAYERS_UNDER 6.0f /* of the grid, below her feet */
 
 static struct {
@@ -15,6 +15,7 @@ static struct {
     GLuint grid_fbo, fresh_fbo, light_fbo;
     int32_t width, height;
     Vec3 corner; /* of grid[0], in cells of the world */
+    bool is_grid_due;
 } B;
 
 static void fill_grid(const LookScene *look);
@@ -72,7 +73,12 @@ void glr_bounce_draw(const LookScene *look) {
     if ((look->tricks_off & LOOK_BOUNCE) && (look->tricks_off & LOOK_SKYLIGHT)) {
         return;
     }
-    fill_grid(look);
+    glr_unit_activate(UNIT_LIGHT_GRID);
+    B.is_grid_due = !B.is_grid_due;
+    if (B.is_grid_due) { /* PERF: in every other picture */
+        fill_grid(look);
+    }
+    glBindTexture(GL_TEXTURE_3D, B.grid[0]);
     glViewport(0, 0, B.width, B.height);
     glBindFramebuffer(GL_FRAMEBUFFER, B.fresh_fbo);
     glr_program_use(PROGRAM_BOUNCE_GATHER, PASS_PICTURE);
@@ -92,7 +98,6 @@ static void fill_grid(const LookScene *look) {
     B.corner = (Vec3){ floorf(look->her.x / BOUNCE_CELL_M) - BOUNCE_CELLS / 2,
                        floorf(look->her.y / BOUNCE_CELL_M) - BOUNCE_CELLS / 2,
                        floorf(look->her.z / BOUNCE_CELL_M) - LAYERS_UNDER };
-    glr_unit_activate(UNIT_LIGHT_GRID);
     glBindTexture(GL_TEXTURE_3D, B.grid[0]);
     glBindFramebuffer(GL_FRAMEBUFFER, B.grid_fbo);
     glViewport(0, 0, BOUNCE_CELLS, BOUNCE_CELLS);
@@ -109,5 +114,4 @@ static void fill_grid(const LookScene *look) {
     const GLuint next = B.grid[1];
     B.grid[1] = B.grid[0];
     B.grid[0] = next;
-    glBindTexture(GL_TEXTURE_3D, next);
 }
