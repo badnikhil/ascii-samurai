@@ -3,6 +3,7 @@
  * and knows her already. */
 #include "grass_sow.h"
 #include "scene_list.h"
+#include "set_build.h"
 
 #define DAY 172
 #define HOUR 16.6
@@ -12,8 +13,8 @@
 #define PATH_TO_X 432
 #define PATH_HALF_M 1
 /* over the stream, that runs from north to south here */
-#define BRIDGE_M { 366.0f, 400.0f }
-#define BRIDGE_HALF_X_M 3.4f
+#define BRIDGE_M { 368.0f, 387.0f }
+#define BRIDGE_HALF_X_M 3.6f
 #define BRIDGE_HALF_Y_M 1.3f
 #define BRIDGE_UP_M 0.55f /* over its bank */
 #define BRIDGE_STEPS 5
@@ -23,6 +24,7 @@
 
 static void setup(Sim *sim);
 static void on_key(Sim *sim, int32_t key);
+static void dress(LookSet *set);
 
 const SceneDef scene_horse = {
     .name = "horse",
@@ -30,15 +32,16 @@ const SceneDef scene_horse = {
     .ground = SIM_GROUND_ISLAND,
     .setup = setup,
     .places = { { "the meadow", { 350.0f, 397.0f } },
-                { "the bridge", { 361.0f, 400.0f } },
-                { "the shallows", { 366.0f, 384.0f } } },
+                { "the bridge", { 361.0f, 387.0f } },
+                { "the shallows", { 366.0f, 409.0f } } },
     .on_key = on_key,
     .key_names = { "it walks past", "it trots past", "it canters past", "it gallops past" },
+    .dress = dress,
 };
 
 /* where the path runs, y for each x: a little to and fro */
 static int32_t path_y(int32_t x) {
-    return 400 + (int32_t)roundf(3.0f * sinf((float)(x - 366) * 0.075f));
+    return 387 + (int32_t)roundf(3.0f * sinf((float)(x - 368) * 0.075f));
 }
 
 static void lay_path(Sim *sim) {
@@ -57,14 +60,55 @@ static void build_bridge(Sim *sim) {
     const float bank_m = terrain_height(&sim->terrain, middle.x - BRIDGE_HALF_X_M, middle.y);
     const Vec3 foot = { middle.x, middle.y, bank_m + 0.6f * BRIDGE_UP_M };
     const Shape deck = shape_wall(foot, (Vec2){ BRIDGE_HALF_X_M, BRIDGE_HALF_Y_M }, 0.4f * BRIDGE_UP_M);
-    colliders_add_prop(&sim->colliders, &deck, &SURFACE_WOOD);
+    colliders_add(&sim->colliders, &deck, &SURFACE_WOOD);
     for (int32_t i = 1; i < BRIDGE_STEPS; i++) {
         for (int32_t side = -1; side <= 1; side += 2) {
             const float x = middle.x + (float)side * (BRIDGE_HALF_X_M + ((float)i - 0.5f) * STEP_LONG_M);
             const Vec3 at = { x, middle.y, bank_m - 0.3f };
             const float up_m = BRIDGE_UP_M * (float)(BRIDGE_STEPS - i) / BRIDGE_STEPS;
             const Shape step = shape_wall(at, (Vec2){ 0.5f * STEP_LONG_M, BRIDGE_HALF_Y_M }, 0.3f + up_m);
-            colliders_add_prop(&sim->colliders, &step, &SURFACE_WOOD);
+            colliders_add(&sim->colliders, &step, &SURFACE_WOOD);
+        }
+    }
+}
+
+/* a beam that lies from west to east, from the middle of the bridge */
+static void add_beam(LookSet *set, Vec3 middle, Vec3 half, const SetWeave *weave) {
+    enum { ENDS = 2, ROUND = 4 };
+    static const Vec2 CORNER[ROUND] = { { -1, -1 }, { 1, -1 }, { 1, 1 }, { -1, 1 } };
+    Vec3 points[ENDS * ROUND];
+    for (int32_t i = 0; i < ENDS * ROUND; i++) {
+        points[i] = (Vec3){ middle.x + (i < ROUND ? half.x : -half.x),
+                            middle.y + CORNER[i % ROUND].x * half.y,
+                            middle.z + CORNER[i % ROUND].y * half.z };
+    }
+    set_net(set, points, ROUND, ENDS, true, weave);
+}
+
+static void dress(LookSet *set) {
+    static const SetWeave BOARDS = { "==-=", SET_WOOD, { 0.080f, 0.105f }, 1.5f, 0.25f };
+    static const SetWeave RAILS = { "#=H%", SET_BEAM, { 0.046f, 0.062f }, 1.35f, 0.30f };
+    static const Vec2 POST[] = { { 0.02f, 0.92f }, { 0.07f, 0.88f }, { 0.055f, 0.80f }, { 0.055f, -0.9f } };
+    set->at = (Vec3){ 368.0f - BRIDGE_HALF_X_M, 387.0f, 0 }; /* it takes the height of the bank */
+    set->is_in_the_wild = true;
+    const float middle_x = BRIDGE_HALF_X_M;
+    add_beam(set, (Vec3){ middle_x, 0, 0.8f * BRIDGE_UP_M },
+             (Vec3){ BRIDGE_HALF_X_M, BRIDGE_HALF_Y_M, 0.2f * BRIDGE_UP_M }, &BOARDS);
+    for (int32_t side = -1; side <= 1; side += 2) {
+        for (int32_t i = 1; i < BRIDGE_STEPS; i++) {
+            const float off_m = BRIDGE_HALF_X_M + ((float)i - 0.5f) * STEP_LONG_M;
+            const float up_m = BRIDGE_UP_M * (float)(BRIDGE_STEPS - i) / BRIDGE_STEPS;
+            add_beam(set, (Vec3){ middle_x + (float)side * off_m, 0, up_m - 0.1f },
+                     (Vec3){ 0.5f * STEP_LONG_M, BRIDGE_HALF_Y_M, 0.1f }, &BOARDS);
+        }
+        const float y = (float)side * (BRIDGE_HALF_Y_M + 0.05f);
+        add_beam(set, (Vec3){ middle_x, y, BRIDGE_UP_M + 0.78f },
+                 (Vec3){ BRIDGE_HALF_X_M + 0.1f, 0.045f, 0.045f }, &RAILS);
+        add_beam(set, (Vec3){ middle_x, y, BRIDGE_UP_M + 0.40f },
+                 (Vec3){ BRIDGE_HALF_X_M, 0.03f, 0.03f }, &RAILS);
+        for (int32_t i = -2; i <= 2; i++) {
+            set_turned(set, (Vec3){ middle_x + 0.5f * (float)i * BRIDGE_HALF_X_M, y, BRIDGE_UP_M }, POST, 4,
+                       6, &RAILS);
         }
     }
 }

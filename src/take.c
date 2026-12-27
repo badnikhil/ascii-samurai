@@ -9,6 +9,7 @@
 
 /* Who walks looks a pace ahead and so rounds a corner. */
 #define STEERS_AHEAD_M 0.7f
+#define RIDES_AHEAD_S 1.1f /* on the horse: so far ahead of it lies what it is turned to */
 #define THROUGH_M 0.05f
 /* Coming to rest: v^2 = 2 a s, as gently as people slow down before a door. */
 #define ARRIVES_MPS2 0.55f
@@ -124,7 +125,10 @@ static void walk(const Take *take, TakeRun *run, const Scene *scene, Input *out_
         walk(take, run, scene, out_in);
         return;
     }
-    const Vec2 to = vec2_sub(point_ahead(take, run->way, along_m + STEERS_AHEAD_M), her);
+    const float ahead_m = ride_carries(&scene->sim.ride)
+                              ? fmaxf(2, RIDES_AHEAD_S * scene->sim.horse.walker.speed_mps)
+                              : STEERS_AHEAD_M;
+    const Vec2 to = vec2_sub(point_ahead(take, run->way, along_m + ahead_m), her);
     const float share = speed_on(way, left_m) / scene->sim.hero.pace.walk_mps;
     const Vec2 move = vec2_scale(vec2_norm(to), fminf(share, 1));
     out_in->held[ACT_RUN] = share > 1;

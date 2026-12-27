@@ -1,0 +1,28 @@
+# At a gallop through the shallows, from the bank beside them.
+scene horse
+picture 1920 1080
+seed 7
+time 172 16.6
+wind 1.6 0.5
+lens 38
+lead 21.3
+length 4
+clear
+
+pace 1.2
+start 0.2 6.3
+key -21.2 interact 0.1 0 0
+stop 0.2 6.3 6.0
+go -8 11
+go -11 30
+go -4 42
+go 8 36
+go 15.2 18
+go 15.9 4
+go 15.4 -6
+go 11 -14
+go -20 -24
+key -12.8 run 0.1 0 0
+key -12.3 run 0.1 0 0
+key -4.3 run 0.1 0 0
+eye 0    4.0 1.5 1.25   15.5 3.2 1.05

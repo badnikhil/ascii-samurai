@@ -20,7 +20,7 @@
 typedef enum { HORSE_WALK, HORSE_TROT, HORSE_CANTER, HORSE_GALLOP, HORSE_PACES } HorsePace;
 
 #define HORSE_TAIL_NODES 4
-#define HORSE_LOCKS 10 /* of the mane; the first hangs over its brow */
+#define HORSE_LOCKS 17 /* of the mane; the first hangs over its brow, the others to each side by turns */
 typedef enum {
     HORSE_DOCK, /* where the tail begins */
     HORSE_CROUP,

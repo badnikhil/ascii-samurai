@@ -11,7 +11,7 @@ layout(location = 5) in uint aPipe;
 layout(location = 6) in float aYoung;
 const int POINTS = 5, SLOTS = 6; // of PipeWay
 #ifdef HORSE
-const int PIPES = 35, HERD = 1; // HORSE_PIPES
+const int PIPES = 42, HERD = 1; // HORSE_PIPES
 #else
 const int PIPES = 18, HERD = 8; // DEER_PIPES and DEER_MAX
 #endif
@@ -66,8 +66,8 @@ const int MANE = 5, SADDLE_CLOTH = 6, LACQUER = 7, STRAP = 8;
 float band(float at, float from, float to) { return smoothstep(from - 0.006, from + 0.006, at) * smoothstep(to + 0.006, to - 0.006, at); }
 // rgb: its colour; a: how much its signs stand out. A bay with black legs, mane and tail, and a star
 vec4 coat(vec2 place, vec3 weave, float wide_m) {
-    vec3 bay = linear(vec3(172, 100, 50)), pale = linear(vec3(206, 146, 88)), dark = linear(vec3(74, 42, 26));
-    vec3 black = linear(vec3(46, 38, 38)), rope = linear(vec3(196, 52, 34)), white = linear(vec3(240, 230, 212));
+    vec3 bay = linear(vec3(146, 80, 42)), pale = linear(vec3(178, 118, 70)), dark = linear(vec3(62, 36, 24));
+    vec3 black = linear(vec3(46, 38, 38)), rope = linear(vec3(196, 52, 34)), white = linear(vec3(158, 148, 132));
     float up = place.x, along = place.y;
     if (vCoat == TRUNK) {
         vec3 colour = mix(mix(bay, pale, smoothstep(0.34, 0.08, up)), dark, 0.55 * smoothstep(0.86, 1.0, up));
@@ -75,8 +75,8 @@ vec4 coat(vec2 place, vec3 weave, float wide_m) {
     }
     if (vCoat == NECK) return vec4(mix(bay, dark, 0.55 * smoothstep(0.80, 1.0, up)), 1.0);
     if (vCoat == HEAD) {
-        vec3 colour = mix(bay, dark, smoothstep(0.62, 0.90, along) * 0.85);
-        colour = mix(colour, white, smoothstep(0.93, 0.97, up) * smoothstep(0.16, 0.24, along) * smoothstep(0.46, 0.34, along)); // the star
+        vec3 colour = mix(mix(bay, dark, smoothstep(0.42, 0.75, along) * 0.8), black, smoothstep(0.72, 0.92, along));
+        colour = mix(colour, white, smoothstep(0.965, 0.985, up) * smoothstep(0.16, 0.24, along) * smoothstep(0.46, 0.34, along)); // the star
         float nostril = length(vec2((along - 0.935) * 2.2, up - 0.66));
         colour = mix(colour, vec3(0.004), smoothstep(0.085, 0.055, nostril));
         colour = mix(colour, rope, max(band(along, 0.615, 0.655), band(along, 0.150, 0.180) * smoothstep(0.50, 0.56, up)));
@@ -150,6 +150,10 @@ vec4 coat(vec2 place, vec3 weave, float wide_m) {
 // Short strokes that lie as hair does, dense ones on the back; none of them spells anything with its neighbours.
 float fur_glyph(vec2 cell, bool is_light) {
     uint seed = hash_at(ivec2(cell) + ivec2(0, vPart * 512), 401u);
+#ifdef HORSE
+    const uint HAIRS = FOUR(92, 1, 27, 73), WOVEN = FOUR(3, 11, 88, 5); // | ! ; i and # + x %
+    return one_of(vCoat == SADDLE_CLOTH || vCoat >= LACQUER ? WOVEN : HAIRS, seed);
+#endif
     const uint STROKES = FOUR(15, 60, 8, 9), CURLS = FOUR(91, 93, 5, 88); // / \ ( ) and { } % x
     const uint LIGHT = FOUR(16, 32, 10, 6); // 0 @ * &
     return one_of(is_light ? LIGHT : (seed & 4u) == 0u ? STROKES : CURLS, seed);

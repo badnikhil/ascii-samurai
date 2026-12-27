@@ -6,12 +6,13 @@
 #define STEEPEST 0.62f
 #define STEPS_OVER_M 0.50f
 #define DEEPEST_M 1.0f
-#define SLOWED_PER_M 0.9f /* by water, of its speed for each metre of depth */
+#define SLOWED_PER_M 0.6f /* by water, of its speed for each metre of depth */
 #define TURN_EASES_RADPS2 3.2f
 #define HOLDS_MPS2 5.0f /* across, on turf */
 #define SPOT_RADPS 0.55f
 #define BRAKES_MPS2 3.0f
 #define COMES_TO_M 1.5f
+#define CHANGES_LEAD_RAD 0.15f
 
 /* the tightest arc that each pace can go, and how fast it gathers speed in it; by eye */
 static const float TIGHTEST_M[HORSE_PACES] = { 1.6f, 3.2f, 6.0f, 15.0f };
@@ -104,10 +105,11 @@ static void change_pace(Horse *horse, float asked_mps) {
         horse->pace--;
     }
     /* it strikes off, and changes, on the lead of the curve */
-    const float turns = horse->walker.turn_radps;
-    if (horse->pace >= HORSE_CANTER && (before < HORSE_CANTER || fabsf(turns) > 0.22f) &&
-        fabsf(turns) > 0.02f) {
+    const float turns = horse->walker.turn_radps, leans = horse->gait.lean_rad.at;
+    if (before < HORSE_CANTER && fabsf(turns) > 0.02f) {
         horse->leads_left = turns > 0;
+    } else if (fabsf(leans) > CHANGES_LEAD_RAD) {
+        horse->leads_left = leans < 0;
     }
 }
 
@@ -132,7 +134,10 @@ void horse_go(Horse *horse, const HorseSurroundings *around) {
     const float depth_m = fmaxf(water_over(around, horse_at(horse)), 0);
     const float off = fabsf(remainderf(wish.way_rad - walker->heading_rad, TAU_F));
     /* what lies far to its side it takes slower */
-    float asked_mps = wish.speed_mps * lerpf(1, 0.55f, smoothf(0.6f, 2, off));
+    const float slower_mps = wish.speed_mps * lerpf(1, 0.55f, smoothf(0.6f, 2, off));
+    /* but a curve alone is no reason to fall out of its pace */
+    const float keeps_mps = HORSE_SPEEDS[horse->pace].slowest_mps + 0.4f;
+    float asked_mps = fmaxf(slower_mps, fminf(wish.speed_mps, keeps_mps));
     asked_mps = fminf(asked_mps, HORSE_SPEEDS[HORSE_GALLOP].fastest_mps * (1 - SLOWED_PER_M * depth_m));
     turn(horse, wish, around->dt_s);
     const float missing = asked_mps - walker->speed_mps;

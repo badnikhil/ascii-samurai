@@ -11,6 +11,7 @@
 #define RESTEP_S 0.45f
 #define HURRIES 0.62f /* a hoof changes its time only so much in one flight: against the usual */
 #define DAWDLES 1.45f
+#define REACHES 0.13f /* of the withers */
 #define STEPS_ON_M 0.45f
 #define GYRATION_M 0.55f /* of the trunk with neck, head and the roots of the legs, about its middle */
 #define SETTLES_PER_S 3.4f /* far slower than any stride: it only keeps the sums from running off */
@@ -191,8 +192,10 @@ static void swing_hoof(HorseGait *gait, const HorseMotion *motion, const HorseGo
     const Vec3 to = vec3_add(place_of(gait, motion, going, i), vec3_scale(motion->vel, ahead_s));
     const float t = hoof->swing, part = t * t * (3 - 2 * t);
     const float up = !walks ? 0.035f : hoof_is_fore(i) ? stride->fore_up : stride->hind_up;
-    hoof->at.x = lerpf(hoof->from.x, to.x, part);
-    hoof->at.y = lerpf(hoof->from.y, to.y, part);
+    /* running it reaches out farther than it will land, and comes back to meet the ground */
+    const float reach_m = REACHES * HORSE_WITHERS_M * gait->gallops * walks * sinf(PI_F * t * t);
+    hoof->at.x = lerpf(hoof->from.x, to.x, part) + going->fwd.x * reach_m;
+    hoof->at.y = lerpf(hoof->from.y, to.y, part) + going->fwd.y * reach_m;
     hoof->at.z = horse_ground_m(going->around, (Vec2){ hoof->at.x, hoof->at.y }, motion->pos.z) +
                  up * HORSE_WITHERS_M * sinf(PI_F * powf(t, 0.8f));
     hoof->planted = is_down;
