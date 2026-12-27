@@ -15,11 +15,12 @@
 #define LEGS_SHOW_MPS 5.0f
 #define DUST_LASTS_S 1.6f
 #define DUST_FROM_HARD 0.3f
-#define CLODS_FROM_HARD 0.45f /* a canter; a trot throws none */
-#define CLODS_COME_S 0.035f
-#define CLODS_LAST_S 1.2f
-#define CLODS_MOST 60
-#define CLODS_LIE_M 0.02f
+#define CRUMBS_FROM_HARD 0.45f /* a canter; a trot throws none */
+#define CRUMBS_LEAVE_S 0.10f /* so long the hoof throws them */
+#define CRUMBS_SEEN_S 0.03f
+#define CRUMBS_LAST_S 1.0f
+#define CRUMBS_MOST 90
+#define CRUMBS_LIE_M 0.02f
 #define DROP_PUSH 2.2f
 #define WAKE_PUSH 0.11f
 
@@ -80,34 +81,37 @@ static void add_print(LookScene *look, const HorseTrack *track, float left) {
                                    .glyph = (float)('U' - ' ') }); /* open behind, as a hoof is */
 }
 
-/* A hoof that comes down hard digs in, and throws earth and torn grass up behind it. */
-static void add_clods(LookScene *look, const HorseTrack *track, uint32_t seed, float age_s) {
+/* A hoof that comes down hard digs in and pushes back: crumbs of earth and torn grass leave it one after the
+ * other, backwards and up. */
+static void add_crumbs(LookScene *look, const HorseTrack *track, uint32_t seed, float age_s) {
     const Vec2 back = { -cosf(track->heading_rad), -sinf(track->heading_rad) };
-    if (age_s < CLODS_COME_S) { /* they are still under the hoof */
-        return;
-    }
-    const float hard = (track->hard - CLODS_FROM_HARD) / (1 - CLODS_FROM_HARD);
-    for (int32_t i = 0; i < (int32_t)(CLODS_MOST * hard); i++) {
-        const bool is_turf = track->grass_m > GRASS_HIDES_M && hash_unit(i, 1, seed) < 0.55f;
-        const float up_mps = hard * lerpf(1.0f, 4.2f, hash_unit(i, 2, seed));
-        const float back_mps = hard * lerpf(-1.5f, 2.0f, hash_unit(i, 3, seed));
-        const float aside_mps = hard * lerpf(-0.9f, 0.9f, hash_unit(i, 4, seed));
-        const float s = fminf(age_s, 2 * up_mps / GRAVITY_MPS2); /* then it lies */
+    const float hard = (track->hard - CRUMBS_FROM_HARD) / (1 - CRUMBS_FROM_HARD);
+    for (int32_t i = 0; i < (int32_t)(CRUMBS_MOST * hard); i++) {
+        const float flies_s = age_s - CRUMBS_LEAVE_S * hash_unit(i, 1, seed);
+        if (flies_s < CRUMBS_SEEN_S) { /* still at the hoof */
+            continue;
+        }
+        const float light = hash_unit(i, 2, seed); /* small ones fly farther */
+        const float up_mps = hard * lerpf(1.2f, 3.6f, hash_unit(i, 3, seed));
+        const float back_mps = hard * lerpf(1.0f, 4.0f, light), aside_mps = hard * lerpf(-0.8f, 0.8f, hash_unit(i, 4, seed));
+        const float s = fminf(flies_s, 2 * up_mps / GRAVITY_MPS2); /* then it lies */
         Vec3 pos = { track->at.x + s * (back_mps * back.x - aside_mps * back.y),
                      track->at.y + s * (back_mps * back.y + aside_mps * back.x), 0 };
-        pos.z = terrain_height(look->terrain, pos.x, pos.y) + CLODS_LIE_M +
+        pos.z = terrain_height(look->terrain, pos.x, pos.y) + CRUMBS_LIE_M +
                 s * (up_mps - 0.5f * GRAVITY_MPS2 * s);
-        const float turned = TAU_F * (hash_unit(i, 5, seed) + 2.5f * s);
+        const float turned = TAU_F * (hash_unit(i, 5, seed) + 2.0f * s);
         const Vec3 along = vec3_add(vec3_scale(look->camera.right, cosf(turned)),
                                     vec3_scale(look->camera.up, sinf(turned)));
         const Vec3 over = vec3_norm(vec3_cross(vec3_sub(look->camera.eye, pos), along));
-        const float half_m = lerpf(0.016f, 0.050f, hash_unit(i, 6, seed));
+        const float half_m = lerpf(0.040f, 0.016f, sqrtf(light));
+        const bool is_turf = track->grass_m > GRASS_HIDES_M && hash_unit(i, 6, seed) < 0.35f;
+        const uint32_t pick = hash2_u32(i, 7, seed);
         add_letter(look, (BlowLetter){ .pos = pos,
-                                       .along = vec3_scale(along, half_m),
+                                       .along = vec3_scale(along, 0.6f * half_m),
                                        .over = vec3_scale(over, half_m),
-                                       .light = 1 - age_s / CLODS_LAST_S,
-                                       .white = is_turf ? BLOW_TURF : BLOW_SOIL,
-                                       .glyph = sign_of(is_turf ? "/,\\'" : "o*%.", hash2_u32(i, 7, seed)) });
+                                       .light = 1 - age_s / CRUMBS_LAST_S,
+                                       .white = BLOW_CRUMB + (is_turf ? 0.9f : 0.25f * light),
+                                       .glyph = (pick >> 4) % 12 == 0 ? 'o' - ' ' : sign_of(".,':", pick) });
     }
 }
 
@@ -122,8 +126,8 @@ void look_horse_letters(LookScene *look, const Sim *sim) {
         const float age_s = (float)(sim_step_count(sim) - track->step) * SIM_DT_S;
         const bool is_soft = track->ground == FOOTING_SOIL || track->ground == FOOTING_SAND ||
                              track->ground == FOOTING_WET_SAND;
-        if (is_soft && track->hard > CLODS_FROM_HARD && age_s < CLODS_LAST_S) {
-            add_clods(look, track, hash_u32((uint32_t)nth), age_s);
+        if (is_soft && track->hard > CRUMBS_FROM_HARD && age_s < CRUMBS_LAST_S) {
+            add_crumbs(look, track, hash_u32((uint32_t)nth), age_s);
         }
         if (!is_soft || track->grass_m > GRASS_HIDES_M) {
             continue;

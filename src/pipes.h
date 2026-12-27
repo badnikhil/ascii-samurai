@@ -52,4 +52,7 @@ typedef struct { /* one of the two is wanted: the net, or the points */
 } PipeSink;
 
 void pipe_add(PipeSink *to, const Pipe *pipe);
+/* A place on its skin, or off_m over it: how far along; round it as in PipeRelief; side: 1 that to which
+ * `side` points, -1 the other one. */
+Vec3 pipe_skin(const Pipe *pipe, float along, float round, float side, float off_m);
 #endif

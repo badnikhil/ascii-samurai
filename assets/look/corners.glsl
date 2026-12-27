@@ -55,9 +55,10 @@ void main() {
     // top open land at noon was dark by a fifth.
     vec3 land = eye.xyz + right.xyz * here.x + up.xyz * here.y + fwd.xyz * here.z;
     float stand = 0.0;
-    if (land.z - height_at(land.xy) < 1.0) { // blades lean over the bald spots beside them
+    float over_m = land.z - height_at(land.xy);
+    if (over_m < 1.0) { // blades lean over the bald spots beside them
         for (int i = 0; i < 4; i++) stand = max(stand, tuft_at(land.xy, LEAN_M * (vec2(i & 1, i >> 1) * 2.0 - 1.0)).r);
-        stand = smoothstep(0.02, 0.20, stand);
+        stand = smoothstep(0.02, 0.20, stand) * smoothstep(1.0, 0.35, over_m); // or a line runs across who stands in it
     }
     bool is_one = is_body(at);
     for (int w = 0; w < WAYS; w++) {

@@ -40,6 +40,21 @@ static float relief_at(const Pipe *pipe, float t, float turn_rad) {
     return thick;
 }
 
+Vec3 pipe_skin(const Pipe *pipe, float along, float round, float side, float off_m) {
+    const float before = fmaxf(along - 2 * BESIDE, 0), after = fminf(along + 2 * BESIDE, 1);
+    const Vec3 way = vec3_norm(vec3_sub(shape_way(pipe->points, pipe->count, after),
+                                        shape_way(pipe->points, pipe->count, before)));
+    const Vec3 broad = vec3_norm(vec3_sub(pipe->side, vec3_scale(way, vec3_dot(pipe->side, way))));
+    Vec3 up = vec3_cross(broad, way);
+    up = vec3_scale(up, vec3_dot(up, pipe->upper) < 0 ? -1.0f : 1.0f);
+    float size[2];
+    shape_measure(&pipe->sizes[0][0], pipe->size_rows, 3, along, size);
+    const float thick = relief_at(pipe, along, PI_F * round - PI_F / 2) * pipe->size_m;
+    const Vec3 out = vec3_add(vec3_scale(broad, side * sinf(PI_F * round) * (size[0] * thick + off_m)),
+                              vec3_scale(up, cosf(PI_F * round) * (size[1] * thick + off_m)));
+    return vec3_add(shape_way(pipe->points, pipe->count, along), out);
+}
+
 /* What deer.glsl needs to know of a point of a pipe: pos: where on the ring it is, cosine and sine,
  * and how far along; normal: half the breadth and the depth there, metres, and by which part they grow
  * for a radian round the ring; place: how fast the two change along the pipe. */

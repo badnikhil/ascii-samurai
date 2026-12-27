@@ -12,6 +12,7 @@ typedef enum {
     HORSE_COAT_HEAD,
     HORSE_COAT_LEG,
     HORSE_COAT_EAR,
+    HORSE_COAT_SHOULDER,
     HORSE_HAIR,
     HORSE_BLANKET,
     HORSE_LACQUER, /* the wood of the saddle, the stirrups */
@@ -19,7 +20,7 @@ typedef enum {
 } HorseStuff;
 
 #define HORSE_STRANDS 22 /* of the tail */
-#define HORSE_PIPES (20 + HORSE_STRANDS + HORSE_LOCKS)
+#define HORSE_PIPES (28 + HORSE_STRANDS + HORSE_LOCKS)
 
 MUST_CHECK bool horse_form_init(SolidMesh *mesh); /* the net of all pipes, as at rest */
 void horse_pipes(const Horse *horse, Vec3 origin, float alpha, PipeWay out[HORSE_PIPES]);

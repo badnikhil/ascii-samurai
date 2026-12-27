@@ -19,8 +19,8 @@ void main() {
     vLeft = min(1.0, 2.0 * aLook.x);
     vColour = mix(vec3(1.05, 1.40, 1.90), vec3(2.8, 3.4, 4.1), min(aLook.y, 1.0)) * mix(0.6, 1.0, aLook.x);
     if (aLook.y > 1.5) vColour = aLook.y > 2.5 ? vec3(0.95, 0.66, 0.36) : mix(vec3(1.6, 0.45, 0.10), vec3(3.0, 2.2, 1.2), aLook.x); // a splinter; a spark cools
-    if (aLook.y > 13.95) { // torn grass
-        vColour = mix(vec3(0.10, 0.17, 0.03), vec3(0.34, 0.46, 0.10), unit(hash_u(uint(gl_InstanceID)))) * (lit_rgb.rgb + sky.rgb) * world_left();
+    if (aLook.y > 13.95) { // dark crumbs of earth, some of them torn grass
+        vColour = mix(vec3(0.125, 0.082, 0.050), vec3(0.230, 0.290, 0.085), fract(aLook.y + 0.001)) * (lit_rgb.rgb + sky.rgb) * world_left();
         vLeft = min(1.0, 2.0 * aLook.x);
     } else if (aLook.y > 12.5) { // earth and chips of wood that a landing throws up
         vColour = mix(vec3(0.17, 0.11, 0.06), vec3(0.40, 0.28, 0.15), fract(aLook.y)) * (lit_rgb.rgb + sky.rgb) * world_left();

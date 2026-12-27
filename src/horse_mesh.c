@@ -1,12 +1,14 @@
 #include "horse_mesh.h"
 
 #include "hash.h"
+#include "hero_shape.h"
 #include "horse_pose.h"
+#include "horse_tack.h"
 
-#define VERTICES_MOST 9000
+#define VERTICES_MOST 11000
 #define INDICES_MOST (6 * VERTICES_MOST)
+#define POINT_SWINGS 0.35f /* of the way of the elbow */
 #define HAIR_SALT 0x7a11u
-#define BREATH_WIDER 0.035f /* of the flanks */
 
 /* 0..1 along the pipe; half the breadth and half the depth, of the withers' height. Measures of a pony of
  * 135 cm (Kiso; Goldfinch, Ellenberger): a head is 0.41 of the withers' height, so it stands 2.45 heads
@@ -15,8 +17,8 @@
 static const float TRUNK[][3] = {
     { 0.00f, 0.020f, 0.040f }, { 0.03f, 0.056f, 0.078f }, { 0.10f, 0.102f, 0.136f },
     { 0.22f, 0.146f, 0.180f }, { 0.36f, 0.142f, 0.172f }, { 0.50f, 0.162f, 0.198f },
-    { 0.64f, 0.166f, 0.217f }, { 0.76f, 0.150f, 0.222f }, { 0.87f, 0.122f, 0.194f },
-    { 0.95f, 0.100f, 0.156f }, { 1.00f, 0.040f, 0.090f },
+    { 0.64f, 0.166f, 0.217f }, { 0.76f, 0.150f, 0.222f }, { 0.86f, 0.124f, 0.190f },
+    { 0.93f, 0.100f, 0.146f }, { 0.975f, 0.066f, 0.092f }, { 1.00f, 0.004f, 0.006f },
 };
 static const PipeRelief TRUNK_RELIEF[] = {
     { 0.81f, 0.00f, 0.09f, 0.16f, 0.10f },  /* withers */
@@ -26,8 +28,12 @@ static const PipeRelief TRUNK_RELIEF[] = {
     { 0.12f, 1.00f, 0.10f, 0.32f, -0.04f }, /* between its thighs */
     { 0.35f, 1.00f, 0.10f, 0.28f, -0.12f }, /* its belly is drawn up there */
     { 0.755f, 0.50f, 0.03f, 0.26f, -0.08f }, /* behind the shoulder */
-    { 0.86f, 0.40f, 0.05f, 0.20f, 0.09f },  /* shoulder blade */
-    { 0.95f, 0.62f, 0.04f, 0.13f, 0.16f },  /* point of the shoulder */
+};
+/* from the top of the blade to its point, back and down over the upper arm and into the forearm */
+static const float SHOULDER[][3] = {
+    { 0.00f, 0.006f, 0.026f }, { 0.10f, 0.016f, 0.056f }, { 0.30f, 0.028f, 0.076f },
+    { 0.50f, 0.034f, 0.066f }, { 0.68f, 0.038f, 0.078f }, { 0.85f, 0.038f, 0.068f },
+    { 1.00f, 0.030f, 0.046f },
 };
 static const float NECK[][3] = {
     { 0.00f, 0.092f, 0.170f }, { 0.30f, 0.078f, 0.178f }, { 0.60f, 0.056f, 0.128f },
@@ -37,25 +43,32 @@ static const PipeRelief NECK_RELIEF[] = {
     { 0.45f, 0.40f, 0.30f, 0.12f, 0.12f },  /* the long muscle under the crest */
     { 0.50f, 0.66f, 0.40f, 0.07f, -0.12f }, /* the groove over the windpipe */
 };
+/* a long wedge: deep at the cheeks, narrow at the nose */
 static const float HEAD[][3] = {
-    { 0.00f, 0.020f, 0.030f }, { 0.08f, 0.052f, 0.066f }, { 0.24f, 0.066f, 0.099f },
-    { 0.42f, 0.056f, 0.084f }, { 0.60f, 0.041f, 0.063f }, { 0.80f, 0.035f, 0.049f },
-    { 0.93f, 0.039f, 0.049f }, { 0.98f, 0.034f, 0.041f }, { 1.00f, 0.016f, 0.020f },
+    { 0.00f, 0.018f, 0.026f }, { 0.06f, 0.044f, 0.060f }, { 0.16f, 0.060f, 0.088f },
+    { 0.27f, 0.063f, 0.097f }, { 0.40f, 0.052f, 0.082f }, { 0.56f, 0.040f, 0.062f },
+    { 0.74f, 0.033f, 0.048f }, { 0.90f, 0.037f, 0.046f }, { 0.97f, 0.032f, 0.038f },
+    { 1.00f, 0.008f, 0.010f },
 };
+#define BRIDGE_OVER 0.048f /* the straight line of brow and nose, over the line from poll to nose */
 static const PipeRelief HEAD_RELIEF[] = {
-    { 0.345f, 0.34f, 0.05f, 0.09f, 0.10f }, /* over the eye */
-    { 0.27f, 0.68f, 0.09f, 0.16f, 0.09f },  /* cheek */
-    { 0.56f, 0.52f, 0.10f, 0.10f, -0.09f }, /* under the cheekbone */
-    { 0.93f, 0.34f, 0.04f, 0.12f, 0.12f },  /* nostril */
-    { 0.80f, 1.00f, 0.05f, 0.25f, -0.14f }, /* before the chin */
+    { 0.28f, 0.18f, 0.14f, 0.07f, 0.09f },  /* the edges of a flat forehead */
+    { 0.335f, 0.33f, 0.035f, 0.07f, 0.12f }, /* over the eye */
+    { 0.25f, 0.29f, 0.035f, 0.06f, -0.12f }, /* the hollow above it */
+    { 0.24f, 0.66f, 0.085f, 0.15f, 0.13f }, /* cheek */
+    { 0.50f, 0.42f, 0.10f, 0.045f, 0.10f }, /* cheekbone */
+    { 0.55f, 0.60f, 0.12f, 0.09f, -0.11f }, /* under it */
+    { 0.915f, 0.36f, 0.035f, 0.10f, 0.16f }, /* nostril */
+    { 0.955f, 0.72f, 0.03f, 0.14f, 0.09f }, /* lips */
+    { 0.82f, 1.00f, 0.05f, 0.25f, -0.16f }, /* before the chin */
 };
 /* round at the top, for a leg that reaches out shows it: a shoulder, no cut pipe */
 static const float HIND_LEG[][3] = {
     { 0.00f, 0.010f, 0.020f }, { 0.04f, 0.034f, 0.128f }, { 0.10f, 0.050f, 0.150f },
     { 0.22f, 0.056f, 0.132f }, { 0.36f, 0.042f, 0.070f }, { 0.45f, 0.025f, 0.040f },
     { 0.50f, 0.031f, 0.047f }, { 0.55f, 0.024f, 0.034f }, { 0.60f, 0.018f, 0.027f },
-    { 0.70f, 0.018f, 0.026f }, { 0.76f, 0.026f, 0.032f }, { 0.83f, 0.021f, 0.025f },
-    { 0.905f, 0.027f, 0.034f }, { 0.92f, 0.034f, 0.043f }, { 1.00f, 0.041f, 0.056f },
+    { 0.70f, 0.018f, 0.026f }, { 0.76f, 0.026f, 0.032f }, { 0.84f, 0.021f, 0.026f },
+    { 0.90f, 0.028f, 0.036f }, { 1.00f, 0.040f, 0.053f },
 };
 static const PipeRelief HIND_RELIEF[] = {
     { 0.25f, 0.00f, 0.05f, 0.30f, 0.10f },  /* stifle */
@@ -69,13 +82,13 @@ static const float FORE_LEG[][3] = {
     { 0.00f, 0.010f, 0.016f }, { 0.04f, 0.024f, 0.058f }, { 0.12f, 0.042f, 0.078f },
     { 0.25f, 0.038f, 0.058f }, { 0.40f, 0.026f, 0.036f }, { 0.46f, 0.030f, 0.037f },
     { 0.51f, 0.031f, 0.038f }, { 0.56f, 0.020f, 0.027f }, { 0.61f, 0.017f, 0.025f },
-    { 0.69f, 0.017f, 0.025f }, { 0.755f, 0.025f, 0.031f }, { 0.83f, 0.020f, 0.024f },
-    { 0.905f, 0.027f, 0.034f }, { 0.92f, 0.034f, 0.043f }, { 1.00f, 0.042f, 0.056f },
+    { 0.69f, 0.017f, 0.025f }, { 0.755f, 0.025f, 0.031f }, { 0.84f, 0.020f, 0.025f },
+    { 0.90f, 0.028f, 0.036f }, { 1.00f, 0.041f, 0.053f },
 };
 static const PipeRelief FORE_RELIEF[] = {
     { 0.22f, 0.25f, 0.07f, 0.22f, 0.13f },  /* forearm */
     { 0.30f, 0.72f, 0.07f, 0.10f, -0.10f }, /* between its two muscles */
-    { 0.47f, 1.00f, 0.025f, 0.28f, 0.20f }, /* the bone behind the knee */
+    { 0.47f, 1.00f, 0.025f, 0.28f, 0.10f }, /* the bone behind the knee */
     { 0.63f, 0.70f, 0.05f, 0.10f, -0.14f }, /* between bone and tendon */
     { 0.76f, 1.00f, 0.02f, 0.30f, 0.22f },  /* behind the fetlock */
 };
@@ -88,61 +101,39 @@ static const float STRAND[][3] = {
     { 1.00f, 0.007f, 0.004f },
 };
 static const float MANE_LOCK[][3] = {
-    { 0.00f, 0.020f, 0.010f }, { 0.50f, 0.018f, 0.007f }, { 1.00f, 0.007f, 0.003f },
+    { 0.00f, 0.003f, 0.002f }, { 0.14f, 0.018f, 0.010f }, { 0.50f, 0.014f, 0.007f },
+    { 1.00f, 0.004f, 0.002f },
 };
-static const float BLANKET[][3] = {
-    { 0.00f, 0.170f, 0.217f }, { 0.50f, 0.181f, 0.233f }, { 1.00f, 0.177f, 0.240f },
-};
-static const float ARCH[][3] = {
-    { 0.00f, 0.036f, 0.011f }, { 0.50f, 0.027f, 0.013f }, { 1.00f, 0.036f, 0.011f },
-};
-static const float SEAT[][3] = {
-    { 0.00f, 0.085f, 0.014f }, { 0.50f, 0.105f, 0.014f }, { 1.00f, 0.100f, 0.014f },
-};
-static const float STRAP[][3] = { { 0.00f, 0.0065f, 0.0065f }, { 1.00f, 0.0065f, 0.0065f } };
-static const float STIRRUP[][3] = {
-    { 0.00f, 0.022f, 0.010f }, { 0.35f, 0.040f, 0.014f }, { 1.00f, 0.046f, 0.011f },
-};
-
-typedef struct {
-    PipeSink sink;
-    HorsePose pose;
-    Vec3 reins[2]; /* where they end */
-    float flanks;
-} Shaping;
-
-static void shape_all(Shaping *to);
-static void add_head(Shaping *to);
-static void add_leg(Shaping *to, int32_t hoof);
-static void add_ears(Shaping *to);
-static void add_tail(Shaping *to);
-static void add_mane(Shaping *to);
-static void add_saddle(Shaping *to);
-static void add_reins(Shaping *to);
-
-#define H HORSE_WITHERS_M
+static void shape_all(HorseShaping *to);
+static void add_head(HorseShaping *to);
+static void add_leg(HorseShaping *to, int32_t hoof);
+static void add_shoulders(HorseShaping *to);
+static void add_ears(HorseShaping *to);
+static void add_tail(HorseShaping *to);
+static void add_mane(HorseShaping *to);
 
 bool horse_form_init(SolidMesh *mesh) {
     if (!mesh_init(mesh, VERTICES_MOST, INDICES_MOST, 1)) {
         return false;
     }
-    Shaping to = { .sink = { .mesh = mesh, .step = 1 } }; /* where the points lie does not matter */
+    HorseShaping to = { .sink = { .mesh = mesh, .step = 1 } }; /* where the points lie does not matter */
     shape_all(&to);
     return mesh->left_out == 0;
 }
 
 void horse_pipes(const Horse *horse, Vec3 origin, float alpha, PipeWay out[HORSE_PIPES]) {
-    Shaping to = { .sink = { .ways = out, .origin = origin },
+    HorseShaping to = { .sink = { .ways = out, .origin = origin },
                    .pose = horse_pose_at(&horse->gait, alpha),
                    .flanks = horse_flanks(&horse->gait) *
-                             (1 + horse->gait.out_of_breath) }; /* and deeper after a gallop */
+                             (1 + horse->gait.out_of_breath), /* and deeper after a gallop */
+                   .nostrils = fmaxf(horse->gait.gallops, horse->gait.out_of_breath) };
     for (int32_t i = 0; i < 2; i++) {
         to.reins[i] = vec3_lerp(horse->reins_prev[i], horse->reins[i], alpha);
     }
     shape_all(&to);
 }
 
-static void shape_all(Shaping *to) {
+static void shape_all(HorseShaping *to) {
     const Vec3 *at = to->pose.at;
     const Vec3 hind = vec3_norm(vec3_sub(at[HORSE_CROUP], at[HORSE_BELLY]));
     const Vec3 rump = vec3_add(at[HORSE_CROUP], vec3_scale(hind, 0.165f * H));
@@ -164,15 +155,16 @@ static void shape_all(Shaping *to) {
     for (int32_t i = 0; i < HOOF_COUNT; i++) {
         add_leg(to, i);
     }
+    add_shoulders(to);
     add_ears(to);
     add_tail(to);
     add_mane(to);
-    add_saddle(to);
-    add_reins(to);
+    horse_tack_saddle(to);
+    horse_tack_reins(to);
 }
 
 /* and the neck */
-static void add_head(Shaping *to) {
+static void add_head(HorseShaping *to) {
     const Vec3 *at = to->pose.at;
     const Vec3 nose = vec3_norm(vec3_sub(at[HORSE_NOSE], at[HORSE_POLL]));
     const Vec3 side = vec3_norm(vec3_cross(to->pose.brow, nose));
@@ -191,30 +183,65 @@ static void add_head(Shaping *to) {
                       .rows = 14,
                       .stuff = HORSE_COAT_NECK });
     const Vec3 back = vec3_sub(at[HORSE_POLL], vec3_scale(nose, 0.05f * H));
-    /* the line of brow and nose is straight, the jaw hangs under it */
-    const Vec3 middle = vec3_sub(vec3_lerp(back, at[HORSE_NOSE], 0.5f), vec3_scale(to->pose.brow, 0.020f * H));
-    pipe_add(&to->sink,
-             &(Pipe){ .points = { back, middle, at[HORSE_NOSE] },
-                      .count = 3,
-                      .side = side,
-                      .upper = to->pose.brow,
-                      .long_m = 0.41f * H,
-                      PIPE_SIZES(HEAD),
-                      .size_m = H,
-                      PIPE_RELIEF(HEAD_RELIEF),
-                      .cols = 20,
-                      .rows = 30,
-                      .stuff = HORSE_COAT_HEAD });
+    Pipe head = { .count = PIPE_POINTS,
+                  .side = side,
+                  .upper = to->pose.brow,
+                  .long_m = 0.41f * H,
+                  PIPE_SIZES(HEAD),
+                  .size_m = H,
+                  PIPE_RELIEF(HEAD_RELIEF),
+                  .cols = 24,
+                  .rows = 38,
+                  .wider = to->nostrils, /* a head does not swell: deer.glsl opens its nostrils by this */
+                  .stuff = HORSE_COAT_HEAD };
+    for (int32_t i = 0; i < PIPE_POINTS; i++) { /* so that its upper side is straight and the jaw hangs under it */
+        const float t = (float)i / (PIPE_POINTS - 1);
+        float half[2];
+        shape_measure(&HEAD[0][0], head.size_rows, 3, clampf(t, 0.04f, 0.95f), half);
+        head.points[i] = vec3_add(vec3_lerp(back, at[HORSE_NOSE], t),
+                                  vec3_scale(to->pose.brow, (BRIDGE_OVER - half[1]) * H));
+    }
+    pipe_add(&to->sink, &head);
+    horse_tack_bridle(to, &head);
 }
 
-static void add_leg(Shaping *to, int32_t hoof) {
+/* The mass of muscle that the fore leg comes out of. The point of the shoulder goes some way with the leg,
+ * the elbow all of it, and the skin over blade, upper arm and forearm goes with them. */
+static void add_shoulders(HorseShaping *to) {
+    for (int32_t i = 0; i < HOOF_COUNT; i++) {
+        if (!hoof_is_fore(i)) {
+            continue;
+        }
+        const Vec3 *leg = &to->pose.at[horse_leg_joint(i, LEG_ROOT)];
+        const float side = hoof_side(i);
+#define ON(a, b, c) horse_on_trunk(&to->pose, (Vec3){ a, side * (b), c })
+        const Vec3 swings = vec3_sub(leg[LEG_ROOT], ON(ELBOW_AHEAD, FORE_APART, ELBOW_UP));
+        const Vec3 point = vec3_add(ON(0.385f, 0.080f, 0.690f), vec3_scale(swings, POINT_SWINGS));
+        const Vec3 elbow = vec3_lerp(leg[LEG_ROOT], point, 0.22f);
+        pipe_add(&to->sink, &(Pipe){ .points = { ON(0.205f, 0.040f, 0.885f), ON(0.300f, 0.086f, 0.800f), point,
+                                                 elbow, leg[LEG_UPPER] },
+                                     .count = 5,
+                                     .side = to->pose.trunk.left,
+                                     .upper = to->pose.trunk.fwd,
+                                     .long_m = 0.62f * H,
+                                     PIPE_SIZES(SHOULDER),
+                                     .size_m = H,
+                                     .cols = 16,
+                                     .rows = 25,
+                                     .stuff = HORSE_COAT_SHOULDER });
+#undef ON
+    }
+}
+
+static void add_leg(HorseShaping *to, int32_t hoof) {
     const Vec3 *leg = &to->pose.at[horse_leg_joint(hoof, LEG_ROOT)];
     const BodyAxes *trunk = &to->pose.trunk;
     const bool fore = hoof_is_fore(hoof);
     /* a leg that reaches far draws elbow or hip along, but its upper end stays in the trunk */
     const Vec3 pelvis = body_axes_vector(trunk, (Vec3){ -0.035f, 0.080f * hoof_side(hoof), 0.05f });
-    const Vec3 shoulder = { ELBOW_AHEAD, 0.8f * FORE_APART * hoof_side(hoof), ELBOW_UP + 0.16f };
-    const Vec3 top = fore ? horse_on_trunk(&to->pose, shoulder)
+    const Vec3 shoulder = horse_on_trunk(&to->pose, (Vec3){ ELBOW_AHEAD + 0.04f, 0.9f * FORE_APART * hoof_side(hoof),
+                                                            ELBOW_UP + 0.10f });
+    const Vec3 top = fore ? vec3_lerp(shoulder, leg[LEG_ROOT], 0.5f)
                           : vec3_add(to->pose.at[HORSE_CROUP], vec3_scale(pelvis, H));
     Pipe pipe = { .points = { top, leg[LEG_UPPER],
                               leg[LEG_LOWER], leg[LEG_FETLOCK], leg[LEG_HOOF] },
@@ -235,7 +262,7 @@ static void add_leg(Shaping *to, int32_t hoof) {
     pipe_add(&to->sink, &pipe);
 }
 
-static void add_ears(Shaping *to) {
+static void add_ears(HorseShaping *to) {
     const Vec3 *at = to->pose.at;
     const Vec3 nose = vec3_norm(vec3_sub(at[HORSE_NOSE], at[HORSE_POLL]));
     const Vec3 side = vec3_cross(to->pose.brow, nose);
@@ -258,7 +285,7 @@ static void add_ears(Shaping *to) {
 
 /* Strands from its left to its right, of unequal length; each runs along the chains of the tail that
  * it lies between (horse_pose.c). */
-static void add_tail(Shaping *to) {
+static void add_tail(HorseShaping *to) {
     const Vec3 dock = to->pose.at[HORSE_DOCK], left = to->pose.trunk.left, fwd = to->pose.trunk.fwd;
     for (int32_t i = 0; i < HORSE_STRANDS; i++) {
         const float lies = (float)i / (HORSE_STRANDS - 1) * (HORSE_TAIL_CHAINS - 1);
@@ -287,7 +314,7 @@ static void add_tail(Shaping *to) {
     }
 }
 
-static void add_mane(Shaping *to) {
+static void add_mane(HorseShaping *to) {
     const Vec3 *at = to->pose.at;
     const Vec3 line = vec3_norm(vec3_sub(at[HORSE_POLL], at[HORSE_NECK]));
     const Vec3 crest = vec3_cross(line, to->pose.trunk.left);
@@ -311,118 +338,4 @@ static void add_mane(Shaping *to) {
                                      .rows = 7,
                                      .stuff = HORSE_HAIR });
     }
-}
-
-/* An arch of wood before her and one behind her, a leather seat between them, and under it a cloth
- * over its back; a stirrup at each side. */
-static void add_saddle(Shaping *to) {
-    const HorsePose *pose = &to->pose;
-#define ON(a, b, c) horse_on_trunk(pose, (Vec3){ a, b, c })
-    pipe_add(&to->sink, &(Pipe){ .points = { ON(-0.15f, 0, 0.752f), ON(0.03f, 0, 0.750f), ON(0.20f, 0, 0.744f) },
-                                 .count = 3,
-                                 .side = pose->trunk.left,
-                                 .upper = pose->trunk.up,
-                                 .long_m = 0.35f * H,
-                                 PIPE_SIZES(BLANKET),
-                                 .size_m = H,
-                                 .cols = 26,
-                                 .rows = 9,
-                                 .wider = 0.4f * BREATH_WIDER * to->flanks,
-                                 .stuff = HORSE_BLANKET });
-    for (int32_t i = 0; i < 2; i++) {
-        const float a = i == 0 ? 0.185f : -0.085f, top = i == 0 ? 1.070f : 1.055f;
-        pipe_add(&to->sink,
-                 &(Pipe){ .points = { ON(a, 0.155f, 0.895f), ON(a, 0.110f, 1.005f), ON(a, 0, top),
-                                      ON(a, -0.110f, 1.005f), ON(a, -0.155f, 0.895f) },
-                          .count = 5,
-                          .side = pose->trunk.up,
-                          .upper = pose->trunk.fwd,
-                          .long_m = 0.45f * H,
-                          PIPE_SIZES(ARCH),
-                          .size_m = H,
-                          .cols = 8,
-                          .rows = 17,
-                          .stuff = HORSE_LACQUER });
-    }
-    pipe_add(&to->sink, &(Pipe){ .points = { ON(-0.085f, 0, 1.020f), ON(0.05f, 0, 0.992f), ON(0.185f, 0, 1.030f) },
-                                 .count = 3,
-                                 .side = pose->trunk.left,
-                                 .upper = pose->trunk.up,
-                                 .long_m = 0.27f * H,
-                                 PIPE_SIZES(SEAT),
-                                 .size_m = H,
-                                 .cols = 10,
-                                 .rows = 7,
-                                 .stuff = HORSE_LACQUER });
-    for (int32_t i = 0; i < 2; i++) {
-        const float side = i == 0 ? 1.0f : -1.0f;
-        const Vec3 foot = horse_stirrup(pose, i == 0);
-        const Vec3 top = vec3_add(foot, vec3_scale(pose->trunk.up, 0.115f * H));
-        pipe_add(&to->sink, &(Pipe){ .points = { ON(0.10f, side * 0.150f, 0.95f), ON(0.10f, side * 0.200f, 0.78f), top },
-                                     .count = 3,
-                                     .side = pose->trunk.fwd,
-                                     .upper = pose->trunk.left,
-                                     .long_m = 0.35f * H,
-                                     PIPE_SIZES(STRAP),
-                                     .size_m = 1.6f * H,
-                                     .cols = 6,
-                                     .rows = 8,
-                                     .stuff = HORSE_ROPE });
-        /* a Japanese stirrup: no ring but a tray that the whole foot stands in, open behind */
-        const Vec3 toe = vec3_add(foot, vec3_scale(pose->trunk.fwd, 0.075f * H));
-        const Vec3 heel = vec3_sub(foot, vec3_scale(pose->trunk.fwd, 0.085f * H));
-        pipe_add(&to->sink, &(Pipe){ .points = { top, vec3_add(toe, vec3_scale(pose->trunk.up, 0.045f * H)),
-                                                 toe, foot, heel },
-                                     .count = 5,
-                                     .side = pose->trunk.left,
-                                     .upper = pose->trunk.fwd,
-                                     .long_m = 0.3f * H,
-                                     PIPE_SIZES(STIRRUP),
-                                     .size_m = H,
-                                     .cols = 8,
-                                     .rows = 14,
-                                     .stuff = HORSE_LACQUER });
-    }
-#undef ON
-}
-
-/* from the corners of its mouth to her hand, or over the saddle; and a breast strap */
-static void add_reins(Shaping *to) {
-    const HorsePose *pose = &to->pose;
-    const Vec3 nose = vec3_norm(vec3_sub(pose->at[HORSE_NOSE], pose->at[HORSE_POLL]));
-    const Vec3 side = vec3_cross(pose->brow, nose);
-    for (int32_t i = 0; i < 2; i++) {
-        const float out = i == 0 ? 1.0f : -1.0f;
-        const Vec3 mouth =
-            vec3_add(vec3_sub(pose->at[HORSE_NOSE], vec3_scale(nose, 0.085f * H)),
-                     vec3_add(vec3_scale(side, out * 0.046f * H), vec3_scale(pose->brow, -0.018f * H)));
-        const Vec3 beside = horse_on_trunk(pose, (Vec3){ 0.42f, out * 0.145f, 0.99f });
-        Vec3 middle = vec3_lerp(vec3_lerp(mouth, to->reins[i], 0.5f), beside, 0.45f);
-        middle.z -= 0.02f * H; /* it sags a little */
-        pipe_add(&to->sink, &(Pipe){ .points = { mouth, middle, to->reins[i] },
-                                     .count = 3,
-                                     .side = pose->trunk.left,
-                                     .upper = pose->trunk.up,
-                                     .long_m = 0.8f * H,
-                                     PIPE_SIZES(STRAP),
-                                     .size_m = H,
-                                     .cols = 6,
-                                     .rows = 14,
-                                     .stuff = HORSE_ROPE });
-    }
-    pipe_add(&to->sink,
-             &(Pipe){ .points = { horse_on_trunk(pose, (Vec3){ 0.20f, 0.178f, 0.80f }),
-                                  horse_on_trunk(pose, (Vec3){ 0.40f, 0.125f, 0.74f }),
-                                  horse_on_trunk(pose, (Vec3){ 0.485f, 0, 0.72f }),
-                                  horse_on_trunk(pose, (Vec3){ 0.40f, -0.125f, 0.74f }),
-                                  horse_on_trunk(pose, (Vec3){ 0.20f, -0.178f, 0.80f }) },
-                      .count = 5,
-                      .side = pose->trunk.up,
-                      .upper = pose->trunk.fwd,
-                      .long_m = 0.7f * H,
-                      PIPE_SIZES(STRAP),
-                      .size_m = 1.8f * H,
-                      .cols = 6,
-                      .rows = 16,
-                      .stuff = HORSE_ROPE });
 }
