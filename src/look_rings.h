@@ -24,6 +24,7 @@ typedef struct {
     bool is_new;   /* nothing of what was before counts */
     uint32_t step; /* what was seen in the last picture */
     uint32_t landed, rung;
+    bool stood[2]; /* her feet */
     const Vec3 *rocks; /* KOI_ROCKS of them, in the pond of a garden */
     double at_s;
     float since_s; /* the last picture */

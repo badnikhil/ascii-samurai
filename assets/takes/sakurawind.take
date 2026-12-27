@@ -1,0 +1,13 @@
+scene sakura
+picture 1080 1920
+seed 7
+sharp
+time 97 20.5
+length 3
+wind 1 -0.2
+lens 50
+lead 2.5
+pace 3.9
+start -21.9 0
+go 40 0
+eye 0 -14 -2.6 0.7 -9.5 0.3 1.6
