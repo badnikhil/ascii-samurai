@@ -76,6 +76,7 @@ MUST_CHECK bool scene_go_to_fall(Scene *s, Vec2 off_m);
 /* so much snow, as water, at that temperature; it lies already */
 void scene_hold_snow(Scene *s, float rate_mm_h, float temp_c);
 void scene_hold_rain(Scene *s, float rate_mm_h); /* there at once; 0: a clear sky */
+void scene_hold_storm(Scene *s);                 /* the same: a thunderstorm */
 /* how the eye sees the world's light in the scene's view */
 GlrGrade scene_grade(const Scene *s, NightMode night);
 void scene_draw(const Scene *s, float alpha, ViewOut *out);

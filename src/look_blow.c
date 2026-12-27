@@ -6,6 +6,7 @@
 #include "look_blow_letters.h"
 #include "look_blow_trace.h"
 #include "look_scene.h"
+#include "look_storm.h"
 #include "look_swim.h"
 #include "sim.h"
 
@@ -57,6 +58,7 @@ void look_blow_collect(LookScene *look, const Blow *blow, const Sim *sim, bool d
     look->blow.dim = dims ? blow_dim(blow, alpha) : 0;
     add_arc(look, blow, &sim->sword, alpha);
     look_flash_add(look, sim);
+    look_storm_add(look, sim);
     look_blow_add_catch(look, sim);
     look_swim_drops(look, sim);
     for (int32_t i = 0; i < WORLD_DUST_MAX && i < sim->fight_world.dusts; i++) {

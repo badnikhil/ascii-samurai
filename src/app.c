@@ -146,6 +146,9 @@ static bool start_world(App *app) {
     if (a->has_rain) {
         scene_hold_rain(&app->scene, a->rain_mm_h);
     }
+    if (a->has_storm) {
+        scene_hold_storm(&app->scene);
+    }
     if (a->has_snow) {
         scene_hold_snow(&app->scene, a->snow_mm_h, a->snow_c);
     }
@@ -340,6 +343,7 @@ void app_draw(App *app, float alpha) {
                                 app->scene.def->dress };
         app->scene.sim.hero_has_hat = s->hat; /* no step of the simulation reads it */
         app->look.leaves = app->scene.leaves;
+        app->look.has_soft_lightning = s->soft_lightning;
         look_scene_collect(&app->look, &from);
         app->look.has_lens = s->depth_of_field;
         app->look.has_motion_blur = s->motion_blur;

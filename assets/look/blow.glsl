@@ -18,7 +18,16 @@ void main() {
     vLeft = min(1.0, 2.0 * aLook.x);
     vColour = mix(vec3(1.05, 1.40, 1.90), vec3(2.8, 3.4, 4.1), min(aLook.y, 1.0)) * mix(0.6, 1.0, aLook.x);
     if (aLook.y > 1.5) vColour = aLook.y > 2.5 ? vec3(0.95, 0.66, 0.36) : mix(vec3(1.6, 0.45, 0.10), vec3(3.0, 2.2, 1.2), aLook.x); // a splinter; a spark cools
-    if (aLook.y > 5.5) { // the light of her eyes
+    if (aLook.y > 9.5) { // where a bolt has torn the bark off
+        vColour = mix(vec3(0.62, 0.50, 0.34) * (lit_rgb.rgb + sky.rgb), vec3(3.0, 0.85, 0.16), aLook.x) * world_left();
+        vLeft = 0.9;
+    } else if (aLook.y > 8.5) { // the air round a bolt
+        vColour = vec3(0.75, 1.15, 2.60);
+        vLeft = aLook.x;
+    } else if (aLook.y > 7.5) { // the bolt
+        vColour = mix(vec3(1.6, 1.3, 3.2), vec3(2.6, 3.0, 3.9), aLook.x);
+        vLeft = min(1.0, 1.6 * aLook.x);
+    } else if (aLook.y > 5.5) { // the light of her eyes
         float edge = aLook.y - 6.0;
         vColour = vGlyph < 0.0 ? mix(vec3(0.004, 0.05, 0.16), vec3(0.10, 0.75, 1.50), edge * edge * edge) : mix(vec3(0.10, 0.60, 1.10), vec3(0.75, 2.10, 2.90), edge);
         vLeft = aLook.x;

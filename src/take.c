@@ -5,6 +5,7 @@
 #include <string.h>
 
 #include "clock.h"
+#include "sim_storm.h"
 
 /* Who walks looks a pace ahead and so rounds a corner. */
 #define STEERS_AHEAD_M 0.7f
@@ -185,6 +186,7 @@ static void give_cues(const Take *take, TakeRun *run, Scene *scene, float at_s) 
                 at.x, at.y, cue->at_m.z + terrain_height(&scene->sim.terrain, at.x, at.y)
             };
             break;
+        case TAKE_STRIKE: sim_storm_strike(&scene->sim, at); break;
         case TAKE_AHEAD: run->looks = false; break;
         case TAKE_GONE: run->goes_s = fmaxf(cue->at_m.x, SIM_DT_S); break;
         case TAKE_FILL: begin_to_fill(run, &scene->sim.snow, cue->at_m.x); break;

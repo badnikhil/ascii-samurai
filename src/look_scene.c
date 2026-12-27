@@ -153,6 +153,7 @@ void look_scene_collect(LookScene *look, const LookFrom *from) {
     look->light = look_light(sim_sky(sim), from->eye, from->night);
     look->time_s = (float)fmod(picture_time_s(from), TIME_AGAIN_S);
     look->back_s = (1 - from->alpha) * SIM_DT_S;
+    look_storm_light(look, sim, about);
     look->sphere_count = 0;
     mesh_clear(&look->folk);
     mesh_clear(&look->things);

@@ -33,6 +33,7 @@ typedef struct {
     uint32_t seed;
     bool blow_dim, blow_slow; /* after a hard blow in the 3D view (look_blow.h) */
     bool depth_of_field, motion_blur; /* in the 3D view */
+    bool soft_lightning; /* the same: one dim swell of light instead of the flash */
     bool hat;         /* she wears it in the 3D view */
     CameraBreathWish camera_breath; /* of the 3D view */
     int32_t rain_pct; /* how often it clouds over and rains, 100 = as in Kyoto */

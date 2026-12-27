@@ -4,19 +4,21 @@
 # without anything: on the island, near the village. Best picture: HIGH=1 ./play ...
 cd "$(dirname "$0")" || exit 1
 s=island at= o= h=18 day=172 place=village
-r= hour= snow=
+r= hour= snow= storm=
 while [ $# -gt 0 ]; do # words and numbers in any order, up to the first option
   case "$1" in
     -*) break ;;
     rain)  r=4 ;;
-    storm) r=20 ;;
+    storm) storm=1 ;;
     snow)  snow=2 day=25 h=17.2 ;;
     [0-9]*) if [ -z "$hour" ]; then hour=$1; else r=$1; fi ;;
     *) place=$1 ;;
   esac
   shift
 done
+[ "$storm$place" = 1village ] && place=storm # the word alone is the scene
 case "$place" in
+  storm)   s=storm day=200 h=20.6 ;; # a thunderstorm by night at the lake; with --debug: 1 a bolt far off, 2 into the pine
   take)    ;; # a short scene that plays by itself: snow, the last lantern
   hearth)  ;; # another: by the fire, the rain behind her
   beams)   ;; # another: morning mist between bamboo, the low sun behind her
@@ -59,6 +61,7 @@ a=(--view world --scene "$s" --start "$day:$h")
 [ -n "$o" ] && a+=(--orbit "$o")
 [ -z "$HIGH" ] && a+=(--detail light)
 [ -n "$r" ] && a+=(--rain "$r")
+[ -n "$storm" ] && a+=(--storm)
 [ -n "$snow" ] && a+=(--snow "$snow")
 [ "$place" = take ] && a=(--take snowlane)
 [ "$place" = crossing ] || [ "$place" = onestone ] || [ "$place" = hearth ] && a=(--take "$place")

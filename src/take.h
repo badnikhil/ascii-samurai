@@ -21,6 +21,7 @@
  *   fill WHEN S      within S seconds the snow fills all her prints, for the loop
  *   gone WHEN S      within S seconds the glare of the sun takes her: a dark shape, then nothing
  *   key WHEN NAME S X Y                       she aims there, the key is held S
+ *   strike WHEN X Y                           lightning, to the highest thing near there
  *   look WHEN X Y Z                           ahead WHEN
  *   eye SECOND X Y Z  X Y Z                   the camera, and the point it looks at; it goes softly
  *                                             from one eye to the next and rests before and after
@@ -52,6 +53,7 @@ typedef enum {
     TAKE_OUT,
     TAKE_LOOK,
     TAKE_AHEAD,
+    TAKE_STRIKE,
     TAKE_FILL,
     TAKE_GONE,
     TAKE_KEY

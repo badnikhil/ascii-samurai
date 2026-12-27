@@ -77,9 +77,10 @@ void main() {
     if (has(GLOW)) {
         // The signs round a light take it on, the black between them hardly; over that a few sparks.
         vec2 cell = letter_cell(HALO_WIDE), middle = cell_middle(px, cell);
-        vec3 glow = 1.6 * halo_at(px) * mix(0.25, 1.0, smoothstep(0.004, 0.060, luminance(seen)));
+        // Round a bolt it is nearly all in the sparks.
+        vec3 glow = 1.6 * (1.0 - 0.85 * strike.w) * halo_at(px) * mix(0.25, 1.0, smoothstep(0.004, 0.060, luminance(seen)));
         bool is_hers = is_somebody(uHerForm, uDepth, px);
-        if (!is_hers && unit(hash_at(ivec2(middle / cell), 91u)) < 0.10) {
+        if (!is_hers && unit(hash_at(ivec2(middle / cell), 91u)) < mix(0.10, 0.70, strike.w)) {
             vec3 there = halo_at(middle);
             glow += 3.0 * there * letter_ink(letter_level(there), LETTERS_GLOW, px - middle, cell);
         }

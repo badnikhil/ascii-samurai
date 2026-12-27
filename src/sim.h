@@ -33,6 +33,7 @@
 #include "stars.h"
 /*  3 atmosphere, clouds */
 #include "atmosphere.h"
+#include "storm.h"
 /*  4 wind field */
 #include "wind.h"
 /*  5 agents decide */
@@ -152,6 +153,7 @@ typedef struct Sim {
     Stars stars;  /* fixed by the seed; the clock turns them */
     /*  3 atmosphere, clouds */
     Atmosphere atmosphere;
+    Storm storm; /* its lightning */
     /*  4 wind field */
     WindField wind;
     /*  5 agents decide */

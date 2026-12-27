@@ -133,7 +133,7 @@ void main() {
     float by_sun = leads * shape(dot(normal, to_light.xyz)) * not_shaded * back;
     if (is_robe(vStuff)) by_sun += 0.34 * leads * max(-dot(normal, to_light.xyz), 0.0) * in_open * fold; // thin silk lets some through
     // it stands for the light from round about: it steps back where that is worked out
-    float fill = mix(has(SKYLIGHT) ? mix(1.0, 0.45, lit_rgb.w) : 1.0, has(BOUNCE) ? 0.4 * FILL_LEFT : FILL_LEFT, leads);
+    float fill = mix(has(SKYLIGHT) ? mix(1.0, 0.45, lit_rgb.w) : 1.0, has(BOUNCE) ? 0.4 * FILL_LEFT : FILL_LEFT, leads) * (1.0 - 0.8 * strike.w); // before a bolt she is a dark shape
     float by_lamp = fill * shape(dot(normal, key)) * mix(0.30, 1.0, vStuff == HAT ? 1.0 : hat_leaves(vPos, key)) * back * mix(0.42, 1.0, in_open);
     float by_sky = has(SKYLIGHT) ? 0.0 : (0.15 + 0.07 * normal.z) * mix(0.45, 1.0, fold) * (is_robe(vStuff) ? 1.5 : 1.0) * mix(is_robe(vStuff) ? 0.5 : 0.0, 1.0, lit_rgb.w) * mix(0.60, 1.0, in_open);
     float tone = 1.0 - (1.0 - by_sun) * (1.0 - by_lamp) * (1.0 - by_sky), bright = smoothstep(0.22, 0.78, tone);
