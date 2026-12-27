@@ -14,6 +14,7 @@
 #define NEAR_NODE_M 0.45f
 #define AT_SPOT_M 0.07f
 #define LOST_SPOT_M 0.35f  /* pushed off so far he goes back to it */
+#define STRAYED_M 2.0f     /* and from there he takes the way there anew */
 #define SLOWS_M 0.55f
 #define DOOR_S 0.8f        /* to slide it open or shut */
 #define DOOR_NEAR_M 1.15f  /* from its plane: so near he opens it, */
@@ -98,8 +99,8 @@ void villager_day_decide(Villagers *all, Villager *v, const VillagersAround *aro
     day->runs = day->shelters ||
                 (day->duty == DUTY_PLAY && villager_any(v, 200 + day->round) < 0.75f);
     day->greet_s = fmaxf(day->greet_s - around->dt_s, 0);
-    /* he gets up when he backs away from her sword, or when his seat is gone */
-    if (v->does == VILLAGER_BACKS_OFF ||
+    /* he gets up when he backs away from her sword or from fire, or when his seat is gone */
+    if (v->does == VILLAGER_BACKS_OFF || v->does == VILLAGER_FEARS_FIRE ||
         villagers_miss(around, spot_at(around, day->spot)->needs_prop)) {
         day->sit = fmaxf(day->sit - around->dt_s / SIT_S, 0);
     }
@@ -120,6 +121,9 @@ void villager_day_decide(Villagers *all, Villager *v, const VillagersAround *aro
             day->left_s = day->spot != day->home ? 0 : 3 * INDOORS_S; /* every place is taken */
         }
         return;
+    }
+    if (day->stage == DAY_THERE && gap_to(v, spot_at(around, day->spot)->at_m) > STRAYED_M) {
+        set_out(v, around); /* fire or her sword has driven him off */
     }
     const DayPart *part = villager_plan_at(all, v, around);
     if (day->stage != DAY_IN && day->stage != DAY_OUT) {

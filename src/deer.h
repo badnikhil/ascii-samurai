@@ -17,6 +17,7 @@
 #include "bodies.h"
 #include "clock.h"
 #include "deer_gait.h"
+#include "flames.h"
 #include "grass_bodies.h"
 #include "rng.h"
 #include "senses.h"
@@ -121,6 +122,7 @@ typedef struct { /* what a step reads of the rest of the world; borrowed */
     bool she_is_armed; /* her sword is out */
     bool she_cuts;     /* and on its way */
     bool she_strikes;  /* and has just met something hard */
+    Flames flames;     /* .grass NULL: nothing can burn */
     float daylight;    /* 0 night .. 1 */
     float hour;        /* of the day, 0..24 */
     float sun_up;      /* the sine of the sun's height */
