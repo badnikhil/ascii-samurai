@@ -21,6 +21,7 @@ typedef struct {
     Vec3 cloud_end;     /* inside the cloud its channel goes on for kilometres, to here */
     bool is_in_cloud;   /* nothing of it comes down */
     int32_t tree;       /* the one it struck, or STRIKE_NO_TREE */
+    float bends;        /* 1: as they do; less: straighter */
     uint32_t shape;     /* a number of its own, for its bends and branches */
     float age_s;
 } Strike;
@@ -47,6 +48,8 @@ void storm_init(Storm *storm, uint32_t seed);
 void storm_step(Storm *storm, const StormAround *around, float dt_s);
 /* one comes down now, to the highest thing round there */
 void storm_strike(Storm *storm, const StormAround *around, Vec2 near_m);
+/* one comes down now to that very place, straighter than the others: it is seen from near by */
+void storm_strike_at(Storm *storm, Vec3 foot);
 /* one stays inside the clouds over there */
 void storm_glow(Storm *storm, Vec2 at_m);
 /* the last one; NULL: none so far */

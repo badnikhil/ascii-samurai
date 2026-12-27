@@ -143,11 +143,11 @@ void main() {
                 goes = vec3(0.0, 0.0, 1.3);
                 left = 1.0;
                 float turn = TAU * unit(hash_u(uint(2 * f) + (own & 1u)));
-                if (is_steam) at = fire.xyz + vec3(0.22 * cos(turn), 0.22 * sin(turn), 0.03); // two places of each spot: threads
+                if (is_steam) at = fire.xyz + vec3(0.2 * vec2(cos(turn), sin(turn)) + 0.1 * any_way().xy, 0.03); // two places of each spot: threads
                 else if (of_grass) at = fire.xyz + tip * mix(0.6, 1.0, any()) + 0.15 * any_way();
             }
         } else if (is_steam) { // gone in a second or two
-            goes += (vec3(0.6 * blown, 1.0) + 0.16 * eddies(at, 3.0, 0.9, time) - goes) * 3.0 * DT;
+            goes += (vec3(blown, 1.5) + (0.15 + 0.45 * (1.0 - left)) * eddies(at, 2.6, 0.9, time) - goes) * 3.0 * DT; // it curls and leans away, or it would hang there like icicles
             at += goes * DT;
             left -= DT / mix(0.8, 1.7, mine);
         } else { // hot it rises fast, then it cools, slows and goes with the wind

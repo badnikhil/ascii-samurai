@@ -23,6 +23,7 @@
 #define WIND_NODES 80 /* per side */
 #define WIND_REF_HEIGHT_M 10.0f
 #define WIND_FRONTS_MAX 4
+#define WIND_HARD_GUST 1.3f /* speed_up of one that shows itself in everything */
 
 /* the height at which the mean wind reaches zero, for wind_height_factor */
 #define WIND_ROUGHNESS_SHORT_GRASS_M 0.03f
@@ -73,7 +74,7 @@ void wind_step(WindField *wind, Vec2 centre_m, Vec2 weather_mps, float dt_s);
 /* holds the mean at this velocity at 10 m from now on, until wind_follow_weather */
 void wind_set_mean(WindField *wind, Vec2 mean_mps);
 /* a strong short front that comes so far upwind of the middle of the grid; not in a calm */
-void wind_send_front(WindField *wind, float upwind_m);
+void wind_send_front(WindField *wind, float upwind_m, float speed_up);
 void wind_follow_weather(WindField *wind); /* the mean goes back to the weather */
 uint32_t wind_hash(const WindField *wind);
 

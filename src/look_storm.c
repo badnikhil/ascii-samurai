@@ -49,6 +49,7 @@ static const Rgbf BOLT_LIT = { 1.30f, 1.60f, 2.20f }, BOLT_SHADE = { 0.022f, 0.0
 typedef struct {
     Vec3 from, to;
     uint32_t seed;
+    float bends; /* times BENDS */
 } Channel;
 
 /* PERF: of each wave the two knots that were asked for last: along a channel the next letter lies
@@ -154,7 +155,7 @@ static Vec3 comes_from(const Strike *strike, Vec3 at) {
     const Vec3 way = vec3_sub(strike->foot, at);
     const float flat_m = fmaxf(hypotf(way.x, way.y), 1);
     const float up_rad = 0.5f * atan2f(strike->cloud.z - at.z, flat_m), level = cosf(up_rad);
-    return (Vec3){ level * way.x / flat_m, level * way.y / flat_m, sinf(up_rad) };
+    return vec3_norm((Vec3){ level * way.x / flat_m, level * way.y / flat_m, sinf(up_rad) });
 }
 
 void look_storm_add(LookScene *look, const Sim *sim) {
@@ -193,7 +194,7 @@ static void throw_sparks(LookScene *look, const Strike *strike) {
 
 /* Only the first stroke runs into the branches; the others find the way that is open already. */
 static void add_bolt(LookScene *look, const Strike *strike, float light) {
-    const Channel stem = { strike->cloud, strike->foot, strike->shape };
+    const Channel stem = { strike->cloud, strike->foot, strike->shape, strike->bends };
     const float finer = lerpf(0.4f, 1, look->quality.of[QUALITY_SMALL]);
     const float in_branches = strike->age_s < STROKE[1].at_s ? 1 : 0.35f;
     for (int32_t i = 0; i < BRANCHES; i++) {
@@ -219,14 +220,14 @@ static Channel branch_of(const Channel *stem, int32_t nth, float ground_m) {
     const float aside_m = long_m * (0.45f + 0.5f * hash_unit(nth, 5, stem->seed));
     const float low_m = fmaxf(from.z - long_m, ground_m + 0.1f * (from.z - ground_m));
     return (Channel){ from, { from.x + aside_m * cosf(turn), from.y + aside_m * sinf(turn), low_m },
-                      seed };
+                      seed, stem->bends };
 }
 
 /* a broken line: into each wave of it the next lays one of half the length */
 static Vec3 channel_at(const Channel *channel, float share, KnownKnots *known) {
     const float long_m = vec3_len(vec3_sub(channel->to, channel->from));
     Vec2 off = { 0, 0 };
-    float knots = FIRST_KNOTS, widest_m = BENDS * long_m;
+    float knots = FIRST_KNOTS, widest_m = BENDS * channel->bends * long_m;
     for (int32_t wave = 0; wave < WAVES; wave++) {
         const int32_t knot = (int32_t)(share * knots);
         const float part = share * knots - (float)knot;

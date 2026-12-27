@@ -88,7 +88,7 @@ void main() {
             bool is_steam = aGoes.w < 0.0;
             vec3 from_below = WARM * 1.5 * max(is.x, 0.25) * (1.0 - is.y) * exp(-0.9 * max(at.z - fire.z - 0.5 * tall, 0.0));
             vec3 by_night = vec3(0.92, 0.98, 1.10) * luminance(lit_rgb.rgb) * mix(0.35, 0.8, lit_rgb.w);
-            half_m = vec2(0.6, 1.0) * max(is_steam ? 0.03 + 0.04 * old : 0.06 + 0.17 * old, mix(5.0, 11.0, is_far) * px_m);
+            half_m = vec2(0.6, 1.0) * max(is_steam ? 0.03 + 0.11 * old : 0.06 + 0.17 * old, mix(5.0, 11.0, is_far) * px_m);
             vColour = vec4(is_steam ? by_night + 0.42 : (0.16 * by_night + 0.12 * from_below) * mix(0.25, 1.7, unit(hash_u(own ^ 9u))), 1.0) * world_left() * thick * (is_steam ? 0.85 : 0.95);
         }
         vToFire = vec3(dot(way, right.xyz), dot(way, up.xyz), -dot(way, fwd.xyz)) / sqrt(far2);

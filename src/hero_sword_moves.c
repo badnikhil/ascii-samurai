@@ -122,6 +122,6 @@ const SwordMove SWORD_MOVES[MOVE_COUNT] = {
     [MOVE_LOW_FINISH] = { "low finish", KEYS(LOW_FINISH), .from_deg = 125, .gather_s = 0.45f,
                           .over_s = 2.2f, /* she looks at what she did */
                           .then = MOVE_GUARD, .next = MOVE_RISING_CUT },
-    [MOVE_RAISED] = { "to the sky", KEYS(RAISED), .from_deg = 62, .gather_s = 0.55f,
-                      .over_s = 0.6f, .then = MOVE_GUARD, .next = MOVE_FALLING_CUT },
+    [MOVE_RAISED] = { "to the sky", KEYS(RAISED), .from_deg = 62, .gather_s = 0.9f,
+                      .over_s = 0.9f, .then = MOVE_GUARD, .next = MOVE_FALLING_CUT },
 };

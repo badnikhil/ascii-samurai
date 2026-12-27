@@ -144,7 +144,7 @@ static void setup(Sim *sim) {
 static void on_key(Sim *sim, int32_t key) {
     static const double HOURS_S[] = { 0, MORNING_S, AFTERNOON_S, NIGHT_S };
     if (key == 0) {
-        wind_send_front(&sim->wind, GUST_FROM_M);
+        wind_send_front(&sim->wind, GUST_FROM_M, WIND_HARD_GUST);
     } else {
         sim_set_calendar(sim, BLOOM_DAY, HOURS_S[key]);
     }

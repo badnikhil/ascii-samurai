@@ -219,7 +219,7 @@ static void give_cues(const Take *take, TakeRun *run, Scene *scene, float at_s) 
         case TAKE_GONE: run->goes_s = fmaxf(cue->at_m.x, SIM_DT_S); break;
         case TAKE_HOUR: scene_start_at(scene, take->day, (double)cue->at_m.x * CLOCK_HOUR_S); break;
         case TAKE_WITHOUT: run->tricks_off = cue->tricks_off; break;
-        case TAKE_GUST: wind_send_front(&scene->sim.wind, cue->at_m.x); break;
+        case TAKE_GUST: wind_send_front(&scene->sim.wind, cue->at_m.x, WIND_HARD_GUST); break;
         case TAKE_POUR: atmosphere_hold_rain(&scene->sim.atmosphere, cue->at_m.x); break;
         case TAKE_PETAL:
             run->petal_from_s = at_s;

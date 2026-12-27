@@ -54,6 +54,8 @@ typedef struct {
     Timber timber;
     bool is_parted; /* the last blow went through it */
     bool has_flame; /* the lantern of a post, */
+    bool snaps;         /* the arm of a post, at snaps_at: it hit its stump with it */
+    Vec3 snaps_at;      /* along its own axes */
     int32_t torn_steps; /* until it hits the ground: 0, then since when */
     float charred; /* 0 .. 1: by the grass that burns under it (sim_grass_fire.c) */
     Vec3 edges[WOOD_EDGES_MAX]; /* places along its long edges, between the corners */
@@ -179,6 +181,8 @@ int32_t wood_split(const WoodPiece *from, const WoodPlane *cut, WoodPiece *out, 
 void wood_weigh(WoodPiece *piece);
 void wood_fall_step(Wood *wood, const WoodAround *around, float dt_s);
 void wood_tell(Wood *wood, const WoodKnock *knock);
+/* for a new piece; the oldest goes when there is no room */
+WoodPiece *wood_next_place(Wood *wood, Colliders *colliders);
 /* What lies is a floor of low posts for her; they are taken away when it moves again. */
 void wood_lay_blocks(const Wood *wood, WoodPiece *piece, const WoodAround *around);
 void wood_take_blocks(WoodPiece *piece, Colliders *colliders);
