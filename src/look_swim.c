@@ -47,9 +47,8 @@ void look_swim_rings(LookRings *rings, const Sim *sim) {
     const Vec2 ahead = { cosf(sim->hero.heading_rad), sinf(sim->hero.heading_rad) };
     const Vec3 neck = sim->gait.body.joint[JOINT_NECK];
     const float there = 1 - sim->hero_gone, push = WAKE_PUSH * vec2_len(through) * there;
-    look_rings_drop(rings, vec2_add((Vec2){ neck.x, neck.y }, vec2_scale(ahead, 0.25f)), 0.20f,
+    look_rings_wake(rings, vec2_add((Vec2){ neck.x, neck.y }, vec2_scale(ahead, 0.05f)), ahead, 0.20f,
                     push);
-    look_rings_drop(rings, (Vec2){ hero->pos.x, hero->pos.y }, 0.20f, -push);
     for (int32_t i = 0; i < SWIM_MARKS && i < swim->marked; i++) {
         const SwimMark *mark = &swim->marks[i];
         if (mark->age_s <= 1.5f * SIM_DT_S) {

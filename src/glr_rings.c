@@ -11,18 +11,20 @@
 #define STEP_S (1 / 120.0f)
 #define STEPS_MOST 4  /* in one picture: slower than 30 a second the waves are late */
 #define REACH_M 5.5f  /* water farther from her than this has no rings */
-#define DIES_IN_S 15  /* after the last drop nothing of it is left */
 
 static struct {
     GLuint texture[2], fbo[2];
     int32_t now; /* which of them holds the field */
-    float owed_s, quiet_s;
+    int32_t x, y; /* the corner of the box it lies in, texels of the world */
+    float owed_s;
+    GLuint vao, drops;
     bool is_empty;
 } W;
 
 static void clear(void);
 static bool is_asleep(const LookScene *look);
-static void step(const LookScene *look, int32_t drops);
+static void add_drops(const LookRings *rings);
+static void step(const LookScene *look);
 
 bool glr_rings_init(void) {
     memset(&W, 0, sizeof W);
@@ -36,13 +38,20 @@ bool glr_rings_init(void) {
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
-        glTexImage2D(GL_TEXTURE_2D, 0, GL_RG16F, RINGS_TEXELS, RINGS_TEXELS, 0, GL_RG, GL_FLOAT,
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA16F, RINGS_TEXELS, RINGS_TEXELS, 0, GL_RGBA, GL_FLOAT,
                      NULL);
         glBindFramebuffer(GL_FRAMEBUFFER, W.fbo[i]);
         glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, W.texture[i],
                                0);
         is_whole = is_whole && glr_fbo_is_whole("rings");
     }
+    glGenVertexArrays(1, &W.vao);
+    glGenBuffers(1, &W.drops);
+    glBindVertexArray(W.vao);
+    glBindBuffer(GL_ARRAY_BUFFER, W.drops);
+    glVertexAttribPointer(0, 4, GL_FLOAT, GL_FALSE, sizeof(Vec4), NULL);
+    glEnableVertexAttribArray(0);
+    glVertexAttribDivisor(0, 4);
     clear();
     return is_whole;
 }
@@ -50,6 +59,8 @@ bool glr_rings_init(void) {
 void glr_rings_shutdown(void) {
     glDeleteFramebuffers(2, W.fbo);
     glDeleteTextures(2, W.texture);
+    glDeleteBuffers(1, &W.drops);
+    glDeleteVertexArrays(1, &W.vao);
 }
 
 static void clear(void) {
@@ -59,7 +70,6 @@ static void clear(void) {
         glClearBufferfv(GL_COLOR, 0, FLAT);
     }
     W.owed_s = 0;
-    W.quiet_s = DIES_IN_S;
     W.is_empty = true;
 }
 
@@ -68,17 +78,16 @@ Vec4 glr_rings_place(const LookScene *look) {
                    !W.is_empty && !(look->tricks_off & LOOK_RINGS), look->moon_wide };
 }
 
-/* dry land all round, or nothing has moved the water for long */
+/* dry land all round */
 static bool is_asleep(const LookScene *look) {
     const Vec2 her = { look->her.x, look->her.y };
-    return (look->tricks_off & LOOK_RINGS) || W.quiet_s >= DIES_IN_S ||
+    return (look->tricks_off & LOOK_RINGS) ||
            !(look->set.pond.z > 0 || look->has_puddles ||
              look_land_has_water_within(&look->land, her, REACH_M));
 }
 
 void glr_rings_step(const LookScene *look) {
     const LookRings *rings = &look->rings;
-    W.quiet_s = rings->count > 0 ? 0 : W.quiet_s + rings->since_s;
     if (rings->is_new || is_asleep(look)) {
         if (!W.is_empty) {
             clear();
@@ -88,30 +97,52 @@ void glr_rings_step(const LookScene *look) {
         W.owed_s = fminf(W.owed_s + rings->since_s, STEPS_MOST * STEP_S);
         glDisable(GL_DEPTH_TEST);
         glViewport(0, 0, RINGS_TEXELS, RINGS_TEXELS);
-        glr_program_use(PROGRAM_RINGS, PASS_PICTURE);
         glr_unit_activate(UNIT_RINGS);
-        for (int32_t drops = rings->count; W.owed_s >= STEP_S || drops > 0; drops = 0) {
-            step(look, drops);
-            W.owed_s = fmaxf(W.owed_s - STEP_S, 0);
+        glBindVertexArray(W.vao);
+        for (; W.owed_s >= STEP_S; W.owed_s -= STEP_S) {
+            step(look);
         }
+        add_drops(rings);
         glEnable(GL_DEPTH_TEST);
     }
     glr_unit_activate(UNIT_RINGS);
     glBindTexture(GL_TEXTURE_2D, W.texture[W.now]);
 }
 
-static void step(const LookScene *look, int32_t drops) {
-    const float x = roundf((look->rings.centre.x - SIDE_M / 2) / TEXEL_M);
-    const float y = roundf((look->rings.centre.y - SIDE_M / 2) / TEXEL_M);
+static void add_drops(const LookRings *rings) {
+    if (rings->count == 0) {
+        return;
+    }
+    glBindFramebuffer(GL_FRAMEBUFFER, W.fbo[W.now]);
+    glBindTexture(GL_TEXTURE_2D, 0); /* it is drawn into */
+    glBindBuffer(GL_ARRAY_BUFFER, W.drops);
+    glBufferData(GL_ARRAY_BUFFER, rings->count * (GLsizeiptr)sizeof(Vec4), rings->drops,
+                 GL_STREAM_DRAW);
+    glr_program_use(PROGRAM_RINGS_DROP, PASS_PICTURE);
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_ONE, GL_ONE);
+    glDrawArraysInstanced(GL_TRIANGLES, 0, 6, 4 * rings->count);
+    glDisable(GL_BLEND);
+}
+
+static void step(const LookScene *look) {
+    const int32_t x = (int32_t)roundf((look->rings.centre.x - SIDE_M / 2) / TEXEL_M);
+    const int32_t y = (int32_t)roundf((look->rings.centre.y - SIDE_M / 2) / TEXEL_M);
+    Vec4 rocks[KOI_ROCKS];
+    for (int32_t i = 0; i < KOI_ROCKS; i++) {
+        const Vec3 rock = look->rings.rocks[i];
+        rocks[i] = (Vec4){ rock.x - look->origin.x, rock.y - look->origin.y, rock.z, 0 };
+    }
+    glr_program_use(PROGRAM_RINGS, PASS_PICTURE);
     glBindTexture(GL_TEXTURE_2D, W.texture[W.now]);
     W.now = 1 - W.now;
     glBindFramebuffer(GL_FRAMEBUFFER, W.fbo[W.now]);
-    glUniform2f(glr_program_place(PROGRAM_RINGS, "uCorner"), x, y);
-    glUniform2f(glr_program_place(PROGRAM_RINGS, "uCornerAt"), x * TEXEL_M - look->origin.x,
-                y * TEXEL_M - look->origin.y);
-    glUniform1i(glr_program_place(PROGRAM_RINGS, "uCount"), drops);
-    if (drops > 0) {
-        glUniform4fv(glr_program_place(PROGRAM_RINGS, "uDrops"), drops, &look->rings.drops[0].x);
-    }
+    glUniform2f(glr_program_place(PROGRAM_RINGS, "uCorner"), (float)x, (float)y);
+    glUniform2f(glr_program_place(PROGRAM_RINGS, "uCornerWas"), (float)W.x, (float)W.y);
+    glUniform2f(glr_program_place(PROGRAM_RINGS, "uCornerAt"), (float)x * TEXEL_M - look->origin.x,
+                (float)y * TEXEL_M - look->origin.y);
+    glUniform4fv(glr_program_place(PROGRAM_RINGS, "uRocks"), KOI_ROCKS, &rocks[0].x);
     glDrawArrays(GL_TRIANGLES, 0, 3);
+    W.x = x;
+    W.y = y;
 }

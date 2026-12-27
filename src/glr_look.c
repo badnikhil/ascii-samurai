@@ -104,8 +104,8 @@ bool glr_look_init(const GlrLookConfig *config) {
 void glr_look_draw(const LookScene *look, const GlrLayer *text, GlrTarget target) {
     glr_textures_bind();
     upload(look);
-    glBindVertexArray(L.empty_vao);
     glr_rings_step(look);
+    glBindVertexArray(L.empty_vao);
     glEnable(GL_DEPTH_TEST);
     glDepthFunc(GL_LEQUAL);
     draw_sky_shade(look);

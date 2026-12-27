@@ -338,6 +338,7 @@ void app_draw(App *app, float alpha) {
                                 (float)s->fb_w / (float)s->fb_h,
                                 app->scene.def->dress };
         app->scene.sim.hero_has_hat = s->hat; /* no step of the simulation reads it */
+        app->look.leaves = app->scene.leaves;
         look_scene_collect(&app->look, &from);
         if (app->scene.def->moon_hangs.y != 0) {
             app->look.moon_hangs = app->scene.def->moon_hangs;
@@ -347,7 +348,6 @@ void app_draw(App *app, float alpha) {
         const LeafSight sight = { &app->look.to_screen, app->look.origin, (1 - alpha) * SIM_DT_S,
                                   lerpf(0.4f, 1, app->look.quality.of[QUALITY_SMALL]) };
         leaves_show(app->scene.leaves, &sight);
-        app->look.leaves = app->scene.leaves;
     }
     app_draw_hud(app);
     menu_draw(&app->ui.menu, &app->ui.settings, &app->hud);

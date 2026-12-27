@@ -26,7 +26,7 @@ typedef struct { /* common.glsl: Frame; vec4s and mat4s only, so C lays it out a
     int32_t counts[4];
     Vec4 gusts;
     float over_mean[LOOK_GUST_BINS];
-    Vec4 wave, pond, lit, shade, eyes[SIDE_COUNT], air, fresh, flood, fly_light, clouds, shock, hat,
+    Vec4 wave, pond, lit, shade, eyes[SIDE_COUNT], air, fresh, flood, fly_light, clouds, hat,
         hat_up, cracks[CRACKS_MAX];
     float quality[QUALITY_GROUPS];
     Vec4 snow_lies, snow, shelter;
@@ -115,7 +115,6 @@ void glr_frame_upload(const LookScene *look, int32_t width, int32_t height) {
                        look->life.fly_count > 0 },
         .clouds = { fmodf(look->clouds.corner_m.x + o.x, CLOUD_ROUND_M),
                     fmodf(look->clouds.corner_m.y + o.y, CLOUD_ROUND_M), look->clouds.share, 0 },
-        .shock = look->shock,
         .hat = look->hat,
         .swimmer = look->swimmer,
         .hat_up = vec4_of(look->hat_up, HAT_DEEP_M),

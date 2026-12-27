@@ -282,9 +282,6 @@ vec3 water_over(vec4 water, vec2 top, vec4 stone, float not_shaded, vec3 bed, fl
     float bright = smoothstep(0.525, 0.590, line + 0.035 * tail), foam = smoothstep(0.50, 0.56, drawn + 0.05 * (collar - 0.6));
     float edge = deep > 0.045 ? 0.0 : 0.7 * smoothstep(0.045, 0.01, deep) * smoothstep(0.52, 0.66, rough_at(place - way * screen.w * 0.2, 3.0) + 0.12);
     foam = max(foam * collar, 0.6 * edge);
-    float shocked = shock_on_water(top);
-    bright = max(bright, 0.8 * shocked);
-    foam = max(foam, shocked * smoothstep(0.42, 0.58, drawn + 0.12 * shocked));
     // where it runs into the sea: the colour of that comes in, and a thin line of waves breaks against it
     float over_sea = vPos.z + deep - sea_ends(top, deep, vPos.z + deep), met = smoothstep(0.22, 0.02, over_sea);
     foam = max(foam, foam_at_mouth(place, over_sea));
@@ -295,15 +292,17 @@ vec3 water_over(vec4 water, vec2 top, vec4 stone, float not_shaded, vec3 bed, fl
     heaven = mix(heaven, vec3(0.62, 0.86, 1.25) * luminance(heaven) * 0.8, 0.7 * sky_.low);
     vec3 dark = vec3(0.0010, 0.0105, 0.0125) * mix(0.6, 1.5, direct.w) + 0.12 * heaven;
     vec3 colour = (dark * 2.2 + heaven) * (0.45 + 0.9 * smoothstep(0.42, 0.55, drawn));
+    dark *= nets(top, deep);
+    float clear = exp(-mix(5.5, 2.6, to_light.w * direct.w) * deep); // the sun lights the bed
     vec3 of_sea = vec3(0.022, 0.110, 0.130) * light;
     dark = mix(dark, of_sea * 0.16, met);
     colour = mix(colour, of_sea * (0.40 + 0.9 * smoothstep(0.42, 0.55, drawn)), met);
     colour += (heaven * 3.2 + vec3(0.10, 0.13, 0.14) * light) * bright;
-    colour = mix(colour, bed * vec3(0.40, 0.62, 0.66), exp(-5.5 * deep) * (1.0 - bright));
+    colour = mix(colour, bed * vec3(0.40, 0.62, 0.66), clear * (1.0 - bright));
     colour = mix(colour, vec3(0.62, 0.70, 0.74) * light, foam);
     float coarse = coarse_at(px_m);
     vec2 mark = signs_on(place, px_m, vec2(0.082, 0.062) * coarse, way, 0.30, 0.92, 32u, FOUR(94, 29, 13, 94));
-    vec3 body = mix(dark, bed * 0.30, exp(-5.5 * deep)) + colour * 0.16 * max(bright, foam);
+    vec3 body = mix(dark, bed * mix(0.30, 0.80, to_light.w * direct.w), clear) + colour * 0.16 * max(bright, foam);
     float share = sun_share(normalize(way_in), 0.035), spark = sun_spark(share, mark.y, smoothstep(0.40, 0.60, drawn)) * mark.x;
     return mix(body, colour * (0.70 + 0.6 * mark.y), mark.x) + sun_on_water() * share * (0.04 + 0.08 * mark.x + 1.3 * spark);
 }
@@ -399,6 +398,11 @@ void main() {
         outColour = vec4((BLACK + seen) * world_left(), 1.0);
         return;
     }
+    if (is_wet) { // the waves bend the picture of the bed
+        vec2 aside = bent_by_waves(top, water.x);
+        xy += aside;
+        place += aside;
+    }
     float white = 0.0; // how much of the ground the snow hides
     if (HAS_SNOW && !is_wet) {
         white = snow_white(vSnow, place);
@@ -431,6 +435,7 @@ void main() {
     vec3 seen = is_hidden ? vec3(0.0) : lit_ground(xy, place, yard.is_there ? TRODDEN : kind, yard.is_there ? 0.5 : -water.w, wet, lit, frays); // 0.5: no ruts of its own
     if (HAS_WATER && kind == WET_SAND) seen += 0.10 * sky_colour(normalize(vec3(way_in.xy, -way_in.z))) * smoothstep(0.30, 0.02, z - origin.w);
     if (is_wet) {
+        seen *= mix(1.0, nets(top, water.x), not_shaded);
         seen = under_clouds(water_over(water, top, stone, not_shaded, seen, px_m, way_in), xy);
     } else if (low.a <= 0.97) {
         if (!is_hidden) {
