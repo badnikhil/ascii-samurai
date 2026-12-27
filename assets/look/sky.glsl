@@ -383,7 +383,7 @@ void main() {
     // quiet: a flat paper that has nearly all of the light, and a sign in one cell of three
     uint own = hash_at(ivec2(middle / cell), 5u);
     float glare = smoothstep(0.8, 2.5, luminance(light)); // the sun is made of close ones
-    float ink = letter_ink(letter_level(light), glare > 0.5 ? LETTERS_DISC : LETTERS_MIST, px - middle, cell) * step(chance(own, 0u), mix(0.34, 1.0, glare));
+    float ink = letter_ink(letter_level(light), glare > 0.5 ? LETTERS_DISC : LETTERS_MIST, px - middle, cell) * step(chance(own, 0u), mix(0.62, 1.0, glare));
     vec3 shown = light * mix(mix(0.90, 0.45, glare), mix(1.70, 1.50, glare), ink);
     shown = mix(shown, vec3(0.0), moon.w * open) + moon.rgb * open;
     outColour = vec4((shown + BLACK) * world_left(), 1.0);

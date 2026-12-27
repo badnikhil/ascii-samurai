@@ -122,6 +122,15 @@ vec3 out_of_focus(sampler2D discs, vec4 disc, vec3 sharp, vec2 px, float radius,
                        smoothstep(0.35, 0.65, fract(size)));
     return mix(sharp, letters, smoothstep(LETTERS_FROM.x, LETTERS_FROM.y, radius_1080));
 }
+// The clear sky of the day is the same out of focus and keeps its own signs, but not where the discs of leaves lie over it.
+float things_near(ivec2 at, float radius) {
+    float met = 0.0;
+    for (int i = 0; i < 12; i++) {
+        vec2 off = radius * sqrt((float(i) + 0.5) / 12.0) * vec2(cos(2.4 * float(i)), sin(2.4 * float(i)));
+        met += step(1e-3, nearness(uDepth, clamp(at + ivec2(off), ivec2(0), ivec2(screen.xy) - 1), 0));
+    }
+    return min(met, 1.0);
+}
 void main() {
     vec2 px = vUv * screen.xy;
     ivec2 at = ivec2(px);
@@ -133,9 +142,7 @@ void main() {
     vec4 far = closed(uFar, px, abs(measured.a)), near = closed(uNear, px, reach);
     vec3 light = developed(measured.rgb);
     float size = clamp(log2(abs(measured.a) * 270.0 / screen.y), 0.0, 1.99); // the larger the discs, the larger the letters
-    // the clear sky of the day is the same out of focus: it keeps its own signs
-    float changed = abs(log2((luminance(light_of(far)) + 0.01) / (luminance(light) + 0.01)));
-    if (nearness(uDepth, at, 0) < 1e-3) blurred *= max(smoothstep(0.7, 1.2, changed), smoothstep(0.25, 0.10, luminance(light)));
+    if (nearness(uDepth, at, 0) < 1e-3) blurred *= max(things_near(at, abs(measured.a)), smoothstep(0.25, 0.10, luminance(light)));
     if (far.a > 0.01 && blurred > 0.0) light = mix(light, out_of_focus(uFar, far, light, px, abs(measured.a), size), blurred);
     if (near.a > 0.01) light = mix(light, out_of_focus(uNear, near, light, px, measured.a < 0.0 ? -measured.a : reach, 1.0), near.a);
     outColour = on_screen(light, gl_FragCoord.xy);
