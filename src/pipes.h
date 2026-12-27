@@ -16,6 +16,13 @@ typedef struct { /* as deer.glsl reads it: places from the picture's origin */
     Vec4 side;                /* unit: its breadth; w: whose it is */
 } PipeWay;
 
+typedef struct { /* a muscle, a bone or a hollow on a pipe, the same on its left and its right */
+    float along;       /* 0..1: where its middle is */
+    float round;       /* 0 on the upper side .. 0.5 at the side .. 1 on the lower side */
+    float long_, wide; /* so far from there it is down to a third, in the same measures */
+    float out;         /* it is so much thicker there, as a part; below 0 a hollow */
+} PipeRelief;
+
 typedef struct {
     Vec3 points[PIPE_POINTS]; /* in the world */
     int32_t count;
@@ -25,11 +32,15 @@ typedef struct {
     const float (*sizes)[3]; /* 0..1 along it; half the breadth and half the depth */
     int32_t size_rows;
     float size_m; /* what the sizes are parts of */
+    const PipeRelief *relief; /* NULL: an oval everywhere */
+    int32_t relief_count;
     int32_t cols, rows;
     float wider; /* by this part in the middle: a trunk full of air */
     uint8_t stuff;
 } Pipe;
 #define PIPE_SIZES(table) .sizes = (table), .size_rows = (int32_t)(sizeof(table) / sizeof((table)[0]))
+#define PIPE_RELIEF(table) \
+    .relief = (table), .relief_count = (int32_t)(sizeof(table) / sizeof((table)[0]))
 
 typedef struct { /* one of the two is wanted: the net, or the points */
     SolidMesh *mesh;

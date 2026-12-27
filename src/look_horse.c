@@ -28,6 +28,10 @@ void look_horse_collect(LookScene *look, const LookFrom *from) {
     }
     horse_pipes(horse, look->origin, from->alpha, out->pipes);
     const HorsePose *pose = &horse->gait.pose;
+    const HorsePose now = horse_pose_at(&horse->gait, from->alpha);
+    out->nostrils = vec3_sub(now.at[HORSE_NOSE], look->origin);
+    out->blows = vec3_norm(vec3_sub(now.at[HORSE_NOSE], now.at[HORSE_POLL]));
+    out->mps = horse->body.vel;
     look_add_sphere(look, pose->at[HORSE_GIRTH], 0.30f);
     look_add_sphere(look, pose->at[HORSE_CROUP], 0.28f);
     const uint32_t step = sim_step_count(sim);

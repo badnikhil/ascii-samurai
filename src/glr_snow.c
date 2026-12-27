@@ -25,7 +25,7 @@
 #define CLOD_SIGNS 26
 #define CLODS_FROM_M 0.03f /* shallower snow throws none */
 
-typedef enum { FLAKES, NEAR_FLAKES, BREATH, SHED, DUMP, CLODS } Part; /* uKind in snowfall.glsl */
+typedef enum { FLAKES, NEAR_FLAKES, BREATH, SHED, DUMP, CLODS, HORSE_BREATH } Part; /* uKind in snowfall.glsl */
 
 typedef struct {
     float x, y, z, heading_rad; /* from the origin */
@@ -37,6 +37,7 @@ typedef enum { HOLE_INSIDE, HOLE_LID, HOLE_LIP } HolePart; /* uPart in footprint
 static void upload_prints(const LookScene *look);
 static void set_hers(GLuint program, const LookScene *look, float much);
 static void draw_part(GLuint program, Part part, float count);
+static void draw_horse_breath(GLuint program, const LookScene *look, float steams);
 static void draw_dumps(GLuint program, const LookScene *look);
 static void draw_clods(GLuint program, const LookScene *look);
 
@@ -147,6 +148,19 @@ void glr_snow_draw_fall(GLuint program, const LookScene *look, float share) {
     draw_part(program, SHED, snow->shakes_mm_s > SHAKES_SEEN_MM_S ? SHED_SIGNS : 0);
     draw_dumps(program, look);
     draw_clods(program, look);
+    draw_horse_breath(program, look, steams);
+}
+
+static void draw_horse_breath(GLuint program, const LookScene *look, float steams) {
+    const LookHorse *horse = &look->horse;
+    if (!horse->is_seen || steams <= 0) {
+        return;
+    }
+    const Vec3 from = horse->nostrils, blows = horse->blows, goes = horse->mps;
+    glUniform3f(glGetUniformLocation(program, "uAbout"), from.x, from.y, from.z);
+    glUniform3f(glGetUniformLocation(program, "uDump"), blows.x, blows.y, blows.z);
+    glUniform4f(glGetUniformLocation(program, "uHers"), goes.x, goes.y, goes.z, steams);
+    draw_part(program, HORSE_BREATH, 2 * BREATH_SIGNS);
 }
 
 /* what her feet push out before them, and what falls off them on their way out */

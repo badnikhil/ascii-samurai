@@ -18,7 +18,7 @@ typedef enum {
     HORSE_ROPE     /* reins and straps */
 } HorseStuff;
 
-#define HORSE_STRANDS 5 /* of the tail */
+#define HORSE_STRANDS 9 /* of the tail */
 #define HORSE_PIPES (20 + HORSE_STRANDS + HORSE_LOCKS)
 
 MUST_CHECK bool horse_form_init(SolidMesh *mesh); /* the net of all pipes, as at rest */

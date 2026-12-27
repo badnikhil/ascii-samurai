@@ -19,8 +19,9 @@
 
 typedef enum { HORSE_WALK, HORSE_TROT, HORSE_CANTER, HORSE_GALLOP, HORSE_PACES } HorsePace;
 
-#define HORSE_TAIL_NODES 4
-#define HORSE_LOCKS 17 /* of the mane; the first hangs over its brow, the others to each side by turns */
+#define HORSE_TAIL_CHAINS 3 /* of hair, side by side from its left to its right */
+#define HORSE_TAIL_NODES 4  /* of each; the first is the end of the bone */
+#define HORSE_LOCKS 25 /* of the mane; the first hangs over its brow, the others to its right */
 typedef enum {
     HORSE_DOCK, /* where the tail begins */
     HORSE_CROUP,
@@ -34,8 +35,8 @@ typedef enum {
     HORSE_SEAT, /* the lowest point of the saddle */
     HORSE_EAR_LEFT, /* the tips */
     HORSE_EAR_RIGHT,
-    HORSE_TAIL, /* + its nodes */
-    HORSE_MANE = HORSE_TAIL + HORSE_TAIL_NODES, /* + the ends of its locks */
+    HORSE_TAIL, /* + its nodes, see horse_tail_joint */
+    HORSE_MANE = HORSE_TAIL + HORSE_TAIL_CHAINS * HORSE_TAIL_NODES, /* + the ends of its locks */
     HORSE_LEGS = HORSE_MANE + HORSE_LOCKS,      /* + LEG_JOINTS * Hoof + LegJoint */
     HORSE_JOINTS = HORSE_LEGS + LEG_JOINTS * HOOF_COUNT
 } HorseJoint;
@@ -90,7 +91,8 @@ typedef struct {
     HorseEase nod_rad;
     HorseEase neck, nose, look, ear[2], tail, shift;
     float breath, out_of_breath; /* 0..1 through a breath; 0 at rest .. 1 after a gallop */
-    Vec3 hair_mps[HORSE_TAIL_NODES + HORSE_LOCKS];
+    Vec3 hair_mps[HORSE_LEGS - HORSE_TAIL];
+    float torn_s; /* the time of the eddies that run down its tail */
     float laden_rad; /* so far it gives to its left under who climbs on there; set from outside */
     HorsePose pose, prev;
 } HorseGait;
@@ -110,6 +112,9 @@ float horse_stride_hz(HorsePace pace, float speed_mps);
 
 static inline int32_t horse_leg_joint(int32_t hoof, LegJoint joint) {
     return HORSE_LEGS + LEG_JOINTS * hoof + (int32_t)joint;
+}
+static inline int32_t horse_tail_joint(int32_t chain, int32_t node) {
+    return HORSE_TAIL + HORSE_TAIL_NODES * chain + node;
 }
 /* a place on its trunk, parts of its height: ahead of the middle, to its left, up */
 Vec3 horse_on_trunk(const HorsePose *pose, Vec3 at);

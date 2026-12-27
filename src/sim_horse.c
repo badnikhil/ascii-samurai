@@ -66,7 +66,7 @@ static void whistle(Sim *sim, Vec2 her) {
     const bool gets_here = has_map && horse->is_there &&
                            horse_way_find(&way, land, &sim->colliders, horse_at(horse), her);
     if (has_map && !gets_here && is_away &&
-        horse_way_from_afar(&way, land, &sim->colliders, her)) {
+        horse_way_from_afar(&way, land, &sim->colliders, her, sim->hero.facing_rad)) {
         const Vec2 along = vec2_sub(way.point[1], way.point[0]);
         horse_settle(horse, &sim->bodies, land, way.point[0], atan2f(along.y, along.x));
         horse->trust = 1;

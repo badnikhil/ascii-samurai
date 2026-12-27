@@ -1,0 +1,27 @@
+# She gallops across the open meadow in the evening sun, the camera beside her at the same speed.
+scene horse
+picture 1080 1920
+seed 7
+time 172 17.6
+wind 1.6 0.5
+lens 40
+lead 28.2
+length 6
+dry
+clear
+
+pace 1.2
+start 0.2 6.3
+key -28.008 interact 0.1 0 0
+stop 0.2 6.3 6.0
+go 10 12
+go 24 14
+go 40 20
+go 48 18
+go 50 8
+go 50 -140
+key -19.608 run 0.1 0 0
+key -17.308 run 0.1 0 0
+key -6.508 run 0.1 0 0
+eye -12  42.5    8.8 0.9   50    8.8 0.35
+eye  18  42.5 -182.6 0.9   50 -182.6 0.35

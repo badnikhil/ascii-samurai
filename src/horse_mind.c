@@ -12,8 +12,10 @@
 #define CALMS_S 5.0f
 #define PASTURE_M 9.0f
 #define COMES_TO_M 1.5f
-#define PASSES_M 1.5f /* so near a point of its way it goes on to the next */
+#define PASSES_M 0.9f /* so near a point of its way it goes on to the next */
 #define DRINKS_WITHIN_M 40.0f
+#define LOOKS_ANEW_S 1.2f
+#define GIVES_UP_S 4.0f
 #define NEAR_ENOUGH_M 6.0f /* when it gets no nearer: she stands between trunks */
 #define HEARS_WHISTLE_M 150.0f
 #define EAR_SALT 0x0e4a45e5u
@@ -42,7 +44,8 @@ void horse_whistled(Horse *horse, Vec2 from_m) {
         return;
     }
     horse->feared_m = horse->goal_m = from_m;
-    horse->way.next = horse->way.count = 0;
+    horse->way = (HorseWay){ 0 };
+    horse->barred_s = 0;
     horse_change_to(horse, horse->trust >= HORSE_TRUSTS ? HORSE_COMES : HORSE_LISTENS);
     horse->calls += horse->mood == HORSE_COMES;
 }
@@ -83,8 +86,18 @@ static void know_her(Horse *horse, const HorseSurroundings *around) {
 /* From point to point, and past one where nothing is in between; the last piece straight to her. */
 static void follow_way(Horse *horse, const HorseSurroundings *around) {
     HorseWay *way = &horse->way;
-    while (way->next < way->count &&
-           vec2_len(vec2_sub(way->point[way->next], horse_at(horse))) < PASSES_M) {
+    const bool stands = horse->walker.speed_mps < 0.1f && way->next < way->count;
+    horse->barred_s = stands ? horse->barred_s + around->dt_s : 0;
+    if (horse->barred_s > LOOKS_ANEW_S && horse->barred_s <= LOOKS_ANEW_S + around->dt_s) {
+        /* it went aside, and from there the next point is barred */
+        horse_way_find(way, around->land, around->colliders, horse_at(horse), horse->feared_m);
+    }
+    while (way->next < way->count) {
+        const bool is_hers = way->next == way->count - 1 && !way->ends_short;
+        const float left_m = vec2_len(vec2_sub(way->point[way->next], horse_at(horse)));
+        if (left_m >= (is_hers ? COMES_TO_M : PASSES_M)) {
+            break;
+        }
         way->next++;
     }
     if (way->next + 1 < way->count) { /* it has run past one: it does not turn back for it */
@@ -138,7 +151,12 @@ void horse_mind_step(Horse *horse, const HorseSurroundings *around) {
                             vec2_len(vec2_sub(horse->feared_m, horse_at(horse))) < NEAR_ENOUGH_M;
     const bool has_come =
         is_stopped || (horse->way.next == horse->way.count && left_m < COMES_TO_M + 0.2f);
-    if (horse->mood == HORSE_COMES && has_come) {
+    const bool gets_no_nearer = horse->barred_s > GIVES_UP_S ||
+                                (horse->way.ends_short && horse->way.next == horse->way.count);
+    if (horse->mood == HORSE_COMES && gets_no_nearer) { /* it calls, so she knows where it is */
+        horse_change_to(horse, HORSE_WAITS);
+        horse->calls++;
+    } else if (horse->mood == HORSE_COMES && has_come) {
         horse_change_to(horse, HORSE_WAITS);
     } else if (horse->mood == HORSE_PARADES && left_m < 2) {
         horse_change_to(horse, HORSE_LISTENS);
@@ -212,12 +230,14 @@ HorseBearing horse_bearing_of(const Horse *horse) {
         break;
     case HORSE_WANDERS: out.neck_rad = 0.55f; break;
     case HORSE_PARADES: break;
-    case HORSE_RIDDEN: /* one ear listens to her */
+    case HORSE_RIDDEN: { /* one ear listens to her; running hard it lays both back */
+        const float runs = smoothf(6.5f, 9, goes);
         out.neck_rad += 0.12f + 0.35f * horse->alarm;
-        out.ear[0] = fmodf(t, 5) < 1.6f ? -0.5f : 0.8f;
-        out.ear[1] = fmodf(t + 2, 7) < 1.6f ? -0.5f : 0.8f;
+        out.ear[0] = lerpf(fmodf(t, 5) < 1.6f ? -0.5f : 0.8f, -0.7f, runs);
+        out.ear[1] = lerpf(fmodf(t + 2, 7) < 1.6f ? -0.5f : 0.8f, -0.6f, runs);
         out.quick = 1 + horse->alarm;
         break;
+    }
     }
     return out;
 }

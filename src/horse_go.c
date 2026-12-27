@@ -13,6 +13,7 @@
 #define SPOT_RADPS 0.55f
 #define BRAKES_MPS2 3.0f
 #define COMES_TO_M 1.5f
+#define TURNS_THERE_PER_S 0.7f
 #define CHANGES_LEAD_RAD 0.15f
 
 /* the tightest arc that each pace can go, and how fast it gathers speed in it; by eye */
@@ -48,7 +49,9 @@ static HorseWish wish_of(const Horse *horse) {
         const float speed_mps = gap_m > 22 ? HORSE_SPEEDS[HORSE_CANTER].usual_mps
                                 : gap_m > 7 ? HORSE_SPEEDS[HORSE_TROT].usual_mps
                                             : fminf(0.25f + 0.4f * gap_m, 1.4f);
-        return towards(horse, horse->goal_m, gap_m > 0 ? speed_mps : 0);
+        /* between trunks it sees only the next point, and goes no faster than it can turn there */
+        const float turns_mps = way_m > 0 ? 1 + TURNS_THERE_PER_S * left_m : speed_mps;
+        return towards(horse, horse->goal_m, gap_m > 0 ? fminf(speed_mps, turns_mps) : 0);
     }
     case HORSE_SHIES: {
         const Vec2 away = vec2_sub(horse_at(horse), horse->feared_m);

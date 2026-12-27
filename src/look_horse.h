@@ -12,6 +12,7 @@ typedef struct {
     SolidMesh form; /* owned; the card has it once */
     PipeWay pipes[HORSE_PIPES];
     bool is_seen, carries_her;
+    Vec3 nostrils, blows, mps; /* from the picture's origin; the way of its breath, unit; its speed */
     uint32_t step; /* of the last picture */
 } LookHorse;
 

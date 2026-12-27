@@ -53,6 +53,7 @@ typedef struct {
     Vec2 feared_m; /* what it looks at: the danger, or she */
     Vec2 home_m, goal_m;
     HorseWay way; /* to her who whistled */
+    float barred_s; /* so long it has stood on that way */
     bool has_water;
     Vec2 drink_m;
     float drink_rad, water_m;
