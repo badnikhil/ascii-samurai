@@ -336,5 +336,8 @@ static bool parse_take(Args *a, Ui *ui, const char *name) {
     ui->settings.seed = (uint32_t)take->seed;
     ui->settings.fb_w = take->picture_w;
     ui->settings.fb_h = take->picture_h;
+    if (take->is_sharp) {
+        ui->settings.depth_of_field = ui->settings.motion_blur = false;
+    }
     return a->frames > 0;
 }

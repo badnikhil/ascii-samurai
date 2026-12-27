@@ -132,6 +132,10 @@ static bool parse_header(Take *take, const Words *words) {
     if (is(words, "place")) {
         return parse_place(take, words);
     }
+    if (is(words, "sharp")) {
+        take->is_sharp = true;
+        return true;
+    }
     if (is(words, "dry")) {
         take->is_dry = true;
         return words->count == 1;

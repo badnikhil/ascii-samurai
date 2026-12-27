@@ -13,6 +13,7 @@
  *   rain MM         wind EAST NORTH           length S     lead S            so long it runs unseen
  *   lens DEGREES                              from top to bottom; 18 as in the game
  *   dry              no sea, river or drops are heard: water that is not in the picture
+ *   sharp                                     no depth of field and no motion blur
  *   through                                   she is seen through what hides her, as in the game
  *   start X Y       pace MPS                  for the ways after it; above a walk she holds the
  *                                             run key: a harder stroke in the water
@@ -82,7 +83,7 @@ typedef struct {
     int32_t picture_w, picture_h, seed, day;
     float hour, rain_mm_h, lead_s, length_s, lens_deg;
     Vec2 wind_mps, start_m, off_place_m;
-    bool has_place, has_snow, has_own_weather, is_dry, shows_through;
+    bool has_place, has_snow, has_own_weather, is_dry, is_sharp, shows_through;
     PlaceKind place;
     float snow_mm_h, snow_c;
     TakeWay ways[TAKE_WAYS_MAX];
