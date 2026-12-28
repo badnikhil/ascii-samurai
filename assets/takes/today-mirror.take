@@ -1,0 +1,38 @@
+# One evening at the edge of the village, a play that all takes today-* share; this one: mirror.
+scene island
+place village 0 0
+picture 1080 1920
+seed 7
+time 172 19.4
+wind -1.0 -3.0
+dry
+start -5.0 9.35
+pace 1.2
+stop -3.55 9.35 11.2
+go -3.3 6.2
+stop -2.2 5.2 8
+stop 0.3 4.6 15
+stop -0.4 -1.5 17.5
+pace 0.65
+go 1.5 -1.6
+go 7.0 -1.5
+lead 64.200
+length 5.0
+light -64.108 3.04 7.23
+key -61.208 attack 0.1 -2.5 9.4
+key -59.708 attack 0.1 -2.5 9.4
+key -58.208 attack 0.1 -2.5 9.4
+key -54.708 sheathe 0.1 3.04 7.23
+key -52.708 archery 0.1 3.04 7.23
+key -46.608 throw 2.8 3.04 7.23
+key -41.208 archery 0.1 3.04 7.23
+key -33.408 call_rain 5.0 3.04 7.23
+pour -27.908 40
+hour -19.208 20.3
+pour -11.208 0
+strike 6.092 -204 90
+eye -64.200 -3.0 -2.5 1.3   -2.5 9.4 4.0
+eye -0.05 -3.0 -2.5 1.3   -2.5 9.4 4.0
+sharp
+lens 62
+eye 0  1.4 -4.3 .5  1.4 -1 .5
