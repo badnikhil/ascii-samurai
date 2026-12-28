@@ -301,7 +301,7 @@ J cuts, Y and F shoot.
 
 A flock of 22 sparrows feeds where the village street is bare, two pairs of crows sit on ridges, lantern posts and pines, and
 a heron fishes in the shallows of the lake. Somebody who walks up puts them up: sparrows within some 3.5 m, crows 5 m, the
-heron 12 m. A drawn sword counts three times as far. So do a horse, a tree that comes down, thunder, and fire: crows
+heron 12 m. A drawn sword counts three times as far. So do a horse, a tree that comes down, thunder, the bang of a shell, and fire: crows
 circle over a burning house. They see where an arrow goes before it flies, and nothing ever hits one. In heavy rain sparrows sit
 under the eaves and crows in the pines; at night all of them roost and the heron stands still.
 
@@ -310,7 +310,7 @@ a turn and flares to land. A flock keeps apart, goes the same way and stays toge
 
     ./play birds                               # they feed before her: walk up to them, or J
     ./play birds --place pond:26:1 --orbit 165:9:12     # the heron: walk up, and it goes off over the water
-    ./game --take birds                        # she walks through the flock, and it settles on the ridge behind her
+    ./game --take birds                        # she walks through the flock, and it settles on a ridge beside her
 
 ### Paper doors that are cut
 
@@ -329,7 +329,7 @@ slides on when somebody opens it.
     ./play paper          # before a lit paper door at night: walk up to it, J, and J again
     ./game --take paper
 
-**Fireworks**
+### Fireworks
 
 A shell flies by its weight and the air and bursts where it stops rising. Every star, trail and puff of smoke is a
 character. The colours are those of the salts: strontium red, barium green, copper blue, sodium yellow, charcoal gold.
