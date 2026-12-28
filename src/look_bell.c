@@ -32,11 +32,11 @@
 #define LAMP_DAMPS 0.9f
 
 /* the ring */
-#define RING_LETTERS 1500
-#define RING_THICK_M 0.45f
-#define RING_LOW_RAD (-0.10f)
-#define RING_HIGH_RAD 0.50f
-#define RING_LETTER 0.55f /* of a letter of LETTER_M */
+#define RING_LETTERS 3200
+#define RING_THICK_M 0.10f
+#define RING_LINES 5 /* it goes out as a dome, shown by some of its circles, so far up: rad */
+static const float LINE_UP_RAD[RING_LINES] = { 0, 0.16f, 0.34f, 0.56f, 0.82f };
+#define RING_LETTER 1.25f /* of a letter of LETTER_M */
 #define RING_BRIGHT 3.2f  /* so soon it has all of its light, from its own strength on */
 #define RAIN_SHOWS 0.4f   /* mm/h: from here on there is enough in the air, */
 #define SNOW_SHOWS 0.15f  /* the same of snow, */
@@ -46,7 +46,7 @@
 #define WATER_BROAD_M 0.075f
 #define WATER_PUSH 3.0f
 
-static const char RING_SIGNS[] = "()'~";
+static const char RING_SIGNS[] = "~-=~";
 
 static struct { /* on the axes of the bell, z up from its mouth; made once */
     VillageFace faces[FACES_MOST];
@@ -329,9 +329,8 @@ void look_bell_ring(LookScene *look, const Sim *sim) {
     const float light = shows * fminf(RING_BRIGHT * left, 1);
     const int32_t count = (int32_t)(RING_LETTERS * lerpf(0.4f, 1, look->quality.of[QUALITY_SMALL]));
     for (int32_t i = 0; i < count && light > 0.02f; i++) {
-        const float turn = TAU_F * ((float)i + hash_unit(i, 1, 0x416u)) / (float)count;
-        const float any = hash_unit(i, 2, 0x416u);
-        const float up = lerpf(RING_LOW_RAD, RING_HIGH_RAD, any * any);
+        const float turn = TAU_F * (float)i / (float)count;
+        const float up = LINE_UP_RAD[i % RING_LINES];
         const float far_m = out_m - RING_THICK_M * hash_unit(i, 3, 0x416u);
         const Vec3 way = { cosf(turn) * cosf(up), sinf(turn) * cosf(up), sinf(up) };
         const Vec3 pos = vec3_add(ring->at, vec3_scale(way, fmaxf(far_m, 0.1f)));
@@ -348,7 +347,7 @@ void look_bell_ring(LookScene *look, const Sim *sim) {
                                        .along = vec3_scale(vec3_norm(along), 0.7f * half_m),
                                        .over = vec3_scale(vec3_norm(vec3_cross(to_eye, along)), half_m),
                                        .light = light * (0.5f + 0.5f * hash_unit(i, 4, 0x416u)),
-                                       .white = BLOW_DUST,
+                                       .white = BLOW_STEAM,
                                        .glyph = sign_of(RING_SIGNS, hash_u32((uint32_t)i)) });
     }
 }

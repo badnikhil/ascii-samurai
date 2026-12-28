@@ -10,8 +10,8 @@
 #define CALM_MPS { 0.9f, 0.3f }
 #define STANDS_OFF_M 1.6f /* the rope */
 #define WALKS_S 30.0f
-/* from the middle of the village; from beside the tower down to the street */
-static const Vec2 STREET_M[2] = { { 8.0f, 34.2f }, { 19.0f, 29.6f } };
+/* from the middle of the village; from beside the tower along the brook */
+static const Vec2 STREET_M[2] = { { 6.2f, 39.7f }, { 19.0f, 40.3f } };
 
 static void setup(Sim *sim);
 static void placed(Sim *sim);

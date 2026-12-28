@@ -29,6 +29,7 @@
 #define WATER_COUNTS_M 0.5f /* as so much higher ground */
 #define FAR_COUNTS 0.02f    /* for each metre from the middle */
 #define STANDS_OFF_M 0.40f  /* his middle from the rope in his hands */
+#define YARD_M 5.6f         /* trodden bare to each side: rain stands there */
 #define FALLS_ROOM_M 1.2f   /* round where he stands */
 
 static void add_bell_tower(Site3 *site);
@@ -167,10 +168,8 @@ void bell_tower_stand(TempleBell *bell, const TowerSite *site) {
     bell_hang(bell, (Vec3){ best_at.x, best_at.y, ground_m + TOWER_FLOOR_M }, out);
     make_solid(bell, prop, site);
     keep_off_rain(bell, site->rain);
-    const Vec2 bare = { HALF_M + 0.5f, HALF_M + 0.5f };
+    const Vec2 bare = { YARD_M, YARD_M };
     grass_clear(site->grass, vec2_sub(best_at, bare), vec2_add(best_at, bare));
-    const Vec2 stands = bell_stand_m(bell, 0), trodden = { 0.8f, 0.8f };
-    grass_clear(site->grass, vec2_sub(stands, trodden), vec2_add(stands, trodden));
 }
 
 Vec2 bell_stand_m(const TempleBell *bell, float beam_rad) {
