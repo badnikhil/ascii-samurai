@@ -4,7 +4,7 @@
 #include "scene_list.h"
 
 #define YEAR_ENDS_DAY 362
-#define DUSK_S (16.9 * 3600)
+#define DUSK_S (17.0 * 3600)
 #define SNOW_MM_H 1.6f
 #define FROST_C -3.0f
 #define CALM_MPS { 0.9f, 0.3f }

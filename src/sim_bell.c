@@ -15,8 +15,8 @@
 #define ARRIVES_M 0.09f
 #define TURNED_RAD 0.2f
 #define GIVES_UP_S 8.0f
-#define HAULS_LEAN 0.34f
-#define HAULS_SINK_M 0.09f
+#define HAULS_LEAN 0.55f
+#define HAULS_SINK_M 0.07f
 #define HAUL_FULL_M 0.7f
 #define WRIST_BACK_M 0.07f
 #define HANDS_APART_M 0.10f
@@ -31,7 +31,7 @@
 #define SLIDES_FROM 0.10f     /* of a full blow, and what lies on one side of the roof lets go; */
 #define BOTH_SLIDE_FROM 0.45f /* on both */
 #define LIES_AGAIN_M 0.08f    /* of new snow */
-#define NIGHT_SUN_Z -0.02f
+#define NIGHT_SUN_Z 0.01f /* the sun is on the horizon */
 
 /* ---- she ---- */
 

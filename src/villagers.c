@@ -404,9 +404,10 @@ static void turn(const Villagers *all, Villager *v, const VillagersAround *aroun
         fears        ? to_fire
         : v->hears.heeds_s > 0 ? villager_way_to(v, v->hears.at)
         : sees_other ? villager_way_to(v, all->all[v->looks_at - 1].body.pos) : way;
-    const bool heeds = v->does == VILLAGER_BACKS_OFF || v->answer_s >= 0 || v->bow.depth > 0;
+    const bool hears = v->hears.heeds_s > 0 && !fears && v->does != VILLAGER_BACKS_OFF;
+    const bool heeds =
+        !hears && (v->does == VILLAGER_BACKS_OFF || v->answer_s >= 0 || v->bow.depth > 0);
     const bool runs = fears && v->fright.runs_s > 0;
-    const bool hears = !fears && !heeds && v->hears.heeds_s > 0;
     float heading = v->heading_rad;
     if (fears) {
         const Vec2 ahead = runs && vec2_len(v->fright.way) > 0 ? v->fright.way : to_fire.to;

@@ -194,7 +194,7 @@ Vec3 bell_beam_place(const TempleBell *bell, float beam_rad, Vec3 at) {
 Vec3 bell_rope_end(const TempleBell *bell, float beam_rad, float grips) {
     const Vec3 end = beam_local(beam_rad, (Vec3){ BEAM_LONG_M - 0.08f, 0, 0 });
     const Vec3 hangs = { end.x + 0.75f * sinf(beam_rad), 0, end.z - 0.75f * cosf(beam_rad) };
-    const Vec3 held = { end.x + 0.36f, 0, end.z - 0.48f };
+    const Vec3 held = { end.x + 0.40f, 0, end.z - 0.72f };
     return bell_to_world(bell, vec3_lerp(hangs, held, smoothf(0, 1, grips)));
 }
 
