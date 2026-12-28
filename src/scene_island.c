@@ -5,6 +5,7 @@
 #include "rng.h"
 #include "scene_list.h"
 #include "sim_boat.h"
+#include "sim_fowl.h"
 #include "village_posts.h"
 
 #define MEETS_M 14.0f      /* from her start to the first of them */
@@ -38,6 +39,7 @@ void scene_island_setup(Sim *sim) {
     sim_boat_lay(sim);
     settle(sim);
     village_targets_stand(&sim->village, sim_land(sim), &sim->colliders);
+    sim_fowl_settle(sim);
     sim->archery.is_worn = true;
 }
 

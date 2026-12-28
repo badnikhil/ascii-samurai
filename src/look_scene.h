@@ -19,6 +19,7 @@
 #include "look_clippings.h"
 #include "look_clouds.h"
 #include "look_deer.h"
+#include "look_fowl.h"
 #include "look_horse.h"
 #include "look_fall.h"
 #include "look_fires.h"
@@ -154,6 +155,7 @@ typedef struct LookScene {
     Vec2 moon_hangs; /* where in the picture calm water shows the moon: slopes, right and up */
     LookRings rings; /* what touches the water: look_rings_drop */
     LookDeer deer;
+    LookFowl fowl;
     LookHorse horse;
     LookClouds clouds;
     LookSky heaven;

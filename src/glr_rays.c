@@ -60,7 +60,7 @@ bool glr_rays_has_mirror(const LookScene *look) {
 /* Round her there is often water that nobody sees: a river below the lower edge. */
 static bool is_water_in_picture(const LookScene *look, float reach_m) {
     const LookLand *land = &look->land;
-    const Vec3 her = look->her;
+    const Vec3 her = look->about; /* or what a standing camera looks at */
     const int32_t x0 = floor_to_i32(fmaxf(her.x - reach_m, 0));
     const int32_t y0 = floor_to_i32(fmaxf(her.y - reach_m, 0));
     for (int32_t y = y0; (float)y < her.y + reach_m && y < land->rows && land->water; y++) {

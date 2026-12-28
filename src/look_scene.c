@@ -201,6 +201,7 @@ void look_scene_collect(LookScene *look, const LookFrom *from) {
     look->puddles = &sim->puddles;
     look->snow = &sim->snow;
     look_deer_collect(look, from);
+    look_fowl_collect(look, from);
     look_horse_collect(look, from);
     look->bamboo_snow = &sim->bamboo_snow;
     look->snow_air = &sim->snow_air;
@@ -255,6 +256,10 @@ static void place_her(LookScene *look, const LookFrom *from) {
             ? fminf(fall_weight_n(&water, look->her, HERO_RADIUS_M, HERO_HEIGHT_M) / FULL_LOAD_N, 1)
             : 0;
     look->has_fresh = look_land_level_near(&look->land, look->her, &look->fresh_m);
+    if (!look->has_fresh && from->orbit->tripod.stands) { /* she is not at the water that is filmed */
+        look->has_fresh =
+            look_land_level_near(&look->land, from->orbit->tripod.to, &look->fresh_m);
+    }
 }
 
 static void collect_her(LookScene *look, const LookFrom *from) {
