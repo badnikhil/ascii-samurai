@@ -91,6 +91,7 @@ typedef struct {
     float mass_kg;
     Vec3 turns[3]; /* the inverse of its moments of inertia: its spin is turns * momentum */
     int32_t prop;  /* what it is of: Village.props; or WOOD_NO_PROP */
+    int32_t door;  /* 1 + the paper door it is of: Screens.all; 0: of none */
     Felled tree;   /* and then of a tree */
     Timber timber;
     bool is_parted; /* the last blow went through it */
@@ -130,14 +131,15 @@ typedef enum {
     WOOD_CROWN, /* the crown of a tree on the ground */
     WOOD_BURST, /* a burning lantern on the ground: it breaks and its oil goes up */
     WOOD_SPLASH, /* into water, along the line from at_m to to_m */
-    WOOD_HISS   /* what burnt is out, in water */
+    WOOD_HISS,  /* what burnt is out, in water */
+    WOOD_PAPER  /* a blade or a stone has gone through a paper door, from at_m to to_m */
 } WoodKnockKind;
 
 typedef struct { /* for the sound and the dust */
     WoodKnockKind kind;
     Vec3 at_m, to_m; /* in the world; THUD, CROWN: it lies on the ground from here to there */
     float kg;        /* THUD, CROWN, BURST: of the piece; SPLASH: of what went in */
-    float hard;      /* BITE, CUT: joules; else the momentum that what it hit took, kg m/s */
+    float hard;      /* BITE, CUT, PAPER: joules; else the momentum that what it hit took, kg m/s */
     int32_t steps;   /* since then */
 } WoodKnock;
 
@@ -236,6 +238,7 @@ typedef struct { /* along the axes of the piece */
     Plane plane;
     const Vec3 *reached; /* where the blade was in it */
     int32_t count;
+    float breaks_m; /* so far beyond these places a board breaks along with it; 0: as wood does */
 } WoodPlane;
 typedef struct { /* what brings a part that comes loose to fall; from Wood.origin */
     Vec3 at, push_ns;
@@ -251,6 +254,14 @@ WoodPiece *wood_drop_burning(Wood *wood, const VillageLook *built, Timber timber
                              Colliders *colliders);
 /* Wood.origin is near `foot` from now on. What lies far off is asleep by then and goes along. */
 void wood_count_from(Wood *wood, Vec3 foot);
+/* A paper door as a piece that stands in its grooves; the places of its faces count from its upper
+ * left corner, built->at in the world. door: as in WoodPiece; along: unit, level */
+void wood_stand_door(Wood *wood, const VillageLook *built, Timber timber, int32_t door, Vec3 along,
+                     Colliders *colliders);
+/* a part of that door still stands there and covers a place in the world */
+bool wood_door_is_there(const Wood *wood, int32_t door, Vec3 at);
+/* all that is left of it is so black from its burning paper, 0..1 */
+void wood_char_door(Wood *wood, int32_t door, float black);
 /* the drag of a blade that has paid so much */
 WoodShove wood_shove_by(Vec3 blade_mps, Vec3 at, float energy_j);
 /* the blow that is in this piece already, or a new one */

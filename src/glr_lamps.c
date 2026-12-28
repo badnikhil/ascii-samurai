@@ -18,6 +18,7 @@
           * of the house */
 #define HER_FADES_M 1.0f /* and over so much of the way it grows pale */
 #define FIRE_TURNS 3     /* when time is short a fire has its shadows made so seldom */
+#define FLAPS_TURNS 3    /* of a door that is torn: its paper stirs a little */
 #define MOVED_M 4e-3f    /* a lantern that sways: the edge of a shadow is softer than that */
 #define LETTER_LAMPS 8   /* attribute of things.glsl */
 #define GROUND_M 32      /* a side of the ground whose light is worked out once, round her */
@@ -165,7 +166,7 @@ void glr_lamps_upload(const LookScene *look) {
             block.inside[i] = with_w(light->inside, look->tricks_off & LOOK_SHADOW ? 0 : light->shadow);
             block.door[i] =
                 (Vec4){ light->squares.x, light->squares.y, light->door_near_m,
-                        (float)(light->is_in_room + light->is_hearth) };
+                        (float)(light->is_in_room + light->is_hearth + 2 * light->is_in_house) };
             block.across[i] = light->to_door[0];
             block.up[i] = light->to_door[1];
             block.ahead[i] = light->to_door[2];
@@ -275,7 +276,9 @@ static void draw_light(const LookScene *look, int32_t i, const LampCasters *cast
     if (!drawn->is_drawn || drawn->lamp != light->lamp || drawn->dressed_by != look->dressed_by) {
         list_faces(i, light, set);
     }
-    const bool is_new = note_moved(drawn, look, light);
+    const bool stirs = light->is_in_house &&
+                       (look->village.screens.is_moving || L.pictures % FLAPS_TURNS == 0);
+    const bool is_new = note_moved(drawn, look, light) || stirs;
     const float her_shadow_m = HER_SHADOW_M * look_lamp_reach_m(light->steady) / LAMP_REACH_M;
     const Vec3 her_middle =
         vec3_add(vec3_sub(look->her, look->origin), (Vec3){ 0, 0, HER_MIDDLE_M });
@@ -292,7 +295,7 @@ static void draw_light(const LookScene *look, int32_t i, const LampCasters *cast
         glFramebufferTextureLayer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, L.depth, 0,
                                   i * FACES + face);
         glClear(GL_DEPTH_BUFFER_BIT);
-        if (light->is_fire) {
+        if (light->is_fire || light->is_in_house) {
             draw_village(look, i, face);
         }
         glUseProgram(program);
@@ -305,6 +308,9 @@ static void draw_light(const LookScene *look, int32_t i, const LampCasters *cast
                        (const void *)((size_t)drawn->first[face] * sizeof *L.list));
         glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, set->indices);
         draw_part(program, &casters->stands);
+        if (light->is_in_house && casters->folk.count > 0) {
+            draw_part(program, &casters->folk);
+        }
         if (sees_her) {
             glUniform1f(glGetUniformLocation(program, "uThere"), there);
             draw_part(program, &casters->her);

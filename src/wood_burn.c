@@ -219,7 +219,7 @@ static void break_at_foot(Wood *wood, int32_t number, const WoodAround *around, 
         through[i].z -= plane_over(&plane, middle) / plane.out.z; /* it stands upright */
     }
     const int32_t all =
-        wood_split(from, &(WoodPlane){ plane, through, from->board_count }, parts, PARTS_MAX);
+        wood_split(from, &(WoodPlane){ plane, through, from->board_count, 0 }, parts, PARTS_MAX);
     int32_t count = 0;
     float top_kg = 0;
     for (int32_t i = 0; i < all; i++) {

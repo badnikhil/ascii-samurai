@@ -14,7 +14,6 @@
 #define ARROWS_MAX 32 /* one more takes the place of the oldest */
 #define ARROW_KNOCKS 8
 #define ARROW_PASSES 32
-#define ARROW_HOLES 8
 #define ARROW_LONG_M 0.95f
 #define ARROW_KG 0.028f
 #define ARROW_BURNS_S 14.0f /* a rag with oil round its tip */
@@ -66,10 +65,6 @@ typedef struct { /* one step of a flight, for the picture: its trail, and cloth 
     uint32_t step; /* of the clock */
 } ArrowPass;
 
-typedef struct { /* torn into the paper of a wall */
-    Vec3 at, out; /* out: unit, towards the yard */
-} ArrowHole;
-
 typedef struct Arrows { /* zeroed: none */
     Arrow all[ARROWS_MAX];
     uint32_t shot;   /* so many so far: the next is all[shot % ARROWS_MAX] */
@@ -79,8 +74,6 @@ typedef struct Arrows { /* zeroed: none */
     uint32_t knocked;
     ArrowPass passes[ARROW_PASSES];
     uint32_t passed;
-    ArrowHole holes[ARROW_HOLES];
-    uint32_t torn;
 } Arrows;
 
 float arrow_energy_j(const Arrow *arrow);

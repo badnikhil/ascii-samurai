@@ -11,6 +11,7 @@
 #define FRAME_BINDING 0 /* of the uniform blocks */
 #define BONES_BINDING 2
 #define BONES_BEFORE_BINDING 4 /* 3 belongs to glr_deer.c, 5 to glr_horse.c */
+#define SCREENS_BINDING 6 /* glr_village.c */
 #define TILE_PX 32 /* a square of the picture: lens.glsl, motion.glsl */
 #define FIRST_UNIT 24 /* the flat views keep theirs, below */
 
@@ -124,6 +125,7 @@ typedef enum {
     PROGRAM_LEAVES,
     PROGRAM_STREWN,
     PROGRAM_VILLAGE,
+    PROGRAM_VILLAGE_SHADOW,
     PROGRAM_SMOKE,
     PROGRAM_LAMP_SHADOW,
     PROGRAM_LAMP_SHADOW_VILLAGE,

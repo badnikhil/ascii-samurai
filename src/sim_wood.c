@@ -142,7 +142,7 @@ void sim_wood_cut_cord(Sim *sim, int32_t post) {
     const Vec3 hook = wood_lantern_hook(&from);
     const Vec3 at = vec3_sub(hook, (Vec3){ 0, 0, 0.5f * VILLAGE_LANTERN_CORD_M });
     const Vec3 out = { 0, 0, 1 }; /* the axes of a post that stands are upright */
-    const WoodPlane level = { { out, at.z - from.at.z }, NULL, 0 };
+    const WoodPlane level = { { out, at.z - from.at.z }, NULL, 0, 0 };
     WoodPiece parts[PARTS_MAX];
     const int32_t count = wood_split(&from, &level, parts, PARTS_MAX);
     if (count > 1) {
@@ -159,6 +159,12 @@ void sim_wood_strike_tree(Sim *sim, int32_t tree) {
 void sim_wood_strike_pole(Sim *sim, const WoodStem *pole) {
     const WoodAround around = around_of(sim);
     wood_splinter(&sim->wood, &around, &VILLAGE_LANTERN_POST.timber, pole);
+}
+
+bool sim_wood_leave_parts(Sim *sim, int32_t number, WoodPiece *parts, int32_t count,
+                          const WoodShove *shove) {
+    const WoodAround around = around_of(sim);
+    return wood_leave_parts(&sim->wood, number, parts, count, shove, &around);
 }
 
 void sim_wood_push_lantern(Sim *sim, int32_t post, Vec2 push_radps) {

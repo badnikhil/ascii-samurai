@@ -9,6 +9,7 @@
 #include "look_set.h"
 #include "mat4.h"
 #include "must_check.h"
+#include "screens.h"
 #include "village.h"
 
 #define VILLAGE_FACES_MAX 40000
@@ -41,7 +42,11 @@ typedef enum {
     FACE_TORN,    /* FACE_LANTERN with a hole along its lower edge */
     FACE_RINGS,   /* paper with the rings of a target */
     FACE_CLAY,    /* glow: how high on the jar, its shoulder is glazed; above a half: raw, inside */
-    FACE_GRAIN    /* rice */
+    FACE_GRAIN,   /* rice */
+    FACE_SHOJI,   /* FACE_PAPER that was cut or pierced (look_screens.h): VillageFace.solid is 1 +
+                     its place there in the picture; */
+    FACE_SHOJI_BACK, /* the same from inside, its rows from below to above */
+    FACE_FLAP     /* a strip of it that hangs loose */
 } FaceStuff;
 
 typedef struct {         /* as the shader reads it */
@@ -65,6 +70,17 @@ typedef struct { /* what a blade has left of a face; its letters stay where they
 } FacePart;
 #define VILLAGE_PARTS_MAX 16384
 
+typedef struct { /* look_screens.h; the first three as screens.glsl reads them */
+    Vec4 door[SCREENS_MAX];
+    Vec4 line[SCREENS_MAX * SCREEN_TEARS], tear[SCREENS_MAX * SCREEN_TEARS];
+    int32_t count;
+    int32_t hidden; /* so many of them are taken out of VillageLook.faces */
+    uint32_t seed[SCREENS_MAX]; /* of the letters on the paper as it was, */
+    uint8_t glow[SCREENS_MAX];  /* and how much light was behind it */
+    Vec3 slid_m[SCREENS_MAX]; /* a villager has pushed it so far aside */
+    bool is_moving; /* what light gets through changes from picture to picture */
+} LookScreens;
+
 typedef struct {
     VillageFace *faces; /* owned */
     int32_t face_count, left_out;
@@ -86,6 +102,7 @@ typedef struct {
     FacePart *parts;                           /* owned: of what is cut, where it is now */
     int32_t part_count;
     int32_t straw_gone; /* so much of all roofs is burnt away, in steps: the sky sees the ground */
+    LookScreens screens;
     uint32_t made;    /* how many villages so far */
     uint32_t changes; /* of the faces: a new number when the card has to load them again */
     const Village *made_from; /* only to know it again */
@@ -98,6 +115,8 @@ void village_look_collect(VillageLook *look, const Village *village, const Terra
 MUST_CHECK bool village_look_make_parts(VillageLook *look);
 /* takes the faces of those props out, or of a house, and the smoke over its roof */
 void village_look_hide_props(VillageLook *look, const bool gone[VILLAGE_PROPS_MAX]);
+/* and a paper door, its low board too, from inside and outside: the sheet that was outside */
+VillageFace village_look_hide_door(VillageLook *look, const Screen *door);
 void village_look_hide_house(VillageLook *look, int32_t house, const Plot *walls);
 void village_look_free(VillageLook *look); /* safe on a zeroed one */
 #endif

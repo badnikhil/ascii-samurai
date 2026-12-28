@@ -13,6 +13,8 @@
 #define SEEN_YAW_RAD (PI_F / 3)
 #define SEEN_DOWN_RAD 0.838f
 #define LEAST_FORESHORTENED 0.42f
+#define DOOR_ROOM_M 0.02f
+#define DOOR_THICK_M 0.08f
 #define LIES_FLAT 0.7f /* of a board: how much of the way out of it goes up or down */
 
 static Vec2 letter_m(FaceStuff stuff);
@@ -35,7 +37,7 @@ void village_look_collect(VillageLook *look, const Village *village, const Terra
     memset(look->houses_gone, 0, sizeof look->houses_gone);
     memset(look->is_on_post, 0, sizeof look->is_on_post);
     memset(look->lamps_moved_m, 0, sizeof look->lamps_moved_m);
-    look->part_count = 0;
+    look->part_count = look->screens.hidden = 0;
     look->made++;
     look->changes++;
     if (!village->is_there) {
@@ -120,6 +122,34 @@ void village_look_hide_house(VillageLook *look, int32_t house, const Plot *walls
     }
 }
 
+VillageFace village_look_hide_door(VillageLook *look, const Screen *door) {
+    const Vec3 from = vec3_sub(door->corner, look->at), along = door->along;
+    const int32_t house = door->place.house;
+    VillageFace sheet = { .glow = UINT8_MAX };
+    for (int32_t f = look->house_faces[house]; f < look->house_faces[house + 1]; f++) {
+        const VillageFace *face = &look->faces[f];
+        bool is_of_it = face->stuff == FACE_PAPER || face->stuff == FACE_BOARDS ||
+                        face->stuff == FACE_DOOR;
+        for (int32_t i = 0; i < 4 && is_of_it; i++) {
+            const Vec3 off = vec3_sub(face->corner[i], from);
+            const float across = vec3_dot(off, along);
+            const Vec3 beside = vec3_sub((Vec3){ off.x, off.y, 0 }, vec3_scale(along, across));
+            is_of_it = across > -DOOR_ROOM_M && across < door->wide_m + DOOR_ROOM_M &&
+                       vec3_len(beside) < DOOR_THICK_M && off.z < DOOR_ROOM_M &&
+                       off.z > -HOUSE_DOOR_UP_M - DOOR_ROOM_M;
+        }
+        if (is_of_it) {
+            const bool is_outside = vec3_dot(vec3_sub(face->corner[1], face->corner[0]), along) > 0;
+            sheet = face->stuff == FACE_PAPER && is_outside ? *face : sheet;
+            take_out(look, f, f + 1);
+            if (look->of_houses) { /* nor when the house burns */
+                memset(look->of_houses[f].corner, 0, sizeof look->of_houses[f].corner);
+            }
+        }
+    }
+    return sheet;
+}
+
 static void take_out(VillageLook *look, int32_t first, int32_t end) {
     for (int32_t f = first; f < end; f++) {
         memset(look->faces[f].corner, 0, sizeof look->faces[f].corner);
@@ -195,6 +225,9 @@ static Vec2 letter_m(FaceStuff stuff) {
     switch (stuff) {
     case FACE_THATCH: return (Vec2){ 0.060f, 0.115f };
     case FACE_THATCH_END: return (Vec2){ 0.062f, 0.105f };
+    case FACE_SHOJI:
+    case FACE_SHOJI_BACK:
+    case FACE_FLAP:
     case FACE_PAPER: return (Vec2){ 0.066f, 0.105f };
     case FACE_SOIL: return (Vec2){ 0.080f, 0.130f };
     case FACE_LEAF:

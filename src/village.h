@@ -28,6 +28,8 @@
 #define VILLAGE_HANGINGS_MAX 48
 #define VILLAGE_RACKS_MAX 4
 #define HOUSE_BARRELS_MAX 3
+#define HOUSE_DOOR_UP_M 1.88f    /* the head of its doors, over the floor */
+#define HOUSE_LOW_BOARD_M 0.34f /* of a paper door: the paper begins over it */
 #define HOUSE_STEP_UP_M 0.21f
 #define HOUSE_STEP_DEEP_M 0.36f
 #define HOUSE_STEP_HALF_M 0.62f
@@ -77,6 +79,12 @@ typedef struct {
     int32_t door;       /* the bay of the front with the way in */
     uint32_t seed;      /* of all that is only for the eye */
 } House;
+
+typedef struct { /* a wall as one sees it from outside: left to right along it, on the axes of the house */
+    Vec2 left, along, out;
+    int32_t bays;
+    float bay_m;
+} HouseLine;
 
 typedef struct {       /* what stands round a house, on its axes; heights in the world */
     Vec2 steps_from_m; /* the middle of the door at the edge of the open floor; from there each step
@@ -186,6 +194,10 @@ void village_clear_grass(const Village *village, Grass *grass);
 bool village_covers(const Village *village, Vec2 at_m, float margin_m);
 /* for the picture and for what is solid alike */
 HouseParts house_parts(const House *house, const Terrain *terrain);
+HouseLine house_line(const House *house, HouseWall wall);
+/* the flame of the lamp in its room, on its axes and over its floor: behind the paper in the
+ * middle of the front */
+Vec3 house_lamp_m(const House *house);
 /* where the prop of that name stands; NULL: there was no room for it */
 const Plot *village_prop(const Village *village, const char *name);
 /* a place on a wall, on the axes of the house; along: -1 .. 1 from its left end as seen from

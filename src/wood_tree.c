@@ -88,7 +88,7 @@ void wood_fell_tree(Wood *wood, const WoodAround *around, int32_t number,
     const Vec3 at = vec3_sub(cut->at, wood->origin), on = wood_to_piece(whole, at);
     WoodPiece parts[2];
     const Plane plane = { face, vec3_dot(face, on) };
-    if (wood_split(whole, &(WoodPlane){ plane, &on, 1 }, parts, 2) < 2) {
+    if (wood_split(whole, &(WoodPlane){ plane, &on, 1, 0 }, parts, 2) < 2) {
         whole->face_count = 0; /* too near to its end: its place is free again */
         return;
     }

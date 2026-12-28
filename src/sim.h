@@ -106,6 +106,7 @@
 #include "village.h"
 #include "village_ways.h"
 #include "jars.h"
+#include "screens.h"
 #include "wood.h"
 /* 14 particles */
 #include "clippings.h"
@@ -256,6 +257,7 @@ typedef struct Sim {
     Village village; /* none until a scene lays one out; its solid things are in `colliders` */
     Wood wood;       /* what her blade has made of its wooden things */
     Jars jars;       /* of clay, and what ran out of them */
+    Screens screens; /* its paper doors that something went through */
     /* 14 particles */
     Clippings clippings; /* of the grass */
     Fireflies fireflies;

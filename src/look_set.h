@@ -61,6 +61,7 @@ typedef enum {
     LAMP_FIRE,    /* in the open: it moves, and burns by day too */
     LAMP_HEARTH,  /* the same in a room */
     LAMP_SLIDES,  /* no lamp: a door that slides, with what is on it */
+    LAMP_IN_HOUSE, /* in a room of the village: its walls and doors throw shadows */
     LAMP_DOOR     /* a lamp in the room behind a paper door: light falls through the lattice */
 } LampKind;
 

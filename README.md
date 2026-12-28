@@ -152,6 +152,8 @@ On still, mild June evenings fireflies come out over the grass, most of them nea
     ./play evening                                          # the village at dusk: jars, a trunk for the horse, a lantern, a pine
     ./play shatter                                          # clay jars by the village well, a stone lantern under a leaning pine
     ./play snow-world                                       # the village snowed in: cut the pine, mind the roof
+
+    ./play paper                                            # a lit house: J slits its paper doors and the light falls out
     ./play fog                                              # mist over the river at sunrise
 
 | Option | Meaning |
@@ -289,6 +291,23 @@ a turn and flares to land. A flock keeps apart, goes the same way and stays toge
     ./play birds                               # they feed before her: walk up to them, or J
     ./play birds --place pond:26:1 --orbit 165:9:12     # the heron: walk up, and it goes off over the water
     ./game --take birds                        # she walks through the flock, and it settles on the ridge behind her
+
+### Paper doors that are cut
+
+The lit windows and doors of the village are paper on a lattice of thin bars, two leaves to a bay.
+Her blade (J) slits the paper along the line in which its way crosses the door, and cuts the bars
+and the frame on the way for the energy that their wood costs. Between two bars the slit opens
+like a lens and its edges curl out and stir in the wind. The lamp in the room shines out through
+every slit on her and on the street, and in mist one sees the beam in the air.
+
+A corner that is held by neither groove any more, as between two cuts that cross, drops out. An
+arrow leaves a small hole and sticks in the wall behind, a stone a ragged one. A burning arrow sets
+the paper on fire, and the fire is up the door within some seconds. Rain soaks the paper, it goes
+dark and the slits gape. The door of boards can be cut too, and what still hangs in its grooves
+slides on when somebody opens it.
+
+    ./play paper          # before a lit paper door at night: walk up to it, J, and J again
+    ./game --take paper
 
 ## The samurai
 

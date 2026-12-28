@@ -58,7 +58,8 @@ int32_t wood_split(const WoodPiece *from, const WoodPlane *cut, WoodPiece *out, 
     for (int32_t group = 0; group < count && made < max; group++) {
         WoodPiece *piece = &out[made];
         *piece = (WoodPiece){
-            .at = from->at, .axes = from->axes, .prop = from->prop, .timber = from->timber
+            .at = from->at, .axes = from->axes, .prop = from->prop, .timber = from->timber,
+            .door = from->door, .foot = from->foot
         };
         for (int32_t i = 0; i < count; i++) {
             if (parts[i].group == group) {
@@ -109,7 +110,7 @@ static bool is_reached(const Ring *section, const WoodPlane *cut) {
         for (int32_t k = 0; k < cut->count; k++) {
             nearest_m = fminf(nearest_m, vec3_len(vec3_sub(section->at[i], cut->reached[k])));
         }
-        all = nearest_m < BREAKS_M;
+        all = nearest_m < (cut->breaks_m > 0 ? cut->breaks_m : BREAKS_M);
     }
     return all;
 }

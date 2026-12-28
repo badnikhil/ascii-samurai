@@ -7,6 +7,7 @@
 #include "sim_grass_fire.h"
 #include "sim_jars.h"
 #include "sim_roof_fire.h"
+#include "sim_screens.h"
 #include "sim_splash.h"
 #include "sim_wood.h"
 #include "village_jars.h"
@@ -24,6 +25,7 @@
 #define ON_ROOF_M 1.5f /* over the ground, or it is in a wall or the soil under one */
 #define THROUGH_WOOD_M 0.30f   /* TASTE: it goes no deeper into anything than this */
 #define PAPER_COSTS_J 0.5f
+#define HOLE_M 0.024f /* torn by the head, half across; estimated */
 /* TASTE: torn paper takes a hundredth of that push; so one sees it swing */
 #define PAPER_SWINGS_RADPS 1.1f
 #define STONE_FROM 0.7f /* what gives back so much of a blow is stone */
@@ -278,14 +280,14 @@ static bool meet(Sim *sim, Arrow *arrow, const Meeting *what, Vec3 at) {
     }
 }
 
-/* it goes on through the paper of a lantern; whoever sleeps behind that of a house keeps it */
+/* it goes on through the paper of a lantern, and of a door into the room */
 static bool meet_paper(Sim *sim, Arrow *arrow, const VillageHit *hit, Vec3 at) {
     const ArrowKnock knock = { ARROW_THROUGH_PAPER, at, hit->out, PAPER_COSTS_J, 0 };
     if (hit->prop < 0) {
-        tell(sim, knock);
-        sim->arrows.holes[sim->arrows.torn++ % ARROW_HOLES] = (ArrowHole){ at, hit->out };
-        arrow->state = ARROW_NONE;
-        return true;
+        if (!hit->piece && sim_screens_pierce(sim, at, HOLE_M, arrow->burns_s > 0)) {
+            tell(sim, knock);
+        }
+        return false;
     }
     const LanternPost *post = arrow_post_of(&sim->village, hit->prop);
     const float faces = vec3_dot(hit->out, arrow->way);
@@ -311,6 +313,8 @@ static bool meet_village(Sim *sim, Arrow *arrow, const VillageHit *hit, Vec3 at)
     switch (hit->stuff) {
     case FACE_LANTERN:
     case FACE_TORN:
+    case FACE_SHOJI:
+    case FACE_SHOJI_BACK:
     case FACE_PAPER: return meet_paper(sim, arrow, hit, at);
     case FACE_STONE:
         knock.what = ARROW_OFF_STONE;

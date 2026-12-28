@@ -68,7 +68,7 @@ static int32_t split_cap(const WoodPiece *from, WoodPiece *out) {
         reached[i] = vec3_add(vec3_scale(way, off_m), vec3_scale(across, plane.off_m));
         reached[i].z = i < 4 ? -0.05f : 0.08f;
     }
-    return wood_split(from, &(WoodPlane){ plane, reached, 8 }, out, PARTS);
+    return wood_split(from, &(WoodPlane){ plane, reached, 8, 0 }, out, PARTS);
 }
 
 void stone_lantern_crack(Wood *wood, const WoodAround *around) {

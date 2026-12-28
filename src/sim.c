@@ -29,6 +29,7 @@
 #include "sim_jars.h"
 #include "sim_koi.h"
 #include "sim_whet.h"
+#include "sim_screens.h"
 #include "sim_wood.h"
 #include "sim_house.h"
 
@@ -326,6 +327,7 @@ void sim_step(Sim *sim, const Input *in) {
     sim_jars_step(sim);
     sim_wood_step(sim);
     sim_snow_step(sim, activity_centre(sim));
+    sim_screens_step(sim);
     /* 14 particles */
     clippings_step(&sim->clippings, &sim->wind, &sim->terrain, SIM_DT_S);
     fireflies_live(sim);
@@ -432,8 +434,8 @@ uint32_t sim_hash(const Sim *sim) {
      * hashes stand */
     const uint32_t base = sim_horse_hash(sim, fnv1a_bytes(FNV1A_OFFSET_BASIS, parts, sizeof parts));
     const uint32_t birds = fowls_hash(base, &sim->fowls);
-    const uint32_t hash =
-        jars_hash(wood_hash(&sim->wood, storm_hash(birds, &sim->storm)), &sim->jars);
+    const uint32_t hard = jars_hash(wood_hash(&sim->wood, storm_hash(birds, &sim->storm)), &sim->jars);
+    const uint32_t hash = screens_hash(hard, &sim->screens);
     const uint32_t fires = grass_fire_hash(fires_hash(hash, &sim->fires), &sim->grass_fire);
     const uint32_t flying = fire_brands_hash(fires, &sim->fire_brands);
     const uint32_t houses =

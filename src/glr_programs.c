@@ -13,6 +13,7 @@
 #include "glr_textures.h"
 #include "hero_mesh.h"
 #include "leaves.h"
+#include "screens.h"
 #include "look_grain.h"
 #include "look_scene.h"
 #include "look_squares.h"
@@ -43,6 +44,8 @@
     SHARED(FIRE_SMOKE) SHARED(FIRE_FLAME) SHARED(FIRE_EMBER) SHARED(FIRE_SPARK)                    \
     SHARED(FIRE_PARTICLES) SHARED(GRASS_SPOTS) SHARED(GRASS_SMOKE) SHARED(GRASS_FLAME) SHARED(GRASS_EMBER) \
     SHARED(GRASS_FAR_M) SHARED(GRASS_FAR_SAVES) SHARED(GRASS_FADES)                                \
+    SHARED(SCREENS_MAX) SHARED(SCREEN_TEARS) SHARED(SCREEN_PANES_X) SHARED(SCREEN_PANES_Y)      \
+    "#define SCREEN_BAR_WIDE_M 0.036\n"                                                          \
     SHARED(BOUNCE_CELLS) SHARED(BOUNCE_LAYERS) SHARED(BOUNCE_CELL_M)                             \
     "#define STREWN_TALL 1.375\n#define COMBED_M 8.0\n"
 /* clang-format on */
@@ -156,6 +159,7 @@ static const char *const PROGRAMS[PROGRAM_COUNT] = {
     [PROGRAM_LEAVES] = "leaves",
     [PROGRAM_STREWN] = "strewn",
     [PROGRAM_VILLAGE] = "village",
+    [PROGRAM_VILLAGE_SHADOW] = "village",
     [PROGRAM_SMOKE] = "smoke",
     [PROGRAM_LAMP_SHADOW] = "lamp_shadow",
     [PROGRAM_LAMP_SHADOW_VILLAGE] = "lamp_shadow",
@@ -189,6 +193,7 @@ static const char *const PROGRAMS[PROGRAM_COUNT] = {
 static const char *const DEFINED[PROGRAM_COUNT] = {
     [PROGRAM_MESH_SHADOW] = "#define DEPTH_ONLY\n",
     [PROGRAM_LAMP_SHADOW_VILLAGE] = "#define VILLAGE\n",
+    [PROGRAM_VILLAGE_SHADOW] = "#define DEPTH_ONLY\n",
     [PROGRAM_LAND_SHADOW] = "#define DEPTH_ONLY\n",
     [PROGRAM_TREE_BODY] = "#define RAGGED\n",
     [PROGRAM_TREE_SHADOW] = "#define DEPTH_ONLY\n",
@@ -232,7 +237,8 @@ static const char *const DEFINED[PROGRAM_COUNT] = {
 static const char *const SHARED_PARTS[] = {
     "common",      "sun_shadow", "waves",       "snow",    "meadow", "falling_water",
     "still_water", "yards",      "seen",        "lamps",   "letter_ramp", "letters",
-    "stuff",       "cutaway",    "wet",         "backlight"
+    "stuff",       "cutaway",    "wet",         "backlight",
+    "screens"
 };
 #define SHARED_CHARS (sizeof SHARED_PARTS / sizeof SHARED_PARTS[0] * SHADER_CHARS)
 
@@ -302,6 +308,10 @@ static bool bind_block(GLuint id, size_t frame_bytes) {
     const GLuint bones_before = glGetUniformBlockIndex(id, "BonesBefore");
     if (bones_before != GL_INVALID_INDEX) {
         glUniformBlockBinding(id, bones_before, BONES_BEFORE_BINDING);
+    }
+    const GLuint screens = glGetUniformBlockIndex(id, "Screens");
+    if (screens != GL_INVALID_INDEX) {
+        glUniformBlockBinding(id, screens, SCREENS_BINDING);
     }
     const GLuint block = glGetUniformBlockIndex(id, "Frame");
     if (block == GL_INVALID_INDEX) { /* a program that reads nothing of it */

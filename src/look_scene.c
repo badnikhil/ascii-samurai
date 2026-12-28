@@ -21,6 +21,7 @@
 #include "look_things.h"
 #include "look_roof_fire.h"
 #include "look_jars.h"
+#include "look_screens.h"
 #include "look_wood.h"
 #include "look_whet.h"
 #include "sim.h"
@@ -391,11 +392,16 @@ static void collect_villagers(LookScene *look, const LookFrom *from) {
         }
         if (v->day.door > 0) {
             const VillageSpot *home = &from->sim->ways.spot[v->day.home];
-            villager_door_add(&look->folk, &from->sim->village.houses[home->of], v->day.door,
-                              look->origin);
+            if (!look_screens_has_way_in(from->sim, home->of)) {
+                villager_door_add(&look->folk, &from->sim->village.houses[home->of], v->day.door,
+                                  look->origin);
+            }
             who = who * 31 + 7;
         }
-        if (!villager_is_in(v) && may_be_seen(look, entity_at(&v->body, from->alpha))) {
+        const int32_t lives_in = from->sim->ways.spot[v->day.home].of;
+        const bool shows =
+            !villager_is_in(v) || look_screens_shows_room(look, from->sim, lives_in);
+        if (shows && may_be_seen(look, entity_at(&v->body, from->alpha))) {
             villager_mesh_add(&look->folk, v, look->origin, from->alpha);
             look_add_sphere(look, entity_at(&v->body, from->alpha), 0.24f);
             add_breath(look, v, from->alpha);
@@ -448,8 +454,10 @@ static void collect_set(LookScene *look, const LookFrom *from) {
 static void collect_village(LookScene *look, const LookFrom *from) {
     const Village *village = &from->sim->village;
     village_look_collect(&look->village, village, look->terrain);
+    look_screens_hide(&look->village, from->sim);
     look_wood_collect(&look->village, &from->sim->wood, from->alpha);
     look_jars_collect(&look->village, from->sim, from->alpha);
+    look_screens_collect(&look->village, from->sim, from->alpha);
     look_roof_fire_collect(&look->village, from->sim);
     look_boat_collect(&look->village, from->sim, from->alpha);
     if (village->is_there) {
@@ -463,6 +471,7 @@ static void collect_village(LookScene *look, const LookFrom *from) {
                                                                                 : LAMP_PLAIN,
                                             .moved_m = look->village.lamps_moved_m[i] };
         }
+        look->set.lamp_count = look_screens_lamps(look, from->sim, look->set.lamp_count);
     }
 }
 

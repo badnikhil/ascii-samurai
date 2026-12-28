@@ -66,6 +66,7 @@
 /* Close to a lamp the ground is as bright as it gets long before the flame is whole (lamp_seen in
  * lamps.glsl): so many times over, by eye. */
 #define LIGHT_IN_PLENTY 4.0f
+#define ROOM_COUNTS 0.25f   /* of its distance */
 #define FADE_M 1.5f         /* a lamp loses its shadow, or its light, over so much distance */
 
 typedef struct {
@@ -236,6 +237,9 @@ void look_lamps_collect(LookLamps *lamps, const LookSet *set, const LampMoment *
         light->shadow = i < LAMPS_WITH_SHADOW && set->lamp[light->lamp].kind != LAMP_PLAIN
                             ? fade(near, count, LAMPS_WITH_SHADOW, light->lamp, FADE_M)
                             : 0;
+        if (light->is_in_house && light->shadow <= 0) { /* or it would shine through its walls */
+            light->now = 0;
+        }
     }
 }
 
@@ -243,7 +247,8 @@ static Vec4 state_of(const LookLamps *lamps, const LookSet *set, int32_t i,
                      const LampMoment *moment) {
     const LookLamp *lamp = &set->lamp[i];
     /* of no house that could go dark */
-    const bool is_plain = lamp->kind == LAMP_PLAIN || lamp->kind == LAMP_ON_POST;
+    const bool is_plain = lamp->kind == LAMP_PLAIN || lamp->kind == LAMP_ON_POST ||
+                          lamp->kind == LAMP_IN_HOUSE;
     const float own = is_plain ? 1
                                : look_lamp_lit(moment->calendar_day, moment->sky->sun_dir.z,
                                                lamp->house, i, moment->seed);
@@ -331,7 +336,10 @@ static int32_t nearest(const LookLamps *lamps, const LookSet *set, const LampMom
         const Vec2 way = { set->at.x + set->lamps[i].x - moment->her.x,
                            set->at.y + set->lamps[i].y - moment->her.y };
         const float out_m = OUT_IS_FAR_M * fmaxf(1 - lamps->state[i].w / GOES_BACK_AT, 0);
-        const float counts = LAMP_REACH_M / look_lamp_reach_m(set->lamps[i].w); /* as nearer */
+        /* as nearer; without its shadows a room would shine through its walls */
+        const float counts = kind == LAMP_IN_HOUSE
+                                 ? ROOM_COUNTS
+                                 : LAMP_REACH_M / look_lamp_reach_m(set->lamps[i].w);
         const Near here = { i, vec2_len(way) * counts + out_m };
         int32_t to = count < LAMPS_SHINING + 1 ? count++ : LAMPS_SHINING + 1;
         while (to > 0 && out_near[to - 1].far_m > here.far_m) {
@@ -412,7 +420,9 @@ static void shine(LampLight *light, const LookLamps *lamps, const LookSet *set,
     light->steady *= falls ? fminf(lit, 1) : 1; /* it goes out for good */
     light->steady *= light->is_hearth ? state.w : 1;
     light->door_near_m = 0;
-    light->is_in_room = set->lamp[i].kind == LAMP_IN_ROOM || light->is_hearth;
+    light->is_in_house = set->lamp[i].kind == LAMP_IN_HOUSE;
+    light->is_in_room =
+        set->lamp[i].kind == LAMP_IN_ROOM || light->is_hearth || light->is_in_house;
     if (set->lamp[i].kind == LAMP_DOOR) {
         look_through_door(light, &set->lamp[i], from);
     }

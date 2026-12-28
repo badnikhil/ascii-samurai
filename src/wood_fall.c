@@ -189,7 +189,9 @@ static void find_near(Wood *wood, const WoodPiece *piece, const WoodAround *arou
     for (int32_t i = 0; i < wood_count(wood); i++) {
         WoodPiece *other = &wood->pieces[i];
         /* two that both fall meet once: in the turn of the later one */
-        if (other != piece && (stands(other) || other < piece) &&
+        const bool is_its_door = piece->door > 0 && other->door == piece->door && other->is_fast;
+        /* a loose corner of a paper door slips out of the rest: a blade took its own breadth away */
+        if (other != piece && !is_its_door && (stands(other) || other < piece) &&
             vec3_len(vec3_sub(other->at, piece->at)) < other->reach_m + piece->reach_m) {
             near->pieces[near->piece_count++] = other;
         }

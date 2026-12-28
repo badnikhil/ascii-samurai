@@ -29,7 +29,6 @@
 #define TRAIL_TONE 1.7f
 #define QUIVERS_HZ 27.0f
 #define QUIVERS_S 0.28f
-#define HOLE_M 0.06f
 #define LAMPS_MOST 2 /* PERF: burning tips that light what is round them, the newest */
 #define LAMP_UP_M 0.08f
 #define LAMP_STRONG 0.55f /* 1 lights a yard */
@@ -63,7 +62,6 @@ static void add_rod(Kit *kit, Vec3 from, Vec3 to, float thick_m, uint8_t stuff);
 static void add_arrow(Kit *kit, Vec3 tip, Vec3 way, bool burns);
 static void add_shot(Kit *kit, const Arrow *arrow);
 static void add_trail(Kit *kit, const Sim *sim);
-static void add_hole(Kit *kit, const ArrowHole *hole);
 static void throw_sparks(LookScene *look, const Sim *sim);
 
 void look_archery_collect(LookScene *look, const LookFrom *from) {
@@ -86,9 +84,6 @@ void look_archery_collect(LookScene *look, const LookFrom *from) {
         }
     }
     add_trail(&kit, sim);
-    for (int32_t i = 0; i < ARROW_HOLES && (uint32_t)i < sim->arrows.torn; i++) {
-        add_hole(&kit, &sim->arrows.holes[i]);
-    }
     look->things = kit.set.mesh;
     throw_sparks(look, sim);
 }
@@ -250,24 +245,6 @@ static void add_trail(Kit *kit, const Sim *sim) {
                                 TRAIL_HIGH_M, TRAIL_TONE * left };
             add_line(kit, at, vec3_add(at, vec3_scale(vec3_norm(seen), 0.01f)), &line);
         }
-    }
-}
-
-/* dark, with torn paper round it */
-static void add_hole(Kit *kit, const ArrowHole *hole) {
-    const Vec3 up = { 0, 0, 1 }, right = vec3_norm(vec3_cross(up, hole->out));
-    const Vec3 at = vec3_sub(vec3_add(hole->at, vec3_scale(hole->out, 0.02f)), kit->look->origin);
-    const Vec3 corner = vec3_add(vec3_sub(at, vec3_scale(right, 0.5f * HOLE_M)),
-                                 vec3_scale(up, 0.5f * HOLE_M));
-    const SetFace face = { corner, right, { 0, 0, -1 } };
-    set_body(&kit->set, &face, (Vec2){ HOLE_M, HOLE_M }, SET_BEAM);
-    static const char RAGS[] = "\\V//<>^A";
-    for (int32_t i = 0; i < 8; i++) {
-        const float turn = TAU_F * (float)i / 8;
-        const Vec2 rag = { 0.5f * HOLE_M * (1 + 1.1f * cosf(turn)),
-                           0.5f * HOLE_M * (1 - 1.1f * sinf(turn)) };
-        set_sign(&kit->set, &face,
-                 &(SetSign){ rag, { 0.030f, 0.040f }, SET_PLASTER, RAGS[i], 1.2f });
     }
 }
 
