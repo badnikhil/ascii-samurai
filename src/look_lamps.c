@@ -237,6 +237,9 @@ void look_lamps_collect(LookLamps *lamps, const LookSet *set, const LampMoment *
         light->shadow = i < LAMPS_WITH_SHADOW && set->lamp[light->lamp].kind != LAMP_PLAIN
                             ? fade(near, count, LAMPS_WITH_SHADOW, light->lamp, FADE_M)
                             : 0;
+        if (light->is_in_house && light->shadow <= 0) { /* or it would shine through its walls */
+            light->now = 0;
+        }
     }
 }
 
@@ -420,7 +423,6 @@ static void shine(LampLight *light, const LookLamps *lamps, const LookSet *set,
     light->is_in_house = set->lamp[i].kind == LAMP_IN_HOUSE;
     light->is_in_room =
         set->lamp[i].kind == LAMP_IN_ROOM || light->is_hearth || light->is_in_house;
-    light->now *= light->is_in_house ? light->shadow > 0 : 1;
     if (set->lamp[i].kind == LAMP_DOOR) {
         look_through_door(light, &set->lamp[i], from);
     }
