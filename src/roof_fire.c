@@ -28,12 +28,13 @@
 
 /* the timbers */
 #define TIMBER_BURNS_S 38.0f /* in the midst of flames */
+#define SLIPS_PER_TICK 0.12f /* the luck that one with nothing to lean on goes at once */
 #define TIMBER_LOOKS 5       /* places along it that are looked at */
 #define CARRIES_M 0.75f      /* so far to either side the straw goes down with it, */
 #define STRAW_LEFT 0.8f      /* unless so much is burnt */
 
 /* the flames */
-#define FLAME_M 2.0f
+#define FLAME_M 2.5f
 #define FLAMES_JOIN 0.8f      /* so much longer when many burn together */
 #define JOINED_CELLS 120.0f
 #define WALL_FLAME_M 1.0f
@@ -223,8 +224,9 @@ static void char_timbers(RoofFires *fires, int32_t house, GrassFire *grass) {
             hot += over->burns ? 1.0f / TIMBER_LOOKS : 0;
         }
         timber->burnt = fminf(timber->burnt + TICK_S * hot * dry / TIMBER_BURNS_S, 1);
-        const bool is_let_down =
-            timber->leans_on >= 0 && roof->timbers[timber->leans_on].has_fallen;
+        const bool is_let_down = timber->leans_on >= 0 &&
+                                 roof->timbers[timber->leans_on].has_fallen &&
+                                 hash_unit(i, 11, fires->steps) < SLIPS_PER_TICK;
         if (timber->burnt > timber->breaks_at || is_let_down) {
             let_fall(fires, house, i, grass);
         }

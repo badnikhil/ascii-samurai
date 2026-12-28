@@ -9,6 +9,8 @@
 #define POSTS_STAY 0.5f   /* of a post no more than this is burnt: black, and whole */
 #define CANES_APART_M 0.7f /* across the rafters, and out from the wall to the eaves */
 #define CANE_WIDE_M 0.055f
+#define OVER_WALL_M 0.1f   /* what is higher over the walls belongs to the roof, */
+#define EAVES_HANG_M 1.2f  /* and canes from so far below: the eaves come down lower */
 #define DARK_FROM 0.25f    /* so much of the walls is burnt when no lamp is left behind them */
 #define FRAME_FACES_MAX 700
 
@@ -47,11 +49,14 @@ void look_roof_fire_collect(VillageLook *look, const Sim *sim) {
 static void add_house(const Burning *of, int32_t house) {
     const VillageLook *look = of->look;
     for (int32_t i = look->house_faces[house]; i < look->house_faces[house + 1]; i++) {
-        const VillageFace *face = &look->of_houses[i];
-        const float up_m = look->at.z + face->corner[0].z - of->roof->house.floor_m;
-        const bool is_ceiling = face->stuff == FACE_DARK && up_m > 1;
+        VillageFace face = look->of_houses[i];
+        const float over_wall_m = look->at.z + face.corner[0].z - of->roof->house.wall_top_m;
+        const bool is_ceiling = face.stuff == FACE_DARK && over_wall_m > -EAVES_HANG_M;
+        if (face.stuff == FACE_WOOD && over_wall_m > OVER_WALL_M) {
+            face.stuff = FACE_CANE; /* what holds the ridge down goes with it, as canes do */
+        }
         if (!is_ceiling) { /* it kept the light of the sky out: now one sees the frame */
-            add_in_parts(of, face, -1);
+            add_in_parts(of, &face, -1);
         }
     }
 }
@@ -86,7 +91,9 @@ static uint8_t burnt_at(const Burning *of, const VillageFace *face, Vec3 at) {
     const Vec3 local = { vec2_dot(off, of->along), vec2_dot(off, across), of->look->at.z + at.z };
     const bool is_straw = face->stuff == FACE_THATCH || face->stuff == FACE_THATCH_END ||
                           face->stuff == FACE_BUNDLE;
-    const bool is_on_roof = is_straw || local.z > house->wall_top_m + 0.1f;
+    const float over_wall_m = local.z - house->wall_top_m;
+    const bool is_eave = face->stuff == FACE_CANE && over_wall_m > -EAVES_HANG_M;
+    const bool is_on_roof = is_straw || is_eave || over_wall_m > OVER_WALL_M;
     float burnt = is_on_roof ? straw_burnt_at(of->roof, (Vec2){ local.x, local.y })
                              : wall_burnt_at(of->roof, local);
     if (!is_on_roof && face->stuff == FACE_WOOD) {

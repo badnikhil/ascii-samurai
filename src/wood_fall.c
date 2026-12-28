@@ -10,6 +10,8 @@
 
 /* As in bamboo_fall.c: a step is so many short ones, so nothing has time to sink in deep. */
 #define SHORT_STEPS 8
+/* PERF: of what fell burning off a house, which lies in a heap and soon is ashes */
+#define DEBRIS_STEPS 4
 #define ROUNDS 6
 #define TOUCHES_MAX 64
 #define SHAPES_MAX 24
@@ -23,6 +25,7 @@
  * lever of this length. Without it a piece that hangs on its stump rocks for seconds. */
 #define DENT_M 0.012f
 #define DEEPEST_M 0.12f    /* what is farther in was in it from the start: it may leave */
+#define STEP_ROOM_M 0.3f   /* no corner goes farther in a step: 18 m/s */
 #define BOX_ROOM_M 0.02f   /* a place so far outside the box round a board is not in the board */
 #define BESIDE_M 0.004f    /* so near to the edge of a cut a corner still stands on it */
 #define FACE_FIRST_M 0.03f /* so near to a fresh face it is that which holds, not a side */
@@ -84,6 +87,7 @@ typedef struct {
 } Falling;
 
 static void find_near(Wood *wood, const WoodPiece *piece, const WoodAround *around, Near *near);
+static bool is_in_reach(const WoodPiece *piece, const Shape *shape);
 static bool stands(const WoodPiece *piece);
 static bool is_a_block(const Wood *wood, ColliderId id);
 static void short_step(Falling *of, const Wood *wood, const WoodAround *around, const Near *near,
@@ -119,8 +123,10 @@ void wood_fall_step(Wood *wood, const WoodAround *around, float dt_s) {
         Falling of = { .piece = piece };
         const float fell_mps = piece->vel_mps.z;
         const Vec3 spin = wood_spin_of(piece, piece->momentum);
-        for (int32_t k = 0; k < SHORT_STEPS; k++) {
-            short_step(&of, wood, around, &near, dt_s / SHORT_STEPS);
+        const bool is_debris = piece->prop == WOOD_NO_PROP && !piece->tree.is_there;
+        const int32_t steps = is_debris ? DEBRIS_STEPS : SHORT_STEPS;
+        for (int32_t k = 0; k < steps; k++) {
+            short_step(&of, wood, around, &near, dt_s / (float)steps);
         }
         if (piece->has_flame) {
             wood_lantern_press(piece, wood->origin, around->terrain);
@@ -165,6 +171,14 @@ static void find_near(Wood *wood, const WoodPiece *piece, const WoodAround *arou
         shape->z0 -= wood->origin.z;
         shape->z1 -= wood->origin.z;
     }
+    /* PERF: a rafter of a house has two dozen wall posts about it, and meets two */
+    int32_t kept = 0;
+    for (int32_t i = 0; i < near->shape_count; i++) {
+        if (piece->tree.is_there || is_in_reach(piece, &near->shapes[i])) {
+            near->shapes[kept++] = near->shapes[i];
+        }
+    }
+    near->shape_count = kept;
     for (int32_t i = 0; i < wood_count(wood); i++) {
         WoodPiece *other = &wood->pieces[i];
         /* two that both fall meet once: in the turn of the later one */
@@ -173,6 +187,16 @@ static void find_near(Wood *wood, const WoodPiece *piece, const WoodAround *arou
             near->pieces[near->piece_count++] = other;
         }
     }
+}
+
+/* may a corner of it touch that shape in this step? */
+static bool is_in_reach(const WoodPiece *piece, const Shape *shape) {
+    bool may = false;
+    for (int32_t i = 0; i < piece->corner_count && !may; i++) {
+        const Vec3 at = wood_from_piece(piece, piece->corners[i]);
+        may = shape_gap(shape, at).gap_m < STEP_ROOM_M;
+    }
+    return may;
 }
 
 static bool stands(const WoodPiece *piece) {
