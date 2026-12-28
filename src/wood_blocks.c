@@ -82,6 +82,9 @@ void wood_add_block(WoodPiece *piece, const Shape *block, Colliders *colliders) 
         return;
     }
     SurfaceProps surface = surface_of_timber(&piece->timber);
+    if (piece->is_stone) {
+        surface = SURFACE_STONE;
+    }
     if (wood_is_trunk(piece)) { /* these are broader than it is: wood_log.c takes the blade's energy */
         surface.cut_j_per_m2 = LETS_BLADE_J_PER_M2;
         surface.is_trunk = true;

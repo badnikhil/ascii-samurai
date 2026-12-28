@@ -39,7 +39,9 @@ typedef enum {
     FACE_LANTERN, /* paper on ribs, with a crest, light behind it as in FACE_PAPER */
     FACE_FRESH,   /* where a blade went through wood */
     FACE_TORN,    /* FACE_LANTERN with a hole along its lower edge */
-    FACE_RINGS    /* paper with the rings of a target */
+    FACE_RINGS,   /* paper with the rings of a target */
+    FACE_CLAY,    /* glow: how high on the jar, its shoulder is glazed; above a half: raw, inside */
+    FACE_GRAIN    /* rice */
 } FaceStuff;
 
 typedef struct {         /* as the shader reads it */

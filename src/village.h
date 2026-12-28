@@ -132,6 +132,7 @@ typedef struct {
     const VillageProp *what;
     Plot plot;
     ColliderId first_collider, end_collider;
+    float up_m; /* its foot, over the ground: on others of its kind */
 } PlacedProp;
 
 typedef struct {

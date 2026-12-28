@@ -303,12 +303,13 @@ static void add_fresh_face(WoodPiece *to, const Ring *section, Vec3 out, Village
     add_ring(to, &face, section);
 }
 
-/* straw is straw all through, everything else is wood */
+/* straw is straw all through, and stone stone; everything else is wood */
 static uint8_t stuff_inside(const WoodPiece *from, uint8_t solid) {
     uint8_t stuff = FACE_FRESH;
     for (int32_t i = 0; i < from->face_count; i++) {
         const VillageFace *face = &from->faces[i].face;
-        stuff = face->solid == solid && face->stuff == FACE_THATCH_END ? FACE_THATCH_END : stuff;
+        const bool is_same = face->stuff == FACE_THATCH_END || face->stuff == FACE_STONE;
+        stuff = face->solid == solid && is_same ? face->stuff : stuff;
     }
     return stuff;
 }

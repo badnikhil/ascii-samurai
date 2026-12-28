@@ -8,6 +8,7 @@
 #include "look_scene.h"
 #include "look_storm.h"
 #include "look_swim.h"
+#include "look_jars.h"
 #include "look_wood.h"
 #include "sim.h"
 
@@ -67,6 +68,7 @@ void look_blow_collect(LookScene *look, const Blow *blow, const Sim *sim, bool d
     look_swim_drops(look, sim);
     look_horse_letters(look, sim);
     look_wood_add_blow(look, &sim->wood, &sim->trees, alpha);
+    look_jars_add_letters(look, sim, alpha);
     for (int32_t i = 0; i < WORLD_DUST_MAX && i < sim->fight_world.dusts; i++) {
         look_blow_add_dust(look, &sim->fight_world.dust[i], (uint32_t)(i + KNOCKS_MAX), alpha);
     }

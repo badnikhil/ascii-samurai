@@ -287,7 +287,8 @@ static void touch_pieces(Falling *of, const Near *near, float dt_s) {
     const WoodPiece *piece = of->piece;
     for (int32_t n = 0; n < near->piece_count; n++) {
         WoodPiece *other = near->pieces[n];
-        Meeting met = { .on = &SURFACE_WOOD, .other = stands(other) ? NULL : other };
+        Meeting met = { .on = other->is_stone ? &SURFACE_STONE : &SURFACE_WOOD,
+                        .other = stands(other) ? NULL : other };
         const Pair ours = { piece, other, 1 }, theirs = { other, piece, -1 };
         touch_sides(of, &ours, piece->corners, piece->corner_count, &met, dt_s);
         touch_sides(of, &theirs, other->corners, other->corner_count, &met, dt_s);
@@ -411,7 +412,8 @@ static void hold(Falling *of, Touch *touch) {
     const float per_ns = per_ns_of(of, touch, vec3_scale(slides, 1 / slides_mps));
     const Vec3 was_ns = touch->held_ns;
     Vec3 held_ns = vec3_sub(was_ns, vec3_scale(slides, 1 / per_ns));
-    const float friction = fminf(touch->on->friction, SURFACE_WOOD.friction);
+    const SurfaceProps *own = of->piece->is_stone ? &SURFACE_STONE : &SURFACE_WOOD;
+    const float friction = fminf(touch->on->friction, own->friction);
     const float most_ns = friction * touch->pushed_ns, asks_ns = vec3_len(held_ns);
     touch->held_ns = asks_ns > most_ns ? vec3_scale(held_ns, most_ns / asks_ns) : held_ns;
     give(of, touch, vec3_sub(touch->held_ns, was_ns));
@@ -494,14 +496,17 @@ static void end(Falling *of, Wood *wood, const WoodAround *around) {
     const float least_ns = fmaxf(was_heard ? piece->told_ns : 0, THUD_LEAST_NS);
     if (of->met_ns > least_ns) {
         const Vec3 at = vec3_add(wood->origin, of->met_at);
-        wood_tell(wood, &(WoodKnock){ .kind = of->met_wood ? WOOD_KNOCK : WOOD_THUD,
+        const WoodKnockKind kind = piece->is_stone ? WOOD_STONE
+                                   : of->met_wood  ? WOOD_KNOCK
+                                                   : WOOD_THUD;
+        piece->snaps_at = wood_to_piece(piece, of->met_at);
+        wood_tell(wood, &(WoodKnock){ .kind = kind,
                                       .at_m = at,
                                       .to_m = far_end_of(wood, piece, at, around->terrain),
                                       .kg = piece->mass_kg,
                                       .hard = of->met_ns });
         if (of->met_wood && of->met_ns > ARM_SNAPS_NS) {
             piece->snaps = true;
-            piece->snaps_at = wood_to_piece(piece, of->met_at);
         }
         if (piece->has_flame && piece->torn_steps == 0 && !of->met_wood) {
             piece->torn_steps = 1;

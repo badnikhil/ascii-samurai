@@ -2,7 +2,9 @@
 
 #include "hash.h"
 #include "sim_grass_fire.h"
+#include "sim_jars.h"
 #include "sim_splash.h"
+#include "stone_lantern.h"
 #include "village_posts.h"
 #include "wood_burn.h"
 #include "wood_lantern.h"
@@ -159,7 +161,9 @@ void sim_wood_step(Sim *sim) {
     const HeroSword *sword = &sim->sword;
     const bool has_her = sim->hero_entity != SIM_NO_HERO;
     const WoodAround around = around_of(sim);
+    sim_jars_feel_lanterns(sim, &around);
     wood_step(&sim->wood, &around, SIM_DT_S);
+    stone_lantern_crack(&sim->wood, &around);
     if (has_her) {
         frighten_animals(sim);
         splash(sim);

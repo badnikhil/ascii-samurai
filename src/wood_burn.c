@@ -60,7 +60,7 @@ void wood_burn_step(Wood *wood, const WoodAround *around, const Flames *flames, 
     int32_t burning = 0;
     for (int32_t i = 0; i < wood_count(wood); i++) {
         const WoodPiece *piece = &wood->pieces[i];
-        if (piece->face_count == 0) { /* it crumbled away */
+        if (piece->face_count == 0 || piece->is_stone) { /* it crumbled away, or cannot burn */
             continue;
         }
         if (piece->tree.is_there) {
