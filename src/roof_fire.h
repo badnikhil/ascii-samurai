@@ -99,7 +99,6 @@ int32_t roof_fires_open(const RoofFires *fires); /* cells, of all houses: it onl
 float roof_fire_radiates(const RoofFire *roof, Vec2 wind_mps, Vec3 at);
 /* so much water comes down on the roof there; returns how much of it burnt, 0..1 */
 float roof_fires_douse(RoofFires *fires, const RoofFireAround *around, Vec3 at, float kg);
-float roof_fire_wet_at(const RoofFire *roof, Vec2 at_m);
 /* 0..1 of its straw is alight or gone */
 float roof_fire_lost(const RoofFire *roof);
 

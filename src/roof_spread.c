@@ -85,12 +85,6 @@ float roof_fires_douse(RoofFires *fires, const RoofFireAround *around, Vec3 at, 
     return hot;
 }
 
-float roof_fire_wet_at(const RoofFire *roof, Vec2 at_m) {
-    return roof->is_known
-               ? roof->cells[roof_cell_at(roof, plot_to_local(&roof->house.walls, at_m))].wet
-               : 0;
-}
-
 float roof_fire_lost(const RoofFire *roof) {
     int32_t lost = 0;
     for (int32_t i = 0; i < ROOF_CELLS && roof->has_burnt; i++) {

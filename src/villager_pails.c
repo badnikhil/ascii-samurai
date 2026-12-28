@@ -29,6 +29,7 @@
 #define AT_NODE_M 0.55f
 #define AT_PLACE_M 0.25f
 #define AT_WELL_M 1.3f
+#define STRAYED_M 1.0f
 #define STUCK_S 3.0f
 #define LOOKS_AHEAD_S 0.4f
 #define KNEE_M 0.5f
@@ -144,6 +145,10 @@ bool villager_pails_decide(const Villagers *all, Villager *v, const VillagersAro
             return true;
         }
         pail->aim = work.aim;
+    }
+    if (pail->stand >= 0 && pail->swings_s <= 0 && /* flames drove him off his place */
+        vec2_len(vec2_sub(around->ways->node[pail->stand], place_of(v))) > STRAYED_M) {
+        v->day.stage = DAY_WAY;
     }
     if (v->day.stage == DAY_WAY) {
         walk(v, around);
