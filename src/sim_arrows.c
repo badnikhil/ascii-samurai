@@ -5,9 +5,11 @@
 #include "physics_constants.h"
 #include "rotation.h"
 #include "sim_grass_fire.h"
+#include "sim_jars.h"
 #include "sim_roof_fire.h"
 #include "sim_splash.h"
 #include "sim_wood.h"
+#include "village_jars.h"
 #include "village_look.h"
 #include "village_posts.h"
 #include "villager_fire.h"
@@ -236,6 +238,10 @@ static bool meet(Sim *sim, Arrow *arrow, const Meeting *what, Vec3 at) {
     const float energy_j = arrow_energy_j(arrow);
     switch (what->kind) {
     case WAY_PROP:
+        if (prop_is_jar(sim->village.props[what->village.prop].what)) {
+            return sim_jars_shot(sim, arrow, what->village.prop, at, what->village.out);
+        }
+        return meet_village(sim, arrow, &what->village, at);
     case WAY_HOUSE: return meet_village(sim, arrow, &what->village, at);
     case WAY_SOLID: {
         const SurfaceProps *surface = &colliders_get(&sim->colliders, what->solid.id)->surface;
@@ -306,6 +312,11 @@ static bool meet_village(Sim *sim, Arrow *arrow, const VillageHit *hit, Vec3 at)
     case FACE_LANTERN:
     case FACE_TORN:
     case FACE_PAPER: return meet_paper(sim, arrow, hit, at);
+    case FACE_STONE:
+        knock.what = ARROW_OFF_STONE;
+        tell(sim, knock);
+        glance(arrow, at, hit->out);
+        return true;
     case FACE_RINGS: return false; /* the paper on a target; the straw is behind it */
     case FACE_THATCH:
     case FACE_THATCH_END:

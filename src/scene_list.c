@@ -60,6 +60,7 @@
     /* 12 fire */ \
     SCENE(fire) \
     /* 13 objects */ \
+    SCENE(shatter) \
     SCENE(skim) \
     /* 14 particles */ \
     SCENE(fireflies) \

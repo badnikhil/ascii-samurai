@@ -114,6 +114,14 @@ static int32_t near_tile(int32_t tx, int32_t ty) {
     return wrapped(tx, GROUND_ACTIVE_TILES_X) + wrapped(ty, ROWS) * GROUND_ACTIVE_TILES_X;
 }
 
+double puddles_bed_m(const Puddles *p, GroundCell cell) {
+    return (double)p->bed[near_index(cell.ix, cell.iy)] / (double)UNITS_PER_M;
+}
+
+float puddles_holds_mm(const Puddles *p, GroundCell cell) {
+    return (float)(p->holds[near_index(cell.ix, cell.iy)] - PUDDLES_SKIN) / PUDDLES_UNITS_PER_MM;
+}
+
 bool puddles_init(Puddles *p, const GroundGrid *grid, uint32_t seed) {
     memset(p, 0, sizeof *p);
     p->grid = grid;

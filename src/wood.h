@@ -97,7 +97,8 @@ typedef struct {
     bool has_flame; /* the lantern of a post, */
     LanternSwing swing; /* of it while it hangs, after an arrow went through its paper */
     bool snaps;         /* the arm of a post, at snaps_at: it hit its stump with it */
-    Vec3 snaps_at;      /* along its own axes */
+    Vec3 snaps_at;      /* along its own axes: of the hardest blow it took */
+    bool is_stone, is_cracked; /* a part of a lantern of stone (stone_lantern.h) */
     int32_t torn_steps; /* until it hits the ground: 0, then since when */
     WoodFire fire;
     WoodWater water;
@@ -125,6 +126,7 @@ typedef enum {
     WOOD_CUT,   /* it is through */
     WOOD_THUD,  /* on the ground */
     WOOD_KNOCK, /* on wood */
+    WOOD_STONE, /* stone on the ground or on stone */
     WOOD_CROWN, /* the crown of a tree on the ground */
     WOOD_BURST, /* a burning lantern on the ground: it breaks and its oil goes up */
     WOOD_SPLASH, /* into water, along the line from at_m to to_m */

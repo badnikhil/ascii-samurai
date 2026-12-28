@@ -33,6 +33,13 @@ const SurfaceProps SURFACE_STONE = { .friction = 0.65f,
                                      .restitution = 0.83f,
                                      .rolling_resistance = 0.02f };
 
+/* Fired clay slides on earth and on itself at about 0.5, and hardly bounces: it breaks first. The
+ * edge is not what goes through it: the first touch breaks the jar, and jars.c takes the energy of
+ * that from the blade. The little that is asked here only lets the blade in. */
+const SurfaceProps SURFACE_CLAY = {
+    .friction = 0.5f, .restitution = 0.2f, .rolling_resistance = 0.02f, .cut_j_per_m2 = 20
+};
+
 /* Tearing pine of 500 kg/m^3 apart takes 1.1 kJ/m^2, and heavier wood more: taken as in proportion
  * to its density. A blade is a wedge as well: both sides of the cut press on it, all the way in.
  * So much of it that 5 cm of wood double the energy is CHOSEN, so that one good blow (150 J at the

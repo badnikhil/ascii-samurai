@@ -20,6 +20,7 @@
 #include "look_taper.h"
 #include "look_things.h"
 #include "look_roof_fire.h"
+#include "look_jars.h"
 #include "look_wood.h"
 #include "look_whet.h"
 #include "sim.h"
@@ -428,6 +429,7 @@ static void collect_village(LookScene *look, const LookFrom *from) {
     const Village *village = &from->sim->village;
     village_look_collect(&look->village, village, look->terrain);
     look_wood_collect(&look->village, &from->sim->wood, from->alpha);
+    look_jars_collect(&look->village, from->sim, from->alpha);
     look_roof_fire_collect(&look->village, from->sim);
     look_boat_collect(&look->village, from->sim, from->alpha);
     if (village->is_there) {

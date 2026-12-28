@@ -149,6 +149,7 @@ On still, mild June evenings fireflies come out over the grass, most of them nea
     ./play logs                                             # cedars on a river bank, to be cut into logs
     ./play rooffire                                         # a lantern, a street and a thatched house to shoot at
     ./play village-fire                                     # a windy dusk: fire crosses the street and the village fights it
+    ./play shatter                                          # clay jars by the village well, a stone lantern under a leaning pine
     ./play fog                                              # mist over the river at sunrise
 
 | Option | Meaning |
@@ -197,6 +198,19 @@ into it is only seen.
 
     ./play boat
     ./game --take boat
+
+### Clay and stone
+
+`./play shatter` stands her at dusk before three clay jars full of water. J draws the sword; C held + J is a low level
+stroke that goes through all three. A jar cracks in spokes and rings round the place of the blow, a harder blow leaves
+more and smaller shards, and she kicks through them. 78 litres run out of each, downhill over the ground, fill the
+hollows, mirror what stands there and put out fire on the ground. Jars by the houses hold water, rice (it falls into a
+heap that feet flatten) or nothing (it rings), and by the storehouses sake jars stand one on three. With the bow (Y,
+hold F, let go) she aims by herself at a jar that holds something, and out of the hole runs a jet as fast as Torricelli
+says, slower as the level falls; a second arrow goes in lower. No blade cuts the stone lanterns by the paths, but a run
+into one, a horse or a felled tree brings one down in its four parts, and the cap may crack in two.
+
+    ./game --take shatter
 
 ### The longbow
 

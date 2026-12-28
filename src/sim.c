@@ -24,6 +24,7 @@
 #include "sim_grass_fire.h"
 #include "sim_hero.h"
 #include "sim_lantern.h"
+#include "sim_jars.h"
 #include "sim_koi.h"
 #include "sim_whet.h"
 #include "sim_wood.h"
@@ -317,6 +318,7 @@ void sim_step(Sim *sim, const Input *in) {
     sim_skim_step(sim);
     sim_archery_step(sim);
     sim_arrows_step(sim);
+    sim_jars_step(sim);
     sim_wood_step(sim);
     /* 14 particles */
     clippings_step(&sim->clippings, &sim->wind, &sim->terrain, SIM_DT_S);
@@ -423,7 +425,8 @@ uint32_t sim_hash(const Sim *sim) {
     /* 3 lightning, 12 fire, 13 wood, 15 lamps, the horse, the boat: only when there are any, so that older
      * hashes stand */
     const uint32_t base = sim_horse_hash(sim, fnv1a_bytes(FNV1A_OFFSET_BASIS, parts, sizeof parts));
-    const uint32_t hash = wood_hash(&sim->wood, storm_hash(base, &sim->storm));
+    const uint32_t hash =
+        jars_hash(wood_hash(&sim->wood, storm_hash(base, &sim->storm)), &sim->jars);
     const uint32_t fires = grass_fire_hash(fires_hash(hash, &sim->fires), &sim->grass_fire);
     const uint32_t flying = fire_brands_hash(fires, &sim->fire_brands);
     const uint32_t houses =

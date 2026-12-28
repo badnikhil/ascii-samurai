@@ -56,6 +56,7 @@ void prop_add_faces(VillageLook *look, const PlacedProp *prop, const Terrain *te
                    .seed = hash2_u32((int32_t)at_cm.x, (int32_t)at_cm.y, 0x7072u),
                    .first_face = look->face_count };
     stand_at(&site, prop->plot);
+    site.base_m += prop->up_m;
     prop->what->add_faces(&site);
 }
 

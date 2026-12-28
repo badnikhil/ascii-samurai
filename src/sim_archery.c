@@ -4,6 +4,7 @@
 #include "sim.h"
 #include "sim_arrows.h"
 #include "sim_grass_fire.h"
+#include "sim_jars.h"
 #include "village_posts.h"
 
 #define DEG (PI_F / 180)
@@ -239,7 +240,7 @@ static void look_at_roofs(const Sim *sim, MarkSearch *search) {
     }
 }
 
-/* the straw targets, and the cords that lanterns hang by; with a burning tip roofs too */
+/* the straw targets, jars with something in them, and the cords that lanterns hang by; with a burning tip roofs too */
 static bool find_mark(const Sim *sim, Vec2 aim, Vec3 *out) {
     const Village *village = &sim->village;
     MarkSearch search = { her_feet(sim), aim, SEES_MARKS_RAD, out };
@@ -248,6 +249,10 @@ static bool find_mark(const Sim *sim, Vec2 aim, Vec3 *out) {
             const Vec2 at = village->props[i].plot.at_m;
             const float ground_m = terrain_height(&sim->terrain, at.x, at.y);
             look_at(&search, (Vec3){ at.x, at.y, ground_m + VILLAGE_TARGET_UP_M });
+        }
+        Vec3 jar;
+        if (sim_jars_mark(sim, i, &jar)) {
+            look_at(&search, jar);
         }
     }
     for (int32_t i = 0; i < village->post_count; i++) {

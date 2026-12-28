@@ -1,7 +1,7 @@
 // The village: flat faces of wood, thatch, paper and stone. A letter belongs to its place on its face; on every
 // face they are counted so that whole ones fit. Farther away one letter stands where four stood.
 const int DARK = 0, TIMBER = 1, BOARDS = 2, THATCH = 3, THATCH_END = 4, BUNDLE = 5, PLASTER = 6, PAPER = 7, DOOR = 8;
-const int TILE = 9, BLOCK = 10, SOIL = 11, LEAF = 12, FISH = 13, RED = 14, CANE = 15, WHITE = 16, LOGS = 17, STEP = 18, ON_RIBS = 19, FRESH = 20, TORN = 21, TARGET = 22; // as FaceStuff
+const int TILE = 9, BLOCK = 10, SOIL = 11, LEAF = 12, FISH = 13, RED = 14, CANE = 15, WHITE = 16, LOGS = 17, STEP = 18, ON_RIBS = 19, FRESH = 20, TORN = 21, TARGET = 22, CLAY = 23, GRAIN = 24; // as FaceStuff
 #ifdef VERTEX
 layout(location = 0) in vec3 aAboveLeft;
 layout(location = 1) in vec3 aAboveRight;
@@ -88,6 +88,7 @@ const vec3 STRAW_IS = vec3(0.78, 0.54, 0.19), STONE_IS = vec3(0.42, 0.43, 0.48),
 const vec3 SHOJI_IS = vec3(0.92, 0.88, 0.76), SHOJI_DARK = vec3(0.95, 0.27, 0.045), SHOJI_HOT = vec3(1.60, 0.92, 0.38); // by day; lit from behind
 const float THIN = 0.14; // straw with less than this left (left_by_fire) is only stalks
 const float SOOT_FROM_M = 0.7, SOOT_MOST = 0.65;
+const vec3 CLAY_IS = vec3(0.52, 0.25, 0.14), GLAZE_IS = vec3(0.50, 0.44, 0.22), RAW_IS = vec3(0.74, 0.46, 0.30), RICE_IS = vec3(0.95, 0.91, 0.78);
 const vec3 NIGHT_BODY = vec3(0.0009, 0.0010, 0.0018);
 
 // code - 32, four in a number (see FOUR); none of these can spell a word
@@ -100,6 +101,8 @@ const uvec2 BEAMS = uvec2(FOUR(29, 29, 13, 29), FOUR(29, 94, 29, 13));        //
 const uvec2 WORN = uvec2(FOUR(24, 6, 32, 22), FOUR(16, 3, 5, 24));    // 8 & @ 6 0 # % 8
 const uvec2 CLODS = uvec2(FOUR(5, 67, 79, 26), FOUR(88, 11, 5, 67));  // % c o : x + % c
 const uvec2 PANE = uvec2(FOUR(24, 6, 32, 3), FOUR(24, 6, 3, 32)); // 8 & @ #
+const uvec2 POT = uvec2(FOUR(5, 79, 5, 24), FOUR(16, 5, 79, 5));   // % o % 8 0 % o %
+const uint KERNELS = FOUR(8, 79, 9, 16); // ( o ) 0
 const uint LOG_ENDS = FOUR(16, 32, 16, 79);             // 0 @ 0 o
 const uint GREEN = FOUR(86, 57, 9, 8);                  // v Y ) (
 
@@ -137,6 +140,12 @@ Letter letter_of(vec2 cell, vec2 count, vec2 at_m, uint seed) {
         if (ring > 1.0) return Letter(eight_of(CLODS, seed), STRAW_IS, 0.5 * uneven);
         return ring < 0.27 ? Letter(32.0, RED_IS, 2.4) : ring < 0.62 ? Letter(3.0, vec3(0.05, 0.05, 0.08), uneven) : Letter(79.0, SHOJI_IS, uneven); // @ # o
     }
+    if (vStuff == CLAY && vGlow > 0.5) return Letter(eight_of(LIME, seed), RAW_IS, 1.1 * uneven); // inside, and where it broke
+    if (vStuff == CLAY) { // glaze has run down from the shoulder in tongues
+        float runs = smoothstep(0.24, 0.32, vGlow + 0.09 * (unit(hash_at(ivec2(cell.x, 9), vSeed)) - 0.5));
+        return Letter(eight_of(POT, seed), mix(CLAY_IS, GLAZE_IS, runs), mix(1.15, 1.5, runs) * uneven);
+    }
+    if (vStuff == GRAIN) return Letter(one_of(KERNELS, seed), RICE_IS, 1.25 * mix(0.55, 1.15, other));
     if (vStuff == SOIL) return Letter(eight_of(CLODS, seed), vec3(0.46, 0.27, 0.14), mix(0.45, 1.0, other));
     if (vStuff == LOGS) return Letter(one_of(LOG_ENDS, seed), WOOD_IS, 1.2 * uneven);
     if (vStuff == RED) return Letter(is_long ? 29.0 : (seed & 3u) == 0u ? 40.0 : 92.0, RED_IS, 1.35 * uneven);
@@ -318,6 +327,8 @@ void main() {
     // closed: the thing itself, dark, light above and darker at its sides
     vec3 body = letter.colour * stage * mix(0.042, 0.022, lit_rgb.w) * mix(0.55, 1.0, abs(normal.z));
     if (vStuff == TARGET) body = letter.colour * stage * 0.22;
+    if (vStuff == CLAY) body = letter.colour * stage * 0.08;
+    if (vStuff == GRAIN) body = letter.colour * stage * 0.05;
     if (vStuff == FRESH) body = letter.colour * stage * 0.14;
     if (vStuff == FISH) body = letter.colour * stage * 0.10; // pale: it is told from the grass by its form
     float black = 1.0 - 0.93 * smoothstep(0.0, 0.7, charred), still_glows = vCharred.x > 0.0 ? 4.0 * charred * (1.0 - charred) : 0.0;

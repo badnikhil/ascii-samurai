@@ -89,6 +89,11 @@ void puddles_step(Puddles *puddles, const PuddlesAround *around);
 void puddles_tread(Puddles *puddles, const HeroGait *gait, Rain *rain);
 uint32_t puddles_hash(const Puddles *puddles);
 
+/* round her, for spill.c: the ground there with its hollows, metres over 0 (what stands on it is
+ * some metres of wall), and the water that its hollow holds up to the brim */
+double puddles_bed_m(const Puddles *puddles, GroundCell cell);
+float puddles_holds_mm(const Puddles *puddles, GroundCell cell);
+
 /* For whoever asks how wet a place is: 0 dry .. 1 as dark as wet ground gets. A place far from her
  * is as it was when she left it. */
 static inline float puddles_wetness_at(const Puddles *p, Vec2 at_m) {
