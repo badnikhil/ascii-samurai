@@ -476,7 +476,7 @@ static void shake_trees(LookScene *look, const Sim *sim) {
         const int32_t *first = &trees->first_in_square[y * trees->squares_x];
         for (int32_t i = first[near.x0]; near.x0 <= near.x1 && i < first[near.x1 + 1]; i++) {
             const Tree *tree = &trees->items[i];
-            for (int32_t k = 0; k < drops; k++) {
+            for (int32_t k = 0; k < drops && !tree->is_felled; k++) {
                 const float turn = TAU_F * hash_unit(k, 1, tree->seed);
                 const float out_m = tree->crown_m * sqrtf(hash_unit(k, 2, tree->seed));
                 const float up_m = lerpf(tree->crown_base_m, 0.8f * tree->height_m,

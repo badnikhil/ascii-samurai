@@ -9,6 +9,8 @@
 #define KEEPS_OFF_M 0.5f /* what falls */
 #define STEPS_OFF_MPS 1.2f
 
+#define FRIGHTENS_WITHIN_M 40.0f
+
 #define LIGHTS_EVERY_STEPS 12
 #define LIGHTS_LUCK 0.35f  /* that a flame then lights the grass under it */
 #define LIGHTS_UNDER_M 0.7f
@@ -30,12 +32,30 @@ static void light_grass(Sim *sim) {
     }
 }
 
+/* a tree that comes down */
+static void frighten_animals(Sim *sim) {
+    for (int32_t i = 0; i < WOOD_KNOCKS; i++) {
+        const WoodKnock *knock = &sim->wood.knocks[i];
+        if (knock->kind != WOOD_CROWN || knock->steps != 0) {
+            continue;
+        }
+        const Vec2 at = { knock->at_m.x, knock->at_m.y };
+        const Vec3 her = sim->world.ents[sim->hero_entity].pos;
+        if (hypotf(at.x - her.x, at.y - her.y) < FRIGHTENS_WITHIN_M) {
+            horse_frighten(&sim->horse, at);
+            deer_frighten(&sim->deer, at);
+        }
+    }
+}
+
 void sim_wood_step(Sim *sim) {
     const HeroSword *sword = &sim->sword;
     const bool has_her = sim->hero_entity != SIM_NO_HERO;
     const bool strikes = has_her && !sim->duel.runs && sword->steps_since_strike == 0;
     const Vec3 tip_by = vec3_sub(sword->sweep.tip, sword->sweep.prev_tip);
     const WoodAround around = { .village = &sim->village,
+                                .trees = &sim->trees,
+                                .wind = &sim->wind,
                                 .terrain = &sim->terrain,
                                 .colliders = &sim->colliders,
                                 .strike = strikes ? &sword->last_strike : NULL,
@@ -44,6 +64,9 @@ void sim_wood_step(Sim *sim) {
                                 .blade_mps = vec3_scale(tip_by, 1 / SIM_DT_S),
                                 .her = has_her ? &sim->world.ents[sim->hero_entity].pos : NULL };
     wood_step(&sim->wood, &around, SIM_DT_S);
+    if (has_her) {
+        frighten_animals(sim);
+    }
     const Flames flames = sim_flames(sim);
     if (flames_any(&flames) || sim->wood.is_hot) {
         wood_burn_step(&sim->wood, &around, &flames, SIM_DT_S);

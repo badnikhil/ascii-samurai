@@ -492,6 +492,8 @@ static void collect_trees(LookScene *look, const LookFrom *from) {
     const Sim *sim = from->sim;
     look_trees_collect(&look->trees, &(TreesSeen){
                                          .trees = &sim->trees,
+                                         .wood = &sim->wood,
+                                         .terrain = &sim->terrain,
                                          .camera = &look->camera,
                                          .origin = look->origin,
                                          .about = from->orbit->follow,

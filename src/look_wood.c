@@ -16,6 +16,9 @@
 #define SLATS_GO_UNTIL 0.75f /* and the last */
 #define SLAT_GOES_IN 0.08f
 #define LEANS_RAD 0.22f /* by the time its foot breaks */
+#define NOTCH_PARTS 4
+#define NOTCH_HALF_RAD 1.2f
+#define NOTCH_LIGHT 0.7f
 #define THROWS_FROM_NS 9.0f /* kg m/s, as WoodKnock.hard */
 #define THROWS_MOST_NS 30.0f
 #define CHIPS_MOST_J 40.0f
@@ -36,13 +39,14 @@ static void add_cut(LookScene *look, const Wood *wood, const WoodBlow *blow, flo
 static void add_cut_edge(LookScene *look, const Wood *wood, const WoodPiece *piece, float light);
 static void add_cut_line(LookScene *look, Vec3 from, Vec3 to, float light);
 static Vec3 corner_of(const Wood *wood, const WoodPiece *piece, const FacePart *face, int32_t k);
+static void add_notch(LookScene *look, const WoodNotch *notch);
 static void throw_up(LookScene *look, const WoodKnock *knock, uint32_t seed, float alpha);
 static uint8_t lamp_of(const VillageLook *look, int32_t prop);
 static void move_lamp(VillageLook *look, int32_t lamp, int32_t first_part);
 
 void look_wood_collect(VillageLook *look, const Wood *wood, float alpha) {
     look->part_count = 0;
-    if (wood->made == 0) {
+    if (wood->made == 0 || !village_look_make_parts(look)) {
         return;
     }
     village_look_hide_props(look, wood->props_gone);
@@ -52,19 +56,19 @@ void look_wood_collect(VillageLook *look, const Wood *wood, float alpha) {
 }
 
 static void add_piece(VillageLook *look, const WoodPiece *piece, Vec3 from, float alpha) {
-    const Vec3 at = vec3_add(from, vec3_lerp(piece->was_at, piece->at, alpha));
-    const Vec3 foot = vec3_add(from, piece->foot);
-    const BodyAxes axes =
-        body_axes_from(vec3_lerp(piece->was_axes.left, piece->axes.left, alpha),
-                       vec3_lerp(piece->was_axes.up, piece->axes.up, alpha));
-    const uint8_t lamp = lamp_of(look, piece->prop);
+    WoodPose pose = look_wood_pose(piece, alpha);
+    const uint8_t lamp = piece->prop == WOOD_NO_PROP ? 0 : lamp_of(look, piece->prop);
     const float black_to_m = from.z + piece->fire.foot_m + piece->fire.up_m;
     const float burnt_by = piece->is_fast ? piece->fire.burnt : 0;
     const float leans_rad =
         2 * LEANS_RAD * burnt_by * (hash_unit(piece->prop, 1, 0) < 0.5f ? -1 : 1);
-    const Vec3 tilts = vec3_add(piece->tilts, vec3_scale(axes.fwd, leans_rad));
+    pose.tilts = vec3_add(pose.tilts, vec3_scale(pose.axes.fwd, leans_rad));
     const int32_t first_part = look->part_count;
     for (int32_t i = 0; i < piece->face_count && look->part_count < VILLAGE_PARTS_MAX; i++) {
+        /* of a tree only the cut faces: look_trees.c draws the rest as it grew */
+        if (piece->tree.is_there && piece->faces[i].face.stuff != FACE_FRESH) {
+            continue;
+        }
         FacePart *part = &look->parts[look->part_count++];
         *part = piece->faces[i];
         part->face.lamp = lamp;
@@ -75,14 +79,26 @@ static void add_piece(VillageLook *look, const WoodPiece *piece, Vec3 from, floa
         }
         for (int32_t k = 0; k < 4; k++) {
             const Vec3 corner = eaten(piece, part->face.solid, part->face.corner[k]);
-            const Vec3 stands = vec3_add(at, body_axes_vector(&axes, corner));
-            const Vec3 off = rotation_apply(tilts, vec3_sub(stands, foot));
-            part->face.corner[k] = vec3_add(foot, off);
+            part->face.corner[k] = vec3_add(from, look_wood_posed(&pose, corner));
         }
     }
     if (piece->has_flame) {
         move_lamp(look, lamp - 1, first_part);
     }
+}
+
+WoodPose look_wood_pose(const WoodPiece *piece, float alpha) {
+    return (WoodPose){ .at = vec3_lerp(piece->was_at, piece->at, alpha),
+                       .foot = piece->foot,
+                       .tilts = piece->tilts,
+                       .axes = body_axes_from(
+                           vec3_lerp(piece->was_axes.left, piece->axes.left, alpha),
+                           vec3_lerp(piece->was_axes.up, piece->axes.up, alpha)) };
+}
+
+Vec3 look_wood_posed(const WoodPose *pose, Vec3 on_piece) {
+    const Vec3 at = vec3_add(pose->at, body_axes_vector(&pose->axes, on_piece));
+    return vec3_add(pose->foot, rotation_apply(pose->tilts, vec3_sub(at, pose->foot)));
 }
 
 /* Where a corner of a board or beam is by now: fire makes it thinner, and what crumbles goes one
@@ -144,13 +160,19 @@ static uint8_t lamp_of(const VillageLook *look, int32_t prop) {
     return lamp;
 }
 
-void look_wood_add_blow(LookScene *look, const Wood *wood, float alpha) {
+void look_wood_add_blow(LookScene *look, const Wood *wood, const Trees *trees, float alpha) {
     for (int32_t i = 0; i < WOOD_BLOWS; i++) {
         add_cut(look, wood, &wood->blows[i], alpha);
     }
+    const int32_t notches = wood->notched < WOOD_NOTCHES ? (int32_t)wood->notched : WOOD_NOTCHES;
+    for (int32_t i = 0; i < notches; i++) {
+        if (!trees->items[wood->notches[i].tree].is_felled) {
+            add_notch(look, &wood->notches[i]);
+        }
+    }
     for (int32_t i = 0; i < WOOD_KNOCKS; i++) {
         const WoodKnock *knock = &wood->knocks[i];
-        if (knock->kind == WOOD_THUD || knock->kind == WOOD_CUT) {
+        if (knock->kind == WOOD_THUD || knock->kind == WOOD_CUT || knock->kind == WOOD_CROWN) {
             throw_up(look, knock, (uint32_t)i, alpha);
         }
     }
@@ -168,10 +190,12 @@ static void add_cut(LookScene *look, const Wood *wood, const WoodBlow *blow, flo
         add_cut_line(look, vec3_add(wood->origin, blow->line[i]),
                      vec3_add(wood->origin, blow->line[i + 1]), light);
     }
-    const int32_t prop = wood->pieces[blow->piece].prop;
+    const WoodPiece *cut = &wood->pieces[blow->piece];
     for (int32_t i = 0; i < wood_count(wood) && is_through; i++) {
-        if (wood->pieces[i].prop == prop && wood->pieces[i].is_parted) {
-            add_cut_edge(look, wood, &wood->pieces[i], light);
+        const WoodPiece *piece = &wood->pieces[i];
+        if (piece->prop == cut->prop && piece->tree.number == cut->tree.number &&
+            piece->is_parted) {
+            add_cut_edge(look, wood, piece, light);
         }
     }
 }
@@ -213,6 +237,21 @@ static void add_cut_line(LookScene *look, Vec3 from, Vec3 to, float light) {
                                        .light = light,
                                        .white = BLOW_FRESH,
                                        .glyph = sign_of(CUT_SIGNS, hash2_u32(k, count, 7)) });
+    }
+}
+
+/* pale wood round the side of a trunk that her blade went in on */
+static void add_notch(LookScene *look, const WoodNotch *notch) {
+    const float to_side = atan2f(notch->from.y, notch->from.x);
+    Vec3 was = { 0, 0, 0 };
+    for (int32_t i = 0; i <= NOTCH_PARTS; i++) {
+        const float turn = to_side + NOTCH_HALF_RAD * (2 * (float)i / NOTCH_PARTS - 1);
+        const Vec3 at = vec3_add(notch->at_m, (Vec3){ notch->radius_m * cosf(turn),
+                                                      notch->radius_m * sinf(turn), 0 });
+        if (i > 0) {
+            add_cut_line(look, was, at, NOTCH_LIGHT);
+        }
+        was = at;
     }
 }
 

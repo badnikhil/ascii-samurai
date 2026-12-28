@@ -34,6 +34,7 @@ void main() {
         vOn = vec3(0.0);
         normal = x * cos(turn) + y * sin(turn);
         pos = mix(aAt.xyz, aTo.xyz, corner.y) + normal * mix(aAt.w, aTo.w, corner.y);
+        if (corner.y == 0.0) pos += normalize(way) * dot(normal * aAt.w, aOwn.xzw); // the end that a blade cut
     } else {
         float turn = 6.2831853 * corner.x / float(COLS);
         float down = 3.1415927 * corner.y / float(ROWS);

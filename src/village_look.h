@@ -85,6 +85,8 @@ typedef struct {
 
 /* does nothing when it knows this village; without memory (with a message) nothing is drawn */
 void village_look_collect(VillageLook *look, const Village *village, const Terrain *terrain);
+/* room for what is cut, which may be a tree where no village is; false: no memory */
+MUST_CHECK bool village_look_make_parts(VillageLook *look);
 /* takes the faces of those props out */
 void village_look_hide_props(VillageLook *look, const bool gone[VILLAGE_PROPS_MAX]);
 void village_look_free(VillageLook *look); /* safe on a zeroed one */

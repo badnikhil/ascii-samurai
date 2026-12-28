@@ -19,6 +19,7 @@ typedef struct { /* one cloud or one piece of wood, as the shaders read it; plac
     Vec4 to;     /* cloud: x how deep and y how high for its breadth, z how far to the right of
                   * its trunk, w how much it faces the light, 0..1. The thin end; w: radius */
     Vec4 colour; /* of its brightest signs; w: how much light gets there, 0..1 */
+    /* For the body of wood own.xzw is how aslant its thick end is cut: Felled, felled_clip. */
     Vec4 own;    /* x: share of its signs to draw. y: a number of its own, 0..1. Cloud: z its Foliage,
                   * w how hard the wind blows there, 0..1. Wood: z which way it grows, TreeGrain,
                   * and w how far its letters are turned, rad */
@@ -60,6 +61,8 @@ typedef struct { /* water in which the trees stand mirrored */
 
 typedef struct {
     const Trees *trees;
+    const struct Wood *wood; /* the pieces of those that were felled, */
+    const Terrain *terrain; /* and the ground they lie on */
     const OrbitView *camera;
     Vec3 origin, about; /* what places are counted from; where the camera looks */
     Vec3 to_light;

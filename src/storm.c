@@ -138,7 +138,7 @@ static void find_highest(Strike *strike, const StormAround *around, Vec2 near_m)
             const Tree *tree = &around->trees->items[i];
             const float off_m = hypotf(tree->foot.x - near_m.x, tree->foot.y - near_m.y);
             const float top_m = tree->foot.z + tree->height_m;
-            if (off_m < SEEKS_M && top_m - HIGHER_PER_M * off_m > best_m) {
+            if (!tree->is_felled && off_m < SEEKS_M && top_m - HIGHER_PER_M * off_m > best_m) {
                 best_m = top_m - HIGHER_PER_M * off_m;
                 strike->foot = (Vec3){ tree->foot.x, tree->foot.y, top_m };
                 strike->tree = i;

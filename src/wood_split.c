@@ -54,6 +54,7 @@ int32_t wood_split(const WoodPiece *from, const WoodPlane *cut, WoodPiece *out, 
     const int32_t count = find_parts(from, cut, parts);
     join_parts(parts, count);
     int32_t made = 0;
+    const bool is_tree = from->tree.is_there;
     for (int32_t group = 0; group < count && made < max; group++) {
         WoodPiece *piece = &out[made];
         *piece = (WoodPiece){
@@ -62,6 +63,9 @@ int32_t wood_split(const WoodPiece *from, const WoodPlane *cut, WoodPiece *out, 
         for (int32_t i = 0; i < count; i++) {
             if (parts[i].group == group) {
                 add_part(piece, from, &cut->plane, &parts[i]);
+                if (is_tree && !piece->tree.is_there && parts[i].side != 0) {
+                    felled_part(&piece->tree, &from->tree, &cut->plane, parts[i].side);
+                }
             }
         }
         wood_weigh(piece);
@@ -348,6 +352,15 @@ void wood_weigh(WoodPiece *piece) {
             }
         }
     }
+    for (int32_t i = 0; i < piece->tree.bough_count; i++) {
+        const FelledBough *bough = &piece->tree.boughs[i];
+        const float at[3] = { bough->at.x, bough->at.y, bough->at.z };
+        mass_kg += bough->kg;
+        middle = vec3_add(middle, vec3_scale(bough->at, bough->kg));
+        for (int32_t n = 0; n < 9; n++) {
+            spread[n / 3][n % 3] += bough->kg * at[n / 3] * at[n % 3];
+        }
+    }
     piece->mass_kg = mass_kg;
     if (piece->mass_kg <= LEAST_KG) {
         return;
@@ -370,6 +383,7 @@ void wood_weigh(WoodPiece *piece) {
             vec3_scale(vec3_cross(inertia[(i + 1) % 3], inertia[(i + 2) % 3]), per_det);
     }
     piece->at = wood_from_piece(piece, middle);
+    felled_move_middle(&piece->tree, middle);
     for (int32_t i = 0; i < piece->face_count; i++) {
         VillageFace *face = &piece->faces[i].face;
         for (int32_t k = 0; k < 4; k++) {

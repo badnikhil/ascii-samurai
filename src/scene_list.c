@@ -44,6 +44,7 @@
     SCENE(forest) \
     SCENE(bamboocut) \
     SCENE(sakura) \
+    SCENE(treefall) \
     /*  9 precipitation */ \
     /* 10 water */ \
     SCENE(waterfall) \

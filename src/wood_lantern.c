@@ -66,7 +66,8 @@ void wood_lantern_break_arms(Wood *wood, const WoodAround *around) {
         WoodPiece *piece = &wood->pieces[i];
         const bool snaps = piece->snaps;
         piece->snaps = false;
-        if (!snaps || around->village->props[piece->prop].what != &VILLAGE_LANTERN_POST) {
+        if (!snaps || piece->prop == WOOD_NO_PROP ||
+            around->village->props[piece->prop].what != &VILLAGE_LANTERN_POST) {
             continue;
         }
         const WoodPiece from = *piece;
