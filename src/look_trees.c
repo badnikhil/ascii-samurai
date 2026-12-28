@@ -49,7 +49,7 @@ static const float RANGE_ALL_M[SIGN_RANGES] = { 0, 46, 140, 260 };
 #define LOSES_LEAVES 0.4f    /* of a crown, as it comes down, */
 #define LOSES_LEAVES_STEPS 20.0f /* so fast */
 #define FLAT_SHARE 0.6f      /* of its height a cloud keeps off the ground it lies on */
-#define CHARRED 0.88f        /* so much of the light of its bark is gone */
+#define CHARRED 0.70f        /* so much of the light of its bark is gone; with more its signs are lost */
 #define BARK_IN_CROWN 0.45f  /* the light that wood among the leaves gets */
 #define UPRIGHT_RAD 0.24f    /* wood that leans more than this wears slanted signs, */
 #define LEVEL_RAD 1.15f      /* and more than this flat ones */

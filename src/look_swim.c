@@ -10,6 +10,7 @@
 #define WAKE_PUSH 0.15f /* in one step, for each m/s she goes through the water */
 #define DROPS_MOST 120
 #define DROP_MPS 3.1f /* the fastest go up half a metre */
+#define SHEET_PER_M 1.2f /* a longer thing throws up so much more */
 #define SHEET_FASTER 1.7f
 #define DROP_SALT 0x5b1au
 #define RUNS_OFF 170 /* drops at once, when she has just come out */
@@ -24,7 +25,7 @@ static const Vec2 DRIP_EVERY_S = { 0.55f, 1.3f }; /* from the quickest place to 
 
 static const float MARK_PUSH[] = {
     [SWIM_STEP] = 0, [SWIM_PLUNGE] = 2.0f, [SWIM_PULL] = 1.3f, [SWIM_KICK] = 3.2f,
-    [SWIM_OUT] = 1.0f, [SWIM_THING] = 4.0f, [SWIM_HISS] = 0
+    [SWIM_OUT] = 1.0f, [SWIM_THING] = 9.0f, [SWIM_HISS] = 0
 };
 #define THING_SPLITS_M 0.4f /* rings along the line on which it falls in */
 /* no vowel, no P and no S, so that no word can stand there (letter_ramp.glsl) */
@@ -106,7 +107,7 @@ void look_swim_drops(LookScene *look, const Sim *sim) {
 static void add_drop(LookScene *look, Vec3 pos, Vec3 vel, float size_m, uint32_t pick) {
     const Vec3 along = vec3_norm(vel), to_eye = vec3_sub(look->camera.eye, pos);
     /* so far away that it would be less than a sign it is drawn larger */
-    const float half_m = fmaxf(size_m, 0.34f * letter_height(look));
+    const float half_m = fmaxf(size_m, 0.26f * letter_height(look));
     add_letter(look, (BlowLetter){ .pos = pos,
                                    .along = vec3_scale(along, 1.2f * half_m),
                                    .over = vec3_scale(vec3_norm(vec3_cross(to_eye, along)), half_m),
@@ -120,17 +121,19 @@ static void add_splash(LookScene *look, const SwimMark *mark, uint32_t seed) {
     const float t = mark->age_s - look->back_s;
     const float much = mark->kind == SWIM_PULL     ? 0.35f
                        : mark->kind == SWIM_PLUNGE ? 1.4f
-                       : mark->kind == SWIM_THING  ? 2.0f
+                       : mark->kind == SWIM_THING  ? 3.5f
                                                    : 1;
     const float highest = sqrtf(fmaxf(mark->hard, 1));
     if (t < 0 || t > 2 * DROP_MPS * highest / GRAVITY_MPS2 || mark->kind == SWIM_HISS) {
         return;
     }
     const float half_m = vec2_len(mark->half_m);
+    const int32_t count = (int32_t)(DROPS_MOST * mark->hard * much * fewer(look) *
+                                    (1 + SHEET_PER_M * 2 * half_m));
     const float round_m = mark->kind == SWIM_STEP     ? 0.07f
                           : mark->kind == SWIM_PLUNGE ? 0.30f
                                                       : 0.20f;
-    for (int32_t i = 0; i < (int32_t)(DROPS_MOST * mark->hard * much * fewer(look)); i++) {
+    for (int32_t i = 0; i < count; i++) {
         const float turn = TAU_F * hash_unit(i, 1, seed), any = hash_unit(i, 2, seed);
         const float up_mps = DROP_MPS * sqrtf(mark->hard) * lerpf(0.35f, 1, any);
         const float out_mps = lerpf(0.2f, 0.9f, hash_unit(i, 3, seed)) * sqrtf(mark->hard);

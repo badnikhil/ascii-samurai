@@ -142,7 +142,7 @@ On still, mild June evenings fireflies come out over the grass, most of them nea
     ./game --scene fireflies --view world                   # a meadow on a June evening
     ./game --scene fire --view world                        # a campfire and torches at night
     ./play bow                                              # straw targets behind the village, for her longbow
-    ./play logs                                             # cedars on a river bank: fell one, cut it into logs, they roll into the river
+    ./play logs                                             # cedars on a river bank, to be cut into logs
     ./play fog                                              # mist over the river at sunrise
 
 | Option | Meaning |

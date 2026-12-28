@@ -43,6 +43,7 @@
 #define RAIN_PUTS_OUT 0.6f /* seconds of burning for each second and mm/h */
 #define LIGHTS_EVERY_S 0.15f
 #define OIL_SPLASHES_S 0.4f /* the rag round its tip is full of it */
+#define SMEARS_TWIGS_S 1.3f /* oil stays on dry twigs that it flies through: as so long a touch */
 #define LIGHTS_BELOW_M 0.5f /* over the ground: its fire gets into the grass */
 #define FALLS_SHORT_M 0.15f /* it lights the ground beside it, where the tip is in the soil */
 
@@ -145,6 +146,7 @@ static void go(Sim *sim, Arrow *arrow) {
     if (pass.burns) {
         const BannerFireAround banners = { &sim->village, &sim->terrain, sim_flames(sim) };
         banner_fires_shot(&sim->banner_fires, &banners, pass.from, pass.to);
+        wood_burn_touch_crown(&sim->wood, arrow->tip, SMEARS_TWIGS_S);
     }
     frighten(sim, arrow);
     if (arrow->state == ARROW_FLIES && arrow->state_s > SHOT_AT_MOST_S) {

@@ -3,6 +3,7 @@
 #define GREEN_KG_M3 900.0f
 #define LEAVES_KG_M2 0.35f
 #define TWIGS_HOLD_M 0.30f
+#define ON_CUT_M 0.01f
 #define FORKS_FROM 0.6f /* of the height where the crown begins: no bough leaves the trunk lower */
 
 static int32_t nearest_bough(const Felled *felled, Vec3 at);
@@ -90,6 +91,14 @@ Vec3 felled_root(const Tree *tree, const TreeCloud *cloud) {
     return (Vec3){ cloud->middle.x - cloud->out.x * tree->crown_m,
                    cloud->middle.y - cloud->out.y * tree->crown_m,
                    fmaxf(cloud->middle.z, FORKS_FROM * tree->crown_base_m) };
+}
+
+bool felled_is_last_cut(const Felled *felled, Vec3 at) {
+    if (felled->cut_count == 0) { /* no tree */
+        return true;
+    }
+    const Plane *last = &felled->cuts[felled->cut_count - 1];
+    return fabsf(plane_over(last, vec3_sub(at, felled->foot))) < ON_CUT_M;
 }
 
 bool felled_has(const Felled *felled, Vec3 root) {

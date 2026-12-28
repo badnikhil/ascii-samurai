@@ -59,6 +59,7 @@ static void setup(Sim *sim) {
     if (!trees_settle(&sim->trees, &sim->colliders)) {
         fprintf(stderr, "scene logs: not every tree is solid\n");
     }
+    sim->archery.is_worn = true;
     wind_set_mean(&sim->wind, (Vec2){ 1.2f, 0.4f });
     deer_settle(&sim->deer, &sim->bodies, sim_land(sim), (Vec2)HERD_AT_M, HERD);
 }

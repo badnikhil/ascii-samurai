@@ -51,6 +51,9 @@ void felled_part(Felled *out, const Felled *from, const Plane *cut, float side);
 /* the middle of the piece is there now */
 void felled_move_middle(Felled *felled, Vec3 middle);
 
+/* a place on a cut face, along the axes of the piece: was it the last blow that made this one? */
+bool felled_is_last_cut(const Felled *felled, Vec3 at);
+
 /* For the picture; places from the foot of the tree. Where on the trunk a cloud belongs to. */
 Vec3 felled_root(const Tree *tree, const TreeCloud *cloud);
 bool felled_has(const Felled *felled, Vec3 root);
