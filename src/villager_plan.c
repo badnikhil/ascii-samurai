@@ -9,6 +9,7 @@
 #define EARLY_H 0.7f /* from the first to the last of them, at every change of the day */
 #define SALT 0x64617973u
 #define PARTS 7
+#define NOBODYS_HOME 1000 /* more than there are spots */
 
 /* By what a village did in summer: out at first light, to the plots while it is cool, the heat of
  * noon in the shade, in at dusk. At every hour of the day somebody is at the well and on the
@@ -84,5 +85,6 @@ bool villager_waits_in_rain(const Villager *v) {
 }
 
 float villager_any(const Villager *v, int32_t salt) {
-    return hash_unit(v->day.home, salt, SALT);
+    const bool lives_here = v->day.stage != DAY_NONE;
+    return hash_unit(lives_here ? v->day.home : NOBODYS_HOME + v->id, salt, SALT);
 }

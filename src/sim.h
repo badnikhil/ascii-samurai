@@ -187,7 +187,7 @@ typedef struct Sim {
     HeroGait gait;          /* her joints; follows the hero entity, zeroed without one */
     HeroSword sword;        /* the same */
     SwordLessons *lessons;  /* owned; NULL: she knows the moves of the tables */
-    HeroWalk *walk;         /* owned; NULL: she walks by formulas */
+    HeroWalk *walk, *folk_walk; /* owned, hers and the villagers'; NULL: by formulas */
     HeroCloth outfit;       /* her hair and clothes; the same */
     HeroBow bow;            /* the same */
     Archery archery;        /* her longbow; zeroed: she has none */

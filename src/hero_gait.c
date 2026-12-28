@@ -16,7 +16,6 @@
 /* stride = 2.3 l Froude^0.3 for walking and running animals (Alexander 1976) */
 #define STRIDE_OF_LEG 2.3f
 #define STRIDE_FROUDE_POWER 0.3f
-#define HAKAMA_STEPS 0.86f       /* TASTE: so much shorter in long skirts: 0.55 m at a walk */
 #define GUARD_STEPS 0.68f        /* TASTE: 0.43 m: no longer than her feet are apart on guard */
 #define MAX_STRIDE_HZ (3.1f / 2) /* faster than that she lengthens her steps instead */
 #define MIN_STRIDE_HZ 0.8f       /* slower than a stroll she shortens them instead */
@@ -31,7 +30,6 @@
 #define SWAY_PER_MPS2 0.022f
 #define LEADS 0.5f
 #define LEADS_MAX 0.6f
-#define LEADS_EASE_S 0.09f
 #define WALK_DUTY 0.62f
 #define RUN_DUTY 0.35f
 /* The ground a running foot can stay on while the hips pass over it. It hardly grows with speed:
@@ -52,7 +50,6 @@
 #define CLIMB_FULL_MPS 0.15f /* from here on she bends to a slope as far as it asks */
 #define CLIMB_FELT_M 0.5f    /* the slope before her is the rise over this way */
 #define LOOK_MAX_RAD (PI_F / 4)
-#define LOOK_BACK_RAD 1.2f /* with `walk`: over her shoulder as she turns about */
 #define LOOK_EASE_S 0.08f
 #define LOOK_MAX_RADPS 6.0f /* on top of the body's */
 
@@ -186,8 +183,10 @@ static void track_motion(HeroGait *gait, const GaitStep *now) {
         gait->running = now->speed_mps > gait_change_mps(gait->build) + slack_mps;
     }
     gait->run = eased(gait->run, gait->running ? 1 : 0, dt_s / RUN_EASE_S);
+    /* the same Froude number: short legs swing fully at a slower walk */
+    const float full_walk_mps = FULL_WALK_MPS * sqrtf(gait->build->hip_m / HIP_HEIGHT_M);
     gait->vigour =
-        eased(gait->vigour, fminf(now->speed_mps / FULL_WALK_MPS, 1), dt_s / VIGOUR_EASE_S);
+        eased(gait->vigour, fminf(now->speed_mps / full_walk_mps, 1), dt_s / VIGOUR_EASE_S);
     turn_to_face(gait, now);
     if (gait->walk) {
         live_on(gait, now);
@@ -246,7 +245,7 @@ static void turn_to_face(HeroGait *gait, const GaitStep *now) {
         return;
     }
     const float ahead = remainderf(gait->facing_rad - gait->heading_rad, TAU_F);
-    const float most = gait->walk ? LOOK_BACK_RAD : LOOK_MAX_RAD;
+    const float most = gait->walk ? gait->walk->manner.neck_rad : LOOK_MAX_RAD;
     const float look = clampf(ahead, -most, most);
     gait->look_rad += closer(look - gait->look_rad, LOOK_EASE_S, LOOK_MAX_RADPS, now->dt_s);
 }
@@ -263,7 +262,7 @@ static void live_on(HeroGait *gait, const GaitStep *now) {
     gait->sways = vec2_add(gait->sways, vec2_scale(gait->sways_ps, dt_s));
     const float gap = remainderf(gait->facing_rad - gait->heading_rad, TAU_F);
     const float leads = gait->stance.upright ? 0 : clampf(LEADS * gap, -LEADS_MAX, LEADS_MAX);
-    gait->leads_rad = eased(gait->leads_rad, leads, dt_s / LEADS_EASE_S);
+    gait->leads_rad = eased(gait->leads_rad, leads, dt_s / gait->walk->manner.shoulders_s);
 }
 
 /* what a step closes of a gap that eases out, but no faster than `most` a second */
@@ -274,9 +273,10 @@ static float closer(float gap, float ease_s, float most, float dt_s) {
 static Stride stride_at(const HeroGait *gait, float speed_mps) {
     const float hip_m = gait->build->hip_m;
     const float froude = speed_mps * speed_mps / (GRAVITY_MPS2 * hip_m);
-    const float natural_m =
-        STRIDE_OF_LEG * hip_m * powf(froude, STRIDE_FROUDE_POWER) * gait->build->step *
-        lerpf(1, gait->stance.slides ? GUARD_STEPS : HAKAMA_STEPS, hero_gait_recorded(gait));
+    const float own = gait->walk ? gait->walk->manner.steps : 1;
+    const float steps = gait->stance.slides ? GUARD_STEPS : own;
+    const float natural_m = STRIDE_OF_LEG * hip_m * powf(froude, STRIDE_FROUDE_POWER) *
+                            gait->build->step * lerpf(1, steps, hero_gait_recorded(gait));
     Stride stride;
     stride.rate_hz = clampf(speed_mps / fmaxf(natural_m, 1e-3f), MIN_STRIDE_HZ, MAX_STRIDE_HZ);
     stride.length_m = speed_mps / stride.rate_hz;

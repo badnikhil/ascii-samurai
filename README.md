@@ -143,6 +143,8 @@ On still, mild June evenings fireflies come out over the grass, most of them nea
     ./game --scene fireflies --view world                   # a meadow on a June evening
     ./game --scene fire --view world                        # a campfire and torches at night
     ./play bow                                              # straw targets behind the village, for her longbow
+    ./play folk-alive                                       # six villagers on the street: B bows, 1 lights a fire
+    ./game --take folk-alive --view world                   # the same morning as a short film
     ./play logs                                             # cedars on a river bank, to be cut into logs
     ./play rooffire                                         # a lantern, a street and a thatched house to shoot at
     ./play fog                                              # mist over the river at sunrise

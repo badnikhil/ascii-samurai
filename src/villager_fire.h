@@ -1,6 +1,7 @@
 /* villager_fire: what somebody of the village does when something burns loose near him: he
- * flinches with his arms before his face, runs until he is far enough, with one look back over his
- * shoulder, turns round and watches from foot to foot until it is out; some point at it. */
+ * flinches with his arms before his face, runs until he is far enough, looking back over his
+ * shoulder, turns round and watches from foot to foot until it is out: some point at it, all hold a
+ * hand up against the heat now and then, and step back when it flares. */
 #ifndef VILLAGER_FIRE_H
 #define VILLAGER_FIRE_H
 #include "villagers.h"

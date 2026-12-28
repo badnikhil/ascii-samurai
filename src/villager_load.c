@@ -209,6 +209,8 @@ static void use_free_hands(Villager *v, const Terrain *terrain) {
     Skeleton *body = &v->gait.body;
     const VillagerFacing to = villager_facing(v);
     const bool has_straps = v->tool == TOOL_PACK;
+    /* running, both arms are wanted; walking, the left one swings */
+    const float strapped[SIDE_COUNT] = { 1 - v->gait.vigour, 1 - v->gait.run };
     for (int32_t side = 0; side < SIDE_COUNT; side++) {
         const float bow = fmaxf(v->bow.depth, v->day.sit), out = side_sign(side);
         const Vec3 hip = body->joint[joint_of(JOINT_HIP, side)];
@@ -217,10 +219,11 @@ static void use_free_hands(Villager *v, const Terrain *terrain) {
         const Vec3 strap =
             vec3_add(body->joint[JOINT_NECK],
                      body_axes_vector(&body->chest, (Vec3){ 0.14f, out * 0.11f, -0.17f }));
-        Vec3 wrist = has_straps ? strap : body->joint[joint_of(JOINT_WRIST, side)];
+        const float holds = has_straps ? strapped[side] : 0;
+        Vec3 wrist = vec3_lerp(body->joint[joint_of(JOINT_WRIST, side)], strap, holds);
         Vec3 fingers = vec3_sub(body->joint[joint_of(JOINT_HAND, side)],
                                 body->joint[joint_of(JOINT_WRIST, side)]);
-        fingers = has_straps ? body->chest.up : fingers;
+        fingers = vec3_lerp(vec3_norm(fingers), body->chest.up, holds);
         wrist = vec3_lerp(wrist, thigh, bow);
         if (v->day.cover > 0) { /* both hands hold the basket over the head */
             const Vec3 rim =
@@ -239,7 +242,7 @@ static void use_free_hands(Villager *v, const Terrain *terrain) {
             wrist = vec3_lerp(wrist, herb, v->stoop);
             fingers = vec3_lerp(fingers, (Vec3){ 0, 0, -1 }, v->stoop);
         }
-        if (has_straps || picks || bow > 0) {
+        if (holds > 0 || v->day.cover > 0 || picks || bow > 0) {
             villager_arm_to(v, side, wrist, vec3_lerp(fingers, vec3_sub(knee, hip), bow));
         }
     }
