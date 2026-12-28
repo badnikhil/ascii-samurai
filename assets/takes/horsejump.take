@@ -1,0 +1,30 @@
+# At dusk she gallops along the fence at the edge of the village; her horse leaps over a felled trunk, splashes through a puddle, and she turns in the saddle and shoots an arrow into a straw target.
+# places count from beside her horse; the way leads east
+scene horsejump
+picture 1080 1920
+seed 7
+time 172 18.9
+rain 60
+wind 1.2 0.4
+lens 34
+lead 40
+length 7
+
+start 0 0
+stop 0 0 36
+pace 2
+go 6 -1.8
+go 50 -2.0
+
+# she mounts and takes the bow while it still rains
+key -38.99 interact 0.1 0 0
+key -24.99 archery 0.1 10 0
+pour -12 0
+# three times faster means a gallop
+key -3.49 run 0.1 0 0
+key -2.99 run 0.1 0 0
+key -2.49 run 0.1 0 0
+# the shot
+key 2.11 throw 2.4 34.8 4.5
+
+eye 0  17.3 -11 1.2  17.3 -1.3 1.3
