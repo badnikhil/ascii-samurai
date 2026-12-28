@@ -51,6 +51,7 @@ screen, and S is towards you. In the 3D view W is away from the camera, which al
 | J | X | draw the sword and cut; again for the next cut | `attack` |
 | K | Y | shake the blood off the blade and put it away | `sheathe` |
 | E | B | at the house of the lane: slide its door open or shut, inside kneel down by the fire; at the water: pick up a loose stone (hold and let go F: it skips); at a river after dark: set a lantern on it; at a garden pond: sharpen the sword | `interact` |
+| E at the boat | B | at its side or its bow: she steps in and takes the oar. Then W rows ahead, S backs water, A and D turn, Shift rows harder; E in the shallows: she steps out, and it stays there | `interact` |
 | F | right shoulder | throw a stone the way you last walked; hold for up to a second to throw harder | `throw` |
 | Y | | take the longbow off her back, or put it back; not in the saddle, in deep water or with the sword out | `archery` |
 | F (hold) with the bow | right shoulder (hold) | an arrow out of the quiver, on the string and drawn; let go and it flies, the faster the longer it was drawn. She aims where you last walked, at a straw target or the cord of a lantern when one is there; while she draws, the walking keys turn her aim: on for farther, back for nearer, left and right | `throw` |
@@ -175,6 +176,22 @@ two seconds, also from a burning arrow shot through it. The leaves burn away and
 
     ./play logs
     ./game --take logs
+
+### The boat
+
+A flat-bottomed river boat of cedar, 4.3 m long and 170 kg, lies at the shore of the lake on the side of the village;
+`./play boat` stands her beside it, and `./game --take boat` shows it by itself. Real buoyancy worked out at 60 places
+of its bottom carries it: empty it draws 6.7 cm, with her in it 7.9 cm; it tilts and rocks as she steps in, leans with
+every stroke, drifts with the wind and lies on the ground where it is too shallow.
+
+The one long oar over the stern is a foil that she swings to and fro: what the water does to its blade drives the boat,
+about 1 m/s, 1.4 m/s with Shift; let go and it glides until the drag of the water has stopped it. Its bow and the blade
+make waves in the same field of waves as her legs do, drops fall from the lifted blade, and boat and woman are mirrored
+by rays followed through the finished picture. The bow and the sword stay put away in the boat, and rain that falls
+into it is only seen.
+
+    ./play boat
+    ./game --take boat
 
 ### The longbow
 
