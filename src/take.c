@@ -14,6 +14,9 @@
 #define STEERS_AHEAD_M 0.7f
 #define RIDES_AHEAD_S 1.1f /* on the horse: so far ahead of it lies what it is turned to */
 #define THROUGH_M 0.05f
+#define ROWS_STEADY_S 0.8f /* the boat goes on turning */
+#define ROWS_AHEAD_RAD 1.2f
+#define ROWS_FULL_RAD 0.5f
 /* Coming to rest: v^2 = 2 a s, as gently as people slow down before a door. */
 #define ARRIVES_MPS2 0.55f
 #define ARRIVES_LEAST_MPS 0.45f /* below it no stride would carry her on */
@@ -24,6 +27,7 @@
 static void walk(const Take *take, TakeRun *run, const Scene *scene, Input *out_in);
 static void press_keys(const Take *take, const TakeRun *run, const Scene *scene, float at_s,
                        Input *out_in);
+static void row(const TakeWay *way, Vec2 at, const Boat *boat, Input *out_in);
 static Vec2 begin_of_way(const Take *take, int32_t way);
 static Vec2 point_ahead(const Take *take, int32_t way, float along_m);
 static float speed_on(const TakeWay *way, float left_m);
@@ -134,6 +138,10 @@ static void walk(const Take *take, TakeRun *run, const Scene *scene, Input *out_
         walk(take, run, scene, out_in);
         return;
     }
+    if (aboard_carries(&scene->sim.aboard)) {
+        row(way, her, &scene->sim.boat, out_in);
+        return;
+    }
     const float ahead_m = ride_carries(&scene->sim.ride)
                               ? fmaxf(2, RIDES_AHEAD_S * scene->sim.horse.walker.speed_mps)
                               : STEERS_AHEAD_M;
@@ -142,6 +150,15 @@ static void walk(const Take *take, TakeRun *run, const Scene *scene, Input *out_
     const Vec2 move = vec2_scale(vec2_norm(to), fminf(share, 1));
     out_in->held[ACT_RUN] = share > 1;
     out_in->move = scene_is_world_view(scene) ? orbit_from_ground(&scene->orbit, move) : move;
+}
+
+/* in the boat: keys ahead, and to the side until the bow points there */
+static void row(const TakeWay *way, Vec2 at, const Boat *boat, Input *out_in) {
+    const Vec2 to = vec2_rot(vec2_sub(way->to_m, at), -boat->pose.heading_rad);
+    const float off_rad = atan2f(to.y, to.x) - ROWS_STEADY_S * boat->turns_radps;
+    const bool is_ahead = fabsf(off_rad) < ROWS_AHEAD_RAD;
+    out_in->move = vec2_scale((Vec2){ clampf(-off_rad / ROWS_FULL_RAD, -1, 1), is_ahead ? 1 : 0 },
+                              fminf(way->pace_mps, 1));
 }
 
 static Vec2 begin_of_way(const Take *take, int32_t way) {

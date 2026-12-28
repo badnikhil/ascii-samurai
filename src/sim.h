@@ -37,6 +37,7 @@
 /*  4 wind field */
 #include "wind.h"
 /*  5 agents decide */
+#include "boat_aboard.h"
 #include "deer.h"
 #include "hero.h"
 #include "horse.h"
@@ -177,6 +178,8 @@ typedef struct Sim {
     Horse horse;         /* none until a scene settles it */
     HorseTracks tracks;  /* of its hooves */
     Ride ride;           /* she on it; zeroed: on her feet */
+    Boat boat;           /* none until a scene lays it at the lake: sim_boat.h */
+    Aboard aboard;       /* she in it */
     HeroShy shy;         /* of heat and rain */
     Villagers villagers; /* none until a scene adds some: sim_add_villager */
     /*  6 bodies */

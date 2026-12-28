@@ -4,6 +4,7 @@
 #include "grass_sow.h"
 #include "rng.h"
 #include "scene_list.h"
+#include "sim_boat.h"
 #include "village_posts.h"
 
 #define MEETS_M 14.0f      /* from her start to the first of them */
@@ -34,6 +35,7 @@ const SceneDef scene_island = {
 void scene_island_setup(Sim *sim) {
     scene_island_land(sim);
     light_gate(sim);
+    sim_boat_lay(sim);
     settle(sim);
     village_targets_stand(&sim->village, sim_land(sim), &sim->colliders);
     sim->archery.is_worn = true;

@@ -31,7 +31,6 @@ static const float MARK_PUSH[] = {
 /* no vowel, no P and no S, so that no word can stand there (letter_ramp.glsl) */
 static const char DROP_SIGNS[] = "o'*.";
 
-static void add_drop(LookScene *look, Vec3 pos, Vec3 vel, float size_m, uint32_t pick);
 static void add_splash(LookScene *look, const SwimMark *mark, uint32_t seed);
 static void add_running_off(LookScene *look, const Sim *sim);
 static void add_drips(LookScene *look, const Sim *sim);
@@ -104,7 +103,7 @@ void look_swim_drops(LookScene *look, const Sim *sim) {
     add_drips(look, sim);
 }
 
-static void add_drop(LookScene *look, Vec3 pos, Vec3 vel, float size_m, uint32_t pick) {
+void look_swim_add_drop(LookScene *look, Vec3 pos, Vec3 vel, float size_m, uint32_t pick) {
     const Vec3 along = vec3_norm(vel), to_eye = vec3_sub(look->camera.eye, pos);
     /* so far away that it would be less than a sign it is drawn larger */
     const float half_m = fmaxf(size_m, 0.26f * letter_height(look));
@@ -151,7 +150,7 @@ static void add_splash(LookScene *look, const SwimMark *mark, uint32_t seed) {
                            from.y + round_m * out.y + vel.y * t,
                            mark->at.z + up_mps * t - 0.5f * GRAVITY_MPS2 * t * t };
         if (pos.z >= mark->at.z) {
-            add_drop(look, pos, vel, lerpf(0.006f, 0.015f, hash_unit(i, 4, seed)), (uint32_t)i);
+            look_swim_add_drop(look, pos, vel, lerpf(0.006f, 0.015f, hash_unit(i, 4, seed)), (uint32_t)i);
         }
     }
 }
@@ -181,7 +180,7 @@ static void add_running_off(LookScene *look, const Sim *sim) {
         at = vec3_sub(at, vec3_scale(look->camera.fwd, BEFORE_CLOTH_M));
         at.z -= 0.5f * GRAVITY_MPS2 * t * t;
         if (over_m < swim->wet_m && at.z > floor_m) {
-            add_drop(look, at, vel, 0.007f, (uint32_t)i);
+            look_swim_add_drop(look, at, vel, 0.007f, (uint32_t)i);
         }
     }
 }
@@ -195,7 +194,7 @@ static void drip(LookScene *look, const Sim *sim, Vec3 at, int32_t nth) {
     at.z -= 0.5f * GRAVITY_MPS2 * t * t;
     if (at.z > look->her.z) {
         const Vec3 vel = { 0.02f, 0, -0.1f - GRAVITY_MPS2 * t };
-        add_drop(look, at, vel, lerpf(0.003f, 0.009f, grown), (uint32_t)nth);
+        look_swim_add_drop(look, at, vel, lerpf(0.003f, 0.009f, grown), (uint32_t)nth);
     }
 }
 

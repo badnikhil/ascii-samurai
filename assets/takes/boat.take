@@ -1,0 +1,27 @@
+# The lake below the village, late sun: she wades to the boat, steps over its side, shoves off and
+# rows out before the hills; her wake opens behind her. She lets the oar rest, drops fall from its
+# blade, and the water lies still enough to mirror her.
+# Heights count from the bed of the lake's middle: the water stands at 1.2.
+scene boat
+place pond 0 0
+picture 1080 1920
+seed 7
+time 186 18.5
+wind 0.5 0.2
+lead 5.6
+length 27
+
+# in the boat these are places to row to; after the last one she rests
+pace 1.2
+start 17.4 7.2
+stop 15.9 4.4 7
+go 8.0 1.4
+key -1.8 interact 0.1 14 2
+
+eye 0  5.8 -6.6 2.2   14.7 2.4 1.9
+eye 6.5  5.8 -6.6 2.2   14.3 2.2 1.9
+eye 18  5.8 -6.6 2.2   5.2 1.2 1.6
+eye 26  5.8 -6.6 2.2   2.2 0.4 1.45
+zoom 0 27
+zoom 6.5 28
+zoom 18 42

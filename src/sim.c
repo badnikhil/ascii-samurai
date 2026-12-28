@@ -13,6 +13,7 @@
 #include "physics_constants.h"
 #include "rng.h"
 #include "sim_arrows.h"
+#include "sim_boat.h"
 #include "sim_deer.h"
 #include "sim_horse.h"
 #include "sim_splash.h"
@@ -191,7 +192,8 @@ static float rains_for_s(const Sim *sim) {
 void sim_step(Sim *sim, const Input *in) {
     const Input none = input_neutral();
     const Input after_ride = sim_ride_input(sim, in);
-    const Input after_archery = sim_archery_decide(sim, &after_ride);
+    const Input after_boat = sim_boat_input(sim, &after_ride);
+    const Input after_archery = sim_archery_decide(sim, &after_boat);
     const Input after_house = sim_house_step(sim, &after_archery);
     in = sim->sit.sits || sim->duel.runs || sim->exchange.runs ? &none : &after_house;
     const bool is_out = sim->sword.move == MOVE_GUARD || sim->sword.move == MOVE_CARRY;
@@ -229,6 +231,7 @@ void sim_step(Sim *sim, const Input *in) {
     sim_hero_step_bow(sim, in);
     sim_deer_step(sim);
     sim_horse_step(sim);
+    sim_boat_step(sim);
     const VillagersAround folk_around = sim_folk_around(sim);
     villagers_walk(&sim->villagers, &folk_around);
     /*  6 bodies */
@@ -237,6 +240,7 @@ void sim_step(Sim *sim, const Input *in) {
         deer_keep_out(&sim->deer, &sim->world.ents[sim->hero_entity]);
     }
     sim_ride_carry(sim);
+    sim_boat_carry(sim);
     sim_hero_carry_body(sim);
     SurfaceProps lawns[GRASS_LENGTHS];
     const SurfaceQuery ground = sim_surface_by_grass(&sim->grass, lawns);
@@ -244,7 +248,8 @@ void sim_step(Sim *sim, const Input *in) {
                 SIM_DT_S);
     const FallWater water = sim_fall_water(sim);
     fall_carry_bodies(&water, &sim->bodies, SIM_DT_S);
-    if (!ride_carries(&sim->ride)) { /* nothing on the ground pushes her in the saddle */
+    /* nothing on the ground pushes her in the saddle or in the boat */
+    if (!ride_carries(&sim->ride) && !aboard_carries(&sim->aboard)) {
         sim_hero_end_step(sim, &hero_before);
     }
     villagers_feel(&sim->villagers, &folk_around);
@@ -415,7 +420,7 @@ uint32_t sim_hash(const Sim *sim) {
         /* 15 light sources */
     };
     /* clang-format on */
-    /* 3 lightning, 12 fire, 13 wood, 15 lamps, the horse: only when there are any, so that older
+    /* 3 lightning, 12 fire, 13 wood, 15 lamps, the horse, the boat: only when there are any, so that older
      * hashes stand */
     const uint32_t base = sim_horse_hash(sim, fnv1a_bytes(FNV1A_OFFSET_BASIS, parts, sizeof parts));
     const uint32_t hash = wood_hash(&sim->wood, storm_hash(base, &sim->storm));
@@ -424,7 +429,8 @@ uint32_t sim_hash(const Sim *sim) {
     const uint32_t houses =
         thrown_water_hash(roof_fires_hash(flying, &sim->roof_fires), &sim->thrown_water);
     const uint32_t bow = arrows_hash(archery_hash(houses, &sim->archery), &sim->arrows);
-    return rain_call_hash(lamp_orders_hash(bow, &sim->lamp_orders), &sim->rain_call);
+    const uint32_t lamps = lamp_orders_hash(bow, &sim->lamp_orders);
+    return boat_hash(rain_call_hash(lamps, &sim->rain_call), &sim->boat);
 }
 
 uint32_t sim_seed(const Sim *sim) {

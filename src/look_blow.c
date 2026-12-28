@@ -1,3 +1,4 @@
+#include "look_boat.h"
 #include "look_blow.h"
 
 #include "hash.h"
@@ -66,6 +67,7 @@ void look_blow_collect(LookScene *look, const Blow *blow, const Sim *sim, bool d
     look_storm_add(look, sim);
     look_blow_add_catch(look, sim);
     look_swim_drops(look, sim);
+    look_boat_drops(look, sim);
     look_village_fire(look, sim);
     look_horse_letters(look, sim);
     look_wood_add_blow(look, &sim->wood, &sim->trees, alpha);

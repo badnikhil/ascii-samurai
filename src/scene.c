@@ -330,6 +330,9 @@ static Input seen_from_camera(Scene *s, const Input *in) {
         }
         out.aim = s->aim_ground;
     }
+    if (aboard_carries(&s->sim.aboard)) { /* W: where the bow points */
+        out.move = vec2_rot(in->move, s->sim.boat.pose.heading_rad - PI_F / 2);
+    }
     if (whetstone_runs(&s->sim.whetstone)) { /* a key goes along the stone or across it */
         const float quarter = PI_F / 2, heading = s->sim.whetstone.heading_rad;
         const float turned = scene_is_world_view(s) ? s->orbit.yaw_rad - quarter : 0;

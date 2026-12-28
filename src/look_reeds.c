@@ -5,7 +5,7 @@
 #include <stdlib.h>
 
 #include "hash.h"
-#include "noise.h"
+#include "reed_beds.h"
 
 #define CLUMPS_MAX 6000
 #define SEEN_M 60.0f
@@ -13,13 +13,10 @@
 #define DEEPEST_M 0.45f
 #define DRIEST_M 0.18f
 #define STILL_MPS 0.12f
-#define BED_M 7.0f /* they stand in beds of about this size, with open shore between */
-#define BED_FROM 0.47f
 #define SHARE 0.75f /* of the posts in a bed */
 #define LOW_M 1.5f
 #define HIGH_M 2.5f
 #define PLUMED 0.6f /* of the stems */
-#define REEDS_SEED 0x4eedu
 #define TO_M (LOOK_DEEP_M / 32767)
 #define TO_MPS (LOOK_FAST_MPS / 32767)
 
@@ -39,6 +36,10 @@ void look_reeds_collect(LookReeds *look, const ReedsSeen *seen) {
         const Vec4 foot = look->all[i].foot;
         const Vec3 way = { foot.x - camera->eye.x, foot.y - camera->eye.y,
                            foot.z + 0.5f * foot.w - camera->eye.z };
+        if (seen->boat->is_there && /* it lies on them */
+            boat_has_deck(boat_local(&seen->boat->pose, (Vec2){ foot.x, foot.y }))) {
+            continue;
+        }
         const float ahead = vec3_dot(way, camera->fwd), over = camera->half_view;
         if (hypotf(foot.x - seen->about.x, foot.y - seen->about.y) < SEEN_M && ahead > -foot.w &&
             fabsf(vec3_dot(way, camera->right)) < over * seen->aspect * ahead + foot.w &&
@@ -87,6 +88,6 @@ static bool stands_at(const LookLand *land, int32_t x, int32_t y) {
     return depth_m < DEEPEST_M && depth_m > -DRIEST_M && water->way == 0 &&
            hypotf((float)water->flow_x, (float)water->flow_y) * TO_MPS < STILL_MPS &&
            look_land_has_water_within(land, (Vec2){ (float)x, (float)y }, 2) &&
-           noise2((float)x / BED_M, (float)y / BED_M, REEDS_SEED) > BED_FROM &&
+           reed_bed_at((Vec2){ (float)x, (float)y }) &&
            hash_unit(x, y, REEDS_SEED + 9) < SHARE;
 }
