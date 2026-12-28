@@ -6,6 +6,8 @@
  * it paper glued on a lattice of thin bars. As wood it is a piece of wood.h, which a blade parts
  * and which falls; the paper is told by tears, which the picture cuts out of it letter by letter.
  *
+ * The door of boards by which people come and go is cut by the same rules.
+ *
  * Places on a door are metres from its upper left corner as seen from outside: x across, y down. */
 #ifndef SCREENS_H
 #define SCREENS_H
@@ -37,6 +39,7 @@ typedef struct {
     ScreenPlace place;
     Vec3 corner, along, out; /* in the world; the last two unit and level */
     float wide_m;
+    bool is_boards; /* the way in: no paper on it, it is only cut */
     ScreenTear tears[SCREEN_TEARS];
     int32_t tear_count;
     float wet;      /* 0..1 */
@@ -55,7 +58,7 @@ typedef struct Screens {
     uint32_t changed; /* one more with each tear, for the picture */
 } Screens;
 
-/* the whole door, no tears; false: no paper is there */
+/* the whole door, no tears; false: a wall is there */
 bool screen_at(const Village *village, ScreenPlace place, Screen *out);
 int32_t screen_leaves(const House *house, HouseWall wall);
 /* its number in the list, where it is put if it is new; -1: there is no room */

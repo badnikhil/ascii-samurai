@@ -75,6 +75,7 @@ typedef struct { /* look_screens.h; the first three as screens.glsl reads them *
     int32_t hidden; /* so many of them are taken out of VillageLook.faces */
     uint32_t seed[SCREENS_MAX]; /* of the letters on the paper as it was, */
     uint8_t glow[SCREENS_MAX];  /* and how much light was behind it */
+    Vec3 slid_m[SCREENS_MAX]; /* a villager has pushed it so far aside */
     bool is_moving; /* what light gets through changes from picture to picture */
 } LookScreens;
 

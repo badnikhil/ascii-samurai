@@ -225,8 +225,8 @@ static void add_house(const House *house, Colliders *colliders) {
     }
 }
 
-/* Thick posts behind boards and plaster. Behind paper thin ones, which a blade goes through, and one
- * of wood on both sides of it. */
+/* Thick posts behind boards and plaster. Behind paper and doors thin ones, which a blade goes
+ * through, and one of wood on both sides of it. */
 static void add_wall(const House *house, HouseWall wall, Colliders *colliders) {
     const HouseLine line = house_line(house, wall);
     const float foot = house->ground_m - INTO_GROUND_M, tall_m = house->wall_top_m - foot;
@@ -235,7 +235,8 @@ static void add_wall(const House *house, HouseWall wall, Colliders *colliders) {
     const Shape beam = shape_post((Vec3){ 0, 0, foot }, BESIDE_PAPER_M, tall_m);
     bool was_paper = false;
     for (int32_t i = 0; i < line.bays; i++) {
-        const bool is_paper = house->bay[wall][i] == BAY_PAPER;
+        const bool is_paper = house->kind != HOUSE_STORE && (house->bay[wall][i] == BAY_PAPER ||
+                                                             house->bay[wall][i] == BAY_DOOR);
         const float edge_m = is_paper ? BESIDE_PAPER_M : WALL_POST_M;
         const Shape *like = is_paper ? &thin : &thick;
         const float from_m = line.bay_m * (float)i + edge_m;

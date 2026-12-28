@@ -17,21 +17,14 @@
 #define FLAT_STONE_LAYERS 4
 #define CROSS_EVERY_M 1.05f
 #define TILE_RIDGE_M 0.13f
-#define INSIDE_M 0.05f /* so far behind the outer face of a wall is its inner one */
-#define ROOM_LAMP_HALF_M 0.13f
-#define CEILING_M (DOOR_UP_M + 0.38f) /* or as high as the roof lets it */
 #define LIT_SHARE 0.85f /* of the windows, in the evening */
 
-static Vec3 on_wall(const HouseLine *line, float along_m, float out_m, float up_m);
 static void add_wall_face(Site3 *site, const HouseLine *line, Vec2 span, Vec2 up, FaceStuff stuff);
 static void add_wall(Site3 *site, const House *house, HouseWall wall);
 static void add_post(Site3 *site, const HouseLine *line, float along_m, float top_m);
 static void add_rail(Site3 *site, const HouseLine *line, Vec2 span, Vec2 up);
 static void add_bay(Site3 *site, const HouseLine *line, int32_t bay, const House *house);
 static bool add_paper(Site3 *site, const HouseLine *line, Vec2 span, const House *house);
-static VillageFace *add_inside(Site3 *site, const HouseLine *line, Vec2 span, Vec2 up,
-                               FaceStuff stuff, float glow);
-static void add_room(Site3 *site, const House *house);
 static void add_veranda(Site3 *site, const House *house);
 static void add_steps(Site3 *site, const HouseParts *parts);
 static void add_flat_stone(Site3 *site, float x, float y);
@@ -61,11 +54,11 @@ void house_add_faces(VillageLook *look, const House *house, const Terrain *terra
     add_steps(&site, &parts);
     add_stores(&site, house, &parts);
     if (house->kind != HOUSE_STORE) {
-        add_room(&site, house);
+        house_add_room(&site, house);
     }
 }
 
-static Vec3 on_wall(const HouseLine *line, float along_m, float out_m, float up_m) {
+Vec3 on_wall(const HouseLine *line, float along_m, float out_m, float up_m) {
     const Vec2 at = vec2_add(
         line->left, vec2_add(vec2_scale(line->along, along_m), vec2_scale(line->out, out_m)));
     return (Vec3){ at.x, at.y, up_m };
@@ -145,6 +138,11 @@ static void add_bay(Site3 *site, const HouseLine *line, int32_t bay, const House
     if (house->bay[WALL_FRONT][bay] == BAY_DOOR && line->out.y < 0) {
         add_wall_face(site, line, (Vec2){ span.x, middle }, (Vec2){ 0, DOOR_UP_M }, FACE_DOOR);
         add_wall_face(site, line, (Vec2){ middle, span.y }, (Vec2){ 0, DOOR_UP_M }, FACE_DOOR);
+        if (house->kind != HOUSE_STORE) {
+            const Vec2 up = { 0, DOOR_UP_M };
+            (void)wall_add_inside(site, line, (Vec2){ span.x, middle }, up, FACE_DOOR, 0);
+            (void)wall_add_inside(site, line, (Vec2){ middle, span.y }, up, FACE_DOOR, 0);
+        }
     } else {
         const bool left_glows = add_paper(site, line, (Vec2){ span.x, middle }, house);
         const bool right_glows = add_paper(site, line, (Vec2){ middle, span.y }, house);
@@ -172,66 +170,14 @@ static bool add_paper(Site3 *site, const HouseLine *line, Vec2 span, const House
                             on_wall(line, span.y, 0, HOUSE_LOW_BOARD_M) },
                  FACE_PAPER, glow);
     if (house->kind != HOUSE_STORE) {
-        VillageFace *inner = add_inside(site, line, span, (Vec2){ HOUSE_LOW_BOARD_M, DOOR_UP_M },
-                                        FACE_PAPER, glow);
+        VillageFace *inner = wall_add_inside(
+            site, line, span, (Vec2){ HOUSE_LOW_BOARD_M, DOOR_UP_M }, FACE_PAPER, glow);
         if (sheet && inner) {
             inner->seed = sheet->seed; /* the same letters on both sides */
         }
-        (void)add_inside(site, line, span, (Vec2){ 0, HOUSE_LOW_BOARD_M }, FACE_BOARDS, 0);
+        (void)wall_add_inside(site, line, span, (Vec2){ 0, HOUSE_LOW_BOARD_M }, FACE_BOARDS, 0);
     }
     return glow > 0;
-}
-
-/* a part of a wall as one sees it from the room */
-static VillageFace *add_inside(Site3 *site, const HouseLine *line, Vec2 span, Vec2 up,
-                               FaceStuff stuff, float glow) {
-    return add_face_lit(site,
-                 (Vec3[4]){ on_wall(line, span.y, -INSIDE_M, up.y),
-                            on_wall(line, span.x, -INSIDE_M, up.y),
-                            on_wall(line, span.y, -INSIDE_M, up.x),
-                            on_wall(line, span.x, -INSIDE_M, up.x) },
-                 stuff, glow);
-}
-
-/* What is seen through a cut: one room with a floor of boards, a ceiling, a chest at the back and
- * a paper lamp on a cord. The paper doors have their inner side from add_paper. */
-static void add_room(Site3 *site, const House *house) {
-    const Vec2 half = house->walls.half_m;
-    const float top_m = house->wall_top_m - house->floor_m;
-    for (int32_t wall = 0; wall < WALL_COUNT; wall++) {
-        const HouseLine line = house_line(house, (HouseWall)wall);
-        for (int32_t i = 0; i < line.bays; i++) {
-            const Vec2 span = { line.bay_m * (float)i, line.bay_m * (float)(i + 1) };
-            const bool is_paper = house->bay[wall][i] == BAY_PAPER;
-            (void)add_inside(site, &line, span, (Vec2){ is_paper ? DOOR_UP_M : 0, top_m }, FACE_PLASTER,
-                       0);
-        }
-    }
-    const Vec2 in = { half.x - INSIDE_M, half.y - INSIDE_M };
-    const float up_m = clampf(top_m - house->eave_out_m * house->roof_rise, DOOR_UP_M + 0.04f,
-                              CEILING_M);
-    add_face(site,
-             (Vec3[4]){ { -in.x, in.y, 0.01f }, { in.x, in.y, 0.01f }, { -in.x, -in.y, 0.01f },
-                        { in.x, -in.y, 0.01f } },
-             FACE_BOARDS);
-    add_face(site,
-             (Vec3[4]){ { -in.x, -in.y, up_m }, { in.x, -in.y, up_m },
-                        { -in.x, in.y, up_m }, { in.x, in.y, up_m } },
-             FACE_BOARDS);
-    const Vec3 lamp = house_lamp_m(house);
-    add_box(site, (Vec3){ lamp.x - 0.9f, in.y - 0.5f, 0 }, (Vec3){ lamp.x + 0.5f, in.y, 0.85f },
-            FACE_BOARDS);
-    const float r = ROOM_LAMP_HALF_M;
-    for (int32_t i = 0; i < 4; i++) {
-        static const Vec2 RING[5] = { { -1, -1 }, { 1, -1 }, { 1, 1 }, { -1, 1 }, { -1, -1 } };
-        const Vec2 a = RING[i], b = RING[i + 1];
-        add_face_lit(site,
-                     (Vec3[4]){ { lamp.x + r * a.x, lamp.y + r * a.y, lamp.z + 1.5f * r },
-                                { lamp.x + r * b.x, lamp.y + r * b.y, lamp.z + 1.5f * r },
-                                { lamp.x + r * a.x, lamp.y + r * a.y, lamp.z - 1.5f * r },
-                                { lamp.x + r * b.x, lamp.y + r * b.y, lamp.z - 1.5f * r } },
-                     FACE_LANTERN, 1);
-    }
 }
 
 static void add_veranda(Site3 *site, const House *house) {

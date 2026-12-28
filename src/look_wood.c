@@ -68,6 +68,9 @@ static void add_piece(VillageLook *look, const WoodPiece *piece, Vec3 from, floa
     const float leans_rad =
         2 * LEANS_RAD * burnt_by * (hash_unit(piece->prop, 1, 0) < 0.5f ? -1 : 1);
     pose.tilts = vec3_add(pose.tilts, vec3_scale(pose.axes.fwd, leans_rad));
+    if (piece->door > 0 && piece->is_fast) {
+        from = vec3_add(from, look->screens.slid_m[piece->door - 1]);
+    }
     const Vec3 hook = wood_lantern_hook(piece);
     const int32_t first_part = look->part_count;
     for (int32_t i = 0; i < piece->face_count && look->part_count < VILLAGE_PARTS_MAX; i++) {

@@ -371,8 +371,10 @@ static void collect_villagers(LookScene *look, const LookFrom *from) {
         }
         if (v->day.door > 0) {
             const VillageSpot *home = &from->sim->ways.spot[v->day.home];
-            villager_door_add(&look->folk, &from->sim->village.houses[home->of], v->day.door,
-                              look->origin);
+            if (!look_screens_has_way_in(from->sim, home->of)) {
+                villager_door_add(&look->folk, &from->sim->village.houses[home->of], v->day.door,
+                                  look->origin);
+            }
             who = who * 31 + 7;
         }
         const int32_t lives_in = from->sim->ways.spot[v->day.home].of;
@@ -430,7 +432,7 @@ static void collect_set(LookScene *look, const LookFrom *from) {
 static void collect_village(LookScene *look, const LookFrom *from) {
     const Village *village = &from->sim->village;
     village_look_collect(&look->village, village, look->terrain);
-    look_screens_hide(&look->village, &from->sim->screens);
+    look_screens_hide(&look->village, from->sim);
     look_wood_collect(&look->village, &from->sim->wood, from->alpha);
     look_screens_collect(&look->village, from->sim, from->alpha);
     look_roof_fire_collect(&look->village, from->sim);

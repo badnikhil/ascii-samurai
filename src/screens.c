@@ -33,7 +33,8 @@ int32_t screen_leaves(const House *house, HouseWall wall) {
 bool screen_at(const Village *village, ScreenPlace place, Screen *out) {
     const House *house = &village->houses[place.house];
     const HouseWall wall = (HouseWall)place.wall;
-    if (house->kind == HOUSE_STORE || house->bay[wall][place.leaf / 2] != BAY_PAPER) {
+    const uint8_t bay = house->bay[wall][place.leaf / 2];
+    if (house->kind == HOUSE_STORE || (bay != BAY_PAPER && bay != BAY_DOOR)) {
         return false;
     }
     const HouseLine line = house_line(house, wall);
@@ -46,7 +47,8 @@ bool screen_at(const Village *village, ScreenPlace place, Screen *out) {
                      .corner = { corner.x, corner.y, house->floor_m + HOUSE_DOOR_UP_M },
                      .along = { along.x, along.y, 0 },
                      .out = { away.x, away.y, 0 },
-                     .wide_m = wide_m };
+                     .wide_m = wide_m,
+                     .is_boards = bay == BAY_DOOR };
     return true;
 }
 
@@ -86,11 +88,13 @@ static int32_t lines_between(float a, float b, float long_m, int32_t count) {
 }
 
 float screen_costs_j(const Screen *screen, Vec2 a, Vec2 b, int32_t *bars) {
-    const float paper_m = HOUSE_DOOR_UP_M - HOUSE_LOW_BOARD_M;
+    const float paper_m = screen->is_boards ? 0 : HOUSE_DOOR_UP_M - HOUSE_LOW_BOARD_M;
     const float long_m = vec2_len(vec2_sub(b, a));
     const float edge = 0.5f * SCREEN_FRAME_M;
-    const int32_t across = lines_between(a.x, b.x, screen->wide_m, SCREEN_PANES_X) +
-                           lines_between(a.y, b.y, paper_m, SCREEN_PANES_Y);
+    const int32_t across = screen->is_boards
+                               ? 0
+                               : lines_between(a.x, b.x, screen->wide_m, SCREEN_PANES_X) +
+                                     lines_between(a.y, b.y, paper_m, SCREEN_PANES_Y);
     /* the four beams round it */
     const int32_t beams = ((a.x < edge) != (b.x < edge)) +
                           ((a.x > screen->wide_m - edge) != (b.x > screen->wide_m - edge)) +

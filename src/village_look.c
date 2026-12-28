@@ -128,7 +128,8 @@ VillageFace village_look_hide_door(VillageLook *look, const Screen *door) {
     VillageFace sheet = { .glow = UINT8_MAX };
     for (int32_t f = look->house_faces[house]; f < look->house_faces[house + 1]; f++) {
         const VillageFace *face = &look->faces[f];
-        bool is_of_it = face->stuff == FACE_PAPER || face->stuff == FACE_BOARDS;
+        bool is_of_it = face->stuff == FACE_PAPER || face->stuff == FACE_BOARDS ||
+                        face->stuff == FACE_DOOR;
         for (int32_t i = 0; i < 4 && is_of_it; i++) {
             const Vec3 off = vec3_sub(face->corner[i], from);
             const float across = vec3_dot(off, along);

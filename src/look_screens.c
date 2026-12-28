@@ -22,18 +22,55 @@
 #define STIRS_RAD 0.75f
 #define STIRS_HZ 1.7f
 #define STIRS_ALL_MPS 5.0f
-#define WET_HANGS 0.8f
+#define FLAP_MOST_M 0.045f
+#define WET_HANGS 0.9f
+#define WET_OFF 0.25f   /* of how far it stood off when it was dry */
+#define WET_DARKER 0.6f
+#define SLIDES_BEFORE_M 0.045f
 #define MOVES_S 1.5f /* so long after a tear its light is worked out for every picture */
 
 static void add_flaps(VillageLook *look, const Sim *sim, int32_t number, const ScreenTear *slit,
                       float time_s);
 
-void look_screens_hide(VillageLook *look, const Screens *screens) {
+static bool is_way_in(const Sim *sim, const Screen *screen) {
+    const int32_t bay = sim->village.houses[screen->place.house].door;
+    return screen->is_boards && screen->place.leaf == 2 * bay + (bay ? 0 : 1);
+}
+
+bool look_screens_has_way_in(const Sim *sim, int32_t house) {
+    bool has = false;
+    for (int32_t i = 0; i < sim->screens.count && !has; i++) {
+        const Screen *screen = &sim->screens.all[i];
+        has = screen->place.house == house && is_way_in(sim, screen);
+    }
+    return has;
+}
+
+/* how far who lives there has slid it */
+static Vec3 slid_m(const Sim *sim, const Screen *screen) {
+    const House *house = &sim->village.houses[screen->place.house];
+    float open = 0;
+    for (int32_t i = 0; i < sim->villagers.count && is_way_in(sim, screen); i++) {
+        const VillagerDay *day = &sim->villagers.all[i].day;
+        if (sim->ways.spot[day->home].of == screen->place.house) {
+            open = fmaxf(open, day->door);
+        }
+    }
+    /* before its neighbour, as in villager_door.c */
+    return vec3_add(vec3_scale(screen->along, house_door_slid_m(house, open)),
+                    vec3_scale(screen->out, open > 0 ? SLIDES_BEFORE_M : 0));
+}
+
+void look_screens_hide(VillageLook *look, const Sim *sim) {
+    const Screens *screens = &sim->screens;
     LookScreens *out = &look->screens;
     for (; out->hidden < screens->count; out->hidden++) {
         const VillageFace sheet = village_look_hide_door(look, &screens->all[out->hidden]);
         out->seed[out->hidden] = sheet.seed;
         out->glow[out->hidden] = sheet.glow;
+    }
+    for (int32_t i = 0; i < screens->count; i++) {
+        out->slid_m[i] = slid_m(sim, &screens->all[i]);
     }
 }
 
@@ -114,16 +151,20 @@ static void add_flaps(VillageLook *look, const Sim *sim, int32_t number, const S
             const float phase = 5.0f * shares[k] + 2 * side + 1.7f * (float)number;
             const float stirs = sinf(TAU_F * STIRS_HZ * time_s + phase) +
                                 0.5f * sinf(TAU_F * 2.7f * STIRS_HZ * time_s + 2.3f * phase);
-            const float off_rad = (STANDS_OFF_RAD + STIRS_RAD * blows * stirs * 0.67f) *
-                                  (1 - WET_HANGS * screen->wet * 0.5f);
+            const float off_rad =
+                STANDS_OFF_RAD + STIRS_RAD * blows * stirs * 0.67f * (1 - screen->wet);
             const Vec2 edge = vec2_add(vec2_lerp(slit->from, slit->to, shares[k]),
                                        vec2_scale(across, side * open[k]));
-            const float flap_m = FLAP_LONGER * open[k];
-            const Vec2 tip = vec2_add(edge, vec2_scale(across, -side * flap_m * cosf(off_rad)));
+            const float flap_m = fminf(FLAP_LONGER * open[k], FLAP_MOST_M);
+            /* soaked it hangs straight down and clings */
+            const Vec2 dry = vec2_scale(across, -side * cosf(off_rad)), limp = { 0, WET_HANGS };
+            const Vec2 tip =
+                vec2_add(edge, vec2_scale(vec2_lerp(dry, limp, screen->wet), flap_m));
+            const float out_m = flap_m * sinf(off_rad) * lerpf(1, WET_OFF, screen->wet);
             corners[k] = vec3_add(corner, vec3_add(vec3_scale(screen->along, edge.x),
                                                    (Vec3){ 0, 0, -edge.y }));
             corners[2 + k] = vec3_add(vec3_add(corner, vec3_scale(screen->along, tip.x)),
-                                      vec3_add(vec3_scale(screen->out, flap_m * sinf(off_rad)),
+                                      vec3_add(vec3_scale(screen->out, out_m),
                                                (Vec3){ 0, 0, -tip.y }));
         }
         FacePart *part = &look->parts[look->part_count++];
@@ -131,7 +172,7 @@ static void add_flaps(VillageLook *look, const Sim *sim, int32_t number, const S
                                       .cols = 1,
                                       .rows = 1,
                                       .stuff = FACE_FLAP,
-                                      .glow = UINT8_MAX,
+                                      .glow = (uint8_t)(255 * (1 - WET_DARKER * screen->wet)),
                                       .seed = hash2_u32(i, number, 77) },
                             .part = { { 0, 0 }, { 1, 0 }, { 0, 1 }, { 1, 1 } } };
     }

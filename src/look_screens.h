@@ -9,7 +9,9 @@
 struct LookScene;
 
 /* Before look_wood_collect: takes the doors as they were built out of the village. */
-void look_screens_hide(VillageLook *look, const Screens *screens);
+void look_screens_hide(VillageLook *look, const Sim *sim);
+/* is the half of the door of that house torn that slides open? Then it is drawn here. */
+bool look_screens_has_way_in(const Sim *sim, int32_t house);
 /* does one see into that house? */
 bool look_screens_shows_room(const struct LookScene *look, const Sim *sim, int32_t house);
 /* After it, for the strips go behind the parts of the doors. */

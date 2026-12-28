@@ -68,6 +68,14 @@ static Vec3 on_leaf(const HouseLine *leaf, float across_m, float up_m, float in_
     return (Vec3){ at.x, at.y, up_m };
 }
 
+/* up: from where to where over the floor */
+static void add_sheet(Site3 *site, const HouseLine *leaf, float wide_m, Vec2 up, float thick_m,
+                      FaceStuff stuff) {
+    const Vec3 corners[4] = { on_leaf(leaf, 0, up.y, 0), on_leaf(leaf, wide_m, up.y, 0),
+                              on_leaf(leaf, 0, up.x, 0), on_leaf(leaf, wide_m, up.x, 0) };
+    add_board(site, corners, thick_m, stuff);
+}
+
 static void build_door(VillageLook *built, const Sim *sim, const Screen *door) {
     const House *house = &sim->village.houses[door->place.house];
     const HouseLine line = house_line(house, (HouseWall)door->place.wall);
@@ -80,21 +88,27 @@ static void build_door(VillageLook *built, const Sim *sim, const Screen *door) {
                                vec2_scale(line.along, door->wide_m * (float)door->place.leaf));
     const HouseLine leaf = { .left = left, .along = line.along, .out = line.out };
     const float w = door->wide_m, top = HOUSE_DOOR_UP_M, low = HOUSE_LOW_BOARD_M;
-    const float half = 0.5f * SCREEN_FRAME_M;
-    add_board(&site, (Vec3[4]){ on_leaf(&leaf, 0, top, 0), on_leaf(&leaf, w, top, 0), on_leaf(&leaf, 0, low, 0), on_leaf(&leaf, w, low, 0) },
-              PAPER_THICK_M, FACE_SHOJI);
-    built->faces[1].stuff = FACE_SHOJI_BACK;
-    for (int32_t i = 2; i < 6; i++) { /* its thin edges */
-        built->faces[i].stuff = FACE_WOOD;
+    if (door->is_boards) {
+        add_sheet(&site, &leaf, w, (Vec2){ 0, top }, LOW_BOARD_THICK_M, FACE_DOOR);
+    } else {
+        add_sheet(&site, &leaf, w, (Vec2){ low, top }, PAPER_THICK_M, FACE_SHOJI);
+        built->faces[1].stuff = FACE_SHOJI_BACK;
+        for (int32_t i = 2; i < 6; i++) { /* its thin edges */
+            built->faces[i].stuff = FACE_WOOD;
+        }
+        add_sheet(&site, &leaf, w, (Vec2){ 0, low }, LOW_BOARD_THICK_M, FACE_BOARDS);
     }
-    built->faces[0].glow = built->faces[1].glow = UINT8_MAX;
-    add_board(&site, (Vec3[4]){ on_leaf(&leaf, 0, low, 0), on_leaf(&leaf, w, low, 0), on_leaf(&leaf, 0, 0, 0), on_leaf(&leaf, w, 0, 0) },
-              LOW_BOARD_THICK_M, FACE_BOARDS);
-    const float in = PAPER_THICK_M + half; /* behind the paper, which is glued on outside */
-    add_beam(&site, on_leaf(&leaf, half, 0, in), on_leaf(&leaf, half, top, in), half, FACE_WOOD);
-    add_beam(&site, on_leaf(&leaf, w - half, 0, in), on_leaf(&leaf, w - half, top, in), half, FACE_WOOD);
-    add_beam(&site, on_leaf(&leaf, 0, top - half, in), on_leaf(&leaf, w, top - half, in), half, FACE_WOOD);
-    add_beam(&site, on_leaf(&leaf, 0, half, in), on_leaf(&leaf, w, half, in), half, FACE_WOOD);
+    /* the frame is behind the paper, which is glued on outside */
+    const float half = 0.5f * SCREEN_FRAME_M, in = PAPER_THICK_M + half;
+    const Vec2 beams[4][2] = { { { half, 0 }, { half, top } },
+                               { { w - half, 0 }, { w - half, top } },
+                               { { 0, top - half }, { w, top - half } },
+                               { { 0, half }, { w, half } } };
+    for (int32_t i = 0; i < 4; i++) {
+        const Vec2 from = beams[i][0], to = beams[i][1];
+        add_beam(&site, on_leaf(&leaf, from.x, from.y, in), on_leaf(&leaf, to.x, to.y, in), half,
+                 FACE_WOOD);
+    }
 }
 
 /* The blade is a line and a door is a plane: where they meet is a point, and its way over the door
@@ -218,7 +232,8 @@ static void cut_on(Sim *sim, ScreenPlace place, Vec2 from, Vec2 to) {
 static Vec2 torn_on(const Screen *screen, Vec2 at, Vec2 way) {
     const float to_x = way.x > 0 ? screen->wide_m - at.x : at.x;
     const float to_y = way.y > 0 ? HOUSE_DOOR_UP_M - at.y : at.y;
-    const float goes_m = fminf(to_x / fmaxf(fabsf(way.x), 1e-4f), to_y / fmaxf(fabsf(way.y), 1e-4f));
+    const float goes_m =
+        fminf(to_x / fmaxf(fabsf(way.x), 1e-4f), to_y / fmaxf(fabsf(way.y), 1e-4f));
     return goes_m > 0 && goes_m < TEARS_ON_M ? vec2_add(at, vec2_scale(way, goes_m)) : at;
 }
 
@@ -298,7 +313,7 @@ static void part_piece(Sim *sim, int32_t number, const Screen *screen) {
 
 bool sim_screens_pierce(Sim *sim, Vec3 at, float radius_m, bool burns) {
     Screen door;
-    if (!find_leaf(sim, at, 0.1f, &door)) {
+    if (!find_leaf(sim, at, 0.1f, &door) || door.is_boards) {
         return false;
     }
     const Vec3 on = screen_from_world(&door, at);
