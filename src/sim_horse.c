@@ -69,18 +69,22 @@ Input sim_ride_input(Sim *sim, const Input *in) {
     return *in;
 }
 
-/* What the bow wants of them goes on to sim_archery_decide. E beside a flame is for the arrow, else
- * she gets down. */
+/* What the bow wants of them goes on to sim_archery_decide. E beside a flame is for the arrow when it
+ * goes no faster than a walk, else she gets down. */
 static Input keys_in_the_saddle(Sim *sim, const Input *in) {
     Ride *ride = &sim->ride;
     const Archery *archery = &sim->archery;
     const bool can_shoot = archery->is_worn && ride_can_shoot(ride);
     const bool has_bow = can_shoot && archery->does != ARCHERY_AWAY;
-    const bool kindles = has_bow && in->pressed[ACT_INTERACT] && sim_archery_is_by_flame(sim);
+    const bool kindles = has_bow && in->pressed[ACT_INTERACT] && sim_archery_is_by_flame(sim) &&
+                         sim->horse.walker.speed_mps < HORSE_SPEEDS[HORSE_WALK].fastest_mps;
     Input reins = *in;
     reins.pressed[ACT_INTERACT] = in->pressed[ACT_INTERACT] && !kindles;
     ride->aims = has_bow && (archery_shoots(archery) || in->pressed[ACT_THROW]);
     Input left = ride_steer(ride, &sim->horse, &reins, SIM_DT_S);
+    if (kindles) { /* it stands beside the flame */
+        sim->horse.rein.pace = 0;
+    }
     left.pressed[ACT_ARCHERY] = in->pressed[ACT_ARCHERY] && can_shoot;
     left.pressed[ACT_INTERACT] = kindles;
     left.pressed[ACT_THROW] = in->pressed[ACT_THROW] && has_bow;

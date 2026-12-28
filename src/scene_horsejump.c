@@ -3,6 +3,7 @@
  * straw target on its left. Her horse stands saddled at its west end, and she has her bow. */
 #include "grass_sow.h"
 #include "scene_list.h"
+#include "village_posts.h"
 
 #define SUMMER_DAY 172
 #define DUSK_S (18.9 * 3600)
@@ -13,6 +14,7 @@
 #define LANE_TO_X 12
 #define LANE_HALF_M 1.6f
 #define HORSE_AT { -38.0f, LANE_Y }
+#define LANTERN_AT { -34.0f, LANE_Y + 2.1f } /* beside the lane: from the saddle she lights an arrow at it */
 #define TRUNK_AT { -20.5f, LANE_Y }
 #define TRUNK_TURN_RAD 1.50f /* not quite square to the lane */
 #define FENCE_FROM { -40.0f, LANE_Y - 3.2f }
@@ -72,6 +74,8 @@ static void setup(Sim *sim) {
     Village *village = &sim->village;
     const Vec2 middle = village->middle_m;
     tread_lane(sim, middle);
+    const LanternPost lantern = { .foot_m = vec2_add(middle, (Vec2)LANTERN_AT), .arm_rad = -PI_F / 2 };
+    village_post_stand(village, lantern, &sim->terrain, &sim->colliders);
     const int32_t first = village->prop_count;
     village_stand_fence(village, vec2_add(middle, (Vec2)FENCE_FROM), vec2_add(middle, (Vec2)FENCE_TO));
     const Plot trunk = { vec2_add(middle, (Vec2)TRUNK_AT), VILLAGE_TRUNK.half_m, TRUNK_TURN_RAD };
