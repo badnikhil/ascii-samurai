@@ -14,7 +14,7 @@
 #define UPWIND_M 5.0f    /* and with the wind the other way */
 #define WET_ENOUGH 0.5f
 #define CLOSE_BEFORE_M 2.5f /* he wets dry straw so close before the fire, too: */
-#define DRY_COUNTS 1.2f     /* a metre before it, as WALK_COUNTS */
+#define DRY_COUNTS 4.0f     /* a metre before it, as WALK_COUNTS */
 #define FROM_FLAMES_M 2.6f /* he stands so far from a burning wall */
 #define FROM_GRASS_M 1.8f /* from anything else that burns, */
 #define FROM_WALL_M 1.0f   /* and from any other */
@@ -28,6 +28,7 @@
 /* on his way */
 #define AT_NODE_M 0.55f
 #define AT_PLACE_M 0.25f
+#define AT_WELL_M 1.3f
 #define STUCK_S 3.0f
 #define LOOKS_AHEAD_S 0.4f
 #define KNEE_M 0.5f
@@ -36,7 +37,7 @@
 
 /* the pail. A man throws a pail of ten litres some 5 m far and 3 m up: from memory */
 #define PAIL_KG 10.0f
-#define THROWS_MOST_MPS 9.0f
+#define THROWS_MOST_MPS 9.4f
 #define HAND_UP_M 1.35f
 #define FILLS_S 2.4f
 #define TURNED_RAD 0.25f
@@ -358,7 +359,9 @@ static void walk(Villager *v, const VillagersAround *around) {
     }
     const float gap_m = vec2_len(vec2_sub(next_place(v, around), place_of(v)));
     if (day->node == WAYS_NOWHERE) {
-        day->stage = gap_m < AT_PLACE_M ? DAY_THERE : DAY_WAY;
+        const bool reaches_well = v->pail.stand < 0 && /* nobody queues for a place at it */
+                                  plot_gap(&around->village->well, place_of(v)) < AT_WELL_M;
+        day->stage = gap_m < AT_PLACE_M || reaches_well ? DAY_THERE : DAY_WAY;
         day->left_s = 0;
     } else if (gap_m < AT_NODE_M) {
         const int32_t next = around->ways->next[day->node][end];

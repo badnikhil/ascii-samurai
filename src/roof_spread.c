@@ -18,6 +18,7 @@
 
 /* from memory: thatch that burns is out with some 4 litres on a square metre */
 #define DROWNS_KG_M2 4.0f
+#define GLOWS_LEAST 0.6f /* also where the flames are low, or have just gone out */
 
 /* The flames as one upright sheet, as broad as the ground that they cover: a small body far off. */
 float roof_fire_radiates(const RoofFire *roof, Vec2 wind_mps, Vec3 at) {
@@ -76,8 +77,9 @@ float roof_fires_douse(RoofFires *fires, const RoofFireAround *around, Vec3 at, 
             RoofFire *roof = roof_fires_known(fires, around->village, i);
             const Vec2 on = plot_to_local(&house->walls, (Vec2){ at.x, at.y });
             RoofCell *cell = &roof->cells[roof_cell_at(roof, on)];
+            const bool was_hot = cell->burns || (cell->wet > 0 && cell->burnt > 0.02f);
             cell->wet = fminf(cell->wet + kg / (DROWNS_KG_M2 * ROOF_CELL_M * ROOF_CELL_M), 1);
-            hot = fmaxf(hot, fmaxf(cell->flames, cell->wall_burns ? 1.0f : 0.0f));
+            hot = fmaxf(hot, was_hot ? fmaxf(cell->flames, GLOWS_LEAST) : 0);
         }
     }
     return hot;

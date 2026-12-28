@@ -6,10 +6,13 @@
 
 #define WATER_LUMPS_OF_PAIL 22
 #define WATER_LUMPS_MAX (8 * WATER_LUMPS_OF_PAIL)
+#define WATER_STEAMS_S 2.4f
 
 typedef struct {
     Vec3 at, vel_mps;
-    float kg; /* 0: there is none */
+    float kg;       /* 0: it does not fly */
+    float landed_s; /* since it came down on a roof; 0: it did not, or long ago */
+    float steams;   /* 0..1: how hot it was there */
 } WaterLump;
 
 typedef struct ThrownWater {

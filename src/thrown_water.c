@@ -25,7 +25,7 @@ void thrown_water_leave(ThrownWater *water, Vec3 from, Vec3 vel_mps, float kg) {
     const Vec3 aside = { mps * (2 * hash_unit(0, 1, own) - 1), mps * (2 * hash_unit(0, 2, own) - 1),
                          mps * (2 * hash_unit(0, 3, own) - 1) };
     water->all[water->thrown++ % WATER_LUMPS_MAX] =
-        (WaterLump){ from, vec3_add(vel_mps, aside), kg };
+        (WaterLump){ .at = from, .vel_mps = vec3_add(vel_mps, aside), .kg = kg };
 }
 
 void thrown_water_step(ThrownWater *water, RoofFires *fires, const RoofFireAround *around,
@@ -34,6 +34,8 @@ void thrown_water_step(ThrownWater *water, RoofFires *fires, const RoofFireAroun
     for (int32_t i = 0; i < WATER_LUMPS_MAX && water->thrown > 0; i++) {
         WaterLump *lump = &water->all[i];
         if (lump->kg <= 0) {
+            lump->landed_s += lump->landed_s > 0 ? dt_s : 0;
+            lump->landed_s = lump->landed_s < WATER_STEAMS_S ? lump->landed_s : 0;
             continue;
         }
         lump->vel_mps.z -= GRAVITY_MPS2 * dt_s;
@@ -44,7 +46,10 @@ void thrown_water_step(ThrownWater *water, RoofFires *fires, const RoofFireAroun
         if (lump->at.z < roof_m && was_m > roof_m - 0.5f) { /* not from below the eaves */
             const Vec3 on = { at.x, at.y, roof_m };
             water->on_roofs_kg += lump->kg;
-            if (roof_fires_douse(fires, around, on, lump->kg) > HOT_FROM) {
+            lump->at = on;
+            lump->landed_s = dt_s;
+            lump->steams = roof_fires_douse(fires, around, on, lump->kg);
+            if (lump->steams > HOT_FROM) {
                 water->hisses = true;
                 water->hissed_at = on;
             }

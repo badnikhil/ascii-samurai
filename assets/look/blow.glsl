@@ -48,6 +48,10 @@ void main() {
         vColour = mix(vec3(dot(vColour, vec3(0.3, 0.6, 0.1))) * vec3(0.92, 1.0, 1.08), vColour, 0.3); // clear water: in a red sun it is no ember,
         vColour *= min(1.0, 0.8 / max(vColour.g, 0.01)); // and it never glows
         vLeft = 0.9;
+        if (aLook.y > 5.1) { // before a large fire: water glitters, steam is pale
+            vColour = (aLook.y > 5.3 ? vec3(1.15, 1.20, 1.25) : vec3(1.02, 0.98, 0.95)) * world_left();
+            vLeft = aLook.y > 5.3 ? 0.95 : 0.85 * aLook.x;
+        }
     } else if (aLook.y > 3.5) { // dust: it has no light of its own
         vColour = vec3(0.52, 0.44, 0.36) * world_left();
         vLeft = 0.6 * aLook.x;
