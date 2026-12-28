@@ -32,8 +32,11 @@ static struct {
 
 static void read_from(GLuint vao, GLuint faces, GLsizei stride, int32_t first);
 static void use_program(const VillageLook *village, Vec3 origin, LookPass pass);
-static void draw_built(const VillageLook *village, Vec3 origin, LookPass pass);
-static void draw_parts(const VillageLook *village, Vec3 origin, LookPass pass);
+static void load(const VillageLook *village);
+static void load_parts(const VillageLook *village);
+static void draw_faces(const VillageLook *village, bool has_built);
+static void draw_built(const VillageLook *village);
+static void draw_parts(const VillageLook *village);
 static void gather_round(Round *round, const VillageLook *village, Vec3 at);
 static bool is_near(const VillageLook *village, Vec3 origin);
 
@@ -88,11 +91,27 @@ void glr_village_shutdown(void) {
 }
 
 void glr_village_draw(const VillageLook *village, Vec3 origin, LookPass pass) {
-    if (is_near(village, origin)) {
-        draw_built(village, origin, pass);
+    load(village);
+    use_program(village, origin, pass);
+    const bool has_built = is_near(village, origin);
+    if (pass == PASS_PICTURE) { /* PERF: how far off all is first: then only what is in front is
+                                   lit, of a burning roof with its many layers too */
+        const GLint only_depth = glr_program_place(PROGRAM_VILLAGE, "uOnlyDepth");
+        glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
+        glUniform1i(only_depth, true);
+        draw_faces(village, has_built);
+        glUniform1i(only_depth, false);
+        glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+    }
+    draw_faces(village, has_built);
+}
+
+static void draw_faces(const VillageLook *village, bool has_built) {
+    if (has_built) {
+        draw_built(village);
     }
     if (village->part_count > 0) { /* also of trees, where no village is */
-        draw_parts(village, origin, pass);
+        draw_parts(village);
     }
 }
 
@@ -102,17 +121,23 @@ static void use_program(const VillageLook *village, Vec3 origin, LookPass pass) 
     glUniform3f(glr_program_place(PROGRAM_VILLAGE, "uFrom"), from.x, from.y, from.z);
 }
 
-static void draw_built(const VillageLook *village, Vec3 origin, LookPass pass) {
-    const int32_t closed = village->face_count - village->cut_count;
-    if (V.changes != village->changes) {
+static void load(const VillageLook *village) {
+    if (V.changes != village->changes && village->face_count > 0) {
         V.changes = village->changes;
         glBindBuffer(GL_ARRAY_BUFFER, V.faces);
         glBufferData(GL_ARRAY_BUFFER, village->face_count * (GLsizeiptr)sizeof(VillageFace),
                      village->faces, GL_STATIC_DRAW);
         read_from(V.closed_vao, V.faces, sizeof(VillageFace), 0);
-        read_from(V.cut_vao, V.faces, sizeof(VillageFace), closed);
+        read_from(V.cut_vao, V.faces, sizeof(VillageFace),
+                  village->face_count - village->cut_count);
     }
-    use_program(village, origin, pass);
+    if (village->part_count > 0) {
+        load_parts(village);
+    }
+}
+
+static void draw_built(const VillageLook *village) {
+    const int32_t closed = village->face_count - village->cut_count;
     glVertexAttrib4f(ABOVE_PART, 0, 0, 1, 0); /* of these all is there */
     glVertexAttrib4f(BELOW_PART, 0, 1, 1, 1);
     glVertexAttrib4f(CHARRED, 0, 0, 0, 1);
@@ -126,8 +151,7 @@ static void draw_built(const VillageLook *village, Vec3 origin, LookPass pass) {
 }
 
 /* they move: loaded for each picture */
-static void draw_parts(const VillageLook *village, Vec3 origin, LookPass pass) {
-    use_program(village, origin, pass);
+static void load_parts(const VillageLook *village) {
     glBindBuffer(GL_ARRAY_BUFFER, V.parts);
     glBufferData(GL_ARRAY_BUFFER, village->part_count * (GLsizeiptr)sizeof(FacePart),
                  village->parts, GL_STREAM_DRAW);
@@ -146,6 +170,10 @@ static void draw_parts(const VillageLook *village, Vec3 origin, LookPass pass) {
                           (const void *)offsetof(FacePart, burnt));
     glEnableVertexAttribArray(BURNT);
     glVertexAttribDivisor(BURNT, 1);
+}
+
+static void draw_parts(const VillageLook *village) {
+    glBindVertexArray(V.parts_vao);
     glEnable(GL_SAMPLE_ALPHA_TO_COVERAGE); /* fire eats holes into them */
     glDrawArraysInstanced(GL_TRIANGLES, 0, VERTICES_PER_FACE, village->part_count);
     glDisable(GL_SAMPLE_ALPHA_TO_COVERAGE);

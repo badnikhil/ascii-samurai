@@ -78,6 +78,7 @@ flat in uint vSeed;
 in vec2 vSides;
 in float vBurnt;
 uniform int uPass;
+uniform bool uOnlyDepth;
 out vec4 outColour;
 float charred = 0.0; // here: how black fire has made it, 0..1; set first in main
 // the materials of the house in the lane (MADE_OF in things.glsl), so that all houses are of one country
@@ -85,6 +86,7 @@ const vec3 WOOD_IS = vec3(0.50, 0.33, 0.20), BEAM_IS = vec3(0.24, 0.17, 0.14), P
 const vec3 FRESH_IS = vec3(0.62, 0.45, 0.28); // wood that was cut just now: paler, and it read as a flame on the post
 const vec3 STRAW_IS = vec3(0.78, 0.54, 0.19), STONE_IS = vec3(0.42, 0.43, 0.48), RED_IS = vec3(0.62, 0.07, 0.05), BAMBOO_IS = vec3(0.42, 0.53, 0.14);
 const vec3 SHOJI_IS = vec3(0.92, 0.88, 0.76), SHOJI_DARK = vec3(0.95, 0.27, 0.045), SHOJI_HOT = vec3(1.60, 0.92, 0.38); // by day; lit from behind
+const float THIN = 0.14; // straw with less than this left (left_by_fire) is only stalks
 const float SOOT_FROM_M = 0.7, SOOT_MOST = 0.65;
 const vec3 NIGHT_BODY = vec3(0.0009, 0.0010, 0.0018);
 
@@ -257,6 +259,12 @@ void main() {
     vec2 q = vAt / step_m, dx_m = dFdx(vAt), dy_m = dFdy(vAt);
     if (vStuff == THATCH || vStuff == THATCH_END || vStuff == SOIL || vStuff == BLOCK) q.x += unit(hash_at(ivec2(floor(q.y), 5), vSeed)); // no columns
     vec2 cell = floor(q), to_middle = (cell + 0.5 - q) * step_m;
+    vec2 left = vBurnt > 0.0 ? left_by_fire(cell, to_middle) : vec2(1.0, 0.0);
+    if (left.x < 0.0) { outColour = vec4(0.0); return; } // PERF: before its light is worked out
+    if (uOnlyDepth) { // what is closed; the rest has holes
+        outColour = vec4(left.x < THIN || vStuff == LEAF || vStuff == WHITE || vStuff == STEP ? 0.0 : 1.0);
+        return;
+    }
     vec3 middle = vPos + vAcross * to_middle.x + vDown * to_middle.y;
     vec3 normal = dot(vNormal, eye.xyz - vPos) < 0.0 ? -vNormal : vNormal;
     vec3 stage = stage_of(middle + normal * 0.03, normal);
@@ -266,8 +274,6 @@ void main() {
         float up_m = middle.z - height_at(middle.xy);
         charred = max(charred, burnt_at(middle.xy + SOOT_FROM_M * normal.xy).x * (1.0 - smoothstep(0.1, 1.2, up_m + 0.5 * unit(hash_at(ivec2(cell), vSeed ^ 11u)))) * step(vCharred.x, 0.0) * SOOT_MOST);
     }
-    vec2 left = vBurnt > 0.0 ? left_by_fire(cell, to_middle) : vec2(1.0, 0.0);
-    if (left.x < 0.0) { outColour = vec4(0.0); return; }
     charred = max(charred, smoothstep(0.02, 0.25, left.y) * (left.x > 1.0 ? SOOT_MOST : 1.0));
     if (vStuff == ON_RIBS || vStuff == TORN) { outColour = vec4(paper_on_ribs(dx_m, dy_m, stage) * world_left(true), 1.0); return; }
     if (vStuff == PAPER) { outColour = vec4((paper(dx_m, dy_m, stage) * (1.0 - 0.9 * charred) + GLOWING * smoothstep(0.05, 0.0, left.x)) * world_left(true), 1.0); return; }
@@ -318,7 +324,7 @@ void main() {
     seen = seen * black + GLOWING * 0.8 * step(1.0 - 0.3 * still_glows, unit(flake));
     body *= black;
     seen += GLOWING * smoothstep(0.09, 0.0, left.x) * mix(0.3, 1.0, unit(hash_u(flake ^ 3u))); // just before it goes
-    float closed = left.x < 0.14 ? ink : 1.0; // of thin straw only the stalks are there, and fire shows between them
+    float closed = left.x < THIN ? ink : 1.0; // of thin straw only the stalks are there, and fire shows between them
     outColour = vec4(mix(max(body, NIGHT_BODY), seen, ink) * world_left(), closed);
 }
 #endif
