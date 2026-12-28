@@ -1,6 +1,6 @@
 #!/bin/bash
 # Starts the game in the 3D view at a place, in plain words:
-# ./play [village|flash|firelane|sun|sunset|lake|beach|river|waterfall|house|door|meadow|bamboo|grove|forest|dusk|knocker|lantern|deer|horse|koi|stone|swim|leaves|sakura|treefall|logs|whetstone|cloth|people|bow|duel|take|crossing|onestone|hearth|rainend|fire|grassfire|villagefire|rooffire|fog|beams|flashfilm|SCENE] [hour] [rain|storm|snow|mm/h] [more options of ./game]
+# ./play [village|flash|firelane|sun|sunset|lake|beach|river|waterfall|house|door|meadow|bamboo|grove|forest|dusk|knocker|lantern|deer|horse|koi|stone|swim|leaves|sakura|treefall|logs|whetstone|cloth|people|folk-alive|bow|duel|take|crossing|onestone|hearth|rainend|fire|grassfire|villagefire|rooffire|fog|beams|flashfilm|SCENE] [hour] [rain|storm|snow|mm/h] [more options of ./game]
 # without anything: on the island, near the village. Best picture: HIGH=1 ./play ...
 cd "$(dirname "$0")" || exit 1
 s=island at= o= h=18 day=172 place=
@@ -32,6 +32,7 @@ case "$place" in
   lake)    at=pond:17:-2 h=18.9 o=165:15:16 ;; # the evening sky in calm water
   village|start) at=village:9.5:22.5 ;;
   people)  at=village:4.5:-1.5 h=10 o=60:47:34 ;; # the middle of the village: they work, carry, sit and talk
+  folk-alive) s=folkalive h=7.6 o=68:44:32; set -- --debug --hud off "$@" ;; # a morning on the village street, six people pass: B bows and they bow back; 1 sets fire to the grass by the lantern: they flinch, run and watch
   bow)     at=village:-33:42 h=16.6 o=315:22:17 ;; # behind the village, straw targets: Y takes the bow, hold F and let go: she shoots; E at an arrow or a flame
   beach)   at=beach:0:-11 ;;
   river)   at=pond:-15:14 ;;
@@ -64,7 +65,7 @@ case "$place" in
   fog)     at=pond:-15:14 day=188 h=5.6 ;; # mist over the river at sunrise; it is gone two hours later
   koi)     s=koi h=7.6 ;; # X at the edge: she kneels, the keys move her hand, E puts it in
   bandits|bones|core|exchange|fight|fireflies|flat|hero|island|lane|lanterns|meadow|pins|shadows|sky|slash|slope|trees|weather|windtunnel) s=$place ;;
-  *) echo "./play knows no \"$place\". Places: village flash firelane sun sunset lake beach river waterfall house door meadow bamboo grove forest dusk knocker lantern deer horse koi stone swim leaves sakura treefall logs whetstone cloth people bow duel take crossing onestone hearth rainend fire grassfire villagefire rooffire fog beams flashfilm"
+  *) echo "./play knows no \"$place\". Places: village flash firelane sun sunset lake beach river waterfall house door meadow bamboo grove forest dusk knocker lantern deer horse koi stone swim leaves sakura treefall logs whetstone cloth people folk-alive bow duel take crossing onestone hearth rainend fire grassfire villagefire rooffire fog beams flashfilm"
      echo "then, if you like: the hour (0 to 24), and rain, storm or snow. Example: ./play beach 17 rain"; exit 1 ;;
 esac
 h=${hour:-$h}
