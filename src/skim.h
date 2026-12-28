@@ -69,5 +69,7 @@ float skim_wound(float held_s); /* 0..1 */
 Input sim_skim_decide(struct Sim *sim, const Input *in);
 /* with her body in its place: the stone leaves her hand, flies and meets the water */
 void sim_skim_step(struct Sim *sim);
+/* the level of still water over a place, or SKIM_NO_WATER */
+float skim_water_at_m(const struct Sim *sim, Vec2 at_m);
 uint32_t skim_hash(const Skim *skim);
 #endif

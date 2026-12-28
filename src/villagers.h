@@ -120,6 +120,7 @@ typedef struct { /* villager_fire.c */
     float points;     /* or one is stretched out at the fire */
     float watches_s;  /* since he stopped to look */
     float runs_s;     /* since he ran off */
+    bool ducks;       /* it was an arrow */
     bool sees, runs;  /* flames, now; from them */
     Vec2 fire_m;      /* the nearest */
     Vec2 way;         /* a unit vector away from it; 0: he is far enough */

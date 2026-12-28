@@ -7,6 +7,9 @@
 #include "wood_burn.h"
 
 #define OF_WOOD 0x10000u /* over all numbers of cloth */
+#define OF_ARROWS 0x20000u
+#define ARROW_FLAME_M 0.26f
+#define ARROW_FLAME_THICK 0.6f
 #define CLOTH_FLAME_M 0.42f
 #define CLOTH_FLAME_THICK 0.35f /* as LookFlame.burns: thin cloth feeds a thin flame */
 #define HOLE_STEPS 24 /* so long a flame stays at one hole */
@@ -18,6 +21,7 @@ typedef struct {
 
 static void add_of_cloth(FlameList *to, const HungCloth *hung, int32_t number);
 static void add_of_wood(FlameList *to, const Wood *wood);
+static void add_of_arrows(FlameList *to, const Sim *sim);
 
 static void add(FlameList *to, LookFlame flame) {
     if (to->count < LOOK_FLAMES_MAX) {
@@ -28,6 +32,7 @@ static void add(FlameList *to, LookFlame flame) {
 int32_t look_flames_gather(const LookScene *look, const Sim *sim, LookFlame out[LOOK_FLAMES_MAX]) {
     FlameList to = { out, 0 };
     add_of_wood(&to, &sim->wood);
+    add_of_arrows(&to, sim);
     for (int32_t i = 0; i < HANGINGS_AWAKE_MAX; i++) {
         if (look->hangings.which[i] >= 0 && look->hangings.awake[i].burns) {
             add_of_cloth(&to, &look->hangings.awake[i], i);
@@ -47,6 +52,23 @@ static void add_of_wood(FlameList *to, const Wood *wood) {
                                  .foot_m = feet[k],
                                  .long_m = wood_flame_m(piece) / flames,
                                  .burns = piece->fire.flames });
+        }
+    }
+}
+
+/* at the tips of those that burn; the one in her hand has the number after the last */
+static void add_of_arrows(FlameList *to, const Sim *sim) {
+    const Archery *archery = &sim->archery;
+    const Vec3 held = vec3_add(archery->nock, vec3_scale(archery->arrow_way, ARROW_LONG_M));
+    for (int32_t i = 0; i <= ARROWS_MAX; i++) {
+        const Arrow *arrow = i < ARROWS_MAX ? &sim->arrows.all[i] : NULL;
+        const bool burns = arrow ? arrow->state != ARROW_NONE && arrow->burns_s > 0
+                                 : archery->has_arrow && archery->burns_s > 0;
+        if (burns) {
+            add(to, (LookFlame){ .who = OF_ARROWS + (uint32_t)i,
+                                 .foot_m = arrow ? arrow->tip : held,
+                                 .long_m = ARROW_FLAME_M / ARROW_FLAME_THICK,
+                                 .burns = ARROW_FLAME_THICK });
         }
     }
 }

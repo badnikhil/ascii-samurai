@@ -4,6 +4,7 @@
 #include "grass_sow.h"
 #include "rng.h"
 #include "scene_list.h"
+#include "village_posts.h"
 
 #define MEETS_M 14.0f      /* from her start to the first of them */
 #define SHORTEST_WAY 6     /* points, up to 3 m apart */
@@ -34,6 +35,8 @@ void scene_island_setup(Sim *sim) {
     scene_island_land(sim);
     light_gate(sim);
     settle(sim);
+    village_targets_stand(&sim->village, sim_land(sim), &sim->colliders);
+    sim->archery.is_worn = true;
 }
 
 /* a brazier on each side of the torii; the village lights them at dusk */

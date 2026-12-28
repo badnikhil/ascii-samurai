@@ -13,6 +13,8 @@
 
 /* in each step of the sim while anything burns or is still hot */
 void wood_burn_step(Wood *wood, const WoodAround *around, const Flames *flames, float dt_s);
+/* a small flame held to a prop for dt_s, as by an arrow that burns: it warms by the rule above */
+void wood_burn_touch(Wood *wood, const Village *village, int32_t prop, float dt_s);
 /* the flames on a piece, from none to WOOD_FLAMES of them; feet in the world, how long now */
 int32_t wood_flames(const Wood *wood, const WoodPiece *piece, Vec3 out_feet[WOOD_FLAMES]);
 float wood_flame_m(const WoodPiece *piece);

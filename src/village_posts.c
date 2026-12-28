@@ -10,7 +10,20 @@
 #define FROM_WAY_M 1.35f  /* from the middle of the path to the foot; the lantern hangs nearer */
 #define KEEPS_OFF_M 1.15f /* from the middle of any path */
 #define FREE_M 0.55f
+#define RANGE_M 32.0f
+#define RANGE_HALF_M 2.6f
+#define TARGETS_APART_M 1.7f
+#define RANGE_RISES_M 0.7f /* no more to either side of the line of sight */
+#define TARGETS_NEAREST_M 12.0f
+#define TARGETS_FARTHEST_M 44.0f
 
+typedef struct { /* what a shot at a target goes over */
+    Vec2 target_m, way; /* way: unit, back to who shoots */
+} Range;
+static void stand_target(Village *village, Vec2 at, float faces_rad, const Terrain *terrain,
+                         Colliders *colliders);
+static bool is_open(const Village *village, MappedLand land, const Colliders *colliders,
+                    const Range *range);
 static bool may_stand(const Village *village, MappedLand land, const Colliders *colliders, Vec2 at);
 static float way_gap_m(const Biomes *map, Vec2 at);
 
@@ -104,4 +117,85 @@ static float way_gap_m(const Biomes *map, Vec2 at) {
 Vec2 village_post_lamp_m(const LanternPost *post) {
     const Plot arm = { post->foot_m, { 0, 0 }, post->arm_rad };
     return plot_to_world(&arm, (Vec2){ VILLAGE_POST_ARM_M, 0 });
+}
+
+Vec3 village_post_hook(const LanternPost *post, const Terrain *terrain) {
+    const Vec2 at = village_post_lamp_m(post);
+    const float ground_m = terrain_height(terrain, post->foot_m.x, post->foot_m.y);
+    return (Vec3){ at.x, at.y, ground_m + VILLAGE_POST_HOOK_M };
+}
+
+Vec3 village_post_flame(const LanternPost *post, const Terrain *terrain) {
+    Vec3 at = village_post_hook(post, terrain);
+    at.z -= VILLAGE_LANTERN_CORD_M + 0.5f * VILLAGE_LANTERN_TALL_M;
+    return at;
+}
+
+void village_targets_stand(Village *village, MappedLand land, Colliders *colliders) {
+    enum { TURNS = 24, WAYS = 16 };
+    for (float far_m = TARGETS_NEAREST_M; far_m < TARGETS_FARTHEST_M; far_m += 2) {
+        for (int32_t i = 0; i < TURNS * WAYS && village->is_there; i++) {
+            const Vec2 off = vec2_rot((Vec2){ far_m, 0 }, TAU_F * (float)(i / WAYS) / TURNS);
+            const Vec2 way = vec2_rot((Vec2){ 1, 0 }, TAU_F * (float)(i % WAYS) / WAYS);
+            const Range range = { vec2_add(village->middle_m, off), way };
+            if (!is_open(village, land, colliders, &range)) {
+                continue;
+            }
+            const Vec2 aside = { -way.y, way.x };
+            for (int32_t n = 0; n < VILLAGE_TARGETS; n++) {
+                const float at_m = TARGETS_APART_M * ((float)n - 0.5f * (VILLAGE_TARGETS - 1));
+                stand_target(village, vec2_add(range.target_m, vec2_scale(aside, at_m)),
+                             atan2f(way.y, way.x), land.terrain, colliders);
+            }
+            return;
+        }
+    }
+}
+
+/* nothing solid, no water and no hill in between; open country all the way */
+static bool is_open(const Village *village, MappedLand land, const Colliders *colliders,
+                    const Range *range) {
+    const Vec2 aside = { -range->way.y, range->way.x };
+    const float from_m =
+        terrain_height(land.terrain, range->target_m.x, range->target_m.y);
+    const Vec2 stands = vec2_add(range->target_m, vec2_scale(range->way, RANGE_M));
+    const float to_m = terrain_height(land.terrain, stands.x, stands.y);
+    for (float along_m = -1; along_m < RANGE_M; along_m += 1) {
+        for (int32_t side = -1; side <= 1; side++) {
+            const Vec2 at = vec2_add(vec2_add(range->target_m, vec2_scale(range->way, along_m)),
+                                     vec2_scale(aside, RANGE_HALF_M * (float)side));
+            const float line_m = lerpf(from_m, to_m, along_m / RANGE_M);
+            const Biome here = biomes_at(land.biomes, at.x, at.y);
+            ColliderId near;
+            if ((here != BIOME_MEADOW && here != BIOME_VILLAGE) ||
+                village_covers(village, at, 0.6f) ||
+                colliders_query_circle(colliders, at, 0.8f, &near, 1) > 0 ||
+                fabsf(terrain_height(land.terrain, at.x, at.y) - line_m) > RANGE_RISES_M) {
+                return false;
+            }
+        }
+    }
+    return way_gap_m(land.biomes, range->target_m) > KEEPS_OFF_M + 2 * TARGETS_APART_M;
+}
+
+/* the front of a prop is at -y */
+static void stand_target(Village *village, Vec2 at, float faces_rad, const Terrain *terrain,
+                         Colliders *colliders) {
+    const VillageProp *what = &VILLAGE_STRAW_TARGET;
+    const Plot plot = { at, what->half_m, faces_rad + PI_F / 2 };
+    PlacedProp *prop = village_add_prop(village, what, &plot);
+    if (!prop) {
+        return;
+    }
+    const SurfaceProps wood = surface_of_timber(&what->timber);
+    const Vec2 along = vec2_rot((Vec2){ what->half_m.x - what->half_m.y, 0 }, plot.turn_rad);
+    enum { POSTS_OF_ONE = 5 };
+    prop->first_collider = colliders->id_end;
+    for (int32_t i = 0; i < POSTS_OF_ONE; i++) {
+        const Vec2 foot = vec2_add(at, vec2_scale(along, 2 * (float)i / (POSTS_OF_ONE - 1) - 1));
+        const Vec3 ground = { foot.x, foot.y, terrain_height(terrain, foot.x, foot.y) };
+        const Shape post = shape_post(ground, what->half_m.y, what->tall_m);
+        colliders_add(colliders, &post, &wood);
+    }
+    prop->end_collider = colliders->id_end;
 }

@@ -1,5 +1,6 @@
 #include "scene.h"
 #include "sim_grass_fire.h"
+#include "archery_view.h"
 #include "whet_view.h"
 
 #define FALL_SEEN_FROM_M 31.0f
@@ -46,7 +47,7 @@ static ViewKind shown_view(const Scene *s, ViewKind view);
 static void apply_view_keys(Scene *s, const Input *in);
 static void apply_debug_keys(Scene *s, const Input *in);
 static void light_before_her(Scene *s);
-static Input seen_from_camera(const Scene *s, const Input *in);
+static Input seen_from_camera(Scene *s, const Input *in);
 static Vec3 look_at_the_fall(Scene *s);
 static Vec3 look_along_the_throw(Scene *s, Vec3 seen);
 static void orbit_her(Scene *s, const Input *in);
@@ -317,11 +318,17 @@ static void apply_view_keys(Scene *s, const Input *in) {
 }
 
 /* In the world view W is up on the screen. The sim only ever gets world directions. */
-static Input seen_from_camera(const Scene *s, const Input *in) {
+static Input seen_from_camera(Scene *s, const Input *in) {
     Input out = *in;
     if (scene_is_world_view(s)) {
         out.move = orbit_to_ground(&s->orbit, in->move);
-        out.aim = orbit_to_ground(&s->orbit, in->aim);
+        /* turned once: the camera may swing round her, but she still aims where she did */
+        const bool is_new = in->aim.x != s->aim_given.x || in->aim.y != s->aim_given.y;
+        if (is_new || vec2_len(in->move) > 0) {
+            s->aim_given = in->aim;
+            s->aim_ground = orbit_to_ground(&s->orbit, in->aim);
+        }
+        out.aim = s->aim_ground;
     }
     if (whetstone_runs(&s->sim.whetstone)) { /* a key goes along the stone or across it */
         const float quarter = PI_F / 2, heading = s->sim.whetstone.heading_rad;
@@ -372,7 +379,7 @@ static Vec3 look_ahead_of_the_ride(Scene *s, Vec3 seen) {
 }
 
 static void orbit_her(Scene *s, const Input *in) {
-    if (whet_view_step(s)) {
+    if (whet_view_step(s) || archery_view_step(s)) {
         return;
     }
     choose_distance(s, in);

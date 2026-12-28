@@ -41,6 +41,7 @@ typedef struct { /* as the shader reads it */
     Vec2 size_m;  /* of this piece */
     /* metres to the edge that fire has left; and how much fire: below 1 it is out, 0 there was none */
     Vec2 burnt;
+    Vec2 holes[HUNG_HOLES]; /* of the whole thing, as place_m */
     uint8_t stuff, wet, own; /* own: a number of the thing */
     uint8_t far_m;           /* of the thing from the eye */
 } HungVertex;
@@ -56,6 +57,7 @@ typedef struct {
     Vec3 her_joints[JOINT_COUNT], her_sheath[2]; /* at the last step seen here */
     bool has_steps, had_her;
     Scraps scraps;
+    uint32_t passed; /* of Arrows.passed */
     uint32_t step;
     /* whose things `all` are */
     void (*of_dress)(struct LookSet *set);

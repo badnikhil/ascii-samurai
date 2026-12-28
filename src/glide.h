@@ -21,4 +21,16 @@ static inline Glide glide_axis(Glide from, float to, float to_vel, float s) {
         from.acc + s * (6 * c3 + s * (12 * c4 + s * 20 * c5)),
     };
 }
+
+/* One step of dt_s on the way to rest at `to`, in_s from now; asked anew in every step. Here speeds
+ * are per second. */
+static inline void glide_on(Glide *axis, float to, float in_s, float dt_s) {
+    if (in_s <= dt_s) {
+        *axis = (Glide){ to, 0, 0 };
+        return;
+    }
+    const Glide from = { axis->at, axis->vel * in_s, axis->acc * in_s * in_s };
+    const Glide next = glide_axis(from, to, 0, dt_s / in_s);
+    *axis = (Glide){ next.at, next.vel / in_s, next.acc / (in_s * in_s) };
+}
 #endif

@@ -5,6 +5,7 @@
 #include <string.h>
 
 #include "hanging_cut.h"
+#include "hanging_shot.h"
 #include "hash.h"
 #include "look_hanging_mesh.h"
 #include "look_scene.h"
@@ -30,6 +31,7 @@ static int32_t finer_at(const LookScene *look, float far_m);
 static bool is_under_roof(const LookScene *look, const HungCloth *hung);
 static bool sweep_of(const HeroSword *sword, int32_t back, CutSweep *out);
 static void move_all(LookHangings *hangings, const Sim *sim, int32_t steps);
+static void shoot_through(LookHangings *hangings, const Arrows *arrows);
 static void throw_scraps(LookHangings *hangings, const HungCloth *hung, uint32_t step);
 static int32_t find_burning(const LookHangings *hangings, BurningEnd out[BURNING_ENDS_MAX]);
 static bool is_in_picture(const LookScene *look, const Hanging *what);
@@ -66,6 +68,7 @@ void look_hangings_collect(LookScene *look, const LookFrom *from) {
     hangings->had_her = hangings->had_her && !is_jump;
     choose_awake(hangings, look, sim, is_jump);
     move_all(hangings, sim, is_jump ? 0 : steps);
+    shoot_through(hangings, &sim->arrows);
     const Vec3 eye = vec3_sub(look->camera.eye, look->origin);
     for (int32_t i = 0; i < HANGINGS_AWAKE_MAX; i++) {
         if (hangings->which[i] >= 0 && is_in_picture(look, &hangings->awake[i].what)) {
@@ -233,6 +236,21 @@ static void move_all(LookHangings *hangings, const Sim *sim, int32_t steps) {
     memcpy(hangings->her_joints, now, sizeof hangings->her_joints);
     memcpy(hangings->her_sheath, sheath, sizeof sheath);
     hangings->had_her = has_her;
+}
+
+/* the ways of all arrows since the last picture */
+static void shoot_through(LookHangings *hangings, const Arrows *arrows) {
+    if (arrows->passed - hangings->passed > ARROW_PASSES) {
+        hangings->passed = arrows->passed - ARROW_PASSES;
+    }
+    for (; hangings->passed != arrows->passed; hangings->passed++) {
+        const ArrowPass *pass = &arrows->passes[hangings->passed % ARROW_PASSES];
+        for (int32_t i = 0; i < HANGINGS_AWAKE_MAX; i++) {
+            if (hangings->which[i] >= 0) {
+                hanging_shot(&hangings->awake[i], pass->from, pass->to, pass->burns);
+            }
+        }
+    }
 }
 
 bool look_hangings_burn(const LookHangings *hangings) {

@@ -116,6 +116,14 @@ static float heated(float heat, const Flames *flames, const Plot *plot, const Ti
     return clampf(heat + per_s * FELT_EVERY * SIM_DT_S, 0, 1);
 }
 
+void wood_burn_touch(Wood *wood, const Village *village, int32_t prop, float dt_s) {
+    if (!wood->props_gone[prop]) { /* in between it cools in wood_burn_step */
+        const Timber *timber = &village->props[prop].what->timber;
+        wood->props_heat[prop] += (1 / catches_in_s(timber) + 1 / COOLS_S) * dt_s;
+        wood->is_hot = true;
+    }
+}
+
 static float catches_in_s(const Timber *timber) {
     return CATCHES_LEAST_S + CATCHES_S_PER_M * timber->thick_m;
 }

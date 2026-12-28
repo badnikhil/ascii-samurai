@@ -9,6 +9,7 @@ layout(location = 3) in vec2 aEdge;
 layout(location = 4) in vec2 aSize;
 layout(location = 5) in uvec4 aKind; // stuff, wet, a number of its own, metres from the eye
 layout(location = 6) in vec2 aBurnt; // metres to the edge that fire has left; how much fire: 1 it burns, 0 there was none
+layout(location = 7) in vec4 aHoles; // two that arrows have made, as aPlace
 uniform int uPass;                   // 0 the picture, 1 + n shadow map n
 out vec3 vPos, vNormal;
 out vec2 vPlace, vEdge, vBurnt;
@@ -17,6 +18,7 @@ flat out float vWet;
 flat out int vStuff;
 flat out uint vOwn;
 flat out float vFar;
+flat out vec4 vHoles;
 void main() {
     vPos = aPos;
     vNormal = aNormal;
@@ -28,6 +30,7 @@ void main() {
     vWet = float(aKind.y) / 255.0;
     vOwn = aKind.z;
     vFar = float(aKind.w);
+    vHoles = aHoles;
     gl_Position = (uPass == 0 ? to_screen : to_shadow[max(uPass, 1) - 1]) * vec4(aPos, 1.0);
 }
 #else
@@ -38,11 +41,13 @@ flat in float vWet;
 flat in int vStuff;
 flat in uint vOwn;
 flat in float vFar;
+flat in vec4 vHoles;
 uniform int uPass;
 out vec4 outColour;
 const uvec2 FALLS = uvec2(FOUR(15, 60, 92, 8), FOUR(9, 92, 1, 15));   // / \ | ( ) | ! /
 const uvec2 DENSE = uvec2(FOUR(24, 6, 32, 3), FOUR(24, 6, 3, 32));    // 8 & @ #
 const float HOLES_AHEAD_M = 0.75;
+const float HOLE_M = 0.035; // of an arrow: larger than true, or it would be less than a sign
 const vec3 PALE = vec3(0.88, 0.84, 0.74);
 
 // how far a place is inside a stroke of the brush, metres; it gets thinner to its end
@@ -108,6 +113,10 @@ void main() {
     vec2 cell = floor(q), to_middle = (vec2(cell.x + 0.5, cell.y + 0.5 - 0.5 * float(is_cloth_) * cell.x) - vPlace / step_m) * step_m;
     uint seed = hash_at(ivec2(cell), vOwn * 31u + uint(vStuff));
     float uneven = mix(0.72, 1.20, unit(hash_u(seed)));
+    if (is_cloth_) { // whole signs are missing where an arrow went through
+        vec2 at = vPlace + to_middle;
+        if (min(length(at - vHoles.xy), length(at - vHoles.zw)) < HOLE_M + 0.015 * unit(seed)) discard;
+    }
 
     // fire eats the cloth away in whole signs; beside its edge it is black, and at the edge it glows
     float black = 0.0, glows = 0.0;

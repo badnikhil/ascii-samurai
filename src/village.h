@@ -36,6 +36,11 @@
 #define VILLAGE_POST_UP_M 2.35f
 #define VILLAGE_POST_HALF_M 0.05f
 #define VILLAGE_POST_ARM_M 0.50f /* from the post out to where its lantern hangs */
+#define VILLAGE_POST_HOOK_M (VILLAGE_POST_UP_M - 0.12f) /* under the arm, over the ground */
+#define VILLAGE_LANTERN_CORD_M 0.14f
+#define VILLAGE_LANTERN_TALL_M 0.48f
+#define VILLAGE_TARGET_UP_M 1.05f /* the middle of a straw target */
+#define VILLAGE_TARGETS 3
 #define VILLAGE_FENCES_MAX (VILLAGE_PLOTS_MAX * 5)
 #define VILLAGE_SQUARE_M 6.5f /* so far round the middle nothing is built but the well */
 #define VILLAGE_REACH_M 48.0f /* everything of it lies within */
@@ -121,7 +126,7 @@ typedef struct { /* a small still thing: a row of VILLAGE_PROPS in village_props
 extern const VillageProp VILLAGE_PROPS[]; /* one of each, where its row says */
 extern const int32_t VILLAGE_PROP_COUNT;
 /* many of each, where the fences and the lanterns are */
-extern const VillageProp VILLAGE_FENCE_PANEL, VILLAGE_LANTERN_POST;
+extern const VillageProp VILLAGE_FENCE_PANEL, VILLAGE_LANTERN_POST, VILLAGE_STRAW_TARGET;
 
 typedef struct {
     const VillageProp *what;

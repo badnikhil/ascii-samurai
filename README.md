@@ -52,6 +52,9 @@ screen, and S is towards you. In the 3D view W is away from the camera, which al
 | K | Y | shake the blood off the blade and put it away | `sheathe` |
 | E | B | at the house of the lane: slide its door open or shut, inside kneel down by the fire; at the water: pick up a loose stone (hold and let go F: it skips); at a river after dark: set a lantern on it; at a garden pond: sharpen the sword | `interact` |
 | F | right shoulder | throw a stone the way you last walked; hold for up to a second to throw harder | `throw` |
+| Y | | take the longbow off her back, or put it back; not in the saddle, in deep water or with the sword out | `archery` |
+| F (hold) with the bow | right shoulder (hold) | an arrow out of the quiver, on the string and drawn; let go and it flies, the faster the longer it was drawn. She aims where you last walked, at a straw target or the cord of a lantern when one is there; while she draws, the walking keys turn her aim: on for farther, back for nearer, left and right | `throw` |
+| E with the bow | B | beside a fire or a lit lantern: light the tip of an arrow; beside an arrow that sticks: pull it out | `interact` |
 | C | left shoulder | hold it and press J: one low level cut, for grass; alone it does nothing yet | `crouch` |
 | X | left stick click | at the door and the fire of the house: the same | `sit` |
 | B | | bow, standing and with the sword away; people near her and the tame deer bow back | `bow` |
@@ -138,6 +141,7 @@ On still, mild June evenings fireflies come out over the grass, most of them nea
     ./game --scene lane --view world --start 172:10.5       # koi by day
     ./game --scene fireflies --view world                   # a meadow on a June evening
     ./game --scene fire --view world                        # a campfire and torches at night
+    ./play bow                                              # straw targets behind the village, for her longbow
     ./play fog                                              # mist over the river at sunrise
 
 | Option | Meaning |
@@ -156,6 +160,17 @@ On still, mild June evenings fireflies come out over the grass, most of them nea
 | `--camera_near N`, `--camera_far N`, `--blow_kick 0` | how much nearer and farther the camera goes by itself, in %; no push at a hard blow |
 
 The shaders are in `assets/look/` and are read when the game starts.
+
+### The longbow
+
+`./play bow` stands her thirty metres before three straw targets. An arrow weighs 28 g and leaves the full draw at 55 m/s;
+gravity, the drag of the air and the wind do the rest, so it falls 1.5 m on thirty metres. Wood holds it, stone throws it off,
+paper lets it through, a cord is cut, water swallows it. One that burns lights dry grass, wood and banners, but not in the
+rain. It hits nobody. Three short films of it play by themselves:
+
+    ./game --take bow-target
+    ./game --take bow-lantern
+    ./game --take bow-fire
 
 ## The samurai
 

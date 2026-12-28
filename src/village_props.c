@@ -12,6 +12,7 @@
 #define FENCE_UP_M 1.05f
 #define CANE_M 0.21f       /* from one cane of a fence to the next */
 #define POST_DEEP_M 0.35f  /* so far a post goes into the ground */
+#define TARGET_HALF_M 0.55f
 #define CEDAR_KG_PER_M3 380.0f /* dry, as all wood here */
 #define ZELKOVA_KG_PER_M3 690.0f /* the wood of wheels */
 /* 2 pi r wide, as thick as a stave, of the area pi r^2 */
@@ -24,6 +25,7 @@ static void add_wheel(Site3 *site, float x, float y);
 static void add_signboard(Site3 *site);
 static void add_fence_panel(Site3 *site);
 static void add_lantern_post(Site3 *site);
+static void add_straw_target(Site3 *site);
 
 const VillageProp VILLAGE_PROPS[] = {
     { .name = "left bucket",
@@ -85,6 +87,14 @@ const VillageProp VILLAGE_LANTERN_POST = {
     .half_m = { VILLAGE_POST_HALF_M, VILLAGE_POST_HALF_M },
     .tall_m = VILLAGE_POST_UP_M,
     .timber = { 1, CEDAR_KG_PER_M3, 2 * VILLAGE_POST_HALF_M },
+};
+
+const VillageProp VILLAGE_STRAW_TARGET = {
+    .name = "straw target",
+    .add_faces = add_straw_target,
+    .half_m = { TARGET_HALF_M, 0.09f },
+    .tall_m = VILLAGE_TARGET_UP_M + TARGET_HALF_M,
+    .timber = { 0.10f, CEDAR_KG_PER_M3, 0.05f }, /* its two legs; the straw is nearly free */
 };
 
 /* staves round a bottom, a hoop, water in it, and a handle over it */
@@ -242,10 +252,32 @@ static void add_fence_panel(Site3 *site) {
 
 /* the arm goes out along x */
 static void add_lantern_post(Site3 *site) {
-    const float arm_up = VILLAGE_POST_UP_M - 0.085f;
+    const float arm_up = VILLAGE_POST_HOOK_M + 0.035f;
     add_beam(site, (Vec3){ 0, 0, -POST_DEEP_M }, (Vec3){ 0, 0, VILLAGE_POST_UP_M },
              VILLAGE_POST_HALF_M, FACE_WOOD);
     add_beam(site, (Vec3){ -0.12f, 0, arm_up }, (Vec3){ VILLAGE_POST_ARM_M + 0.08f, 0, arm_up },
              0.035f, FACE_WOOD);
     add_paper_lantern(site, (Vec3){ VILLAGE_POST_ARM_M, 0, arm_up - 0.035f });
+}
+
+/* bound straw on two legs, and on its front a sheet of paper with rings */
+static void add_straw_target(Site3 *site) {
+    const float half = TARGET_HALF_M, middle = VILLAGE_TARGET_UP_M, front = -site->plot.half_m.y;
+    const Vec3 straw[4] = { { -half, front, middle + half },
+                            { half, front, middle + half },
+                            { -half, front, middle - half },
+                            { half, front, middle - half } };
+    add_board(site, straw, 2 * site->plot.half_m.y, FACE_THATCH_END);
+    for (int32_t s = -1; s <= 1; s += 2) {
+        const float x = (float)s * (half - 0.08f), foot = ground_at(site, x, 0.06f);
+        add_beam(site, (Vec3){ x, 0.12f, foot - POST_DEEP_M },
+                 (Vec3){ x, 0.12f, middle + half + 0.06f },
+                 0.035f, FACE_WOOD);
+    }
+    Vec3 paper[4];
+    for (int32_t i = 0; i < 4; i++) {
+        const float up_m = 0.90f * (straw[i].z - middle);
+        paper[i] = (Vec3){ 0.90f * straw[i].x, front - 0.012f, middle + up_m };
+    }
+    add_face(site, paper, FACE_RINGS);
 }
