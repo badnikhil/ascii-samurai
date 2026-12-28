@@ -95,6 +95,7 @@ void hearing_init(Hearing *hearing, const Sim *sim) {
     koi_sounds_init(&hearing->koi, &sim->koi_catch, sim_seed(sim) + 5);
     whet_sounds_init(&hearing->whet, sim_seed(sim));
     lamp_sounds_init(&hearing->lamps, sim_seed(sim) + 6, sim_time_s(sim));
+    rope_sounds_init(&hearing->ropes, sim);
     thunder_init(&hearing->thunder, sim_seed(sim) + 7);
     firework_sounds_init(&hearing->fireworks, sim_seed(sim) + 8);
 }
@@ -161,6 +162,7 @@ void hearing_step(Hearing *hearing, const HearingFrom *from, SoundStep *out) {
     jar_sounds_hear(&hearing->jars, from->sim, &ears, out);
     snow_sounds_hear(&hearing->snow, from->sim, &ears, out);
     arrow_sounds_hear(&hearing->arrows, from->sim, &ears, out);
+    rope_sounds_hear(&hearing->ropes, &from->sim->bridge, &ears, out);
     const GrassMown *mown = &from->sim->grass.mown;
     sword_sounds_mow(&hearing->sword, mown->at, mown->shoots, &ears, out);
     whet_sounds_hear(&hearing->whet, &from->sim->whetstone, &ears, out);

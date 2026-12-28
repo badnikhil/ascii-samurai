@@ -438,6 +438,24 @@ WoodPiece *wood_next_place(Wood *wood, Colliders *colliders) {
     return place;
 }
 
+WoodPiece *wood_drop(Wood *wood, const VillageLook *built, Timber timber, Colliders *colliders) {
+    wood_count_from(wood, built->at);
+    WoodPiece *piece = wood_next_place(wood, colliders);
+    *piece = (WoodPiece){ .prop = WOOD_NO_PROP,
+                          .timber = timber,
+                          .face_count = built->face_count,
+                          .at = vec3_sub(built->at, wood->origin),
+                          .axes = { { 1, 0, 0 }, { 0, 1, 0 }, { 0, 0, 1 } } };
+    for (int32_t i = 0; i < built->face_count; i++) {
+        piece->faces[i] = (FacePart){ .face = built->faces[i],
+                                      .part = { { 0, 0 }, { 1, 0 }, { 0, 1 }, { 1, 1 } } };
+    }
+    wood_weigh(piece);
+    piece->was_at = piece->at;
+    piece->was_axes = piece->axes;
+    return piece;
+}
+
 static bool still_falls(const WoodPiece *piece) {
     return !piece->is_fast && !piece->is_asleep && piece->still_steps < LIES_STEPS;
 }

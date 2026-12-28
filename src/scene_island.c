@@ -7,6 +7,7 @@
 #include "sim_boat.h"
 #include "sim_fowl.h"
 #include "sim_fireworks.h"
+#include "sim_rope_bridge.h"
 #include "village_posts.h"
 
 #define MEETS_M 14.0f      /* from her start to the first of them */
@@ -74,6 +75,7 @@ void scene_island_land(Sim *sim) {
                              &sim->village,
                              &sim->waterfall };
     trees_plant(&sim->trees, sim_land(sim), &plan);
+    sim_rope_bridge_lay(sim);
     if (!trees_settle(&sim->trees, &sim->colliders)) {
         fprintf(stderr, "scene island: not every tree is solid\n");
     }

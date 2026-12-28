@@ -1,6 +1,7 @@
 /* horse_go: how the horse gets over the ground: at which pace, how fast it gathers speed and loses
  * it, how tight it turns. A part of horse.c. */
 #include "horse.h"
+#include "rope_bridge.h"
 
 #define NIBBLES_MPS 0.32f
 #define STEEPEST 0.62f
@@ -22,6 +23,7 @@
 /* ridden and fast it goes round what takes a turn of less than 43 degrees, before the rest it stops */
 #define REFUSES_FROM_COS 0.73f
 #define COMES_TO_M 1.5f
+#define DECK_STOPS_M 1.8f /* its middle, from a deck that hangs */
 #define TURNS_THERE_PER_S 0.7f
 #define CHANGES_LEAD_RAD 0.15f
 /* flames, from the middle of its trunk: its nose is a metre ahead of that */
@@ -242,6 +244,21 @@ static void turn(Horse *horse, HorseWish wish, float dt_s) {
     walker->heading_rad = remainderf(walker->heading_rad + walker->turn_radps * dt_s, TAU_F);
 }
 
+/* It does not set a hoof on a floor that gives way: it stops before the bridge and throws up its
+ * head. */
+static bool refuses_deck(const Horse *horse, const HorseSurroundings *around, HorseWish wish) {
+    const Vec2 way = { cosf(wish.way_rad), sinf(wish.way_rad) };
+    const float brakes_m = horse->walker.speed_mps * horse->walker.speed_mps / (2 * BRAKES_MPS2);
+    for (float ahead_m = 0; ahead_m < DECK_STOPS_M + brakes_m && wish.speed_mps > 0; ahead_m += 0.3f) {
+        const Vec2 at = vec2_add(horse_at(horse), vec2_scale(way, ahead_m));
+        if (rope_bridge_floor_m(around->colliders->deck, (Vec3){ at.x, at.y, horse->body.pos.z }) >
+            -INFINITY) {
+            return true;
+        }
+    }
+    return false;
+}
+
 void horse_go(Horse *horse, const HorseSurroundings *around) {
     Entity *body = &horse->body;
     Stepper *walker = &horse->walker;
@@ -255,7 +272,13 @@ void horse_go(Horse *horse, const HorseSurroundings *around) {
     const bool has_refused = horse->jump.refuses;
     horse->jump.refuses = false;
     if (!shuns_fire(horse, around, &wish)) {
-        wish = avoid(horse, around, wish_of(horse), has_refused);
+        wish = wish_of(horse);
+        if (refuses_deck(horse, around, wish)) {
+            wish.speed_mps = 0;
+            horse->alarm = 1;
+        } else {
+            wish = avoid(horse, around, wish, has_refused);
+        }
     }
     if (has_refused && !horse->jump.refuses) { /* it stands, until she asks again */
         horse->rein.pace = 0;

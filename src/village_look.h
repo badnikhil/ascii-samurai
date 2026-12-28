@@ -46,7 +46,8 @@ typedef enum {
     FACE_SHOJI,   /* FACE_PAPER that was cut or pierced (look_screens.h): VillageFace.solid is 1 +
                      its place there in the picture; */
     FACE_SHOJI_BACK, /* the same from inside, its rows from below to above */
-    FACE_FLAP     /* a strip of it that hangs loose */
+    FACE_FLAP,    /* a strip of it that hangs loose */
+    FACE_ROPE     /* laid rope: its strands, one letter after the other along it */
 } FaceStuff;
 
 typedef struct {         /* as the shader reads it */

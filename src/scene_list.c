@@ -63,6 +63,7 @@
     SCENE(shatter) \
     SCENE(evening) \
     SCENE(skim) \
+    SCENE(rope_bridge) \
     /* 14 particles */ \
     SCENE(fireflies) \
     SCENE(leaves) \

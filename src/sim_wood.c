@@ -94,7 +94,7 @@ static void stoop_to_trunk(Sim *sim) {
     const float facing = sim->hero.facing_rad;
     const Vec2 ahead = { cosf(facing), sinf(facing) };
     const Vec2 trunk = wood_log_ahead(&sim->wood, sim->world.ents[sim->hero_entity].pos, ahead);
-    if (sword->stoops && sword->begun) {
+    if (sword->stoops && sword->begun && trunk.x > 0) {
         hero_take_step(&sim->hero, vec2_scale(ahead, trunk.x - CUTS_TRUNK_AT_M), STEPS_OFF_MPS);
     }
     if (!hero_sword_in_cut(sword)) {

@@ -22,6 +22,7 @@
 #include "look_roof_fire.h"
 #include "look_jars.h"
 #include "look_screens.h"
+#include "look_rope_bridge.h"
 #include "look_wood.h"
 #include "look_whet.h"
 #include "sim.h"
@@ -154,6 +155,7 @@ void look_scene_collect(LookScene *look, const LookFrom *from) {
     if (look->land.made != lands) {
         look_fall_wet_land(&look->land, &sim->waterfall, &sim->terrain);
         look_swim_clear_pool(&look->land, &sim->river_pool, &sim->terrain);
+        look_swim_clear_pool(&look->land, &sim->bridge_pool, &sim->terrain);
     }
     look->camera = orbit_view(from->orbit, &sim->terrain, from->alpha);
     const Vec3 about = from->orbit->follow;
@@ -462,6 +464,7 @@ static void collect_village(LookScene *look, const LookFrom *from) {
     look_screens_collect(&look->village, from->sim, from->alpha);
     look_roof_fire_collect(&look->village, from->sim);
     look_boat_collect(&look->village, from->sim, from->alpha);
+    look_rope_bridge_collect(&look->village, &from->sim->bridge, look->terrain, from->alpha);
     if (village->is_there) {
         look->set.at = (Vec3){ 0, 0, 0 };
         look->set.lamp_count = look->village.lamp_count;

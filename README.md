@@ -217,6 +217,25 @@ into one, a horse or a felled tree brings one down in its four parts, and the ca
 
     ./game --take shatter
 
+### The rope bridge
+
+The rope bridge hangs over the gorge below the waterfall, 21.5 m from post to post and 6 m over the water. Two foot
+ropes carry 59 cedar planks, with two hand ropes above them and 58 ties between the hand ropes and the foot ropes.
+It has 244 points of mass and 357 links, worked through with 24 short steps in each step of the simulation. It sags
+where she stands, and every footfall presses on it. A run makes it buck, wind sways it, and planks tilt under a foot
+beside the middle. When it swings hard she lays her left hand on the rope. On planks wet with rain she goes slower.
+A horse stops before it with its head up.
+
+To try it, walk to the middle of the bridge and then run (Shift). From the bank, turn to a rope and press J:
+the hand rope parts first and the bridge twists. Press J again and she stoops and cuts the foot rope below it,
+and the planks spill to that side. Do the same at the other post and the bridge swings down across the gorge:
+planks break off, splash and float away. An arrow (Y, then hold F) that hits a rope parts it, and a burning
+one chars it so that it parts some seconds later. If she is on it when it goes, she falls into a pool
+under it and swims; nothing hurts her.
+
+    ./play rope-bridge
+    ./game --take rope-bridge
+
 ### The longbow
 
 `./play bow` stands her thirty metres before three straw targets. An arrow weighs 28 g and leaves the full draw at 55 m/s;

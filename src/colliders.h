@@ -38,6 +38,7 @@ typedef struct {
     int32_t id_end;       /* one past the highest id ever used: the range to scan for `alive` */
     int32_t dropped_adds; /* refused because there was no room */
     uint32_t changes;     /* adds and removals so far: how the bodies notice one */
+    const struct RopeBridge *deck; /* borrowed: a floor that moves and is no shape; NULL: none */
 } Colliders;
 
 typedef struct { /* where a moving ball or upright capsule first touches something */

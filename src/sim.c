@@ -19,6 +19,7 @@
 #include "sim_fireworks.h"
 #include "sim_horse.h"
 #include "sim_snow.h"
+#include "sim_rope_bridge.h"
 #include "sim_splash.h"
 #include "sim_storm.h"
 #include "sim_flash.h"
@@ -244,7 +245,9 @@ void sim_step(Sim *sim, const Input *in) {
     const VillagersAround folk_around = sim_folk_around(sim);
     villagers_walk(&sim->villagers, &folk_around);
     /*  6 bodies */
+    sim_rope_bridge_step(sim); /* it takes along who stands on it */
     world_step(&sim->world, &sim->terrain, &sim->colliders, SIM_DT_S);
+    sim_rope_bridge_hold(sim);
     if (sim->hero_entity != SIM_NO_HERO) {
         deer_keep_out(&sim->deer, &sim->world.ents[sim->hero_entity]);
     }
@@ -330,6 +333,7 @@ void sim_step(Sim *sim, const Input *in) {
     sim_wood_step(sim);
     sim_snow_step(sim, activity_centre(sim));
     sim_screens_step(sim);
+    sim_rope_bridge_struck(sim);
     /* 14 particles */
     clippings_step(&sim->clippings, &sim->wind, &sim->terrain, SIM_DT_S);
     fireflies_live(sim);
@@ -444,7 +448,8 @@ uint32_t sim_hash(const Sim *sim) {
     const uint32_t houses = fireworks_hash(wet, &sim->fireworks);
     const uint32_t bow = arrows_hash(archery_hash(houses, &sim->archery), &sim->arrows);
     const uint32_t lamps = lamp_orders_hash(sim_snow_hash(bow, sim), &sim->lamp_orders);
-    return boat_hash(rain_call_hash(lamps, &sim->rain_call), &sim->boat);
+    const uint32_t boat = boat_hash(rain_call_hash(lamps, &sim->rain_call), &sim->boat);
+    return rope_bridge_hash(boat, &sim->bridge);
 }
 
 uint32_t sim_seed(const Sim *sim) {

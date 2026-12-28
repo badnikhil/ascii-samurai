@@ -3,6 +3,7 @@
 #include <math.h>
 
 #include "physics_constants.h"
+#include "rope_bridge.h"
 
 /* how much of its stance the foot is ahead of the hips; walking less than half because the leg is
  * longer at its end, with the heel up */
@@ -124,8 +125,9 @@ Vec3 foot_landing_ground_near(const GaitStep *now, Vec2 at, float rim_m) {
     if (!now->motion->grounded || !now->around->colliders) { /* at her own height, wherever */
         return (Vec3){ at.x, at.y, pos.z + ground_m - under_m };
     }
+    const float deck_m = rope_bridge_floor_m(now->around->colliders->deck, (Vec3){ at.x, at.y, pos.z });
     const TopQuery query = { at, SOLE_HOLDS_M, rim_m, pos.z, pos.z + HERO_STEP_M };
-    return (Vec3){ at.x, at.y, fmaxf(ground_m, top_under_m(now->around->colliders, &query)) };
+    return (Vec3){ at.x, at.y, fmaxf(fmaxf(ground_m, deck_m), top_under_m(now->around->colliders, &query)) };
 }
 
 float leg_reach_m(const BodyBuild *build) {

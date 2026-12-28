@@ -45,6 +45,10 @@ static bool stands_on_a_thing(const Sim *sim, FootingKind *out_kind) {
     if (at.z <= terrain_height(&sim->terrain, at.x, at.y) + ON_TERRAIN_M) {
         return false;
     }
+    if (sim->bridge_walk.is_on) {
+        *out_kind = FOOTING_WOOD;
+        return true;
+    }
     ColliderId near[UNDER_FOOT_MAX];
     const int32_t count = colliders_query_circle(&sim->colliders, (Vec2){ at.x, at.y },
                                                  UNDER_FOOT_M, near, UNDER_FOOT_MAX);
