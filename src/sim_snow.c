@@ -32,6 +32,7 @@ void sim_snow_step(Sim *sim, Vec2 centre_m) {
                                         .day_of_year = sim->clock.day_of_year });
     snow_roofs_step(&sim->snow_roofs, &(SnowRoofsAround){ .village = &sim->village,
                                                           .wood = &sim->wood,
+                                                          .fires = &sim->roof_fires,
                                                           .terrain = &sim->terrain,
                                                           .snow = &sim->snow,
                                                           .air = &sim->snow_air,

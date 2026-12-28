@@ -40,6 +40,7 @@ typedef struct {
 typedef struct {
     const Village *village;
     const struct Wood *wood; /* what crashes down */
+    const struct RoofFires *fires;
     const Terrain *terrain;
     Snow *snow;
     SnowAir *air;

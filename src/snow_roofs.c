@@ -5,6 +5,7 @@
 
 #include "hash.h"
 #include "physics_constants.h"
+#include "roof_fire.h"
 #include "snow_moved.h"
 #include "wood.h"
 
@@ -35,6 +36,7 @@
 
 static void begin(SnowRoofs *roofs, const SnowRoofsAround *around);
 static void ask_all(SnowRoofs *roofs, const SnowRoofsAround *around, const WoodKnock *knock);
+static bool is_burnt(const SnowRoofsAround *around, const RoofSlab *lot);
 static float pull_pa(const SnowRoofsAround *around, const RoofLotPlace *place, float left);
 static float holds_pa(const SnowRoofsAround *around, const RoofSlab *lot);
 static void let_go(SnowRoofs *roofs, const SnowRoofsAround *around, const RoofSlab *lot);
@@ -165,7 +167,9 @@ static void ask_all(SnowRoofs *roofs, const SnowRoofsAround *around, const WoodK
                                    .house = i,
                                    .side = k % ROOF_SIDES,
                                    .lot = k / ROOF_SIDES };
-            const float left = roofs->weight_left[i][lot.side][lot.lot];
+            float *weight_left = &roofs->weight_left[i][lot.side][lot.lot];
+            *weight_left = is_burnt(around, &lot) ? 0 : *weight_left;
+            const float left = *weight_left;
             float pull = pull_pa(around, &lot.place, left);
             if (knock) {
                 const Vec2 at = { knock->at_m.x, knock->at_m.y };
@@ -179,6 +183,19 @@ static void ask_all(SnowRoofs *roofs, const SnowRoofsAround *around, const WoodK
             }
         }
     }
+}
+
+/* its middle is alight, or gone: the snow has melted, and none lies on a hole */
+static bool is_burnt(const SnowRoofsAround *around, const RoofSlab *lot) {
+    const RoofFire *roof = &around->fires->all[lot->house];
+    if (!roof->has_burnt) {
+        return false;
+    }
+    const RoofLotPlace *place = &lot->place;
+    const Vec2 middle = vec2_add(place->eave_m, vec2_scale(place->up, 0.5f * place->deep_m));
+    const RoofCell *cell =
+        &roof->cells[roof_cell_at(roof, plot_to_local(&roof->house.walls, middle))];
+    return cell->burns || cell->burnt > 0;
 }
 
 static float pull_pa(const SnowRoofsAround *around, const RoofLotPlace *place, float left) {
