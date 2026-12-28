@@ -180,6 +180,24 @@ static float tail_swishes(float t) {
                      : 0;
 }
 
+/* it looks at it with pricked ears, stretches over it, and lifts its head to land; or it throws it
+ * up and will not go */
+static void bear_a_jump(const HorseJump *jump, HorseBearing *out) {
+    if (jump->refuses) {
+        out->neck_rad = 1.15f;
+        out->nose_rad = -0.30f;
+        out->ear[0] = out->ear[1] = -0.8f;
+        out->quick = 2.6f;
+    } else if (jump->does != HORSE_JUMP_NOT) {
+        const float share = horse_jump_share(jump);
+        const bool flies = jump->does == HORSE_JUMP_FLIES;
+        out->neck_rad = flies ? lerpf(0.40f, 0.62f, smoothf(0.45f, 1, share)) : 0.72f;
+        out->nose_rad = flies ? -0.55f : -0.62f;
+        out->ear[0] = out->ear[1] = 1;
+        out->quick = 2;
+    }
+}
+
 HorseBearing horse_bearing_of(const Horse *horse) {
     const Vec2 to = vec2_sub(horse->feared_m, horse_at(horse));
     const float there =
@@ -236,6 +254,7 @@ HorseBearing horse_bearing_of(const Horse *horse) {
         out.ear[0] = lerpf(fmodf(t, 5) < 1.6f ? -0.5f : 0.8f, -0.7f, runs);
         out.ear[1] = lerpf(fmodf(t + 2, 7) < 1.6f ? -0.5f : 0.8f, -0.6f, runs);
         out.quick = 1 + horse->alarm;
+        bear_a_jump(&horse->jump, &out);
         break;
     }
     }

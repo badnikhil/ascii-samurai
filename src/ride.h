@@ -26,6 +26,10 @@ typedef struct {
     /* in the saddle, eased */
     HorseEase lean, rises_m, back_m, aside_rad;
     bool cuts; /* set from outside: then she turns to the side of her sword arm */
+    /* The same for her bow: 0..1 how far she has turned to shoot, and the way of the arrow. While
+     * she shoots her keys are for the aim, and the horse holds its line. */
+    float shoots, shoots_rad;
+    bool aims;
     int32_t whistles; /* so many so far */
 } Ride;
 
@@ -51,6 +55,10 @@ void ride_pose(Ride *ride, const Horse *horse, const HeroStance *stance, HeroGai
 float ride_holds(const Ride *ride);
 static inline bool ride_carries(const Ride *ride) {
     return ride->state >= RIDE_MOUNTS;
+}
+/* she sits, and wants to stay: her hands are free for a bow */
+static inline bool ride_can_shoot(const Ride *ride) {
+    return ride->state == RIDE_SITS && !ride->gets_down;
 }
 uint32_t ride_hash(uint32_t hash, const Ride *ride); /* unchanged on foot */
 #endif

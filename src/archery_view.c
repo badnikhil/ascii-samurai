@@ -25,7 +25,8 @@ bool archery_view_step(Scene *s) {
     const Vec3 her = s->sim.world.ents[s->marker].pos;
     Orbit to = s->orbit_before;
     to.held_pitch = shoots ? PITCH_RAD : orbit_pitch(&s->orbit_before);
-    to.follow = her;
+    const Vec3 rides_mps = s->sim.world.ents[s->marker].vel;
+    to.follow = vec3_add(her, vec3_scale(rides_mps, 2 / GOES_PER_S)); /* a glide trails so much */
     if (shoots) {
         to.yaw_rad = atan2f(way.y, way.x);
         to.wanted_m = STANDS_OFF_M;

@@ -52,7 +52,22 @@
 #define HAIR_DAMPS_PER_S 6.0f
 #define HAIR_BENDS_PER_S2 26.0f /* a thick tail does not fold: so hard it goes on as the part before it */
 
+#define HOOF_COMES_OVER_S 0.05f /* from the way of one posture to that of the next */
+
+/* a jump by hand: where its hooves are against its trunk, parts of its height as in horse_on_trunk */
+typedef struct {
+    float share; /* of the flight */
+    Vec2 fore, hind; /* ahead, up */
+} LeapKey;
+static const LeapKey LEAP[] = {
+    { 0.00f, { 0.44f, 0.24f }, { -0.60f, 0.02f } }, /* the hind legs have pushed and are straight */
+    { 0.30f, { 0.42f, 0.33f }, { -0.72f, 0.20f } }, /* fore legs folded under its chest */
+    { 0.62f, { 0.50f, 0.27f }, { -0.66f, 0.36f } }, /* now the hind ones fold */
+    { 1.00f, { 0.56f, 0.10f }, { -0.30f, 0.26f } }, /* the fore ones reach for the ground */
+};
+
 static void put_trunk(HorseGait *gait, const HorseMotion *motion, const HorseGoing *going);
+static void put_hooves(HorseGait *gait, const HorseMotion *motion, const HorseGoing *going);
 static void put_head(HorseGait *gait, const HorseBearing *bearing, const HorseGoing *going);
 static void put_leg(HorseGait *gait, const HorseGoing *going, int32_t i);
 static void put_tail(HorseGait *gait, const HorseMotion *motion, const HorseGoing *going);
@@ -64,6 +79,7 @@ void horse_pose_put(HorseGait *gait, const HorseMotion *motion, const HorseBeari
     spring_step(&gait->tail.at, &gait->tail.rate, bearing->tail_rad, 9, going->dt_s);
     put_trunk(gait, motion, going);
     put_head(gait, bearing, going);
+    put_hooves(gait, motion, going);
     for (int32_t i = 0; i < HOOF_COUNT; i++) {
         put_leg(gait, going, i);
     }
@@ -97,15 +113,15 @@ static float gathers(const HorseGait *gait, const HorseMotion *motion, const Hor
 static void put_trunk(HorseGait *gait, const HorseMotion *motion, const HorseGoing *going) {
     const float h = HORSE_WITHERS_M;
     const float slope = (gait->withers_m.at - gait->croup_m.at) / (0.66f * h);
-    const float pitch = atanf(slope) + gait->pitch_rad.at;
+    const float pitch = atanf(slope) + gait->pitch_rad.at + gait->leap_rad.at;
     const Vec3 up = { -going->fwd.x * sinf(pitch), -going->fwd.y * sinf(pitch), cosf(pitch) };
     HorsePose *pose = &gait->pose;
     pose->trunk = body_axes(up, motion->heading_rad, gait->lean_rad.at);
     const BodyAxes level = body_axes((Vec3){ 0, 0, 1 }, motion->heading_rad, gait->lean_rad.at);
     const float rests = fmaxf(1 - 2 * going->speed_mps, 0) * gait->shift.at;
-    const float mass_m = (MASS_UP - SINKS * gait->gallops) * h + gait->rise_m.at;
-    const Vec3 ground = { motion->pos.x, motion->pos.y,
-                          0.5f * (gait->croup_m.at + gait->withers_m.at) };
+    const float mass_m = (MASS_UP - SINKS * gait->gallops) * h + gait->rise_m.at + gait->crouch_m.at;
+    const float under_m = 0.5f * (gait->croup_m.at + gait->withers_m.at);
+    const Vec3 ground = { motion->pos.x, motion->pos.y, horse_flies(motion) ? motion->pos.z : under_m };
     const Vec3 mass = vec3_add(ground, vec3_add(vec3_scale(level.up, mass_m),
                                                 vec3_scale(going->left, SHIFT_ASIDE * h * rests)));
     const Vec3 seat = { 0.08f - MASS_AHEAD, 0, 1.0f - MASS_UP };
@@ -134,6 +150,40 @@ static void put_trunk(HorseGait *gait, const HorseMotion *motion, const HorseGoi
                 : ON_CROUP(HIP_AHEAD, side * HIND_APART, HIP_UP + side * sways);
     }
 #undef ON_CROUP
+}
+
+/* in the air, where its folded legs are; and after each change softly from where they were */
+static void put_hooves(HorseGait *gait, const HorseMotion *motion, const HorseGoing *going) {
+    const HorseJumpDoes does = motion->jump ? motion->jump->does : HORSE_JUMP_NOT;
+    const bool flies = does == HORSE_JUMP_FLIES;
+    const float share = flies ? horse_jump_share(motion->jump) : 0;
+    int32_t k = 0;
+    while (k < 2 && LEAP[k + 1].share < share) {
+        k++;
+    }
+    const float part = smoothf(LEAP[k].share, LEAP[k + 1].share, share);
+    const bool changes = flies != (gait->jumps == HORSE_JUMP_FLIES);
+    for (int32_t i = 0; i < HOOF_COUNT; i++) {
+        HorseHoof *hoof = &gait->hoof[i];
+        const Vec3 was = gait->prev.at[horse_leg_joint(i, LEG_HOOF)];
+        if (flies) {
+            const bool fore = hoof_is_fore(i);
+            const Vec2 at = fore ? vec2_lerp(LEAP[k].fore, LEAP[k + 1].fore, part)
+                                 : vec2_lerp(LEAP[k].hind, LEAP[k + 1].hind, part);
+            const float aside = hoof_side(i) * (fore ? FORE_APART : HIND_APART);
+            hoof->at = horse_on_trunk(&gait->pose, (Vec3){ at.x, aside, at.y });
+            /* for the pastern and the knee: folded, and straight to land */
+            hoof->swing = fore ? lerpf(0.25f, 0.99f, smoothf(0.6f, 1, share)) : 0.30f;
+        }
+        const bool stands = hoof->planted;
+        if (changes && !stands) {
+            const Vec3 carried = vec3_add(was, vec3_scale(motion->vel, going->dt_s));
+            gait->hoof_off[i] = vec3_sub(carried, hoof->at);
+        }
+        const float left = expf(-going->dt_s / HOOF_COMES_OVER_S);
+        gait->hoof_off[i] = stands ? (Vec3){ 0, 0, 0 } : vec3_scale(gait->hoof_off[i], left);
+    }
+    gait->jumps = does;
 }
 
 static Vec3 pointing(const HorseGoing *going, float aside_rad, float up_rad) {
@@ -202,8 +252,10 @@ static void put_leg(HorseGait *gait, const HorseGoing *going, int32_t i) {
     const bool fore = hoof_is_fore(i);
     const HorseHoof *hoof = &gait->hoof[i];
     Vec3 *to = &gait->pose.at[horse_leg_joint(i, LEG_ROOT)];
-    const float over_m = fmaxf(to[LEG_ROOT].z - hoof->at.z, 0.2f * h);
-    const float ahead_m = vec3_dot(vec3_sub(hoof->at, to[LEG_ROOT]), going->fwd);
+    Vec3 sole = vec3_add(hoof->at, gait->hoof_off[i]);
+    sole.z = fmaxf(sole.z, terrain_height(going->around->terrain, sole.x, sole.y));
+    const float over_m = fmaxf(to[LEG_ROOT].z - sole.z, 0.2f * h);
+    const float ahead_m = vec3_dot(vec3_sub(sole, to[LEG_ROOT]), going->fwd);
     /* the pastern slopes back up from the hoof, under load the more; it tips over it as the leg goes
      * back, and in the air it is folded */
     float since = gait->phase - hoof->comes;
@@ -216,8 +268,8 @@ static void put_leg(HorseGait *gait, const HorseGoing *going, int32_t i) {
                               -FOLDS_RAD, SINKS_RAD);
     Vec3 pastern = vec3_scale(going->fwd, -sinf(tips) * PASTERN * h);
     pastern.z = cosf(tips) * PASTERN * h;
-    to[LEG_HOOF] = hoof->at;
-    to[LEG_FETLOCK] = vec3_add(hoof->at, pastern);
+    to[LEG_HOOF] = sole;
+    to[LEG_FETLOCK] = vec3_add(sole, pastern);
     /* shoulder and pelvis swing along: the leg alone would not reach so far */
     const float along_m = clampf((fore ? SHOULDER_SWINGS : HIP_SWINGS) * ahead_m, -0.2f * h, 0.2f * h);
     to[LEG_ROOT] = vec3_add(to[LEG_ROOT], vec3_scale(going->fwd, along_m));

@@ -52,7 +52,7 @@ screen, and S is towards you. In the 3D view W is away from the camera, which al
 | K | Y | shake the blood off the blade and put it away | `sheathe` |
 | E | B | at the house of the lane: slide its door open or shut, inside kneel down by the fire; at the water: pick up a loose stone (hold and let go F: it skips); at a river after dark: set a lantern on it; at a garden pond: sharpen the sword | `interact` |
 | F | right shoulder | throw a stone the way you last walked; hold for up to a second to throw harder | `throw` |
-| Y | | take the longbow off her back, or put it back; not in the saddle, in deep water or with the sword out | `archery` |
+| Y | | take the longbow off her back, or put it back; also in the saddle, but not in deep water or with the sword out | `archery` |
 | F (hold) with the bow | right shoulder (hold) | an arrow out of the quiver, on the string and drawn; let go and it flies, the faster the longer it was drawn. She aims where you last walked, at a straw target or the cord of a lantern when one is there; while she draws, the walking keys turn her aim: on for farther, back for nearer, left and right | `throw` |
 | E with the bow | B | beside a fire or a lit lantern: light the tip of an arrow; beside an arrow that sticks: pull it out | `interact` |
 | C | left shoulder | hold it and press J: one low level cut, for grass; alone it does nothing yet | `crouch` |
@@ -187,6 +187,16 @@ rain. It hits nobody. Three short films of it play by themselves:
     ./game --take bow-target
     ./game --take bow-lantern
     ./game --take bow-fire
+
+### From the saddle
+
+H whistles for her horse, E mounts it and gets down, the walking keys steer, Shift is one pace faster, back is slower.
+At a canter or gallop it leaps by itself over what lies low, up to 1.3 m: a trunk, fence, bucket, or narrow stream.
+Too high or too slow, it slides to a stop before it. Hooves throw up water in puddles and shallows; in deeper water it
+walks. Y takes the bow in the saddle too; hold F and it keeps its line while the keys move the aim. The arrow flies
+with the horse's speed added. E lights it by a flame, no faster than a walk. `./play horse3` has all of it in one lane:
+
+    ./game --take horsejump
 
 ### Houses burn
 

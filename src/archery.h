@@ -2,7 +2,8 @@
  * left hand. The throw key, held: her right hand fetches an arrow over her shoulder, sets it on the
  * string and draws, side on to where she aims; let go, it flies, the faster the farther it was
  * drawn. The interact key holds the arrow's tip into a flame near by, or pulls out an arrow that
- * sticks beside her.
+ * sticks beside her. In the saddle it is the same: she turns in it, the reins lie on the horse's
+ * neck, and she aims off for its speed, which goes with the arrow.
  *
  *   sim_archery.c   the keys, what she does next, where she aims
  *   archery_pose.c  her body: the bow is where her left hand is, the string where her right one is
@@ -68,12 +69,14 @@ typedef struct Archery {
     ArcheryDoes does;
     float since_s;
     bool has_arrow;  /* in her right hand or on the string */
+    bool rides;      /* she is in the saddle */
     bool wants_fire; /* the arrow she fetches is for a flame */
     bool has_let_go; /* of the key, before she was drawn far enough */
     float burns_s;   /* so long the tip of that arrow still burns */
     Vec2 aim;        /* unit: where she aimed over the ground as she began */
     bool keys_are_free; /* the walking keys have been up since */
     Vec3 mark;       /* what she aims at, in the world */
+    bool has_mark;   /* else it is the ground ahead, and from the saddle it goes along with her */
     Vec2 off_rad;    /* held to the left of it and over it, by the keys */
     Vec3 way;        /* unit: of the arrow, as she aims now */
     Vec3 flame;      /* that she holds the arrow into */
@@ -90,6 +93,12 @@ typedef struct Archery {
 
 /* before anything reads the keys: what is left of them for the rest */
 Input sim_archery_decide(struct Sim *sim, const Input *in);
+/* E would light an arrow: an open flame is in reach */
+bool sim_archery_is_by_flame(const struct Sim *sim);
+/* from the first reach for an arrow until she lowers the bow: her keys are for the aim */
+static inline bool archery_shoots(const Archery *archery) {
+    return archery->does >= ARCHERY_FETCHES && archery->does <= ARCHERY_LOOSES;
+}
 /* before the gait's step, */
 void archery_stance(const Archery *archery, HeroStance *stance);
 void archery_look(Archery *archery, HeroGait *gait);
@@ -97,7 +106,8 @@ void archery_look(Archery *archery, HeroGait *gait);
 float archery_arms(Archery *archery, Skeleton *body);
 /* after her body is in its place: an arrow that the string has let go of flies */
 void sim_archery_step(struct Sim *sim);
-/* the way an arrow of that speed has to leave `from` to get to where she aims */
+/* The way an arrow of that speed has to leave the bow at `from` to get to where she aims; from a
+ * horse that runs the speed of the horse comes on top of it. */
 Vec3 sim_archery_way(const struct Sim *sim, Vec3 from, float mps);
 /* From the first reach for an arrow until it has struck: the way she shoots, for the camera. */
 bool archery_is_watched(const Archery *archery, Vec2 *out_way);

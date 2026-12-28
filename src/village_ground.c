@@ -151,9 +151,7 @@ void village_add_colliders(Village *village, const Terrain *t, Colliders *collid
         const Shape well = shape_post((Vec3){ 0, 0, 0 }, village->well.half_m.x, WELL_TALL_M);
         add_line(village->well.at_m, village->well.at_m, &well, t, colliders);
     }
-    for (int32_t i = 0; i < village->prop_count; i++) {
-        add_prop(&village->props[i], t, colliders);
-    }
+    village_make_solid(village, 0, t, colliders);
     if (village->has_torii) {
         add_torii(&village->torii, t, colliders);
     }
@@ -167,6 +165,14 @@ void village_add_colliders(Village *village, const Terrain *t, Colliders *collid
         }
     }
     village->end_collider = colliders->id_end;
+}
+
+void village_make_solid(Village *village, int32_t first_prop, const Terrain *t,
+                        Colliders *colliders) {
+    for (int32_t i = first_prop; i < village->prop_count; i++) {
+        add_prop(&village->props[i], t, colliders);
+    }
+    village->end_collider = colliders->id_end; /* what is its own has a picture of its own */
 }
 
 /* Posts in a row, as thick as it is wide; one post when it is as long as wide. Of wood they stand

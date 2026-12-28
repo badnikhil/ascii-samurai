@@ -126,7 +126,7 @@ typedef struct { /* a small still thing: a row of VILLAGE_PROPS in village_props
 extern const VillageProp VILLAGE_PROPS[]; /* one of each, where its row says */
 extern const int32_t VILLAGE_PROP_COUNT;
 /* many of each, where the fences and the lanterns are */
-extern const VillageProp VILLAGE_FENCE_PANEL, VILLAGE_LANTERN_POST, VILLAGE_STRAW_TARGET;
+extern const VillageProp VILLAGE_FENCE_PANEL, VILLAGE_LANTERN_POST, VILLAGE_STRAW_TARGET, VILLAGE_TRUNK;
 
 typedef struct {
     const VillageProp *what;
@@ -167,6 +167,9 @@ void village_make(Village *village, MappedLand land, uint32_t seed);
 void village_hang_cloth(Village *village, MappedLand land);
 /* Whatever stands there becomes solid. It is drawn as plain posts in the flat views. */
 void village_add_colliders(Village *village, const Terrain *terrain, Colliders *colliders);
+/* the same for props that were added later: from that one of Village.props on */
+void village_make_solid(Village *village, int32_t first_prop, const Terrain *terrain,
+                        Colliders *colliders);
 /* fences on all sides of a plot, with a gap on side `gate`: 0 front, then on to the left as seen
  * from above */
 void village_fence_in(Village *village, const Plot *plot, int32_t gate);

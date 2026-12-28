@@ -17,6 +17,8 @@
 #define SEES_MARKS_RAD (14 * DEG)
 #define LEAST_MARK_M 3.0f
 #define AIMS_AHEAD_M 27.0f /* with nothing there: at the ground so far off */
+#define LEAD_ROUNDS 3
+#define ARRIVES_WITH 0.96f /* of its speed, on the mean of its way */
 #define BREAST_UP_M 1.42f /* from there the arrow sets out, before she has raised the bow */
 #define ASIDE_RADPS (14 * DEG)
 #define FARTHER_RADPS (9 * DEG)
@@ -38,6 +40,7 @@ static bool may_have_it(const Sim *sim);
 static void go_on(Archery *archery, ArcheryDoes does);
 static void read_keys(Sim *sim, const Input *in);
 static void begin_to_aim(Sim *sim, const Input *in);
+static void aim_at_ground(Sim *sim);
 static bool find_mark(const Sim *sim, Vec2 aim, Vec3 *out);
 static void aim_on(Sim *sim, const Input *in);
 static bool find_flame(const Sim *sim, Vec3 *out);
@@ -56,6 +59,7 @@ Input sim_archery_decide(Sim *sim, const Input *in) {
     if (sim->hero_entity == SIM_NO_HERO || !archery->is_worn) {
         return hers;
     }
+    archery->rides = ride_carries(&sim->ride);
     archery->since_s += SIM_DT_S;
     archery->burns_s = fmaxf(archery->burns_s - SIM_DT_S, 0);
     archery->watch_s = fmaxf(archery->watch_s - SIM_DT_S, 0);
@@ -87,10 +91,11 @@ Input sim_archery_decide(Sim *sim, const Input *in) {
     return hers;
 }
 
-/* both hands are free and she stands on the ground */
+/* both hands are free, and she stands on the ground or sits in the saddle */
 static bool may_have_it(const Sim *sim) {
     return sim->sword.move == MOVE_SHEATHED && !sim->sit.sits && !sim->duel.runs &&
-           !sim->exchange.runs && !sim->swim.floats && !ride_carries(&sim->ride) &&
+           !sim->exchange.runs && !sim->swim.floats &&
+           (!ride_carries(&sim->ride) || ride_can_shoot(&sim->ride)) &&
            sim->skim.does == SKIM_IDLE && !whetstone_runs(&sim->whetstone) &&
            sim->kneel.state == KNEEL_NOT;
 }
@@ -192,11 +197,17 @@ static void begin_to_aim(Sim *sim, const Input *in) {
     archery->off_rad = (Vec2){ 0, 0 };
     archery->has_let_go = archery->keys_are_free = false;
     archery->wants_fire = false;
-    if (!find_mark(sim, in->aim, &archery->mark)) {
-        const Vec3 feet = her_feet(sim);
-        const Vec2 at = { feet.x + AIMS_AHEAD_M * in->aim.x, feet.y + AIMS_AHEAD_M * in->aim.y };
-        archery->mark = (Vec3){ at.x, at.y, terrain_height(&sim->terrain, at.x, at.y) };
+    archery->has_mark = find_mark(sim, in->aim, &archery->mark);
+    if (!archery->has_mark) {
+        aim_at_ground(sim);
     }
+}
+
+static void aim_at_ground(Sim *sim) {
+    Archery *archery = &sim->archery;
+    const Vec3 feet = her_feet(sim);
+    const Vec2 at = { feet.x + AIMS_AHEAD_M * archery->aim.x, feet.y + AIMS_AHEAD_M * archery->aim.y };
+    archery->mark = (Vec3){ at.x, at.y, terrain_height(&sim->terrain, at.x, at.y) };
 }
 
 typedef struct {
@@ -284,17 +295,32 @@ static void aim_on(Sim *sim, const Input *in) {
         archery->off_rad.y = clampf(archery->off_rad.y, -OFF_MOST_RAD, OFF_MOST_RAD);
     }
     if (does != ARCHERY_LOOSES) {
+        if (archery->rides && !archery->has_mark) {
+            aim_at_ground(sim);
+        }
         const Vec3 feet = her_feet(sim), from = { feet.x, feet.y, feet.z + BREAST_UP_M };
         archery->way = sim_archery_way(sim, from, yumi_speed_mps(YUMI_DRAW_M));
     }
     turn_to(sim, atan2f(archery->way.y, archery->way.x) - FACES_RIGHT_OF_MARK);
 }
 
+/* what the arrow has already, without the bow */
+static Vec3 carried_mps(const Sim *sim) {
+    return sim->archery.rides ? sim->horse.body.vel : (Vec3){ 0, 0, 0 };
+}
+
+/* Seen from the saddle it is the mark that comes nearer or goes away, and the air with it. */
 Vec3 sim_archery_way(const Sim *sim, Vec3 from, float mps) {
     const Archery *archery = &sim->archery;
-    Vec3 way;
-    if (!arrow_aim(from, archery->mark, mps, wind_here(sim, from), &way)) { /* too weak a shot */
-        way = vec3_norm(vec3_sub(archery->mark, from));
+    const Vec3 rides = carried_mps(sim);
+    const Vec2 air = vec2_sub(wind_here(sim, from), (Vec2){ rides.x, rides.y });
+    Vec3 way, mark = archery->mark;
+    for (int32_t round = 0; round < (archery->rides ? LEAD_ROUNDS : 1); round++) {
+        const float flies_s = vec3_len(vec3_sub(mark, from)) / (ARRIVES_WITH * mps);
+        mark = vec3_sub(archery->mark, (Vec3){ rides.x * flies_s, rides.y * flies_s, 0 });
+    }
+    if (!arrow_aim(from, mark, mps, air, &way)) { /* too weak a shot */
+        way = vec3_norm(vec3_sub(mark, from));
     }
     const Vec2 level = vec2_rot((Vec2){ way.x, way.y }, archery->off_rad.x);
     const float rise_rad = atan2f(way.z, vec2_len(level)) + archery->off_rad.y;
@@ -311,6 +337,9 @@ static void turn_to(Sim *sim, float to_rad) {
 
 /* one step so that `at` is so far from her */
 static void stand_off(Sim *sim, Vec3 at, float far_m) {
+    if (sim->archery.rides) {
+        return;
+    }
     const Vec3 feet = her_feet(sim);
     const Vec2 to = { at.x - feet.x, at.y - feet.y };
     hero_take_step(&sim->hero, vec2_scale(vec2_norm(to), vec2_len(to) - far_m), STEPS_MPS);
@@ -328,6 +357,11 @@ static void compare(NearSearch *search, Vec3 at) {
         search->far_m = far_m;
         *search->best = at;
     }
+}
+
+bool sim_archery_is_by_flame(const Sim *sim) {
+    Vec3 flame;
+    return find_flame(sim, &flame);
 }
 
 /* an open fire, a lantern that is lit, or whatever else burns loose */
@@ -403,7 +437,9 @@ void sim_archery_step(Sim *sim) {
     const YumiPlace *bow = &archery->bow;
     const Vec3 tip = vec3_add(bow->grip, vec3_scale(archery->way, ARROW_LONG_M - YUMI_BRACE_M));
     const Vec3 way = sim_archery_way(sim, tip, mps);
-    sim_arrows_shoot(sim, vec3_add(tip, vec3_scale(way, mps * free_s)), way, mps, archery->burns_s);
+    const Vec3 leaves = vec3_add(vec3_scale(way, mps), carried_mps(sim));
+    sim_arrows_shoot(sim, vec3_add(tip, vec3_scale(leaves, free_s)), vec3_norm(leaves), vec3_len(leaves),
+                     archery->burns_s);
     archery->has_arrow = false;
     archery->shots++;
 }
