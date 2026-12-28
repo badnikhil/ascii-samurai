@@ -19,6 +19,7 @@
 #include "look_taper.h"
 #include "look_things.h"
 #include "look_roof_fire.h"
+#include "look_screens.h"
 #include "look_wood.h"
 #include "look_whet.h"
 #include "sim.h"
@@ -427,6 +428,7 @@ static void collect_village(LookScene *look, const LookFrom *from) {
     const Village *village = &from->sim->village;
     village_look_collect(&look->village, village, look->terrain);
     look_wood_collect(&look->village, &from->sim->wood, from->alpha);
+    look_screens_collect(&look->village, from->sim, from->alpha);
     look_roof_fire_collect(&look->village, from->sim);
     if (village->is_there) {
         look->set.at = (Vec3){ 0, 0, 0 };
@@ -439,6 +441,7 @@ static void collect_village(LookScene *look, const LookFrom *from) {
                                                                                 : LAMP_PLAIN,
                                             .moved_m = look->village.lamps_moved_m[i] };
         }
+        look->set.lamp_count = look_screens_lamps(look, from->sim, look->set.lamp_count);
     }
 }
 

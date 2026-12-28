@@ -23,6 +23,7 @@ static const StruckSound
     SOIL  = {  85, 0.070f, 68, 0.003f, 0.050f, 66, {  100,  800, 48000 } },
     BOARD = { 240, 0.050f, 64, 0.001f, 0.015f, 60, {  250, 2200, 48000 } }, /* that lands */
     KNOCK = { 380, 0.060f, 64, 0.000f, 0.012f, 60, {  400, 3500, 48000 } }, /* wood on wood */
+    RIP   = {   0, 0.010f,  0, 0.012f, 0.110f, 72, { 1800, 9500, 48000 } }, /* paper that a blade opens */
     TWIGS = {   0, 0.010f,  0, 0.020f, 0.160f, 72, {  700, 5000, 48000 } },
     RUSTLE = {  0, 0.010f,  0, 0.090f, 0.550f, 70, { 1200, 7000, 48000 } },
     FRAME = {  95, 0.090f, 74, 0.001f, 0.070f, 72, {  180, 3200, 48000 } }, /* of a lantern, breaks */
@@ -58,6 +59,10 @@ void wood_sounds_hear(WoodSounds *sounds, const Sim *sim, const Ears *ears, Soun
         case WOOD_THUD:
             add(sounds, &SOIL, knock, hit, ears, out);
             add(sounds, &BOARD, knock, hit, ears, out);
+            break;
+        case WOOD_PAPER: /* a rip, and the bars that snap */
+            add(sounds, &RIP, knock, 1, ears, out);
+            add(sounds, &CRACK, knock, knock->hard / BITE_TABLE_J, ears, out);
             break;
         case WOOD_KNOCK: add(sounds, &KNOCK, knock, hit, ears, out); break;
         case WOOD_CROWN: /* its weight, twigs that snap, and the leaves over them */

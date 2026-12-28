@@ -33,6 +33,12 @@ const SurfaceProps SURFACE_STONE = { .friction = 0.65f,
                                      .restitution = 0.83f,
                                      .rolling_resistance = 0.02f };
 
+/* It gives way and hardly throws a stone back (estimated). To a blade it is next to nothing here:
+ * the bars and the frame are paid for one by one in sim_screens.c. */
+const SurfaceProps SURFACE_PAPER = {
+    .friction = 0.5f, .restitution = 0.05f, .rolling_resistance = 0.02f, .cut_j_per_m2 = 1
+};
+
 /* Tearing pine of 500 kg/m^3 apart takes 1.1 kJ/m^2, and heavier wood more: taken as in proportion
  * to its density. A blade is a wedge as well: both sides of the cut press on it, all the way in.
  * So much of it that 5 cm of wood double the energy is CHOSEN, so that one good blow (150 J at the

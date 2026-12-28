@@ -110,7 +110,7 @@ static void part_trunk(Wood *wood, int32_t number, const WoodAround *around, con
     const Vec3 out = wood_along_piece(from, at->normal);
     static WoodPiece parts[PARTS_MAX]; /* too large for the stack */
     const int32_t count = wood_split(
-        from, &(WoodPlane){ { out, vec3_dot(out, on) }, &on, 1 }, parts, PARTS_MAX);
+        from, &(WoodPlane){ { out, vec3_dot(out, on) }, &on, 1, 0 }, parts, PARTS_MAX);
     if (count < 2) {
         return;
     }

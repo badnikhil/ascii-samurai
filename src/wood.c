@@ -11,6 +11,8 @@
 #define WAKES_M 2.5f      /* what lies so near to a cut may have leant on it */
 #define CORD_TUGS_MPS 0.45f /* TASTE: so that a lantern falls on an edge */
 #define HER_HEAD_M 1.6f
+#define GROOVE_M 0.02f
+#define GROOVE_HOLDS_M 0.12f /* less of it slips out; estimated */
 #define LIES_STEPS 10 /* it has not moved for so long: soon it sleeps */
 /* TASTE: some twenty times what the push of the blade does to so heavy a thing, to be seen */
 #define SHAKES_PER_J 0.04f /* rad/s */
@@ -241,7 +243,7 @@ static int32_t split_along(const Wood *wood, const WoodBlow *blow, const Plane *
     }
     const Plane along = { wood_along_piece(from, plane->out),
                           plane->off_m - vec3_dot(plane->out, from->at) };
-    return wood_split(from, &(WoodPlane){ along, reached, count }, parts, PARTS_MAX);
+    return wood_split(from, &(WoodPlane){ along, reached, count, 0 }, parts, PARTS_MAX);
 }
 
 /* but not what is being cut: the blade still asks for its blocks */
@@ -304,6 +306,65 @@ int32_t wood_take_prop(Wood *wood, const WoodAround *around, int32_t prop) {
     return (int32_t)(out - wood->pieces);
 }
 
+void wood_stand_door(Wood *wood, const VillageLook *built, Timber timber, int32_t door, Vec3 along,
+                     Colliders *colliders) {
+    wood_count_from(wood, built->at);
+    WoodPiece *out = wood_next_place(wood, colliders);
+    *out = (WoodPiece){ .is_fast = true,
+                        .prop = WOOD_NO_PROP,
+                        .door = door,
+                        .timber = timber,
+                        .face_count = built->face_count,
+                        .axes = { along, { -along.y, along.x, 0 }, { 0, 0, 1 } } };
+    for (int32_t i = 0; i < built->face_count; i++) {
+        out->faces[i] = (FacePart){ .face = built->faces[i],
+                                    .part = { { 0, 0 }, { 1, 0 }, { 0, 1 }, { 1, 1 } } };
+        for (int32_t k = 0; k < 4; k++) {
+            out->faces[i].face.corner[k] = wood_along_piece(out, built->faces[i].corner[k]);
+        }
+    }
+    out->at = vec3_sub(built->at, wood->origin);
+    out->foot = (Vec3){ out->at.x, out->at.y, out->at.z - HOUSE_DOOR_UP_M };
+    wood_weigh(out);
+    out->was_at = out->at;
+    out->was_axes = out->axes;
+}
+
+bool wood_door_is_there(const Wood *wood, int32_t door, Vec3 at) {
+    bool is_there = false;
+    for (int32_t i = 0; i < wood_count(wood) && !is_there; i++) {
+        const WoodPiece *piece = &wood->pieces[i];
+        const Vec3 p = wood_to_piece(piece, vec3_sub(at, wood->origin));
+        for (int32_t k = 0; k < piece->face_count && piece->door == door && piece->is_fast; k++) {
+            const FacePart *part = &piece->faces[k];
+            if (part->face.stuff != FACE_SHOJI) {
+                continue;
+            }
+            static const int32_t ROUND[5] = { 0, 1, 3, 2, 0 };
+            int32_t left_of = 0, right_of = 0;
+            for (int32_t n = 0; n < 4; n++) {
+                const Vec3 a = face_part_corner(part, ROUND[n]);
+                const Vec3 b = face_part_corner(part, ROUND[n + 1]);
+                const float side = (b.x - a.x) * (p.z - a.z) - (b.z - a.z) * (p.x - a.x);
+                left_of += side > 0;
+                right_of += side < 0;
+            }
+            is_there = is_there || left_of == 0 || right_of == 0;
+        }
+    }
+    return is_there;
+}
+
+void wood_char_door(Wood *wood, int32_t door, float black) {
+    for (int32_t i = 0; i < wood_count(wood); i++) {
+        WoodFire *fire = &wood->pieces[i].fire;
+        if (wood->pieces[i].door == door && fire->charred < black) {
+            fire->charred = black;
+            fire->up_m = 2 * HOUSE_DOOR_UP_M;
+        }
+    }
+}
+
 /* Through the middle of all places where the blade came out, along the line from the first to the
  * last: that is truer than the way of the blade at any one of them. */
 static Plane plane_of(const WoodBlow *blow, Vec3 origin, Vec3 *out_middle) {
@@ -319,7 +380,25 @@ static Plane plane_of(const WoodBlow *blow, Vec3 origin, Vec3 *out_middle) {
     return (Plane){ out, vec3_dot(out, middle) };
 }
 
+/* A part of a paper door is held as long as enough of it is in the groove above or below. */
+static bool is_in_groove(const WoodPiece *piece) {
+    float low[2] = { INFINITY, INFINITY }, high[2] = { -INFINITY, -INFINITY };
+    for (int32_t i = 0; i < piece->corner_count; i++) {
+        const Vec3 at = wood_from_piece(piece, piece->corners[i]);
+        const float up_m = at.z - piece->foot.z, along = vec3_dot(at, piece->axes.fwd);
+        const int32_t groove = up_m < GROOVE_M ? 0 : up_m > HOUSE_DOOR_UP_M - GROOVE_M ? 1 : -1;
+        if (groove >= 0) {
+            low[groove] = fminf(low[groove], along);
+            high[groove] = fmaxf(high[groove], along);
+        }
+    }
+    return fmaxf(high[0] - low[0], high[1] - low[1]) > GROOVE_HOLDS_M;
+}
+
 static bool is_held(const Wood *wood, const WoodPiece *piece, const Terrain *terrain) {
+    if (piece->door > 0) {
+        return is_in_groove(piece);
+    }
     bool held = false;
     for (int32_t i = 0; i < piece->corner_count && !held; i++) {
         const Vec3 p = vec3_add(wood->origin, wood_from_piece(piece, piece->corners[i]));

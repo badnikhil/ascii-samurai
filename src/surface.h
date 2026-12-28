@@ -30,6 +30,7 @@ extern const SurfaceProps SURFACE_SHORT_GRASS;
 extern const SurfaceProps SURFACE_WOOD;
 extern const SurfaceProps SURFACE_BAMBOO; /* a hollow culm */
 extern const SurfaceProps SURFACE_STONE;
+extern const SurfaceProps SURFACE_PAPER; /* on a lattice; screens.c knows what a cut costs */
 
 typedef struct { /* what a wooden thing is to a blade */
     float share;   /* of a cut straight through all that is solid of it, so much is wood, 0..1 */

@@ -10,6 +10,10 @@
  * that run east or north. Between two of these her side sinks in by 5 cm. */
 #define WALL_POST_M 0.25f
 #define WALL_STEP_M 0.42f
+#define PAPER_POST_M 0.07f
+#define BESIDE_PAPER_M 0.10f
+#define ROOM_LAMP_IN_M 1.8f
+#define ROOM_LAMP_UP_M 1.35f
 #define RACK_POST_M 0.10f
 #define THIN_STEP_M 0.38f /* narrower than she is */
 #define RACK_TALL_M 2.0f
@@ -26,6 +30,9 @@
 #define BARE_ROUND_WAY_M 1.1f
 
 static void add_house(const House *house, Colliders *colliders);
+static void add_wall(const House *house, HouseWall wall, Colliders *colliders);
+static void add_in_wall(const House *house, const HouseLine *line, float along_m, Shape post,
+                        const SurfaceProps *surface, Colliders *colliders);
 static void add_prop(PlacedProp *prop, const Terrain *t, Colliders *colliders);
 static void add_torii(const Plot *torii, const Terrain *t, Colliders *colliders);
 static void add_parts(const House *house, const Terrain *t, Colliders *colliders);
@@ -202,17 +209,10 @@ static void add_torii(const Plot *torii, const Terrain *t, Colliders *colliders)
 
 /* the walls all round, and the open floor before the front, on which she can jump */
 static void add_house(const House *house, Colliders *colliders) {
-    static const Vec2 CORNERS[WALL_COUNT + 1] = {
-        { -1, -1 }, { 1, -1 }, { 1, 1 }, { -1, 1 }, { -1, -1 }
-    };
     const Vec2 half = { house->walls.half_m.x - WALL_POST_M, house->walls.half_m.y - WALL_POST_M };
     const float foot = house->ground_m - INTO_GROUND_M;
-    const Shape wall = shape_post((Vec3){ 0, 0, foot }, WALL_POST_M, house->wall_top_m - foot);
     for (int32_t i = 0; i < WALL_COUNT; i++) {
-        const Vec2 from = { CORNERS[i].x * half.x, CORNERS[i].y * half.y };
-        const Vec2 to = { CORNERS[i + 1].x * half.x, CORNERS[i + 1].y * half.y };
-        add_row(plot_to_world(&house->walls, from), plot_to_world(&house->walls, to), wall,
-                &SURFACE_HARD_SOIL, colliders);
+        add_wall(house, (HouseWall)i, colliders);
     }
     const Shape floor = shape_post((Vec3){ 0, 0, foot }, WALL_POST_M, house->floor_m - foot);
     const int32_t rows = (int32_t)ceilf(house->veranda_m / WALL_STEP_M);
@@ -223,6 +223,46 @@ static void add_house(const House *house, Colliders *colliders) {
                 plot_to_world(&house->walls, (Vec2){ half.x, y }), floor, &SURFACE_WOOD,
                 colliders);
     }
+}
+
+/* Thick posts behind boards and plaster. Behind paper thin ones, which a blade goes through, and one
+ * of wood on both sides of it. */
+static void add_wall(const House *house, HouseWall wall, Colliders *colliders) {
+    const HouseLine line = house_line(house, wall);
+    const float foot = house->ground_m - INTO_GROUND_M, tall_m = house->wall_top_m - foot;
+    const Shape thick = shape_post((Vec3){ 0, 0, foot }, WALL_POST_M, tall_m);
+    const Shape thin = shape_post((Vec3){ 0, 0, foot }, PAPER_POST_M, tall_m);
+    const Shape beam = shape_post((Vec3){ 0, 0, foot }, BESIDE_PAPER_M, tall_m);
+    bool was_paper = false;
+    for (int32_t i = 0; i < line.bays; i++) {
+        const bool is_paper = house->bay[wall][i] == BAY_PAPER;
+        const float edge_m = is_paper ? BESIDE_PAPER_M : WALL_POST_M;
+        const Shape *like = is_paper ? &thin : &thick;
+        const float from_m = line.bay_m * (float)i + edge_m;
+        const float long_m = line.bay_m - 2 * edge_m;
+        const int32_t steps =
+            (int32_t)ceilf(long_m / (is_paper ? 2 * PAPER_POST_M : WALL_STEP_M));
+        for (int32_t k = 0; k <= steps; k++) {
+            add_in_wall(house, &line, from_m + long_m * (float)k / (float)steps, *like,
+                        is_paper ? &SURFACE_PAPER : &SURFACE_HARD_SOIL, colliders);
+        }
+        if (is_paper || was_paper) {
+            add_in_wall(house, &line, line.bay_m * (float)i, beam, &SURFACE_WOOD, colliders);
+        }
+        was_paper = is_paper;
+    }
+    if (was_paper) {
+        add_in_wall(house, &line, line.bay_m * (float)line.bays, beam, &SURFACE_WOOD, colliders);
+    }
+}
+
+/* its outer side in the face of the wall */
+static void add_in_wall(const House *house, const HouseLine *line, float along_m, Shape post,
+                        const SurfaceProps *surface, Colliders *colliders) {
+    const Vec2 at = vec2_add(vec2_add(line->left, vec2_scale(line->along, along_m)),
+                             vec2_scale(line->out, -post.radius_m));
+    post.at = plot_to_world(&house->walls, at);
+    colliders_add_prop(colliders, &post, surface);
 }
 
 /* steps to climb, firewood and barrels */
@@ -284,6 +324,24 @@ HouseParts house_parts(const House *house, const Terrain *t) {
         parts.barrel_tall_m[i] = 0.55f + 0.20f * hash_unit(i, 92, house->seed);
     }
     return parts;
+}
+
+HouseLine house_line(const House *house, HouseWall wall) {
+    const Vec2 half = house->walls.half_m;
+    static const Vec2 OUT[WALL_COUNT] = { { 0, -1 }, { 1, 0 }, { 0, 1 }, { -1, 0 } };
+    const Vec2 out = OUT[wall], along = { -out.y, out.x };
+    const bool is_long = wall == WALL_FRONT || wall == WALL_BACK;
+    const float half_long = is_long ? half.x : half.y, half_deep = is_long ? half.y : half.x;
+    const int32_t bays = is_long ? house->bays_x : house->bays_y;
+    return (HouseLine){ vec2_sub(vec2_scale(out, half_deep), vec2_scale(along, half_long)), along,
+                       out, bays, 2 * half_long / (float)bays };
+}
+
+Vec3 house_lamp_m(const House *house) {
+    const HouseLine front = house_line(house, WALL_FRONT);
+    const float along_m = front.bay_m * ((float)(house->bays_x / 2) + 0.5f);
+    return (Vec3){ front.left.x + along_m, fminf(front.left.y + ROOM_LAMP_IN_M, 0),
+                   ROOM_LAMP_UP_M };
 }
 
 void village_fence_in(Village *village, const Plot *plot, int32_t gate) {

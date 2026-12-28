@@ -1,7 +1,7 @@
 // The village: flat faces of wood, thatch, paper and stone. A letter belongs to its place on its face; on every
 // face they are counted so that whole ones fit. Farther away one letter stands where four stood.
 const int DARK = 0, TIMBER = 1, BOARDS = 2, THATCH = 3, THATCH_END = 4, BUNDLE = 5, PLASTER = 6, PAPER = 7, DOOR = 8;
-const int TILE = 9, BLOCK = 10, SOIL = 11, LEAF = 12, FISH = 13, RED = 14, CANE = 15, WHITE = 16, LOGS = 17, STEP = 18, ON_RIBS = 19, FRESH = 20, TORN = 21, TARGET = 22; // as FaceStuff
+const int TILE = 9, BLOCK = 10, SOIL = 11, LEAF = 12, FISH = 13, RED = 14, CANE = 15, WHITE = 16, LOGS = 17, STEP = 18, ON_RIBS = 19, FRESH = 20, TORN = 21, TARGET = 22, CUT_PAPER = 23, CUT_PAPER_BACK = 24, PAPER_STRIP = 25; // as FaceStuff
 #ifdef VERTEX
 layout(location = 0) in vec3 aAboveLeft;
 layout(location = 1) in vec3 aAboveRight;
@@ -21,6 +21,7 @@ out vec2 vAt; // metres across and down
 flat out vec3 vAcross, vDown, vNormal;
 flat out vec2 vSize, vCount;
 flat out float vGlow, vTorn;
+flat out int vDoor; // of a door that is torn: its number in Screens
 flat out vec2 vCharred;
 flat out int vStuff;
 flat out uint vSeed;
@@ -48,6 +49,7 @@ void main() {
     vStuff = int(aKind.x);
     vGlow = float(aKind.y) / 255.0 * (aKind.z == 0u ? 1.0 : lamp_state[aKind.z - 1u].w);
     vTorn = float(aKind.w) / 255.0;
+    vDoor = int(aKind.w) - 1;
     vCharred = vec2(aCharred.x, aCharred.y + uFrom.z);
     vSeed = aSeed;
     float burnt[4] = float[](aBurnt.x, aBurnt.y, aBurnt.z, aBurnt.w); // the RTX takes no moving index into an attribute
@@ -72,6 +74,7 @@ in vec2 vAt;
 flat in vec3 vAcross, vDown, vNormal;
 flat in vec2 vSize, vCount;
 flat in float vGlow, vTorn;
+flat in int vDoor;
 flat in vec2 vCharred;
 flat in int vStuff;
 flat in uint vSeed;
@@ -250,9 +253,39 @@ vec2 left_by_fire(vec2 cell, vec2 to_middle) {
               : vStuff == CANE ? vec2(0.60, 0.98) : vStuff == BOARDS || vStuff == DOOR || vStuff == LOGS ? vec2(0.35, 0.95) : vec2(9.0);
     return vec2(mix(goes.x, goes.y, unit(hash_at(ivec2(cell), vSeed ^ 13u))) - burnt, burnt);
 }
+vec2 on_door() { return vStuff == CUT_PAPER_BACK ? vec2(vAt.x, vSize.y - vAt.y) : vAt; }
+// A paper door that something went through: the same letters, with holes in them. The light behind shows brightest
+// where the paper is cut, and a bar that was cut shows pale wood.
+const float EDGE_M = 0.022, CUT_END_M = 0.016;
+vec4 torn_paper(vec2 dx_m, vec2 dy_m, vec3 stage) {
+    vec2 at = on_door();
+    Torn torn = torn_at(vDoor, at);
+    bool is_bar = is_on_bar(at, vSize, max(0.5 * SCREEN_BAR_WIDE_M, 0.9 * length(dy_m)));
+    if (is_bar ? torn.bars < 0.0 : torn.paper < 0.0) return vec4(0.0);
+    vec3 seen = paper(dx_m, dy_m, stage) * (1.0 - 0.45 * screen_door[vDoor].z);
+    if (is_bar && torn.bars < CUT_END_M) { // pale wood where the blade went, in small signs
+        vec2 q = at / vec2(0.010, 0.015);
+        float ink = glyph_ink(eight_of(BEAMS, hash_at(ivec2(floor(q)), vSeed)), fract(q), dx_m / vec2(0.010, 0.015), dy_m / vec2(0.010, 0.015), 0.4);
+        return vec4(FRESH_IS * (stage + 0.25) * mix(0.25, 1.3, ink), 1.0);
+    }
+    if (torn.by_fire) return vec4(seen * (is_bar ? 0.35 : smoothstep(0.0, 0.12, torn.paper)) + (is_bar ? 0.3 : 1.0) * GLOWING * smoothstep(0.035, 0.0, abs(torn.paper)), 1.0);
+    return vec4(seen * (1.0 + 1.6 * smoothstep(EDGE_M, 0.0, torn.paper) * paper_lit(0u)), 1.0);
+}
+// a strip that hangs from the edge of a slit: a letter for each
+vec3 paper_strip(vec2 dx_m, vec2 dy_m, vec3 stage) {
+    float day = 1.0 - paper_lit(0u);
+    vec3 lit = mix(max(SHOJI_HOT * 1.15 * vGlow, SHOJI_IS * stage * 0.35), SHOJI_IS * stage * 0.5, day);
+    float ink = glyph_ink(eight_of(PANE, vSeed), vAt / vSize, dx_m / vSize, dy_m / vSize, 0.5);
+    return mix(lit * 0.45, lit, ink);
+}
 // No `discard`: with it the card could not leave out what is behind something. What is cut out has alpha 0.
+#ifdef DEPTH_ONLY
 void main() {
-    if (uPass != 0) { outColour = vec4(1.0); return; }
+    if ((vStuff == CUT_PAPER || vStuff == CUT_PAPER_BACK) && is_through(vDoor, on_door())) discard;
+    outColour = vec4(1.0);
+}
+#else
+void main() {
     float size = exp2(clamp(0.5 * ceil(2.0 * log2(eye.w * screen.y / screen.z / 9.0)), -1.5, 5.0));
     if (vStuff == TARGET) size = min(size, 1.5); // larger signs could not write the rings
     vec2 count = max(floor(vCount / size + 0.5), 1.0), step_m = vSize / count;
@@ -261,6 +294,11 @@ void main() {
     vec2 cell = floor(q), to_middle = (cell + 0.5 - q) * step_m;
     vec2 left = vBurnt > 0.0 ? left_by_fire(cell, to_middle) : vec2(1.0, 0.0);
     if (left.x < 0.0) { outColour = vec4(0.0); return; } // PERF: before its light is worked out
+    bool is_torn = vStuff == CUT_PAPER || vStuff == CUT_PAPER_BACK;
+    if (is_torn && uOnlyDepth) {
+        outColour = vec4(is_through(vDoor, on_door()) ? 0.0 : 1.0);
+        return;
+    }
     if (uOnlyDepth) { // what is closed; the rest has holes
         outColour = vec4(left.x < THIN || vStuff == LEAF || vStuff == WHITE || vStuff == STEP ? 0.0 : 1.0);
         return;
@@ -276,6 +314,12 @@ void main() {
     }
     charred = max(charred, smoothstep(0.02, 0.25, left.y) * (left.x > 1.0 ? SOOT_MOST : 1.0));
     if (vStuff == ON_RIBS || vStuff == TORN) { outColour = vec4(paper_on_ribs(dx_m, dy_m, stage) * world_left(true), 1.0); return; }
+    if (is_torn) {
+        vec4 seen = torn_paper(dx_m, dy_m, stage);
+        outColour = vec4(seen.rgb * light_behind(vPos, vStuff == CUT_PAPER ? vNormal : -vNormal) * world_left(true), seen.a);
+        return;
+    }
+    if (vStuff == PAPER_STRIP) { outColour = vec4(paper_strip(dx_m, dy_m, stage) * world_left(true), 1.0); return; }
     if (vStuff == PAPER) { outColour = vec4((paper(dx_m, dy_m, stage) * (1.0 - 0.9 * charred) + GLOWING * smoothstep(0.05, 0.0, left.x)) * world_left(true), 1.0); return; }
     if (vStuff == STEP) {
         outColour = flat_stone(dx_m, dy_m, stage) * vec4(vec3(world_left()), 1.0);
@@ -327,4 +371,5 @@ void main() {
     float closed = left.x < THIN ? ink : 1.0; // of thin straw only the stalks are there, and fire shows between them
     outColour = vec4(mix(max(body, NIGHT_BODY), seen, ink) * world_left(), closed);
 }
+#endif
 #endif

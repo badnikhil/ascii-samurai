@@ -126,7 +126,8 @@ static void meet_walls(Way *way, const House *house) {
         const Vec2 out = WALLS[i].out;
         const float goes = vec2_dot(by, out), off = vec2_dot(from, out);
         const float share = (fabsf(vec2_dot(half, out)) - off) / goes;
-        if (goes >= 0 || share < 0 || share > 1 || (way->any && share >= way->best->share)) {
+        /* also from the room, for one that came in through paper */
+        if (goes == 0 || share < 0 || share > 1 || (way->any && share >= way->best->share)) {
             continue;
         }
         const Vec2 at = vec2_add(from, vec2_scale(by, share));
@@ -135,7 +136,8 @@ static void meet_walls(Way *way, const House *house) {
             z > house->wall_top_m) {
             continue;
         }
-        const Vec2 back = vec2_rot(out, house->walls.turn_rad);
+        const Vec2 back =
+            vec2_rot(vec2_scale(out, goes < 0 ? 1.0f : -1.0f), house->walls.turn_rad);
         *way->best = (VillageHit){ share, -1,
                                    is_paper_at(house, WALLS[i].wall, at) ? FACE_PAPER : FACE_BOARDS,
                                    { back.x, back.y, 0 }, NULL };

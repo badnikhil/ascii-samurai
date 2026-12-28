@@ -13,6 +13,8 @@
 #define SEEN_YAW_RAD (PI_F / 3)
 #define SEEN_DOWN_RAD 0.838f
 #define LEAST_FORESHORTENED 0.42f
+#define DOOR_ROOM_M 0.02f
+#define DOOR_THICK_M 0.08f
 #define LIES_FLAT 0.7f /* of a board: how much of the way out of it goes up or down */
 
 static Vec2 letter_m(FaceStuff stuff);
@@ -120,6 +122,29 @@ void village_look_hide_house(VillageLook *look, int32_t house, const Plot *walls
     }
 }
 
+void village_look_hide_door(VillageLook *look, int32_t house, Vec3 corner, Vec3 along,
+                            float wide_m) {
+    const Vec3 from = vec3_sub(corner, look->at);
+    for (int32_t f = look->house_faces[house]; f < look->house_faces[house + 1]; f++) {
+        const VillageFace *face = &look->faces[f];
+        bool is_of_it = face->stuff == FACE_PAPER || face->stuff == FACE_BOARDS;
+        for (int32_t i = 0; i < 4 && is_of_it; i++) {
+            const Vec3 off = vec3_sub(face->corner[i], from);
+            const float across = vec3_dot(off, along);
+            const Vec3 beside = vec3_sub((Vec3){ off.x, off.y, 0 }, vec3_scale(along, across));
+            is_of_it = across > -DOOR_ROOM_M && across < wide_m + DOOR_ROOM_M &&
+                       vec3_len(beside) < DOOR_THICK_M && off.z < DOOR_ROOM_M &&
+                       off.z > -HOUSE_DOOR_UP_M - DOOR_ROOM_M;
+        }
+        if (is_of_it) {
+            take_out(look, f, f + 1);
+            if (look->of_houses) { /* nor when the house burns */
+                memset(look->of_houses[f].corner, 0, sizeof look->of_houses[f].corner);
+            }
+        }
+    }
+}
+
 static void take_out(VillageLook *look, int32_t first, int32_t end) {
     for (int32_t f = first; f < end; f++) {
         memset(look->faces[f].corner, 0, sizeof look->faces[f].corner);
@@ -195,6 +220,9 @@ static Vec2 letter_m(FaceStuff stuff) {
     switch (stuff) {
     case FACE_THATCH: return (Vec2){ 0.060f, 0.115f };
     case FACE_THATCH_END: return (Vec2){ 0.062f, 0.105f };
+    case FACE_SHOJI:
+    case FACE_SHOJI_BACK:
+    case FACE_FLAP:
     case FACE_PAPER: return (Vec2){ 0.066f, 0.105f };
     case FACE_SOIL: return (Vec2){ 0.080f, 0.130f };
     case FACE_LEAF:

@@ -99,6 +99,7 @@
 #include "thrown_katana.h"
 #include "village.h"
 #include "village_ways.h"
+#include "screens.h"
 #include "wood.h"
 /* 14 particles */
 #include "clippings.h"
@@ -239,6 +240,7 @@ typedef struct Sim {
     Skim skim;       /* the flat stone she skips over the water */
     Village village; /* none until a scene lays one out; its solid things are in `colliders` */
     Wood wood;       /* what her blade has made of its wooden things */
+    Screens screens; /* its paper doors that something went through */
     /* 14 particles */
     Clippings clippings; /* of the grass */
     Fireflies fireflies;

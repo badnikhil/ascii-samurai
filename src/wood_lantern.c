@@ -111,7 +111,7 @@ static int32_t break_arm(const WoodPiece *from, WoodPiece *out) {
             const float back_m = plane_over(&side->plane, hit) - BREAKS_BESIDE_M;
             const Vec3 beside = vec3_sub(hit, vec3_scale(side->plane.out, back_m));
             const Plane plane = { side->plane.out, side->plane.off_m + BREAKS_BESIDE_M };
-            return wood_split(from, &(WoodPlane){ plane, &beside, 1 }, out, ARM_PARTS_MAX);
+            return wood_split(from, &(WoodPlane){ plane, &beside, 1, 0 }, out, ARM_PARTS_MAX);
         }
     }
     return 0;

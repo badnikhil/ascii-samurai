@@ -7,6 +7,9 @@
 void sim_wood_step(Sim *sim);
 /* An arrow has cut the cord of the lantern on that post: it falls, with all that follows. */
 void sim_wood_cut_cord(Sim *sim, int32_t post);
+/* wood_leave_parts with what is around now */
+bool sim_wood_leave_parts(Sim *sim, int32_t number, WoodPiece *parts, int32_t count,
+                          const WoodShove *shove);
 /* or gone through its paper: it swings */
 void sim_wood_push_lantern(Sim *sim, int32_t post, Vec2 push_radps);
 #endif
