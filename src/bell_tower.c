@@ -117,6 +117,7 @@ static void make_solid(const TempleBell *bell, PlacedProp *prop, const TowerSite
                                     BELL_LIP_M, BELL_HIGH_M);
     colliders_add_prop(colliders, &bronze, &SURFACE_STONE);
     prop->end_collider = colliders->id_end;
+    site->village->end_collider = colliders->id_end; /* its own: it has a picture of its own */
 }
 
 static void keep_off_rain(const TempleBell *bell, Rain *rain) {

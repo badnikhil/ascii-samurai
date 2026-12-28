@@ -35,8 +35,9 @@ void villagers_hear_bell(Villagers *all, Vec3 at, float was_m, float far_m, bool
             off_m >= far_m || off_m > HEARS_M) {
             continue;
         }
-        v->hears = (VillagerHears){ HEEDS_S + notices_s(v),
-                                    is_night && villager_any(v, ANY_BOWS) < BOWS_SHARE, at };
+        const bool is_old = v->kind == VILLAGER_ELDER || v->kind == VILLAGER_GRANDMOTHER;
+        const bool bows = is_night && (is_old || villager_any(v, ANY_BOWS) < BOWS_SHARE);
+        v->hears = (VillagerHears){ HEEDS_S + notices_s(v), bows, at };
     }
 }
 

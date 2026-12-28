@@ -9,6 +9,9 @@
 #define FROST_C -3.0f
 #define CALM_MPS { 0.9f, 0.3f }
 #define STANDS_OFF_M 1.6f /* the rope */
+#define WALKS_S 30.0f
+/* from the middle of the village; from beside the tower down to the street */
+static const Vec2 STREET_M[2] = { { 8.0f, 34.2f }, { 19.0f, 29.6f } };
 
 static void setup(Sim *sim);
 static void placed(Sim *sim);
@@ -23,8 +26,31 @@ const SceneDef scene_templebell = {
     .places = { { "start", { ISLAND_HOME_X_M, ISLAND_HOME_Y_M } } },
 };
 
+/* the old man of the island has come to the village and walks home, away from the bell */
+static void send_elder(Sim *sim) {
+    static Vec2 street[2];
+    Villager *elder = &sim->villagers.all[0];
+    if (sim->villagers.count == 0 || elder->day.stage != DAY_NONE) {
+        return;
+    }
+    for (int32_t i = 0; i < 2; i++) {
+        street[i] = vec2_add(sim->village.middle_m, STREET_M[i]);
+    }
+    const Vec2 from = street[0];
+    entity_place(&elder->body, (Vec3){ from.x, from.y,
+                                       terrain_height(&sim->terrain, from.x, from.y) });
+    elder->body.grounded = true;
+    elder->path = (VillagerPath){ street, 2 };
+    elder->next = 1;
+    elder->along = 1;
+    elder->does = VILLAGER_WALKS;
+    elder->left_s = WALKS_S;
+    elder->heading_rad = elder->facing_rad = atan2f(street[1].y - from.y, street[1].x - from.x);
+}
+
 static void setup(Sim *sim) {
     scene_island_setup(sim);
+    send_elder(sim);
     sim->hero_has_hat = true;
     sim_set_calendar(sim, YEAR_ENDS_DAY, DUSK_S);
     wind_set_mean(&sim->wind, (Vec2)CALM_MPS);

@@ -150,10 +150,10 @@ Letter letter_of(vec2 cell, vec2 count, vec2 at_m, uint seed) {
     }
     if (vStuff == BRONZE) { // as SEAT, BOSS and BAND in look_bell.c
         float ring = length(at_m - 0.5 * vSize) / (0.5 * vSize.x);
-        if (vGlow > 0.8 && ring < 1.0) return Letter(ring < 0.35 ? 32.0 : ring < 0.75 ? 10.0 : 79.0, BRONZE_IS, ring < 0.35 ? 2.6 : 1.9); // @ * o: a lotus
-        if (vGlow > 0.5 && vGlow < 0.8) return Letter(one_of(KNOBS, vSeed), BRONZE_IS, 2.7);
-        if (vGlow > 0.2 && vGlow < 0.5) return Letter(is_long || vSize.y < 0.2 ? 29.0 : 40.0, BRONZE_IS, 1.7 * uneven);
-        return Letter(eight_of(CAST, seed), mix(VERDIGRIS_IS, BRONZE_IS, 0.6 * other), 1.25 * uneven);
+        if (vGlow > 0.8 && ring < 1.0) return Letter(ring < 0.35 ? 32.0 : ring < 0.75 ? 10.0 : 79.0, BRONZE_IS, ring < 0.35 ? 4.6 : 3.4); // @ * o: a lotus
+        if (vGlow > 0.5 && vGlow < 0.8) return Letter(one_of(KNOBS, vSeed), BRONZE_IS, 5.0);
+        if (vGlow > 0.2 && vGlow < 0.5) return Letter(is_long || vSize.y < 0.2 ? 29.0 : 40.0, BRONZE_IS, 3.0 * uneven);
+        return Letter(eight_of(CAST, seed), mix(VERDIGRIS_IS, BRONZE_IS, 0.6 * other), 2.0 * uneven);
     }
     if (vStuff == GRAIN) return Letter(one_of(KERNELS, seed), RICE_IS, 1.25 * mix(0.55, 1.15, other));
     if (vStuff == SOIL) return Letter(eight_of(CLODS, seed), vec3(0.46, 0.27, 0.14), mix(0.45, 1.0, other));
@@ -355,7 +355,7 @@ void main() {
     vec3 body = letter.colour * stage * mix(0.042, 0.022, lit_rgb.w) * mix(0.55, 1.0, abs(normal.z));
     if (vStuff == TARGET) body = letter.colour * stage * 0.22;
     if (vStuff == CLAY) body = letter.colour * stage * 0.08;
-    if (vStuff == BRONZE) body = letter.colour * stage * 0.075;
+    if (vStuff == BRONZE) body = letter.colour * stage * 0.13;
     if (vStuff == GRAIN) body = letter.colour * stage * 0.05;
     if (vStuff == FRESH) body = letter.colour * stage * 0.14;
     if (vStuff == FISH) body = letter.colour * stage * 0.10; // pale: it is told from the grass by its form

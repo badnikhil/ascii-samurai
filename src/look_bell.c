@@ -22,6 +22,7 @@
 #define BOSS_HALF_M 0.021f
 #define SEAT_HALF_M 0.145f
 #define FACES_MOST 1400
+#define LOOSE_MOST 120
 
 #define ROPE_HALF_M 0.017f
 #define PULL_ROPE_HALF_M 0.021f
@@ -152,13 +153,13 @@ int32_t look_bell_signs(void) {
 
 /* faces that `add` builds in the world are parts of this picture alone */
 typedef struct {
-    VillageFace faces[80];
+    VillageFace faces[LOOSE_MOST];
     VillageLook built;
     Site3 site;
 } Loose;
 
 static void begin(Loose *loose, uint32_t seed) {
-    loose->built = (VillageLook){ .faces = loose->faces, .room = 80 };
+    loose->built = (VillageLook){ .faces = loose->faces, .room = LOOSE_MOST };
     loose->site = (Site3){ .look = &loose->built, .seed = seed };
 }
 
