@@ -19,7 +19,8 @@
 #define LOOKS_PAST_M 2.4f /* for something to leap over, farther than for a wall */
 #define LOW_M 0.5f /* so low, a thing is in the way of its legs only */
 #define ROUND_LOW_RAD 0.35f
-#define REFUSES_FROM_COS 0.73f /* ridden it goes round what takes a smaller turn, before the rest it stops */
+/* ridden and fast it goes round what takes a turn of less than 43 degrees, before the rest it stops */
+#define REFUSES_FROM_COS 0.73f
 #define COMES_TO_M 1.5f
 #define TURNS_THERE_PER_S 0.7f
 #define CHANGES_LEAD_RAD 0.15f
@@ -204,8 +205,7 @@ static HorseWish avoid(Horse *horse, const HorseSurroundings *around, HorseWish 
         return (HorseWish){ horse->jump.refuses ? 0 : wish.speed_mps, wish.way_rad, wish.turns };
     }
     const bool is_barred =
-        has_no_way || lies_low ||
-        horse_water_over(around, there) > DEEPEST_M || fire_bars(horse, around, clear, ahead_m);
+        has_no_way || horse_water_over(around, there) > DEEPEST_M || fire_bars(horse, around, clear, ahead_m);
     return (HorseWish){ is_barred ? 0 : wish.speed_mps, atan2f(clear.y, clear.x), wish.turns };
 }
 

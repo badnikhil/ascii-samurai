@@ -69,7 +69,7 @@ bool horse_find_hurdle(const Horse *horse, const HorseSurroundings *around, Vec2
             out->to_m = far_m;
             out->up_m = fmaxf(out->up_m, up_m);
             if (out->to_m - out->from_m > (in_water ? WIDEST_STREAM_M : THICKEST_M)) {
-                return !in_water; /* a ford or a bridge, or a wall: see its length */
+                return !in_water; /* a ford is no hurdle; a bridge or a house is one too long to clear */
             }
         }
     }
