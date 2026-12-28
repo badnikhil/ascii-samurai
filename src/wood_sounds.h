@@ -8,6 +8,7 @@
 
 typedef struct {
     Rng rng;
+    float rattles_ns; /* the hardest knock of wood on wood of late; it fades */
     uint32_t heard; /* of Wood.knocked */
     int32_t splashed; /* the same of HeroSwim.marked */
 } WoodSounds;

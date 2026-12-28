@@ -14,22 +14,26 @@
  * would be heard as a blow */
 #define SOFTER_POWER 1.67f
 
+/* Timbers that lie on each other tremble, up to 170 knocks a second: that would hum. So one is heard
+ * only when it is harder than the last ones; these are forgotten to 1/e in so many seconds. TASTE. */
+#define RATTLES_S 0.8f
+
 /* All levels TASTE: no measurements were found. Dry wood on soil: the soil takes the blow, dull and
  * short, and the board itself knocks. */
 /* clang-format off */
 static const StruckSound
     CRACK = {   0, 0.010f,  0, 0.000f, 0.008f, 74, { 1500, 8000, 48000 } }, /* the fibres */
     CHOP  = { 310, 0.045f, 68, 0.001f, 0.025f, 66, {  300, 2600, 48000 } }, /* the board */
-    SOIL  = {  85, 0.070f, 68, 0.003f, 0.050f, 66, {  100,  800, 48000 } },
-    BOARD = { 240, 0.050f, 64, 0.001f, 0.015f, 60, {  250, 2200, 48000 } }, /* that lands */
-    KNOCK = { 380, 0.060f, 64, 0.000f, 0.012f, 60, {  400, 3500, 48000 } }, /* wood on wood */
+    SOIL  = {  85, 0.070f, 73, 0.003f, 0.050f, 71, {  100,  800, 48000 } },
+    BOARD = { 240, 0.050f, 69, 0.001f, 0.015f, 65, {  250, 2200, 48000 } }, /* that lands */
+    KNOCK = { 380, 0.060f, 69, 0.000f, 0.012f, 65, {  400, 3500, 48000 } }, /* wood on wood */
     GRANITE = { 172, 0.060f, 74, 0.000f, 0.022f, 70, { 220, 3000, 48000 } }, /* a heavy block */
-    TWIGS = {   0, 0.010f,  0, 0.020f, 0.160f, 72, {  700, 5000, 48000 } },
-    RUSTLE = {  0, 0.010f,  0, 0.090f, 0.550f, 70, { 1200, 7000, 48000 } },
+    TWIGS = {   0, 0.010f,  0, 0.020f, 0.160f, 81, {  700, 5000, 48000 } },
+    RUSTLE = {  0, 0.010f,  0, 0.090f, 0.550f, 79, { 1200, 7000, 48000 } },
     FRAME = {  95, 0.090f, 74, 0.001f, 0.070f, 72, {  180, 3200, 48000 } }, /* of a lantern, breaks */
-    WATER = {  210, 0.090f, 60, 0.004f, 0.160f, 74, {  350, 5200, 16000 } }, /* closes over it */
+    WATER = {  210, 0.090f, 56, 0.004f, 0.160f, 70, {  350, 5200, 16000 } }, /* closes over it */
     SPRAY = {    0, 0.010f,  0, 0.060f, 0.420f, 66, { 1500, 7500, 48000 } }, /* and falls back */
-    HISS  = {    0, 0.010f,  0, 0.050f, 0.900f, 68, { 2600, 9000, 48000 } }, /* of a flame in it */
+    HISS  = {    0, 0.010f,  0, 0.050f, 0.900f, 73, { 2600, 9000, 48000 } }, /* of a flame in it */
     FLARE = {   0, 0.010f,  0, 0.060f, 0.350f, 70, {   70,  700,  3000 } }; /* its oil */
 /* clang-format on */
 
@@ -48,6 +52,7 @@ void wood_sounds_hear(WoodSounds *sounds, const Sim *sim, const Ears *ears, Soun
         sounds->heard = wood->knocked - WOOD_KNOCKS;
     }
     hear_water(sounds, &sim->swim, ears, out);
+    sounds->rattles_ns *= 1 - SIM_DT_S / RATTLES_S;
     for (; sounds->heard != wood->knocked; sounds->heard++) {
         const WoodKnock *knock = &wood->knocks[sounds->heard % WOOD_KNOCKS];
         const float hit = HARDEST * powf(knock->hard / THUD_TABLE_NS, SOFTER_POWER);
@@ -60,7 +65,12 @@ void wood_sounds_hear(WoodSounds *sounds, const Sim *sim, const Ears *ears, Soun
             add(sounds, &SOIL, knock, hit, ears, out);
             add(sounds, &BOARD, knock, hit, ears, out);
             break;
-        case WOOD_KNOCK: add(sounds, &KNOCK, knock, hit, ears, out); break;
+        case WOOD_KNOCK:
+            if (knock->hard > sounds->rattles_ns) {
+                sounds->rattles_ns = knock->hard;
+                add(sounds, &KNOCK, knock, hit, ears, out);
+            }
+            break;
         case WOOD_STONE:
             add(sounds, &GRANITE, knock, hit, ears, out);
             add(sounds, &SOIL, knock, hit, ears, out);
