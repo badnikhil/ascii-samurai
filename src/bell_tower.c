@@ -12,7 +12,6 @@
 #define TIE_UP_M 2.98f
 #define BEARS_UP_M (BELL_MOUTH_UP_M + BELL_HOOK_UP_M + 0.17f) /* the beam with the hook */
 #define ROPES_UP_M (BEAM_UP_M + BEAM_ROPES_M + 0.09f)         /* the one with the ropes */
-#define RIDGE_UP_M (TOWER_EAVE_UP_M + TOWER_DEEP_M * TOWER_RISE)
 #define ROOF_THICK_M 0.15f
 #define STEP_M 0.42f
 #define INTO_GROUND_M 0.5f
@@ -198,7 +197,7 @@ static Vec3 over_floor(float x, float y, float up) {
 /* tiles above, boards below, and between them what one sees at the eaves and at the ends */
 static void add_slope(Site3 *site, float side) {
     const float x = side * TOWER_HALF_LONG_M, y = side * TOWER_DEEP_M;
-    const Vec3 top[4] = { over_floor(-x, 0, RIDGE_UP_M), over_floor(x, 0, RIDGE_UP_M),
+    const Vec3 top[4] = { over_floor(-x, 0, TOWER_RIDGE_UP_M), over_floor(x, 0, TOWER_RIDGE_UP_M),
                           over_floor(-x, -y, TOWER_EAVE_UP_M), over_floor(x, -y, TOWER_EAVE_UP_M) };
     Vec3 low[4];
     for (int32_t i = 0; i < 4; i++) {
@@ -210,8 +209,8 @@ static void add_slope(Site3 *site, float side) {
     add_face(site, (Vec3[4]){ top[3], top[1], low[3], low[1] }, FACE_WOOD);
     add_face(site, (Vec3[4]){ top[0], top[2], low[0], low[2] }, FACE_WOOD);
     /* the upright boards in the gable, over the ties */
-    const Vec3 peak = over_floor(side * POST_AT_M, 0, RIDGE_UP_M - ROOF_THICK_M);
-    const float half = (RIDGE_UP_M - ROOF_THICK_M - TIE_UP_M) / TOWER_RISE;
+    const Vec3 peak = over_floor(side * POST_AT_M, 0, TOWER_RIDGE_UP_M - ROOF_THICK_M);
+    const float half = (TOWER_RIDGE_UP_M - ROOF_THICK_M - TIE_UP_M) / TOWER_RISE;
     const Vec3 left = over_floor(side * POST_AT_M, -side * half, TIE_UP_M);
     const Vec3 right = over_floor(side * POST_AT_M, side * half, TIE_UP_M);
     add_face(site, (Vec3[4]){ peak, peak, left, right }, FACE_BOARDS);
@@ -240,8 +239,8 @@ static void add_timbers(Site3 *site) {
              FACE_WOOD);
     add_beam(site, over_floor(-TOWER_HALF_LONG_M + 0.2f, 0, ROPES_UP_M),
              over_floor(TOWER_HALF_LONG_M - 0.05f, 0, ROPES_UP_M), 0.09f, FACE_WOOD);
-    add_beam(site, over_floor(-TOWER_HALF_LONG_M - 0.05f, 0, RIDGE_UP_M + 0.05f),
-             over_floor(TOWER_HALF_LONG_M + 0.05f, 0, RIDGE_UP_M + 0.05f), 0.13f, FACE_BUNDLE);
+    add_beam(site, over_floor(-TOWER_HALF_LONG_M - 0.05f, 0, TOWER_RIDGE_UP_M + 0.05f),
+             over_floor(TOWER_HALF_LONG_M + 0.05f, 0, TOWER_RIDGE_UP_M + 0.05f), 0.13f, FACE_BUNDLE);
 }
 
 static void add_bell_tower(Site3 *site) {

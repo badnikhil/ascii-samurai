@@ -2,6 +2,7 @@
  * and what is in their way in the air */
 #include <math.h>
 
+#include "bell_tower.h"
 #include "fowl.h"
 #include "hash.h"
 #include "roof_fire.h"
@@ -29,6 +30,7 @@
 
 static void add_roost(Fowls *fowls, const FowlRoost *roost);
 static void add_ridge(Fowls *fowls, const House *house, int32_t number);
+static void add_tower_ridge(Fowls *fowls, const TempleBell *bell);
 static void add_eaves(Fowls *fowls, const House *house, int32_t number, const Terrain *terrain);
 static void add_fences(Fowls *fowls, const Village *village, const Terrain *terrain);
 static float fence_top_m(const Terrain *terrain, Vec2 at);
@@ -47,6 +49,7 @@ void fowl_find_places(Fowls *fowls, const FowlSurroundings *around) {
         add_ridge(fowls, &village->houses[i], i);
         add_eaves(fowls, &village->houses[i], i, terrain);
     }
+    add_tower_ridge(fowls, around->bell);
     add_posts(fowls, village, terrain);
     add_fences(fowls, village, terrain);
     int32_t used = 0;
@@ -87,6 +90,21 @@ static void add_ridge(Fowls *fowls, const House *house, int32_t number) {
                                    .to = on_house(house, (Vec2){ half, 0 }, z),
                                    .way_in = { 0, 0, 1 },
                                    .house = number,
+                                   .tree = FOWL_NOWHERE,
+                                   .stands = COLLIDER_NONE });
+}
+
+/* on the round beam over the tiles */
+static void add_tower_ridge(Fowls *fowls, const TempleBell *bell) {
+    if (!bell->is_there) {
+        return;
+    }
+    const float half = TOWER_HALF_LONG_M, up_m = TOWER_RIDGE_UP_M + TOWER_RIDGE_BEAM_M;
+    add_roost(fowls, &(FowlRoost){ .kind = ROOST_RIDGE,
+                                   .from = bell_to_world(bell, (Vec3){ -half, 0, up_m }),
+                                   .to = bell_to_world(bell, (Vec3){ half, 0, up_m }),
+                                   .way_in = { 0, 0, 1 },
+                                   .house = FOWL_NOWHERE,
                                    .tree = FOWL_NOWHERE,
                                    .stands = COLLIDER_NONE });
 }

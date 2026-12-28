@@ -6,7 +6,7 @@
  * sinks, leans into a turn and spreads its wings to land. A flock decides together what to do; its
  * birds keep apart, go the same way and stay together (Reynolds 1987).
  *
- * Whoever comes near, steel, arrows, thunder, a falling tree and fire put them up. Nothing ever
+ * Whoever comes near, steel, arrows, thunder, the bell, a falling tree and fire put them up. Nothing ever
  * hits one: they see an arrow's way before it flies, and are gone.
  *
  *   fowl.c         the flocks: settling, stepping, the sum of their state
@@ -23,6 +23,7 @@
 #include "colliders.h"
 #include "flames.h"
 #include "rng.h"
+#include "temple_bell.h"
 #include "trees.h"
 #include "vec.h"
 #include "village.h"
@@ -143,6 +144,7 @@ typedef struct Fowls { /* zeroed: there are none */
 typedef struct { /* what a step reads of the world; borrowed */
     MappedLand land;
     const Village *village;
+    const TempleBell *bell;
     const Trees *trees;
     const Grass *grass;
     const Colliders *colliders;

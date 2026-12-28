@@ -32,8 +32,8 @@ void villagers_hear_bell(Villagers *all, Vec3 at, float was_m, float far_m, bool
         const float off_m = villager_way_to(v, at).m;
         const bool goes_through = v->day.stage == DAY_IN || v->day.stage == DAY_OUT;
         if (i == ringer || v->sleeps || villager_is_in(v) || goes_through || off_m < was_m ||
-            off_m >= far_m || off_m > HEARS_M) {
-            continue;
+            off_m >= far_m || off_m > HEARS_M || v->watches > 0) {
+            continue; /* v->watches: the fireworks come first */
         }
         const bool is_old = v->kind == VILLAGER_ELDER || v->kind == VILLAGER_GRANDMOTHER;
         const bool bows = is_night && (is_old || villager_any(v, ANY_BOWS) < BOWS_SHARE);
@@ -61,6 +61,14 @@ void villager_mind_bell(Villager *v, float dt_s) {
 float villager_to_bell_rad(const Villager *v) {
     const Vec2 to = villager_way_to(v, v->hears.at).to;
     return atan2f(to.y, to.x);
+}
+
+bool villager_is_ringer(const Villagers *all, const Villager *v) {
+    int32_t first = 0;
+    while (first < all->count && all->all[first].kind != VILLAGER_BROAD) {
+        first++;
+    }
+    return v == &all->all[first];
 }
 
 bool villager_rings_now(double calendar_day) {

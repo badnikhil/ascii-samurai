@@ -303,7 +303,7 @@ J cuts, Y and F shoot.
 
 A flock of 22 sparrows feeds where the village street is bare, two pairs of crows sit on ridges, lantern posts and pines, and
 a heron fishes in the shallows of the lake. Somebody who walks up puts them up: sparrows within some 3.5 m, crows 5 m, the
-heron 12 m. A drawn sword counts three times as far. So do a horse, a tree that comes down, thunder, the bang of a shell, and fire: crows
+heron 12 m. A drawn sword counts three times as far. So do a horse, a tree that comes down, thunder, the bang of a shell, the bell close by, and fire: crows
 circle over a burning house. They see where an arrow goes before it flies, and nothing ever hits one. In heavy rain sparrows sit
 under the eaves and crows in the pines; at night all of them roost and the heron stands still.
 

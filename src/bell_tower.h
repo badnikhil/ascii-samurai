@@ -16,6 +16,8 @@
 #define TOWER_RISE 0.62f
 #define TOWER_DEEP_M 2.60f /* from under the ridge to the eaves */
 #define TOWER_HALF_LONG_M 2.75f
+#define TOWER_RIDGE_UP_M (TOWER_EAVE_UP_M + TOWER_DEEP_M * TOWER_RISE)
+#define TOWER_RIDGE_BEAM_M 0.115f /* lies on it, so high */
 /* the hooks of its two paper lanterns: at x and y, and at -x and -y */
 #define TOWER_LAMP_M { 1.55f, 1.95f, 2.98f }
 #define TOWER_LAMP_CORD_M 0.34f

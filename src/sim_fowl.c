@@ -75,6 +75,10 @@ static void add_what_happens(Threats *threats, const Sim *sim) {
     if (thunder->is_on && thunder->age_s < 0.2f) {
         add(threats, (FowlThreat){ .at = thunder->at, .within_m = THUNDER_WITHIN_M });
     }
+    const BellRing *ring = &sim->bell.ring;
+    if (ring->is_on && ring->age_s < 0.2f) {
+        add(threats, (FowlThreat){ .at = ring->at, .within_m = BELL_RING_ENDS_M });
+    }
     const Vec3 middle = { sim->village.middle_m.x, sim->village.middle_m.y, 0 };
     for (uint32_t i = 0; i < FIREWORKS_KEPT && i < sim->fireworks.count; i++) {
         const Firework *one = &sim->fireworks.all[i];
@@ -103,6 +107,7 @@ static FowlSurroundings surroundings(const Sim *sim, const Threats *threats) {
     return (FowlSurroundings){
         .land = sim_land(sim),
         .village = &sim->village,
+        .bell = &sim->bell,
         .trees = &sim->trees,
         .grass = &sim->grass,
         .colliders = &sim->colliders,

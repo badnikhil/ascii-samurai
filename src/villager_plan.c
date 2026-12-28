@@ -69,7 +69,7 @@ const DayPart *villager_plan_at(const Villagers *all, const Villager *v,
     if (v->day.lights && villager_lanterns_wait(all, around)) {
         return villager_is_evening(around) ? &LIGHTING : &PUTTING_OUT;
     }
-    if (v->kind == VILLAGER_BROAD && villager_rings_now(around->calendar_day)) {
+    if (villager_is_ringer(all, v) && villager_rings_now(around->calendar_day)) {
         return &RINGING;
     }
     if (around->festival.is_on) {

@@ -11,6 +11,8 @@ void villagers_hear_bell(Villagers *all, Vec3 at, float was_m, float far_m, bool
                          int32_t ringer);
 void villager_mind_bell(Villager *v, float dt_s); /* after he has minded her */
 float villager_to_bell_rad(const Villager *v);
+/* the first of the broad men; the others watch the fireworks */
+bool villager_is_ringer(const Villagers *all, const Villager *v);
 /* he is on his way to it or at it: from an hour before midnight on the last day of the year until
  * dawn */
 bool villager_rings_now(double calendar_day);

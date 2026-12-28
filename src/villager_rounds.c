@@ -2,6 +2,7 @@
 
 #include <math.h>
 
+#include "villager_bell.h"
 #include "villager_lanterns.h"
 #include "villager_plan.h"
 
@@ -118,11 +119,12 @@ static int32_t talk_spot(const Villagers *all, const Villager *v, const Villager
     return empty;
 }
 
-/* Every other one on the shore, the rest in the street; where one place is full, at the other. */
+/* Every other one on the shore, the rest in the street, where he who rings the bell later is
+ * too: it is near. Where one place is full, at the other. */
 static int32_t watch_spot(const Villagers *all, const Villager *v, const VillagersAround *around) {
-    const int32_t me = (int32_t)(v - all->all);
+    const int32_t first = villager_is_ringer(all, v) ? WATCH_STREET : (int32_t)(v - all->all) % 2;
     for (int32_t i = 0; i < 2 * WATCH_PLACES; i++) {
-        const int32_t place = (me + i / WATCH_PLACES) % 2, nth = i % WATCH_PLACES;
+        const int32_t place = (first + i / WATCH_PLACES) % 2, nth = i % WATCH_PLACES;
         const int32_t spot = village_spot_of(around->ways, SPOT_WATCH, place, nth);
         if (spot >= 0 && !is_taken(all, v, spot)) {
             return spot;
