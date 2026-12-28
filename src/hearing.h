@@ -22,6 +22,7 @@
 #include "footsteps.h"
 #include "koi_sounds.h"
 #include "lamp_sounds.h"
+#include "rope_sounds.h"
 #include "sim.h"
 #include "skim_sounds.h"
 #include "sound.h"
@@ -46,6 +47,7 @@ typedef struct {
     KoiSounds koi;
     WhetSounds whet;
     LampSounds lamps;
+    RopeSounds ropes;
     Thunder thunder;
 } Hearing;
 

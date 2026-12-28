@@ -57,13 +57,15 @@
 #define CUTS_AT_M 0.90f
 /* The same for a foot rope. Low down the blade has swung to her left: a rope that goes away from her
  * on that side she has to stand nearer to. */
-#define CUTS_LOW_AT_M 0.79f
-#define CUTS_LOW_SLANT_M 0.11f
+#define CUTS_LOW_AT_M 0.75f
+#define CUTS_LOW_SLANT_M 0.14f
 #define CUTS_OFF_M 0.12f
 #define CUTS_STEP_MPS 1.2f
 #define STUB_LINKS 4
-#define ROPE_UP_M 0.28f
-#define STOOPS_LOWER_M 0.34f
+#define FACES_LOW_RAD 0.75f /* on guard before a foot rope she turns so far across it */
+#define ROPE_UP_M 0.24f
+#define STOOPS_LOWER_M 0.28f
+#define STANDS_HIGHER_M 0.30f /* a hand rope she cuts almost upright */
 
 #define CEDAR_KG_PER_M3 380.0f
 
@@ -248,7 +250,7 @@ void sim_rope_bridge_hold(Sim *sim) {
     if (walk->is_on && falls_mps > LANDS_FROM_MPS) {
         walk->lands_n = HERO_MASS_KG * falls_mps / LANDS_S;
     }
-    if (was_on && !her->grounded && her->vel.z <= 0 && bridge->is_down) {
+    if (was_on && !her->grounded && her->vel.z <= 0 && !bridge->is_whole) {
         leap_for_water(bridge, her);
     }
     if (!walk->is_on) {
@@ -441,6 +443,7 @@ static void meet_arrows(Sim *sim) {
             } else {
                 rope_bridge_part(bridge, rope, link);
             }
+            break;
         }
     }
 }
@@ -464,6 +467,7 @@ static void burn(RopeBridge *bridge, float rain_mm_h) {
 typedef struct { /* where a rope crosses the way she looks */
     float far_m, up_m; /* from her feet */
     float slant; /* 1: aslant away from her to the left .. -1: to the right */
+    float turned_rad; /* she looks so far to the left of the way it goes away from her */
 } RopeAhead;
 
 /* false: it does not, within her reach */
@@ -484,7 +488,9 @@ static bool crosses_ahead(const Sim *sim, int32_t rope, RopeAhead *out) {
         if (far_m > CUTS_FROM_M && far_m < nearest_m && at.z > -CUTS_HIGH_M && at.z < CUTS_HIGH_M) {
             nearest_m = far_m;
             const Vec2 by = vec2_norm(on_ground(vec3_sub(to, from)));
-            *out = (RopeAhead){ far_m, at.z, 2 * vec2_dot(by, ahead) * (by.y * ahead.x - by.x * ahead.y) };
+            const float goes = vec2_dot(by, ahead) < 0 ? -1 : 1;
+            *out = (RopeAhead){ far_m, at.z, 2 * vec2_dot(by, ahead) * (by.y * ahead.x - by.x * ahead.y),
+                                 atan2f(goes * (by.x * ahead.y - by.y * ahead.x), goes * vec2_dot(by, ahead)) };
         }
     }
     return nearest_m < CUTS_WITHIN_M;
@@ -516,7 +522,10 @@ static void turn_to_rope(Sim *sim) {
             walk->from_m = rope >= ROPE_HAND_LEFT ? CUTS_AT_M
                                                     : CUTS_LOW_AT_M - CUTS_LOW_SLANT_M * at.slant;
             sword->stoops = true;
-            sword->lower_m = clampf(ROPE_UP_M - at.up_m, 0, STOOPS_LOWER_M);
+            if (rope < ROPE_HAND_LEFT && sword->move == MOVE_GUARD && vec2_len(sim->hero.key) == 0) {
+                sim->hero.facing_rad += copysignf(FACES_LOW_RAD, at.turned_rad) - at.turned_rad;
+            }
+            sword->lower_m = clampf(ROPE_UP_M - at.up_m, -STANDS_HIGHER_M, STOOPS_LOWER_M);
         }
     }
 }

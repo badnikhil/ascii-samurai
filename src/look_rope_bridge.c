@@ -5,10 +5,10 @@
 #include "hash.h"
 
 /* half as thick as they are drawn */
-#define FOOT_ROPE_M 0.036f
-#define HAND_ROPE_M 0.027f
+#define FOOT_ROPE_M 0.031f
+#define HAND_ROPE_M 0.022f
 #define TIE_M 0.014f
-#define STAY_M 0.030f
+#define STAY_M 0.026f
 #define TURNS_M 0.030f /* the rope wound round a post: so far out from the wood */
 #define TURNS_HIGH_M 0.16f
 
