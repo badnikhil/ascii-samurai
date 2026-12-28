@@ -27,6 +27,7 @@
 #define ACROSS_M 0.46f
 #define LUMP_FALLS_ASIDE_MPS 0.35f
 #define ASKED_STEPS 60 /* and all of these seconds are done at once */
+#define HEARTH_AHEAD 0.45f /* of the half depth of the walls */
 #define HEARTH_NIGHT_H 30 /* it has burnt so long when snow that is held begins */
 /* of the lots that are bare when a held snowfall begins, cold and near the thaw */
 #define SLID_COLD 0.12f
@@ -63,10 +64,12 @@ RoofLotPlace snow_roof_lot(const House *house, int32_t side, int32_t lot) {
     };
 }
 
-/* as add_roof in village_house.c has its smoke */
+/* under the smoke of add_roof in village_house.c, and so far before the ridge that the fire warms the
+ * front slope */
 static Vec2 hearth_of(const House *house) {
     const float half_m = house->walls.half_m.x + house->eave_out_m - house->gable_in_m;
-    return plot_to_world(&house->walls, (Vec2){ (house->door ? 1 : -1) * 0.7f * half_m, 0 });
+    return plot_to_world(&house->walls, (Vec2){ (house->door ? 1 : -1) * 0.5f * half_m,
+                                                  -HEARTH_AHEAD * house->walls.half_m.y });
 }
 
 void snow_roofs_step(SnowRoofs *roofs, const SnowRoofsAround *around) {

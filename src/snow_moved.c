@@ -15,8 +15,8 @@
 #define AIR_TAKES_W_C 12.0f
 #define MM_H_PER_W (3600.0f / 334e3f)
 /* estimated: what comes through the straw over a hearth, right over it and a metre aside */
-#define HEARTH_W 140.0f
-#define HEARTH_WIDE_M 0.9f
+#define HEARTH_W 210.0f
+#define HEARTH_WIDE_M 1.1f
 
 typedef struct {
     int32_t x0, y0, x1, y1;
