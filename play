@@ -1,6 +1,6 @@
 #!/bin/bash
 # Starts the game in the 3D view at a place, in plain words:
-# ./play [village|flash|firelane|sun|sunset|lake|boat|beach|river|waterfall|house|door|meadow|bamboo|grove|forest|dusk|knocker|lantern|deer|horse|horse3|koi|stone|swim|leaves|sakura|treefall|logs|whetstone|cloth|people|folk-alive|bow|duel|take|crossing|onestone|hearth|rainend|fire|grassfire|villagefire|rooffire|snow-world|evening|shatter|village-fire|lightning|fog|beams|flashfilm|SCENE] [hour] [rain|storm|snow|mm/h] [more options of ./game]
+# ./play [village|flash|firelane|sun|sunset|lake|boat|beach|river|waterfall|house|door|meadow|bamboo|grove|forest|dusk|knocker|lantern|deer|horse|horse3|koi|stone|swim|leaves|sakura|treefall|logs|whetstone|cloth|people|folk-alive|bow|duel|take|crossing|onestone|hearth|rainend|fire|grassfire|villagefire|rooffire|snow-world|evening|shatter|village-fire|bell|lightning|fog|beams|flashfilm|SCENE] [hour] [rain|storm|snow|mm/h] [more options of ./game]
 # without anything: on the island, near the village. Best picture: HIGH=1 ./play ...
 cd "$(dirname "$0")" || exit 1
 s=island at= o= h=18 day=172 place=
@@ -68,11 +68,12 @@ case "$place" in
   evening) s=evening at=village:3.3:4.0 h=19.2 o=163:35:23 ;; # the village at dusk, all in one place. Hold C and press J: three jars; H: the horse, E: up, hold W and A, Shift three times: it leaps the trunk; E: down; Y, E at the lantern, W, hold F two seconds: the roof burns
   shatter) s=shatter h=19.2 o=35:22:13 ;; # by the village well at dusk. J: the sword; hold C and J: through three water jars at once; Y: the bow, hold F two seconds and let go: a jet out of the fourth; run into the stone lantern north of the square and it falls
   village-fire) at=village:2.2:6.6 h=20 o=104:13:27; set -- --wind 4.7:-1.8 "$@" ;; # a windy dusk. Y: the bow, E: she lights an arrow at the lantern, hold F two seconds and let go: the roof up the wind burns, brands light the next, the people come with pails; hold U: rain
+  bell)    s=templebell day=362 h=17 snow=1.6 o=207:12:26 ;; # the temple bell, snowed in, three days before the new year. Hold E: she goes to the rope and hauls the beam back, the longer the harder; let go: it strikes, the snow slides off the roof, the village turns and bows. On the last night of the year a villager strikes it: ./play bell --start 365:23.8
   lightning) at=village:-5.2:-1.6 h=21 o=55:12:16 ;; # the tall pine by the village at night. Hold U until the bolt comes to her blade and it rains, let go, walk a step towards the pine, press I and hold Q (the camera looks up): the bolt splits it
   fog)     at=pond:-15:14 day=188 h=5.6 ;; # mist over the river at sunrise; it is gone two hours later
   koi)     s=koi h=7.6 ;; # X at the edge: she kneels, the keys move her hand, E puts it in
   bandits|bones|core|exchange|fight|fireflies|flat|hero|island|lane|lanterns|meadow|pins|shadows|sky|slash|slope|trees|weather|windtunnel) s=$place ;;
-  *) echo "./play knows no \"$place\". Places: village flash firelane sun sunset lake boat beach river waterfall house door meadow bamboo grove forest dusk knocker lantern deer horse horse3 koi stone swim leaves sakura treefall logs whetstone cloth people folk-alive bow duel take crossing onestone hearth rainend fire grassfire villagefire rooffire snow-world evening shatter village-fire lightning fog beams flashfilm"
+  *) echo "./play knows no \"$place\". Places: village flash firelane sun sunset lake boat beach river waterfall house door meadow bamboo grove forest dusk knocker lantern deer horse horse3 koi stone swim leaves sakura treefall logs whetstone cloth people folk-alive bow duel take crossing onestone hearth rainend fire grassfire villagefire rooffire snow-world evening shatter village-fire bell lightning fog beams flashfilm"
      echo "then, if you like: the hour (0 to 24), and rain, storm or snow. Example: ./play beach 17 rain"; exit 1 ;;
 esac
 h=${hour:-$h}

@@ -52,6 +52,7 @@ screen, and S is towards you. In the 3D view W is away from the camera, which al
 | K | Y | shake the blood off the blade and put it away | `sheathe` |
 | E | B | at the house of the lane: slide its door open or shut, inside kneel down by the fire; at the water: pick up a loose stone (hold and let go F: it skips); at a river after dark: set a lantern on it; at a garden pond: sharpen the sword | `interact` |
 | E at the boat | B | at its side or its bow: she steps in and takes the oar. Then W rows ahead, S backs water, A and D turn, Shift rows harder; E in the shallows: she steps out, and it stays there | `interact` |
+| E at the bell | B | near its rope: she goes to it and takes it; hold E: she hauls the beam back, the longer the harder; let go: it strikes, and she catches it as it swings back. A walking key lets go of the rope | `interact` |
 | F | right shoulder | throw a stone the way you last walked; hold for up to a second to throw harder | `throw` |
 | Y | | take the longbow off her back, or put it back; also in the saddle, but not in deep water or with the sword out | `archery` |
 | F (hold) with the bow | right shoulder (hold) | an arrow out of the quiver, on the string and drawn; let go and it flies, the faster the longer it was drawn. She aims where you last walked, at a straw target or the cord of a lantern when one is there; while she draws, the walking keys turn her aim: on for farther, back for nearer, left and right | `throw` |
@@ -152,6 +153,7 @@ On still, mild June evenings fireflies come out over the grass, most of them nea
     ./play evening                                          # the village at dusk: jars, a trunk for the horse, a lantern, a pine
     ./play shatter                                          # clay jars by the village well, a stone lantern under a leaning pine
     ./play snow-world                                       # the village snowed in: cut the pine, mind the roof
+    ./play bell                                             # the temple bell in the snow: haul the beam back and let go
     ./play fog                                              # mist over the river at sunrise
 
 | Option | Meaning |
@@ -274,6 +276,23 @@ J cuts, Y and F shoot.
 
     ./play snow-world
     ./game --take snow-world
+
+### The temple bell
+
+At the edge of the village a bronze bell hangs in an open tower, 1.15 m across and 2.6 tonnes by its own form. It has
+no clapper: a pine beam of 60 kg hangs beside it on two ropes of 2 m, a pendulum of 2.8 seconds. She hauls it back by
+up to 73 cm, as far as 260 N of pull hold it, and lets go: it comes with 1.5 m/s and strikes with 72 J. The bell rocks
+by less than a degree. Its deepest tone, 120 Hz, is that of a bronze ring as thick and as wide as its lip; two of
+them, 0.45 Hz apart, beat, and it rings for some 45 seconds.
+
+A ring goes out from the blow and is seen where snow, rain or mist is in the air; it runs at 24 m/s, slower than
+sound, so that one can see it arrive, and moves more than true air would. Snow slides off the roof of the tower and
+falls from the boughs, lanterns and cloth swing, puddles tremble, deer look up, and the people of the village stop,
+turn to the bell, and in the evening some bow. On the last night of the year one of them strikes it, 108 times at the
+most, until dawn.
+
+    ./play bell
+    ./game --take bell
 
 ## The samurai
 
