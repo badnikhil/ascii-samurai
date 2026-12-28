@@ -14,6 +14,7 @@
 #include "rng.h"
 #include "sim_arrows.h"
 #include "sim_deer.h"
+#include "sim_fowl.h"
 #include "sim_horse.h"
 #include "sim_splash.h"
 #include "sim_storm.h"
@@ -227,6 +228,7 @@ void sim_step(Sim *sim, const Input *in) {
     const Entity hero_before = sim_hero_apply_input(sim, in, &surface);
     sim_hero_step_bow(sim, in);
     sim_deer_step(sim);
+    sim_fowl_step(sim);
     sim_horse_step(sim);
     const VillagersAround folk_around = sim_folk_around(sim);
     villagers_walk(&sim->villagers, &folk_around);
@@ -416,7 +418,8 @@ uint32_t sim_hash(const Sim *sim) {
     /* 3 lightning, 12 fire, 13 wood, 15 lamps, the horse: only when there are any, so that older
      * hashes stand */
     const uint32_t base = sim_horse_hash(sim, fnv1a_bytes(FNV1A_OFFSET_BASIS, parts, sizeof parts));
-    const uint32_t hash = wood_hash(&sim->wood, storm_hash(base, &sim->storm));
+    const uint32_t birds = fowls_hash(base, &sim->fowls);
+    const uint32_t hash = wood_hash(&sim->wood, storm_hash(birds, &sim->storm));
     const uint32_t fires = grass_fire_hash(fires_hash(hash, &sim->fires), &sim->grass_fire);
     const uint32_t houses = roof_fires_hash(fires, &sim->roof_fires);
     const uint32_t bow = arrows_hash(archery_hash(houses, &sim->archery), &sim->arrows);

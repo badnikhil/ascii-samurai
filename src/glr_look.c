@@ -8,6 +8,7 @@
 #include "glr_clippings.h"
 #include "glr_corners.h"
 #include "glr_deer.h"
+#include "glr_fowl.h"
 #include "glr_horse.h"
 #include "glr_fall.h"
 #include "glr_fire.h"
@@ -166,6 +167,7 @@ void glr_look_shutdown(void) {
         glr_blow_shutdown, glr_bamboo_shutdown, glr_trees_shutdown, glr_reeds_shutdown,
         glr_glow_shutdown, glr_rays_shutdown, glr_sky_shade_shutdown, glr_rings_shutdown,
         glr_sky_shutdown, glr_through_shutdown, glr_fall_shutdown, glr_deer_shutdown, glr_horse_shutdown,
+        glr_fowl_shutdown,
         glr_corners_shutdown, glr_lens_shutdown, glr_motion_shutdown, glr_mist_shutdown,
         glr_fire_shutdown,    glr_bounce_shutdown, glr_hanging_shutdown,
     };
@@ -224,6 +226,7 @@ static void buffers_init(void) {
         glr_grass_init, glr_land_init,    glr_clippings_init, glr_leaves_init, glr_rain_init,
         glr_snow_init,  glr_village_init, glr_hanging_init,   glr_life_init,   glr_blow_init,
         glr_bamboo_init, glr_reeds_init,  glr_fall_init,      glr_deer_init,   glr_fire_init, glr_horse_init,
+        glr_fowl_init,
     };
     for (size_t i = 0; i < sizeof BEGINS / sizeof BEGINS[0]; i++) {
         BEGINS[i]();
@@ -251,6 +254,7 @@ static void upload(const LookScene *look) {
         L.set_from = look->dressed_by;
     }
     glr_deer_upload(look);
+    glr_fowl_upload(look);
     glr_horse_upload(look);
     glr_bamboo_upload(&look->bamboo);
     glr_trees_upload(&look->trees);
@@ -282,6 +286,7 @@ static void draw_shadows(const LookScene *look) {
     glr_bamboo_draw(look, PASS_SHADOW_NEAR, L.work->blades);
     draw_tree_shadows(look, PASS_SHADOW_NEAR, 0);
     glr_leaves_draw_shadows(look, PASS_SHADOW_NEAR); /* the other map is too coarse for them */
+    glr_fowl_draw(look, PASS_SHADOW_NEAR);
     const FarShadowPart part = glr_frame_begin_far_shadow();
     if (part != FAR_SECOND_HALF) {
         draw_what_stands(look, PASS_SHADOW_FAR);
@@ -352,6 +357,7 @@ static void draw_picture(const LookScene *look) {
     draw_other_bodies(look, PASS_PICTURE);
     glr_deer_draw(look, PASS_PICTURE);
     glr_horse_draw(look, PASS_PICTURE);
+    glr_fowl_draw(look, PASS_PICTURE);
     glr_village_draw(&look->village, look->origin, PASS_PICTURE);
     glr_hanging_draw(&look->hangings, PASS_PICTURE);
     glr_bamboo_draw(look, PASS_PICTURE, L.work->blades);

@@ -38,6 +38,7 @@
 #include "wind.h"
 /*  5 agents decide */
 #include "deer.h"
+#include "fowl.h"
 #include "hero.h"
 #include "horse.h"
 #include "horse_tracks.h"
@@ -172,6 +173,7 @@ typedef struct Sim {
     int32_t hero_entity; /* index in world.ents of the body the input drives, or SIM_NO_HERO */
     Hero hero;           /* what moves that body */
     DeerHerd deer;       /* none until a scene settles them */
+    Fowls fowls;         /* the birds one sees; the same */
     Horse horse;         /* none until a scene settles it */
     HorseTracks tracks;  /* of its hooves */
     Ride ride;           /* she on it; zeroed: on her feet */
