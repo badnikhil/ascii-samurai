@@ -9,15 +9,15 @@
 #define WALL_HZ 750.0f
 #define OPEN_LEAVES 0.62f /* and with the door wide open */
 #define OPEN_HZ 5200.0f
-/* TASTE: the fire at 1 m: a soft flutter of 40 dB, and cracks of 50 to 68 */
+/* TASTE: the fire at 1 m: a soft flutter of 40 dB (55 in the open), and cracks of 50 to 68 */
 #define FIRE_DB 40.0f
-#define OPEN_FIRE_DB 50.0f /* so wide a one in the open, */
+#define OPEN_FIRE_DB 55.0f /* so wide a one in the open, */
 #define FIRE_DB_WIDE_M 0.40f
 #define GRASS_FIRE_WIDE_M 0.45f
 #define GRASS_FIRE_BURNS 0.6f /* of one cell in full flames */
 #define GRASS_FIRE_MOST 5.0f
 #define WOOD_AS_CELLS 2.0f /* a thing of wood sounds as so many of them, */
-#define ROOF_AS_CELLS 1.5f /* and a cell of a roof */
+#define ROOF_AS_CELLS 5.0f /* and a cell of a roof */
 #define HISS_DB 12.0f /* and so much more in hard rain */
 #define CRACKS_PER_S 2.2f
 #define CRACKLES_PER_S 26.0f
