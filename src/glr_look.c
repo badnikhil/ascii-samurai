@@ -352,7 +352,9 @@ static void draw_picture(const LookScene *look) {
     draw_other_bodies(look, PASS_PICTURE);
     glr_deer_draw(look, PASS_PICTURE);
     glr_horse_draw(look, PASS_PICTURE);
+    glr_village_show_slabs(look->snow_roofs, look->origin);
     glr_village_draw(&look->village, look->origin, PASS_PICTURE);
+    glr_snow_draw_lumps(glr_program(PROGRAM_SNOW_LUMP), look);
     glr_hanging_draw(&look->hangings, PASS_PICTURE);
     glr_bamboo_draw(look, PASS_PICTURE, L.work->blades);
     if (!is_off(look, LOOK_TREES)) {

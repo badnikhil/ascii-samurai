@@ -16,6 +16,8 @@ flat out vec3 vColour;
 flat out float vOwn, vPxPerM;
 flat out float vFilled; // 1: flowers, whose signs are closer and brighter
 flat out uint vFour;  // the signs that close it
+flat out float vLaden; // 0..1: how much snow lies on it
+out vec3 vWhite;
 const int COLS = 16, ROWS = 8, SIDES = 8;
 const float INSIDE = 0.74; // of the cloud: the bright signs stand out over its edge
 
@@ -24,6 +26,8 @@ void main() {
     int kind = int(aOwn.z);
     vec3 pos, normal;
     vOwn = aOwn.y;
+    vLaden = uWood < 0.5 && has_snow() ? fract(aOwn.z) : 0.0;
+    vWhite = vec3(0.0);
     vColour = aColour.rgb;
     vFilled = uWood < 0.5 && kind >= 5 ? 1.0 : 0.0; // FOLIAGE_BLOSSOM
     vFour = kind == 0 ? FOUR(15, 92, 60, 86) : kind == 1 ? FOUR(86, 57, 92, 62) : kind == 2 ? FOUR(10, 88, 86, 10) : kind < 5 ? FOUR(5, 6, 88, 24) : FOUR(10, 6, 24, 10); // / | \\ v, v Y | ^, * x v *, % & x 8, * & 8 *
@@ -56,6 +60,7 @@ void main() {
     gl_Position = uPass == 0 ? to_screen * vec4(mirrored(pos), 1.0) : to_shadow[uPass - 1] * vec4(pos, 1.0);
     vPxPerM = screen.z / max(length(eye.xyz - aAt.xyz), 0.5);
     vec3 stage = uPass > 0 ? vec3(0.0) : vFilled > 0.0 ? bloom_there(pos, normal, aColour.w) : stage_there(pos, normal, aColour.w);
+    if (uPass == 0 && vLaden > 0.0) vWhite = snow_light(stage_there(pos, vec3(0.0, 0.0, 1.0), 1.0), 1.0, normalize(normal + vec3(0.0, 0.0, 0.5)));
     if (uPass == 0 && vFilled > 0.0) stage += 0.6 * glows_through(pos, 0.5);
     if (uPass == 0) vLight = stage * mix(0.55, 1.1, aColour.w) * (uWood > 0.5 ? 1.0 : mix(sky_on(vOn.z) * crown_light(aTo.w, aColour.w), 1.0, 0.5 * vFilled)) * mix(vFilled > 0.0 ? 0.75 : 0.16, 1.0, smoothstep(0.50, 0.85, length(eye.xyz - aAt.xyz) / eye.w)); // as in tree_signs.glsl
 }
@@ -68,6 +73,8 @@ flat in vec3 vColour;
 flat in float vOwn, vPxPerM;
 flat in float vFilled;
 flat in uint vFour;
+flat in float vLaden;
+in vec3 vWhite;
 uniform int uPass;
 uniform float uWood;
 #ifdef DEPTH_ONLY
@@ -108,6 +115,17 @@ void main() {
         if (net == (vFilled > 0.0 ? 2 : 1) && vFacing < mix(0.28, 0.85, chance(own, 3u))) { whole = ink; tone = max(tone, 0.45); }
 #endif
         seen = mix(seen, dark + vColour * vLight * tone, ink);
+    }
+    if (vLaden > 0.0) { // a cushion over the needles, with a torn rim, closed by its own signs
+        const vec2 STEP_M = vec2(0.050, 0.078);
+        vec2 step_m = STEP_M * exp2(max(ceil(log2(LEAST_CELL_PX / (STEP_M.y * vPxPerM))), 0.0)), at = vPlane / step_m + vOwn * 37.0, cell = floor(at);
+        uint own = hash_at(ivec2(cell), uint(vOwn * 8191.0) + 5u);
+        float rim = vOn.z + 0.30 * (unit(own) - 0.5) + 0.22 * sin(vPlane.x * 21.0 + 40.0 * vOwn);
+        if (rim > mix(1.0, -0.02, vLaden)) {
+            float sign_ = ink_at(snow_sign(own), vec2(fract(at.x), 1.0 - fract(at.y)));
+            seen = snow_seen(vWhite, vec2(sign_, chance(own, 8u)));
+            whole = 1.0;
+        }
     }
     outColour = vec4(seen * world_left(), whole);
 }

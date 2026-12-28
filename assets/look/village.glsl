@@ -220,22 +220,34 @@ vec4 flat_stone(vec2 dx_m, vec2 dy_m, vec3 stage) {
 // Snow on a roof. x: how far a place lies inside the edge of the snow, metres, below 0 where it is bare; y: how high
 // the snow is there. It breaks off at the eaves in an uneven rim, some of it has slid off, and it is thick low down.
 float along_eaves(vec2 at_m) { return dot(vPos.xy + origin.xy - vAcross.xy * (vAt.x - at_m.x), normalize(vAcross.xy)); } // the same for the roof and its cut edge
-// how far from a slab that has slid off, from a torn line down to the eaves; below 0 in it. low: metres over the eaves
-float beside_slid(float along, float low) {
-    float lot = floor(along / 2.7);
-    uint own = hash_at(ivec2(int(lot), int(vAcross.x * 9.0 + 40.0)), 91u + uint(int(vAcross.y * 9.0 + 40.0)));
-    if (unit(own) > mix(0.16, 0.42, snow.y)) return 3.0;
-    float wide = mix(0.30, 0.80, chance(own, 0u)), middle = (lot + 0.5 + 0.3 * (chance(own, 8u) - 0.5)) * 2.7, tall = mix(0.35, 1.70, chance(own, 16u));
-    float torn = rough_at(vec2(along, low), 6.3) - 0.5, off = abs(along - middle);
-    return length(max(vec2(off - wide - 0.35 * torn, low - tall - 0.7 * torn + 0.35 * off * off), 0.0)) + min(max(off - wide - 0.35 * torn, low - tall - 0.7 * torn + 0.35 * off * off), 0.0);
+uniform vec4 uSlabs[2 * ROOF_SLABS]; // two each: the middle of its eaves and the way along them; half its breadth (below 0: on the other side), from eaves to ridge, so far down, how bare
+uniform int uSlabCount;
+struct Slid { float free, down; }; // how far a place lies inside the snow, metres, below 0 where it has slid off; how far that which lies there has come down
+// level: metres; faces: the way the slope looks
+Slid beside_slid(vec2 xy, vec2 faces) {
+    float left = sheltered(xy).w; // what slid long ago, and what a hearth or a fire has melted
+    Slid here = Slid(left > 0.97 ? 3.0 : 0.95 * (left - 0.5) + 0.30 * (rough_at(to_world(xy), 3.1) - 0.5), 0.0);
+    for (int i = 0; i < uSlabCount; i++) {
+        vec4 at = uSlabs[2 * i], is = uSlabs[2 * i + 1];
+        vec2 off = xy - at.xy, up_roof = sign(is.x) * vec2(-at.w, at.z), on = vec2(dot(off, at.zw), dot(off, up_roof));
+        float aside = abs(on.x) - abs(is.x) - 0.26 * (rough_at(on + float(i) * 3.0, 2.9) - 0.5);
+        if (dot(faces, up_roof) > -0.1 || aside > 1.0 || is.w < 0.3) continue;
+        float over = is.y - is.z - on.y; // so far under the upper edge of the slab now
+        if (is.z >= is.y) over = -9.0;
+        here.free = min(here.free, max(aside, over));
+        if (aside < 0.0 && over > 0.0) here.down = is.z;
+        if (over > 0.0) here.free = min(here.free, abs(aside)); // it has torn off there
+    }
+    return here;
 }
 float broken_off(float along) { return 0.42 * smoothstep(0.60, 0.72, rough_at(vec2(along, 3.7), 34.0) + 0.10 * (rough_at(vec2(along, 9.1), 5.0) - 0.5)); } // here and there the rim itself is gone
 vec2 roof_snow(vec2 at_m, float deep) {
     vec2 to = at_m - vAt;
-    float along = along_eaves(at_m), low = vSize.y - at_m.y, free = 3.0;
-    if (vStuff == TILE || vSides.x + vSides.y < vSize.x - 0.3) free = min(low - broken_off(along) + 0.12, beside_slid(along, low)); // the upper part of a slope is a rectangle and has no eaves
+    Slid slid = beside_slid(vPos.xy + vAcross.xy * to.x + vDown.xy * to.y, vNormal.xy);
+    float along = along_eaves(at_m), low = vSize.y - at_m.y, free = slid.free;
+    if (vStuff == TILE || vSides.x + vSides.y < vSize.x - 0.3) free = min(free, low - broken_off(along) + 0.12); // the upper part of a slope is a rectangle and has no eaves
     float ends = min(vSides.x + to.x, vSides.y - to.x), thick = deep * mix(0.75, 1.35, smoothstep(vSize.y, 0.0, low));
-    vec2 on_roof = vec2(along, low);
+    vec2 on_roof = vec2(along, low + slid.down * 1.4); // its lumps come down with it
     float high = thick * (1.0 - exp(-max(free, 0.0) / 0.09)) * (1.0 - 0.55 * exp(-max(ends, 0.0) / 0.16)); // blown thin over the edges
     high += 0.26 * rough_at(on_roof, 23.0) + 0.055 * rough_at(on_roof + 4.0, 6.3) + 0.012 * sin(at_m.y * 10.1 + 5.0 * rough_at(on_roof, 13.0)); // and the old straw under it is not even
     return vec2(free, high);
@@ -291,10 +303,10 @@ void main() {
         vec2 at_m = vAt + to_middle, here = roof_snow(at_m, on), aside = roof_snow(at_m + vec2(STEP_M, 0.0), on), below = roof_snow(at_m + vec2(0.0, STEP_M), on); // one light for each sign
         is_white = here.x > 0.0;
         normal = normalize(vNormal - (vAcross * (aside.y - here.y) + vDown * (below.y - here.y)) / STEP_M);
-        slid = 1.0 - 0.6 * smoothstep(0.30, 0.0, -here.x); // bare straw in the shade of the slab beside it
+        if (!is_white) slid = 0.42 - 0.17 * smoothstep(0.30, 0.0, -here.x); // bare straw, wet and dark, darker in the shade of the slab beside it
     }
     if (vStuff == THATCH_END && has_snow() && vNormal.z > -0.7) { // a cushion that hangs over the edge, thick here and thin there
-        float along = along_eaves(vAt), gone = max(broken_off(along) * 4.0, smoothstep(0.10, -0.05, beside_slid(along, 0.0)));
+        float along = along_eaves(vAt), gone = max(broken_off(along) * 4.0, smoothstep(0.10, -0.05, beside_slid(vPos.xy, vNormal.xy).free));
         float hangs = mix(min(snow_lies.x, 0.20) * (0.15 + 1.1 * smoothstep(0.30, 0.70, rough_at(vec2(along, 5.7), 11.0)) + 0.25 * (rough_at(vec2(along, 1.7), 2.7) - 0.5)), -1.0, min(gone, 1.0));
         is_white = vAt.y < hangs;
         normal = normalize(mix(normal, vec3(0.0, 0.0, 1.0), smoothstep(hangs, hangs - 0.10, vAt.y)));
@@ -312,6 +324,11 @@ void main() {
         return;
     }
     if (is_white) {
+        if (!is_roof) { // signs of its own size, whatever they lie on
+            vec2 small = vec2(0.050, 0.080) * size, on_it = vec2(vAt.x, vAt.y) / small, dx = dx_m / small, dy = dy_m / small;
+            flake = hash_at(ivec2(floor(on_it)), vSeed ^ 79u);
+            ink = glyph_ink(snow_sign(flake), fract(on_it), dx, dy, 0.35);
+        }
         outColour = vec4(snow_seen(snow_light(stage_of(middle + vNormal * 0.03, normal), 1.0, normal), vec2(ink, unit(hash_u(flake)))) * world_left(), 1.0);
         return;
     }

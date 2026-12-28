@@ -203,8 +203,8 @@ void main() {
     vec3 of_eyes = eye_light(vPos, normal) * mix(0.14, 0.03, lit_rgb.w);
     if (is_skin(vStuff)) tint = mix(tint, vec3(luminance(tint)), 0.55 * (1.0 - lit_rgb.w)); // she is alive by moonlight too
     if (!inside && holds_snow(vStuff, vPos)) { // the white that closes under the letters of the snow (her.glsl)
-        float lies = smoothstep(mix(1.05, 0.62, snow.w), mix(1.10, 0.78, snow.w), geometry.z);
-        colour = mix(colour, vec3(0.62, 0.70, 0.84), lies);
+        float lies = smoothstep(mix(1.05, 0.62, snow.w), mix(1.10, 0.78, snow.w), geometry.z + (vStuff == HAT ? 0.16 : 0.0));
+        colour = mix(colour, vec3(0.62, 0.70, 0.84) * (vStuff == HAT ? 0.62 : 0.85), lies);
         tone = mix(tone, max(tone, 0.50), lies);
         gleam *= 1.0 - lies;
     }

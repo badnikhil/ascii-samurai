@@ -9,6 +9,8 @@ void glr_snow_init(void);
 void glr_snow_shutdown(void);
 /* the prints: after her and before the land, which they keep out of them; */
 void glr_snow_draw_holes(GLuint program, const LookScene *look);
+/* what slides off a roof, on its way down: closed bodies */
+void glr_snow_draw_lumps(GLuint program, const LookScene *look);
 /* and over the land, after the call above and before all that is blended */
 void glr_snow_draw_lips(GLuint program, const LookScene *look);
 void glr_snow_draw_fall(GLuint program, const LookScene *look, float share);

@@ -106,6 +106,27 @@ void glr_village_draw(const VillageLook *village, Vec3 origin, LookPass pass) {
     draw_faces(village, has_built);
 }
 
+void glr_village_show_slabs(const SnowRoofs *roofs, Vec3 origin) {
+    float slabs[ROOF_SLABS][8];
+    const GLsizei count = (GLsizei)snow_air_kept(roofs->slid, ROOF_SLABS);
+    for (GLsizei i = 0; i < count; i++) {
+        const RoofSlab *slab = &roofs->slabs[i];
+        const RoofLotPlace *at = &slab->place;
+        const float level = at->deep_m / snow_slab_slope_m(slab);
+        const float row[8] = { at->eave_m.x - origin.x, at->eave_m.y - origin.y,
+                               at->along.x,             at->along.y,
+                               slab->side == 0 ? at->half_m : -at->half_m,
+                               at->deep_m,              slab->down_m * level,
+                               slab->bare };
+        memcpy(slabs[i], row, sizeof row);
+    }
+    glUseProgram(glr_program(PROGRAM_VILLAGE));
+    glUniform1i(glr_program_place(PROGRAM_VILLAGE, "uSlabCount"), count);
+    if (count > 0) {
+        glUniform4fv(glr_program_place(PROGRAM_VILLAGE, "uSlabs"), 2 * count, slabs[0]);
+    }
+}
+
 static void draw_faces(const VillageLook *village, bool has_built) {
     if (has_built) {
         draw_built(village);

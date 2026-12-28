@@ -90,8 +90,14 @@ void main() {
     vColour = seen * min(1.0, mix(MOST_NIGHT, is_blossom ? MOST_BLOSSOM : MOST_DAY, lit_rgb.w) / max(luminance(seen), 1e-4)) * shade;
     if (gives && uWood < 0.5 && !is_blossom) vColour += through_leaf(aColour.rgb, pos, shade * (int(aOwn.z) >= 2 ? 0.30 : 0.20) * aColour.w * mix(0.15, 1.0, smoothstep(0.3, 0.95, length(aOn.xy))) * (0.5 + any), lamp_light(pos, normalize(pos - eye.xyz)));
     if (is_blossom && gives) vColour += colour * glows_through(pos, smoothstep(0.4, 1.0, length(aOn.xy)));
-    if (has_snow() && uWood < 0.5 && unit(hash_u(aSeed ^ 57u)) < smoothstep(0.15, 0.65, normal.z) * smoothstep(0.0, 0.03, snow_lies.y)) // it lies on the crowns
-        vColour = snow_light(stage_there(pos, normal, aColour.w), 1.0, normal) * mix(0.55, 1.05, any) * mix(0.6, 1.0, shade);
+    float laden = fract(aOwn.z), up_z = uWood > 0.5 ? normal.z : normalize(vec3(aOn.x, 1.0, aOn.y)).z; // needles hold it on the upper half of their cushion
+    bool is_white = has_snow() && (uWood > 0.5 ? unit(hash_u(aSeed ^ 57u)) < smoothstep(0.30, 0.60, normal.z) : unit(hash_u(aSeed ^ 57u)) < 1.15 * smoothstep(0.0, 0.30, laden) * smoothstep(-0.35, 0.10, up_z + 0.5 * (laden - 1.0)));
+    if (is_white) {
+        vColour = snow_light(stage_there(pos, normalize(normal + vec3(0.0, 0.0, 0.6)), 1.0), 1.0, normalize(normal + vec3(0.0, 0.0, 0.6))) * mix(0.75, 1.15, any);
+        glyph = snow_sign(aSeed);
+        turn *= 0.4;
+        tall *= 1.15;
+    }
     // What stands far on this side of her is dark: it frames the picture and does not cover it.
     float from_eye = length(eye.xyz - aAt.xyz) / eye.w;
     vColour *= mix(is_blossom ? 0.75 : 0.16, 1.0, smoothstep(0.50, 0.85, from_eye));

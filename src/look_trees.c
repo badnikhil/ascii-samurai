@@ -42,7 +42,14 @@ static const float RANGE_ALL_M[SIGN_RANGES] = { 0, 46, 140, 260 };
 #define BOUGH_FULL_MPS 10.0f /* past that it gives way no more */
 #define BOUGH_SWINGS 0.50f   /* of what it is bent */
 #define BOUGH_RAD_S 4.2f     /* of a cloud half a metre broad to each side */
+/* a bough under all the snow it can hold hangs so much lower at its end, and when that has gone it
+ * springs up and swings out; by eye, for a crown of 1.5 m */
+#define LADEN_SAGS_M 0.26f
+#define SPRINGS_UP_HZ 1.7f
+#define SPRINGS_FADE_S 0.50f
+#define LONG_AGO_S 1000
 #define STRING_RAD_S 2.3f    /* a pendulum of 2 m */
+#define SNOW_FRACTION 0.98f /* TreePart.own.z: all the snow of a cloud */
 #define STRING_LAGS 0.9f     /* rad for each metre down */
 #define STRING_BENT 0.9f     /* metres aside for each metre down, at BOUGH_FULL_MPS */
 #define STRING_SWINGS 0.7f
@@ -70,6 +77,7 @@ typedef struct { /* one tree in one frame */
     WoodPose pose;        /* of that piece, from `lies_from` */
     Vec3 lies_from;       /* Wood.origin, from the origin */
     Vec3 whips;
+    float full, bare, was_bare, bared_s; /* of its snow, and so long since it was `was_bare` */
     float black, black_to_m; /* from fire, 0..1, up to so high over its foot */
 } Shown;
 
@@ -82,6 +90,8 @@ static Vec3 off_ground(const TreesSeen *seen, const Shown *shown, Vec3 at, float
 static Vec3 bent(const Shown *shown, Vec3 at);
 static float faces_light(const Shown *shown, const TreeCloud *cloud, Vec3 to_light);
 static Vec3 bough_aside(const Shown *shown, const TreeCloud *cloud, Vec3 at, float time_s);
+static float snow_on_cloud(const Shown *shown, const TreeCloud *cloud);
+static float sagged_m(const Shown *shown, const TreeCloud *cloud);
 static float in_range(const TreesSeen *seen, float far_m, int32_t range);
 static float at_least_in(const TreesSeen *seen, float far_m, int32_t range);
 static void set_grain(TreePart *part, const OrbitView *camera);
@@ -206,6 +216,16 @@ static void collect_tree(LookTrees *look, const TreesSeen *seen, int32_t i) {
     const float share = vec2_len(wind) / BOUGH_FULL_MPS;
     shown.wind = vec2_scale(wind, 1 / fmaxf(vec2_len(wind), 1e-3f));
     shown.blow = fminf(share * share, 1);
+    shown.bared_s = LONG_AGO_S;
+    if (snow_lies(seen->snow)) {
+        const TreeSnow *on = &seen->on_trees->all[i];
+        shown.full = snow_trees_full(seen->snow);
+        shown.bare = snow_trees_bare(on, seen->snow);
+        shown.was_bare = on->was_bare;
+        if (on->step > 0) {
+            shown.bared_s = ((float)(seen->on_trees->step - on->step) + seen->alpha) * SIM_DT_S;
+        }
+    }
     if (tree->is_felled) {
         collect_felled(look, seen, &shown, i);
     } else {
@@ -276,7 +296,8 @@ static void collect_clouds(LookTrees *look, const TreesSeen *seen, const Shown *
                                 { shape.deep, shape.high, side,
                                   faces_light(shown, cloud, seen->to_light) },
                                 { rgb.x, rgb.y, rgb.z, cloud->light },
-                                { 1, own, (float)foliage, shown->blow } };
+                                { 1, own, (float)foliage + SNOW_FRACTION * snow_on_cloud(shown, cloud),
+                                  shown->blow } };
         /* PERF: a cherry in bloom has 250 clouds: the large ones will do for its shadow */
         const bool casts = !shown->dress.in_bloom ||
                            (!cloud->on_rim && seen->to_light.z > TREE_BLOOM_CASTS_FROM);
@@ -418,12 +439,32 @@ static Vec3 bough_aside(const Shown *shown, const TreeCloud *cloud, Vec3 at, flo
     const float along_m = bent_m * (1 + BOUGH_SWINGS * swing) +
                           trails_m * (STRING_BENT + STRING_SWINGS * wave);
     const Vec3 aside = { shown->wind.x * along_m, shown->wind.y * along_m,
-                         0.5f * bent_m * BOUGH_SWINGS * sinf(turn + 1.3f) };
+                         0.5f * bent_m * BOUGH_SWINGS * sinf(turn + 1.3f) -
+                             sagged_m(shown, cloud) };
     if (!shown->felled) {
         return aside;
     }
     const Vec3 arm = vec3_sub(vec3_sub(at, shown->lies_from), shown->pose.at);
     return vec3_add(aside, vec3_scale(vec3_cross(shown->whips, arm), tree_swing_at(cloud->out)));
+}
+
+static float bough_own(const TreeCloud *cloud) {
+    return unit_from_u32(hash_u32(cloud->bough)); /* as snow_trees.c */
+}
+
+static float snow_on_cloud(const Shown *shown, const TreeCloud *cloud) {
+    return shown->full * snow_on_bough(shown->bare, bough_own(cloud));
+}
+
+static float sagged_m(const Shown *shown, const TreeCloud *cloud) {
+    const float own = bough_own(cloud), now = snow_on_bough(shown->bare, own);
+    const float thrown = shown->bared_s < 6 * SPRINGS_FADE_S
+                             ? snow_on_bough(shown->was_bare, own) - now
+                             : 0;
+    const float swings = thrown * expf(-shown->bared_s / SPRINGS_FADE_S) *
+                         cosf(TAU_F * SPRINGS_UP_HZ * shown->bared_s);
+    return LADEN_SAGS_M * shown->tree->crown_m / 1.5f * tree_swing_at(cloud->out) * shown->full *
+           (now + swings);
 }
 
 /* the share of its signs that are those of a range: of all ranges together 1, of two at most */

@@ -50,6 +50,7 @@ float covered(vec2 px, float far, float reach_px) {
 float snow_on_her(vec4 form, vec2 cell) {
     if (!holds_snow(vStuff, vPos)) return 0.0;
     float up_z = form.y * up.z - fwd.z * sqrt(max(1.0 - form.x * form.x - form.y * form.y, 0.0)); // how much it faces the sky
+    if (vStuff == HAT) up_z += 0.16; // straw is rough, and it lies almost level
     return step(mix(0.96, is_robe(vStuff) ? 0.40 : 0.52, snow.w) + 0.34 * (unit(hash_at(ivec2(cell), 29u)) - 0.5), up_z);
 }
 #ifdef THROUGH

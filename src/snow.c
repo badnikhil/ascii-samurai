@@ -6,6 +6,7 @@
 #include <string.h>
 
 #include "fnv.h"
+#include "snow_moved.h"
 #include "snow_shelter.h"
 
 #define HOURS_PER_DAY ((double)CLOCK_HOURS_PER_DAY)
@@ -43,6 +44,12 @@
 #define ON_HER_HELD_MM 1.4f /* when a held snowfall begins */
 #define SHAKES_OFF_PER_M 0.12f /* of it, by each metre faster than a walk */
 #define SHAKES_FROM_MPS 1.8f
+/* she sets out: a shrug and a toss of the head; estimated, as the two above */
+#define STANDS_BELOW_MPS 0.05f
+#define SETS_OUT_MPS 0.35f
+#define STOOD_LEAST_S 2.0f
+#define SHAKES_FOR_S 0.9f
+#define SHAKES_OFF_PER_S 3.0f
 #define ON_GROUND_M 0.05f /* higher she stands on a step or a stone */
 #define PRINT_LEAST_M 0.006f /* thinner snow keeps no print */
 #define SAME_PLACE_M 0.03f   /* a foot set down so near stands in its old print */
@@ -74,14 +81,18 @@ bool snow_init(Snow *snow) {
     snow->drifted = DRIFTED_LEAST;
     snow->kg_per_m3 = new_kg_per_m3(0);
     snow->shelter = calloc(SNOW_SHELTER_CELLS * SNOW_SHELTER_CELLS, sizeof *snow->shelter);
-    if (!snow->shelter) {
+    snow->moved = calloc(SNOW_SHELTER_CELLS * SNOW_SHELTER_CELLS, sizeof *snow->moved);
+    if (!snow->shelter || !snow->moved) {
         fprintf(stderr, "snow: out of memory\n");
+        snow_shutdown(snow);
+        return false;
     }
-    return snow->shelter != NULL;
+    return true;
 }
 
 void snow_shutdown(Snow *snow) {
     free(snow->shelter);
+    free(snow->moved);
     memset(snow, 0, sizeof *snow);
 }
 
@@ -97,6 +108,8 @@ void snow_step(Snow *snow, const SnowAround *around) {
         memset(snow->lying_mm, 0, sizeof snow->lying_mm);
         snow->drifted = DRIFTED_LEAST;
         snow->has_begun = true;
+        snow->begins++;
+        snow_moved_forget(snow);
         if (around->air->holds_cold) {
             for (int32_t i = 0; i < SNOW_SUNS; i++) {
                 snow->lying_mm[i] = HELD_MM;
@@ -111,6 +124,8 @@ void snow_step(Snow *snow, const SnowAround *around) {
     }
     const bool has_leapt = !(hours >= 0 && hours <= LEAP_H);
     advance(snow, around->air, around->sky, has_leapt ? 0 : (float)hours);
+    const float gathers_mm = snow->rate_mm_h * snow_hours(around->clock);
+    snow->on_her_mm = fminf(snow->on_her_mm + gathers_mm, ON_HER_MOST_MM);
     snow->calendar_day = now;
 }
 
@@ -161,7 +176,6 @@ static void fall(Snow *snow, const Atmosphere *air, float hours) {
         snow->lying_mm[i] += new_mm;
     }
     snow->filled_m += (double)(new_mm / new_kg_m3);
-    snow->on_her_mm = fminf(snow->on_her_mm + new_mm, ON_HER_MOST_MM);
 }
 
 static void thaw(Snow *snow, const Atmosphere *air, const SkyLight *sky, float hours) {
@@ -192,6 +206,11 @@ static void drift(Snow *snow, const Atmosphere *air, float hours) {
     }
 }
 
+float snow_hours(const SimClock *clock) {
+    const float step_s = clock_calendar_dt_s(clock);
+    return (step_s > 0 ? step_s : SIM_DT_S * CLOCK_TIME_SCALE_DEFAULT) / (float)CLOCK_HOUR_S;
+}
+
 static float new_kg_per_m3(float temp_c) {
     return NEW_KG_M3 + NEW_WARM_KG_M3 * expf(fminf(temp_c, 0) / NEW_PER_C);
 }
@@ -211,11 +230,13 @@ float snow_depth_m(const Snow *snow, const Terrain *terrain, Vec2 at) {
     }
     const Vec3 up = vec3_norm((Vec3){ -ground.slope_x, -ground.slope_y, 1 });
     const float faces = fmaxf(up.z * SNOW_SUN_UP - up.y * SNOW_SUN_NORTH, 0) / SNOW_SUN_UP;
-    const Vec2 shelter = snow_shelter_at(snow, at);
+    const Vec3 shelter = snow_shelter_at(snow, at);
     const float steep = vec2_len((Vec2){ ground.slope_x, ground.slope_y });
     const float holds = 1 - clampf((steep - STEEP_FROM) / (STEEP_TO - STEEP_FROM), 0, 1);
     const float piled = 1 + 2 * DRIFT_SPREAD * snow->drifted * (drifts_at(at) - 0.5f);
-    return snow_open_depth_m(snow, faces * shelter.y) * shelter.x * holds * piled;
+    return snow_open_depth_m(snow, faces * shelter.y) * shelter.x * holds * piled *
+               (1 + fminf(shelter.z, 0)) +
+           fmaxf(shelter.z, 0) * SNOW_PILE_MOST_M;
 }
 
 /* 0..1: long low drifts across the winter's wind from the west */
@@ -227,7 +248,16 @@ static float drifts_at(Vec2 at) {
 
 void snow_tread(Snow *snow, const Terrain *terrain, const HeroGait *gait, float goes_mps) {
     const float over_mps = fmaxf(goes_mps - SHAKES_FROM_MPS, 0);
-    snow->shakes_mm_s = snow->on_her_mm * SHAKES_OFF_PER_M * over_mps;
+    if (goes_mps < STANDS_BELOW_MPS) {
+        snow->stood_s += SIM_DT_S;
+    } else if (goes_mps > SETS_OUT_MPS) {
+        snow->shaken_s = snow->stood_s > STOOD_LEAST_S ? SHAKES_FOR_S : snow->shaken_s;
+        snow->stood_s = 0;
+    }
+    snow->shaken_s = fmaxf(snow->shaken_s - SIM_DT_S, 0);
+    const float shakes_per_s =
+        SHAKES_OFF_PER_M * over_mps + (snow->shaken_s > 0 ? SHAKES_OFF_PER_S : 0);
+    snow->shakes_mm_s = snow->on_her_mm * shakes_per_s;
     snow->on_her_mm -= snow->shakes_mm_s * SIM_DT_S;
     snow->treads++;
     for (int32_t side = 0; side < SIDE_COUNT; side++) {
