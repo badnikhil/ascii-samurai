@@ -9,13 +9,13 @@ sharp
 time 362 17.0
 snow 1.6 -3
 wind 0.9 0.3
-lens 48
+lens 56
 lead 6
 length 9
 
 start 5.6 36
 stop 5.2 36 60
 
-eye 0  17.2 40.0 1.75   5 38.0 3.1
+eye 0  15.6 38.2 1.9   5 38.35 3.0
 
 key -4.2 interact 4.6 1 36

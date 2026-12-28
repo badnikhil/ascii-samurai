@@ -32,7 +32,8 @@
 #define LAMP_DAMPS 0.9f
 
 /* the ring */
-#define RING_LETTERS 3200
+#define RING_LETTERS 3200 /* at the most; */
+#define RING_PER_M 380    /* and so many for each metre that it has gone */
 #define RING_THICK_M 0.10f
 #define RING_LINES 5 /* it goes out as a dome, shown by some of its circles, so far up: rad */
 static const float LINE_UP_RAD[RING_LINES] = { 0, 0.16f, 0.34f, 0.56f, 0.82f };
@@ -327,7 +328,8 @@ void look_bell_ring(LookScene *look, const Sim *sim) {
     const float out_m = BELL_RING_MPS * fmaxf(ring->age_s - look->back_s, 0);
     const float left = bell_ring_left(ring, out_m);
     const float light = shows * fminf(RING_BRIGHT * left, 1);
-    const int32_t count = (int32_t)(RING_LETTERS * lerpf(0.4f, 1, look->quality.of[QUALITY_SMALL]));
+    const int32_t count = (int32_t)(fminf(RING_PER_M * out_m, RING_LETTERS) *
+                                    lerpf(0.4f, 1, look->quality.of[QUALITY_SMALL]));
     for (int32_t i = 0; i < count && light > 0.02f; i++) {
         const float turn = TAU_F * (float)i / (float)count;
         const float up = LINE_UP_RAD[i % RING_LINES];

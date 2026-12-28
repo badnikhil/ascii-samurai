@@ -8,12 +8,12 @@
 #define RINGS_S 6.5f
 /* clang-format off */
 static const StruckSound TONES[BELL_TONES] = {
-    {  0, RINGS_S,        96, 0.004f, 0.01f, 0, { 0, 0, 0 } }, /* these two beat */
-    {  0, RINGS_S,        96, 0.004f, 0.01f, 0, { 0, 0, 0 } },
-    {  0, 0.50f * RINGS_S, 90, 0.003f, 0.01f, 0, { 0, 0, 0 } },
-    {  0, 0.18f * RINGS_S, 85, 0.002f, 0.01f, 0, { 0, 0, 0 } },
+    {  0, RINGS_S,        78, 0.004f, 0.01f, 0, { 0, 0, 0 } }, /* these two beat */
+    {  0, RINGS_S,        78, 0.004f, 0.01f, 0, { 0, 0, 0 } },
+    {  0, 0.50f * RINGS_S, 71, 0.003f, 0.01f, 0, { 0, 0, 0 } },
+    {  0, 0.18f * RINGS_S, 68, 0.002f, 0.01f, 0, { 0, 0, 0 } },
 };
-static const StruckSound KNOCK = { 210, 0.045f, 88, 0.001f, 0.030f, 88, { 200, 2600, 48000 } };
+static const StruckSound KNOCK = { 210, 0.045f, 76, 0.001f, 0.030f, 77, { 200, 2600, 48000 } };
 /* clang-format on */
 
 void bell_sounds_init(BellSounds *sounds, const Sim *sim) {
