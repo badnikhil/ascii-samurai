@@ -12,11 +12,9 @@
 #define VAULT_SHARE 0.7f    /* of a stiff-legged pendulum's rise and fall: knee and ankle give */
 #define LONGEST_WALK_STEP_M 0.82f /* where she starts to run; longer ones are a runner's */
 #define WALK_KNEE_GIVE_M 0.005f   /* a walking knee is never quite straight */
-#define HAKAMA_LOWER_M 0.025f     /* TASTE: walking as recorded, but on softer knees */
 #define BREATH_S 3.6f
 #define BREATH_LEAN 0.02f /* TASTE: the breast comes up with every breath */
 #define REST_EASES_IN_S 1.5f
-#define TURN_SINK 0.11f    /* metres per radian: her knees give as she turns on them */
 #define HIPS_LEAD 0.35f    /* of what the breast does in a turn */
 #define RUN_LOWER_M 0.065f /* the hips as a running foot comes down, against standing */
 /* The chest turns and tilts the other way, so the head stays level. */
@@ -94,9 +92,12 @@ void hero_pose_trunk(HeroGait *gait, Vec3 at, Stride stride) {
                          .chest_yaw = lerpf(CHEST_YAW_RAD, RUN_CHEST_YAW_RAD, gait->run) * ahead,
                          .chest_roll = -CHEST_ROLL_RAD * over_left * walk,
                          .sway_m = PELVIS_SWAY_M * over_left * walk };
+    float turn_sinks_m = 0;
     if (gait->walk) {
         go_by_recorded(gait, &swing);
-        const float breath = sinf(TAU_F * gait->stands_s / BREATH_S) * rest;
+        turn_sinks_m = gait->walk->manner.turn_sinks * fabsf(gait->leads_rad);
+        const float breath =
+            sinf(TAU_F * (gait->stands_s + stance->rests_later_s) / BREATH_S) * rest;
         lean = vec2_add(lean, vec2_add(gait->sways, vec2_scale(facing, -BREATH_LEAN * breath)));
     }
     const Vec2 bow = vec2_scale(facing, tanf(stance->bow_rad));
@@ -119,7 +120,7 @@ void hero_pose_trunk(HeroGait *gait, Vec3 at, Stride stride) {
 
     float sway_m = swing.sway_m - REST_SHIFT_M * rest;
     float hips_m = hero_pose_hip_height(gait, stride, gait->phase) - stance->sink_m -
-                   CLIMB_SINK_M * gait->climb - TURN_SINK * fabsf(gait->leads_rad);
+                   CLIMB_SINK_M * gait->climb - turn_sinks_m;
     const float back_m = BOW_HIPS_BACK_M * sinf(stance->bow_rad) + stance->back_m;
     body->joint[JOINT_PELVIS] =
         (Vec3){ at.x - facing.y * sway_m - facing.x * back_m,
@@ -128,22 +129,24 @@ void hero_pose_trunk(HeroGait *gait, Vec3 at, Stride stride) {
 
 /* what of the swing is a walker's becomes the recorded one */
 static void go_by_recorded(const HeroGait *gait, WalkMoment *swing) {
-    const WalkMoment real = hero_walk_at(gait->walk, gait->phase);
-    const float share = hero_gait_recorded(gait), full = gait->vigour;
+    const float run = gait->run * gait->walk->manner.run_trunk, full = gait->vigour;
+    const WalkMoment real = hero_stride_at(gait->walk, gait->phase, run);
+    const float share = hero_gait_recorded(gait) + run;
+    const float larger = gait->build->hip_m / HIP_HEIGHT_M; /* than who was recorded */
     swing->pelvis_yaw = lerpf(swing->pelvis_yaw, full * real.pelvis_yaw, share);
     swing->pelvis_roll = lerpf(swing->pelvis_roll, full * real.pelvis_roll, share);
     swing->chest_yaw = lerpf(swing->chest_yaw, full * real.chest_yaw, share);
     swing->chest_roll = lerpf(swing->chest_roll, full * real.chest_roll, share);
-    swing->sway_m = lerpf(swing->sway_m, full * real.sway_m, share);
+    swing->sway_m = lerpf(swing->sway_m, full * larger * real.sway_m, share);
     /* standing: with the sword in both hands she keeps stiller */
-    const WalkMoment idle = hero_rest_at(gait->walk, gait->stands_s);
+    const WalkMoment idle = hero_rest_at(gait->walk, gait->stands_s + gait->stance.rests_later_s);
     const float eases_in = fminf(gait->stands_s / REST_EASES_IN_S, 1);
     const float rests = (1 - full) * eases_in * (1 - 0.5f * gait->stance.steady);
     swing->pelvis_yaw += rests * idle.pelvis_yaw + HIPS_LEAD * gait->leads_rad;
     swing->pelvis_roll += rests * idle.pelvis_roll;
     swing->chest_yaw += rests * idle.chest_yaw + gait->leads_rad;
     swing->chest_roll += rests * idle.chest_roll;
-    swing->sway_m += rests * idle.sway_m;
+    swing->sway_m += rests * larger * idle.sway_m;
 }
 
 Vec3 hero_pose_hip(const HeroGait *gait, int32_t side) {
@@ -173,7 +176,8 @@ float hero_pose_hip_height(const HeroGait *gait, Stride stride, float phase) {
     float vault = vault_m(gait->build, fminf(stride.length_m / 2, LONGEST_WALK_STEP_M));
     float walk = -WALK_KNEE_GIVE_M - vault * 0.5f * (1 - cosf(TAU_F * (step_phase - mid_stance)));
     if (gait->walk) {
-        walk = hero_walk_at(gait->walk, phase).rise_m - HAKAMA_LOWER_M;
+        walk = hero_walk_at(gait->walk, phase).rise_m * gait->build->hip_m / HIP_HEIGHT_M -
+               gait->walk->manner.lower_m;
     }
     float run = -RUN_LOWER_M + bounce_m(step_phase, stride);
     return gait->build->hip_m + lerpf(walk, run, gait->run) * gait->vigour;
@@ -259,13 +263,15 @@ static void arm_ways(const HeroGait *gait, int32_t side, float phase, Vec3 *uppe
     *upper = arm_direction(chest, shoulder_rad, out * arm.away);
     *fore = arm_direction(chest, shoulder_rad + elbow_rad, -out * arm.across);
     if (gait->walk) {
-        const WalkMoment walks = hero_walk_at(gait->walk, phase),
-                         runs = hero_run_at(gait->walk, phase);
+        const WalkMoment goes = hero_stride_at(gait->walk, phase, gait->run),
+                         rests =
+                             hero_rest_at(gait->walk, gait->stands_s + gait->stance.rests_later_s);
+        const float hangs = gait->walk->manner.rest_arms * (1 - gait->vigour);
+        *upper = vec3_norm(vec3_lerp(*upper, body_axes_vector(chest, rests.upper[side]), hangs));
+        *fore = vec3_norm(vec3_lerp(*fore, body_axes_vector(chest, rests.fore[side]), hangs));
         const float share = gait->vigour * (1 - fminf(vec2_len(gait->strives), 1));
-        const Vec3 real_upper = vec3_lerp(walks.upper[side], runs.upper[side], gait->run),
-                   real_fore = vec3_lerp(walks.fore[side], runs.fore[side], gait->run);
-        *upper = vec3_norm(vec3_lerp(*upper, body_axes_vector(chest, real_upper), share));
-        *fore = vec3_norm(vec3_lerp(*fore, body_axes_vector(chest, real_fore), share));
+        *upper = vec3_norm(vec3_lerp(*upper, body_axes_vector(chest, goes.upper[side]), share));
+        *fore = vec3_norm(vec3_lerp(*fore, body_axes_vector(chest, goes.fore[side]), share));
     }
 }
 

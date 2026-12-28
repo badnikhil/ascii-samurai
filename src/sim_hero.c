@@ -52,7 +52,9 @@ void sim_set_hero(Sim *sim, int32_t entity) {
 
 void sim_learn_moves(Sim *sim) {
     hero_walk_forget(sim->walk);
-    sim->walk = hero_walk_learn();
+    hero_walk_forget(sim->folk_walk);
+    sim->walk = hero_walk_learn(&HER_MANNER);
+    sim->folk_walk = sim->walk ? hero_walk_learn(&FOLK_MANNER) : NULL;
     sim->gait.walk = sim->walk;
     hero_sword_forget(sim->lessons);
     sim->lessons = hero_sword_learn();

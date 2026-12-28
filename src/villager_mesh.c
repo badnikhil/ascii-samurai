@@ -5,9 +5,12 @@
 #include "villager_parts.h"
 #include "villager_people.h"
 
+#define GATHERED 0.5f
+
 static void add_egg(Figure *f, Vec3 middle, Vec3 half_m, FolkStuff stuff);
 static void add_trunk(Figure *f, FolkStuff stuff);
 static void add_collar(Figure *f, FolkStuff stuff);
+static float hem_of(const Villager *v);
 static void add_skirt(Figure *f, float share, FolkStuff stuff);
 static void hang_straight(const Figure *f, Hoop *hoops, int32_t rows);
 static Vec3 leg_at(const BodyPose *pose, int32_t side, float share);
@@ -19,8 +22,6 @@ static float oval_round_m(Vec2 half_m);
 void villager_mesh_add(SolidMesh *mesh, const Villager *v, Vec3 origin, float alpha) {
     static const FolkStuff ROBE[VILLAGER_KINDS] = { FOLK_ASH, FOLK_OCHRE, FOLK_HEMP,
                                                       FOLK_BELT, FOLK_LEGGINGS, FOLK_SCARF };
-    static const float HEM[VILLAGER_KINDS] = { 0.80f, 0.90f, 0.36f,
-                                               0.92f, 0.52f, 0.50f }; /* shares of the leg */
     Figure f = {
         .mesh = mesh, .v = v, .pose = body_pose_at(&v->gait.body, alpha), .origin = origin
     };
@@ -31,13 +32,14 @@ void villager_mesh_add(SolidMesh *mesh, const Villager *v, Vec3 origin, float al
      * the picture lack the dark line between them. Give a part 16 bits if that is ever seen. */
     f.part = (int32_t)((v->id * PARTS_EACH) % (UINT8_MAX + 1 - FIRST_PART - PARTS_EACH));
     const FolkStuff robe = ROBE[v->kind];
+    const float hem = hem_of(v);
     add_trunk(&f, robe);
     add_collar(&f, v->kind == VILLAGER_FARMER ? FOLK_SCARF : FOLK_LINEN);
-    add_skirt(&f, HEM[v->kind], robe);
+    add_skirt(&f, hem, robe);
     for (int32_t side = 0; side < SIDE_COUNT; side++) {
         add_arm(&f, side, robe);
         /* no thigh under a long robe: it would come through where he bends */
-        add_leg(&f, side, HEM[v->kind] < 0.6f ? 0.15f : HEM[v->kind] - 0.05f);
+        add_leg(&f, side, hem < 0.6f ? 0.15f : hem - 0.05f);
     }
     add_head(&f);
     if (v->kind == VILLAGER_FARMER || v->day.cape) {
@@ -172,6 +174,13 @@ static void add_collar(Figure *f, FolkStuff stuff) {
         }
         figure_add_pipe(f, &(Pipe){ SHAPE_COUNT(BAND), 6, stuff, 0.36f, side, 0 }, hoops);
     }
+}
+
+/* a share of the leg; who runs in a long robe has it gathered up to the knees */
+static float hem_of(const Villager *v) {
+    static const float HEM[VILLAGER_KINDS] = { 0.80f, 0.90f, 0.36f, 0.92f, 0.52f, 0.50f };
+    const float hem = HEM[v->kind];
+    return lerpf(hem, fminf(hem, GATHERED), v->gait.run);
 }
 
 /* The robe below the belt goes round both legs, down to `share` of them.

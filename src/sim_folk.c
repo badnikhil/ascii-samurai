@@ -14,7 +14,7 @@ VillagersAround sim_folk_around(Sim *sim) {
                  .armed = is_there && (sim->sword.move != MOVE_SHEATHED || /* from a horse that comes fast too */
                                        (ride_carries(&sim->ride) && sim->horse.pace > HORSE_WALK)),
                  .bows = sim->bow.hold_s > 0 && sim->bow.depth > 0.3f },
-        .walk = sim->walk,
+        .walk = sim->folk_walk,
         .ways = &sim->ways,
         .village = &sim->village,
         .flames = sim_flames(sim),

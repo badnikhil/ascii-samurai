@@ -17,7 +17,6 @@
 
 /* the foot's roll on the ground: heel strike, flat, up on the ball */
 #define HEEL_STRIKE_RAD 0.32f
-#define GLIDES 0.6f     /* TASTE */
 #define SLIDES 0.25f    /* on guard */
 #define FLAT_FROM 0.15f /* parts of the stance */
 #define HEEL_RISES_FROM 0.50f
@@ -30,6 +29,7 @@
 #define WALK_LIFT_M 0.035f
 #define RUN_LIFT_S 0.035f /* metres per m/s: the faster she runs the more she folds her leg */
 #define RUN_LIFT_MAX_M 0.20f
+#define KICKS_FULL_MPS 3.0f /* from here on a heel comes up as far as recorded */
 #define SNOW_LIFTS 1.15f      /* of its depth: more than 1, because the toes hang */
 #define SNOW_LIFT_MAX_M 0.20f /* through deeper snow the feet plough */
 #define OUT_OF_SNOW_BY 0.32f  /* parts of the swing: up steeply, and down again */
@@ -75,6 +75,7 @@ static void set_down(HeroGait *gait, const GaitStep *now, int32_t side, Vec2 at)
 static void hang_in_air(HeroGait *gait, const GaitStep *now, int32_t side);
 static float strike_pitch(const HeroGait *gait);
 static float glides(const HeroGait *gait);
+static float run_lift_m(const HeroGait *gait, float speed_mps);
 static Vec3 ankle_over(const BodyBuild *build, Vec3 sole, float heading_rad, float pitch_rad);
 static float drop_to_reach(const BodyBuild *build, Vec3 hip, Vec3 ankle);
 static bool reaches(const BodyBuild *build, Vec3 hip, Vec3 ankle);
@@ -245,7 +246,7 @@ static void swing_to_landing(HeroGait *gait, const GaitStep *now, int32_t side) 
                             smooth(foot->swing / lerpf(0.7f, 0.95f, gait->run)));
     const float lift_m =
         lerpf(lerpf(STEP_LIFT_M, WALK_LIFT_M, gait->vigour) * (gait->stance.slides ? SLIDES : 1),
-              fminf(RUN_LIFT_S * now->speed_mps, RUN_LIFT_MAX_M), gait->run);
+              run_lift_m(gait, now->speed_mps), gait->run);
     const float was_m = foot->ankle.z;
     foot->ankle = foot->path;
     foot->ankle.z += lift_m * lift_shape(foot->swing) + over_snow(gait, foot->swing);
@@ -341,7 +342,17 @@ static float strike_pitch(const HeroGait *gait) {
 
 /* In a hakama her soles stay nearer to level: she sets the feet down softly and lets them glide. */
 static float glides(const HeroGait *gait) {
-    return lerpf(1, gait->stance.slides ? SLIDES : GLIDES, hero_gait_recorded(gait));
+    const float soles = gait->walk ? gait->walk->manner.soles : 1;
+    return lerpf(1, gait->stance.slides ? SLIDES : soles, hero_gait_recorded(gait));
+}
+
+/* the leg folds as it swings through: a runner's heel comes up behind the knee */
+static float run_lift_m(const HeroGait *gait, float speed_mps) {
+    if (gait->walk && gait->walk->manner.kicks > 0) {
+        return gait->walk->manner.kicks * gait->build->kicks * gait->build->hip_m *
+               fminf(speed_mps / KICKS_FULL_MPS, 1);
+    }
+    return fminf(RUN_LIFT_S * speed_mps, RUN_LIFT_MAX_M);
 }
 
 /* Toes up, the foot turns on its heel; heel up, on its ball. */

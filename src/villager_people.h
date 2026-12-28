@@ -15,6 +15,7 @@ typedef struct {
     float lean, sink_m; /* tangent, forward; and how far the knees stay bent */
     float bow;          /* of BOW_RAD */
     float work_bow_rad, work_sink_m;
+    float kicks; /* BodyBuild.kicks: his robe is long or short */
 } VillagerPerson;
 extern const VillagerPerson VILLAGER_PEOPLE[VILLAGER_KINDS];
 #endif

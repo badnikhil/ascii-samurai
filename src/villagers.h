@@ -118,7 +118,10 @@ typedef struct { /* villager_fire.c */
     float startles_s; /* so long he flinches, before he runs */
     float shields;    /* 0..1: his arms are up before his face, */
     float points;     /* or one is stretched out at the fire */
+    float wards;      /* or a hand is held up against the heat */
     float watches_s;  /* since he stopped to look */
+    float flares_s;   /* it has just grown: he steps back once this is down to FLARES_FOR_S */
+    float calm_cells; /* so many burn, as he is used to */
     float runs_s;     /* since he ran off */
     bool ducks;       /* it was an arrow */
     bool sees, runs;  /* flames, now; from them */
@@ -132,6 +135,7 @@ typedef struct { /* never copy one: the gait points to the build */
     VillagerTool tool;
     VillagerDay day;
     BodyBuild build;
+    float own; /* 0..1: what is his own in pace, step and bearing goes by it */
     Entity body, set_out; /* as he began the step */
     BodyId id;
     HeroGait gait;

@@ -164,6 +164,7 @@ void sim_shutdown(Sim *sim) {
     exchange_free(&sim->exchange);
     hero_sword_forget(sim->lessons);
     hero_walk_forget(sim->walk);
+    hero_walk_forget(sim->folk_walk);
     /*  6 bodies */
     bodies_shutdown(&sim->bodies);
     colliders_shutdown(&sim->colliders);

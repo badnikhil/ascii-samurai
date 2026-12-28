@@ -47,6 +47,7 @@ const BodyBuild HER_BUILD = {
     .to_head_m = NECK_TO_HEAD_M,
     .shoulder_over_neck_m = SHOULDER_HEIGHT_M - HIP_HEIGHT_M - WAIST_TO_PELVIS_M - WAIST_TO_NECK_M,
     .step = 1,
+    .kicks = 1,
 };
 
 BodyBuild body_build_scaled(const BodyBuild *build, float times) {
