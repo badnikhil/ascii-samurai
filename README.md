@@ -144,6 +144,7 @@ On still, mild June evenings fireflies come out over the grass, most of them nea
     ./play bow                                              # straw targets behind the village, for her longbow
     ./play logs                                             # cedars on a river bank, to be cut into logs
     ./play rooffire                                         # a lantern, a street and a thatched house to shoot at
+    ./play snow-world                                       # the village snowed in: cut the pine, mind the roof
     ./play fog                                              # mist over the river at sunrise
 
 | Option | Meaning |
@@ -198,6 +199,21 @@ paper and board walls burn from the top down, while posts and plaster stay as a 
 out. Tiled storehouses do not burn. Burning goes some forty times faster than in truth. As a film:
 
     ./game --take rooffire
+
+### Snow that lies on things
+
+Snow lies on pine boughs, roofs, rails, her hat and shoulders, and the horse's back. Boughs hang lower under it; a
+cut or an arrow in the trunk, or a gust of more than some 6 m/s, makes them throw it off and spring up. A felled tree
+throws the rest up as its crown lands.
+
+The snow of a roof slope slides when its weight pulls harder than it holds, about 104 N/m2 for a night's snow of
+15 mm of water on 45 degrees, and a tree that crashes down near by shakes it loose. It comes down in lumps and leaves
+a heap under the eaves that slows her. Hearths melt a patch on the roof and open fires a ring on the ground. When she
+has stood for two seconds she shakes herself as she sets out. What a bough and a roof hold are estimates. No new key:
+J cuts, Y and F shoot.
+
+    ./play snow-world
+    ./game --take snow-world
 
 ## The samurai
 
