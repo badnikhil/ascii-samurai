@@ -94,12 +94,15 @@ float plot_drop(const Terrain *t, const Plot *plot, float *out_low, float *out_h
 }
 
 float house_roof_m(const House *house, Vec2 at) {
-    const Vec2 p = plot_to_local(&house->walls, at);
+    const Vec2 p = plot_to_local(&house->walls, at), half = house->walls.half_m;
+    const bool is_over = fabsf(p.x) <= half.x + house->eave_out_m &&
+                         fabsf(p.y) <= half.y + house->eave_out_m;
+    return is_over ? house_slopes_m(house, p) : -INFINITY;
+}
+
+float house_slopes_m(const House *house, Vec2 p) {
     const float in_x = house->walls.half_m.x + house->eave_out_m - fabsf(p.x);
     const float in_y = house->walls.half_m.y + house->eave_out_m - fabsf(p.y);
-    if (in_x < 0 || in_y < 0) {
-        return -INFINITY;
-    }
     const float in = in_x < house->gable_in_m ? fminf(in_x, in_y) : in_y;
     return house->wall_top_m + house->roof_thick_m + (in - house->eave_out_m) * house->roof_rise;
 }

@@ -143,6 +143,7 @@ On still, mild June evenings fireflies come out over the grass, most of them nea
     ./game --scene fire --view world                        # a campfire and torches at night
     ./play bow                                              # straw targets behind the village, for her longbow
     ./play logs                                             # cedars on a river bank, to be cut into logs
+    ./play rooffire                                         # a lantern, a street and a thatched house to shoot at
     ./play fog                                              # mist over the river at sunrise
 
 | Option | Meaning |
@@ -185,6 +186,18 @@ rain. It hits nobody. Three short films of it play by themselves:
     ./game --take bow-target
     ./game --take bow-lantern
     ./game --take bow-fire
+
+### Houses burn
+
+With a burning tip she aims by herself at the nearest thatched roof. In `./play rooffire`: Y takes the bow, E at the
+lantern beside her lights the arrow, hold F two seconds and let go. Hold U for rain, which puts it out, and
+wet thatch hardly catches. Fire under the eaves (burning grass, fence or banner) lights a roof too.
+
+The straw burns through in about 22 seconds a place. The rafters come to light, break and fall in with sparks, then
+paper and board walls burn from the top down, while posts and plaster stay as a black frame. Whoever is inside runs
+out. Tiled storehouses do not burn. Burning goes some forty times faster than in truth. As a film:
+
+    ./game --take rooffire
 
 ## The samurai
 

@@ -92,10 +92,10 @@ static void follow_ground(GrassFire *fire, const GroundGrid *grid);
 static bool lick_beside_fires(GrassFire *fire, const GrassFireAround *around);
 static void warm_round(GrassFire *fire, const GrassFireAround *around, GroundCell cell);
 static void warm(GrassFire *fire, GroundCell cell, float per_s);
-static float front_mps(Vec2 wind_mps, Vec2 way, float slope);
 static void soak(GrassFire *fire, float rain_mm_h);
 static void wait_to_catch(GrassFire *fire, const GrassFireAround *around, GroundCell cell);
 static void catch_fire(GrassFire *fire, GroundCell cell, float fuel_m, float oil);
+static void mark_scar(GrassFire *fire, GroundCell at);
 static void burn(GrassFire *fire, const GrassFireAround *around, GroundCell cell);
 static void blacken(GrassFire *fire, Grass *grass, GroundCell cell, float share);
 static void throw_spark(GrassFire *fire, const GrassFireAround *around, GroundCell from);
@@ -270,7 +270,7 @@ static bool lick_beside_fires(GrassFire *fire, const GrassFireAround *around) {
                 const float licks_m = LICKS_M + LICKS_PER_WIND * fmaxf(vec2_dot(wind, way), 0);
                 if (over_m < licks_m && ground_rect_contains(fire->rect, cell) &&
                     fuel_m_at(around->grass, cell) > LEAST_FUEL_M) {
-                    warm(fire, cell, front_mps(wind, way, 0) / GRASS_FIRE_CELL_M);
+                    warm(fire, cell, grass_fire_front_mps(wind, way, 0) / GRASS_FIRE_CELL_M);
                     any = true;
                 }
             }
@@ -293,7 +293,8 @@ static void warm_round(GrassFire *fire, const GrassFireAround *around, GroundCel
         const Vec2 there = grass_fire_centre(to), way = vec2_sub(there, at);
         const float far_m = vec2_len(way);
         const float slope = (terrain_height(around->terrain, there.x, there.y) - ground_m) / far_m;
-        warm(fire, to, hot * front_mps(wind, vec2_scale(way, 1 / far_m), slope) / far_m);
+        const float mps = grass_fire_front_mps(wind, vec2_scale(way, 1 / far_m), slope);
+        warm(fire, to, hot * mps / far_m);
     }
 }
 
@@ -304,8 +305,6 @@ static void warm(GrassFire *fire, GroundCell cell, float per_s) {
     *warmed = fmaxf(*warmed, per_s);
 }
 
-/* From one point in a steady wind a fire grows into an ellipse, and the point is one focus of it
- * (Alexander 1985): so fast it goes along `way`, a unit vector. slope: rise over run that way */
 float grass_fire_flame_m(const GrassFireCell *cell, Vec2 wind_mps) {
     const float head_mps = STILL_MPS + PER_WIND * vec2_len(wind_mps);
     const float kw_per_m = GRASS_KJ_PER_KG * GRASS_KG_PER_M3 * cell->fuel_m * head_mps;
@@ -340,7 +339,9 @@ GrassFireHeat grass_fire_heat_at(const GrassFire *fire, Vec2 at_m, Vec2 wind_mps
     return (GrassFireHeat){ felt, far > 0 ? vec2_scale(off, 1 / far) : off };
 }
 
-static float front_mps(Vec2 wind_mps, Vec2 way, float slope) {
+/* From one point in a steady wind a fire grows into an ellipse, and the point is one focus of it
+ * (Alexander 1985). */
+float grass_fire_front_mps(Vec2 wind_mps, Vec2 way, float slope) {
     const float blows_mps = vec2_len(wind_mps);
     const float head_mps = STILL_MPS + PER_WIND * blows_mps;
     const float longer = (head_mps - STILL_MPS) / (head_mps + STILL_MPS); /* the eccentricity */
@@ -387,8 +388,24 @@ static void catch_fire(GrassFire *fire, GroundCell at, float fuel_m, float oil) 
     fire->soaked = fire->is_alive ? fire->soaked : 0; /* that was of an earlier fire */
     fire->is_alive = true;
     fire->burning++;
+    mark_scar(fire, at);
+    fire->caught++;
+}
+
+void grass_fire_scorch(GrassFire *fire, Vec2 at_m) {
+    const GroundCell at = grass_fire_cell_of(at_m);
+    if (!ground_rect_contains(fire->rect, at)) {
+        return;
+    }
+    mark_scar(fire, at);
+    fire->burnt[at.iy * fire->burnt_cols + at.ix] = UINT8_MAX;
+    fire->cells[grass_fire_index(at)].glows = 1;
+    fire->is_alive = true;
+}
+
+static void mark_scar(GrassFire *fire, GroundCell at) {
     GroundRect *scar = &fire->scar;
-    if (fire->caught++ == 0) {
+    if (scar->ix0 == scar->ix1) {
         *scar = (GroundRect){ at.ix, at.iy, at.ix + 1, at.iy + 1 };
     }
     scar->ix0 = at.ix < scar->ix0 ? at.ix : scar->ix0;

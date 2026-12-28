@@ -3,6 +3,7 @@
 #include <math.h>
 
 #include "hero.h"
+#include "roof_fire.h"
 #include "villager_lanterns.h"
 #include "villager_plan.h"
 #include "villager_rounds.h"
@@ -40,6 +41,9 @@
 static void look_at_the_sky(Villager *v, float rain_mm_h, float dt_s);
 static void begin_round(const Villagers *all, Villager *v, const VillagersAround *around);
 static float fire_from_steps_m(const Villager *v, const VillagersAround *around);
+static bool own_house_burns(const Villager *v, const VillagersAround *around);
+static bool own_house_burnt(const Villager *v, const VillagersAround *around);
+static void keep_out(Villager *v, const VillagersAround *around);
 static bool comes_to_look(Villager *v, const VillagersAround *around);
 static void set_out(Villager *v, const VillagersAround *around);
 static void follow_way(Villager *v, const VillagersAround *around);
@@ -135,11 +139,14 @@ void villager_day_decide(Villagers *all, Villager *v, const VillagersAround *aro
     if (day->stage == DAY_THERE && gap_to(v, spot_at(around, day->spot)->at_m) > STRAYED_M) {
         set_out(v, around); /* fire or her sword has driven him off */
     }
-    if (day->stage == DAY_OUT && fire_from_steps_m(v, around) < TOO_NEAR_M) {
+    if (day->stage == DAY_OUT && !own_house_burns(v, around) &&
+        fire_from_steps_m(v, around) < TOO_NEAR_M) {
         day->stage = DAY_IN; /* back again */
     }
     const DayPart *part = villager_plan_at(all, v, around);
-    if (day->stage != DAY_IN && day->stage != DAY_OUT) {
+    if (own_house_burnt(v, around)) {
+        keep_out(v, around);
+    } else if (day->stage != DAY_IN && day->stage != DAY_OUT) {
         const bool is_dry = spot_at(around, day->spot)->is_dry || day->spot == day->home;
         if (sheltered && !day->shelters && day->spot != day->home) { /* on with what he did */
             begin_round(all, v, around);
@@ -209,14 +216,41 @@ static float fire_from_steps_m(const Villager *v, const VillagersAround *around)
     return far_m > 0 ? far_m : INFINITY;
 }
 
-/* Something burns before his house: out of the door and into the yard. There he minds it
- * (villager_fire.h), and goes home when the hour has it so. */
+static bool own_house_burns(const Villager *v, const VillagersAround *around) {
+    return around->flames.roofs &&
+           around->flames.roofs->all[spot_at(around, v->day.home)->of].burning > 0;
+}
+
+static bool own_house_burnt(const Villager *v, const VillagersAround *around) {
+    return around->flames.roofs && /* or it burns now */
+           around->flames.roofs->all[spot_at(around, v->day.home)->of].has_burnt;
+}
+
+/* Whoever was on his way home turns back at the door, and stays in the yard. */
+static void keep_out(Villager *v, const VillagersAround *around) {
+    VillagerDay *day = &v->day;
+    const int32_t house = spot_at(around, day->home)->of;
+    const int32_t yard = village_spot_of(around->ways, SPOT_YARD, house, 1);
+    if (day->spot != day->home || yard < 0) {
+        return;
+    }
+    day->spot = yard;
+    if (day->stage == DAY_IN) {
+        day->stage = DAY_OUT;
+    } else if (day->stage != DAY_OUT) {
+        set_out(v, around);
+    }
+}
+
+/* Something burns before his house, or the house itself: out of the door and into the yard. There
+ * he minds it (villager_fire.h), and goes home when the hour has it so. */
 static bool comes_to_look(Villager *v, const VillagersAround *around) {
     VillagerDay *day = &v->day;
     const VillageSpot *home = spot_at(around, day->home);
     const int32_t yard = village_spot_of(around->ways, SPOT_YARD, home->of, 1);
     const float far_m = fire_from_steps_m(v, around);
-    if (far_m < TOO_NEAR_M || far_m > HEARS_FIRE_M || day->shelters || yard < 0) {
+    const bool is_told = far_m > TOO_NEAR_M && far_m < HEARS_FIRE_M && !day->shelters;
+    if ((!is_told && !own_house_burns(v, around)) || yard < 0) {
         return false;
     }
     day->spot = yard;

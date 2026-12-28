@@ -59,8 +59,8 @@ vec3 on_door(int i, vec3 pos) {
 }
 // seen: aside, up, ahead -> a place for gl_Position
 vec4 lamp_clip(vec3 seen, float near_m) {
-    float deep = LAMP_REACH_M - near_m;
-    return vec4(seen.xy, ((LAMP_REACH_M + near_m) * seen.z - 2.0 * LAMP_REACH_M * near_m) / deep, seen.z);
+    float deep = LAMP_FARTHEST_M - near_m;
+    return vec4(seen.xy, ((LAMP_FARTHEST_M + near_m) * seen.z - 2.0 * LAMP_FARTHEST_M * near_m) / deep, seen.z);
 }
 #ifdef VERTEX
 const int LAMP_TAPS = 1; // the letters and blades beside it make the edge soft
@@ -87,11 +87,13 @@ float lamp_free(int i, vec3 off_m, vec3 from) {
     seen.xy /= LAMP_WIDER;
     return mix(1.0, lamp_tap(seen, LAMP_NEAR_M, float(i * 6 + face)), lamp_inside[i].w);
 }
-// inverse square, brought to nothing at LAMP_REACH_M
-float lamp_falls(float far2) {
-    float part = far2 / (LAMP_REACH_M * LAMP_REACH_M), left = max(1.0 - part * part, 0.0);
+// inverse square, brought to nothing at the end of its reach
+float lamp_falls(float far2, float reach_m) {
+    float part = far2 / (reach_m * reach_m), left = max(1.0 - part * part, 0.0);
     return left * left / (far2 + 0.05);
 }
+float lamp_falls(float far2) { return lamp_falls(far2, LAMP_REACH_M); }
+float reach_of(int i) { return clamp(LAMP_REACH_M * lamp_rest[i].w / LAMP_REACHES_ON, LAMP_REACH_M, LAMP_FARTHEST_M); } // as look_lamp_reach_m
 // Open fires: a strong light close to the ground, before which all others give way. x: how much falls on a place that
 // faces there; y: how much there is, whichever way it faces, without shadow and flicker. Both 0..1.
 const vec3 FIRELIGHT = vec3(1.0, 0.39, 0.09);
@@ -101,9 +103,9 @@ vec2 fire_on(vec3 pos, vec3 normal) {
     if (lamp_count.y == 0) return sum;
     for (int i = 0; i < min(lamp_count.x, LAMPS_WITH_SHADOW); i++) {
         vec3 way = lamp_now[i].xyz - pos;
-        float far2 = dot(way, way);
-        if (!is_fire(i) || far2 > LAMP_REACH_M * LAMP_REACH_M) continue;
-        float falls = lamp_falls(far2), facing = (dot(normal, way) / sqrt(far2 + 1e-4) + 0.15) / 1.15; // flames are wide
+        float far2 = dot(way, way), reach_m = reach_of(i);
+        if (!is_fire(i) || far2 > reach_m * reach_m) continue;
+        float falls = lamp_falls(far2, reach_m), facing = (dot(normal, way) / sqrt(far2 + 1e-4) + 0.15) / 1.15; // flames are wide
         if (facing > 0.0) sum.x += lamp_now[i].w * falls * facing * lamp_free(i, pos + normal * 0.03, lamp_now[i].xyz);
         sum.y += lamp_rest[i].w * falls;
     }
@@ -128,9 +130,9 @@ vec2 lamp_sums(vec3 pos, vec3 normal, vec2 wrap) { // for two things that share 
     vec3 off_m = pos + normal * 0.03;
     for (int i = 0; i < lamp_count.x; i++) {
         vec3 way = lamp_now[i].xyz - pos;
-        float far2 = dot(way, way);
-        if (lamp_now[i].w <= 0.0 || far2 > LAMP_REACH_M * LAMP_REACH_M) continue;
-        vec2 facing = max(mix(vec2(dot(normal, way) / sqrt(far2 + 1e-4)), vec2(1.0), wrap), 0.0), light = lamp_now[i].w * lamp_falls(far2) * facing;
+        float far2 = dot(way, way), reach_m = reach_of(i);
+        if (lamp_now[i].w <= 0.0 || far2 > reach_m * reach_m) continue;
+        vec2 facing = max(mix(vec2(dot(normal, way) / sqrt(far2 + 1e-4)), vec2(1.0), wrap), 0.0), light = lamp_now[i].w * lamp_falls(far2, reach_m) * facing;
         bool is_door = i < LAMPS_WITH_SHADOW && lamp_door[i].z > 0.0;
         light = lamp_pool(is_door ? light * DOOR_GLOW : light);
         if (i < LAMPS_WITH_SHADOW) {
@@ -155,8 +157,8 @@ vec3 lamp_through(vec3 pos) {
     float sum = 0.0;
     for (int i = 0; i < lamp_count.x; i++) {
         vec3 way = lamp_now[i].xyz - pos;
-        float far2 = dot(way, way);
-        if (far2 < LAMP_REACH_M * LAMP_REACH_M) sum += lamp_pool(vec2(lamp_now[i].w * lamp_falls(far2) * (i < LAMPS_WITH_SHADOW && lamp_door[i].z > 0.0 ? DOOR_GLOW : 1.0))).x;
+        float far2 = dot(way, way), reach_m = reach_of(i);
+        if (far2 < reach_m * reach_m) sum += lamp_pool(vec2(lamp_now[i].w * lamp_falls(far2, reach_m) * (i < LAMPS_WITH_SHADOW && lamp_door[i].z > 0.0 ? DOOR_GLOW : 1.0))).x;
     }
     return lamp_seen(sum);
 }
@@ -201,9 +203,9 @@ vec3 lamp_gleam(vec3 pos, vec3 normal, float sharp) {
     vec3 to_eye = normalize(seen_from() - pos);
     for (int i = 0; i < lamp_count.x; i++) {
         vec3 way = lamp_now[i].xyz - pos;
-        float far2 = dot(way, way);
-        if (lamp_now[i].w <= 0.0 || far2 > LAMP_REACH_M * LAMP_REACH_M) continue;
-        sum += lamp_now[i].w * lamp_falls(far2) * sqrt(far2) * pow(max(dot(normal, normalize(normalize(way) + to_eye)), 0.0), sharp);
+        float far2 = dot(way, way), reach_m = reach_of(i);
+        if (lamp_now[i].w <= 0.0 || far2 > reach_m * reach_m) continue;
+        sum += lamp_now[i].w * lamp_falls(far2, reach_m) * sqrt(far2) * pow(max(dot(normal, normalize(normalize(way) + to_eye)), 0.0), sharp);
     }
     return WARM * sum;
 }

@@ -143,8 +143,19 @@ static void meet_walls(Way *way, const House *house) {
     }
 }
 
+/* unit: out of the slope there */
+static Vec3 square_to_roof(const House *house, Vec3 at) {
+    const float step_m = 0.05f;
+    const Vec2 on = plot_to_local(&house->walls, (Vec2){ at.x, at.y });
+    const float here_m = house_slopes_m(house, on);
+    const Vec2 rises = { house_slopes_m(house, (Vec2){ on.x + step_m, on.y }) - here_m,
+                         house_slopes_m(house, (Vec2){ on.x, on.y + step_m }) - here_m };
+    const Vec2 out = vec2_rot(vec2_scale(rises, -1 / step_m), house->walls.turn_rad);
+    return vec3_norm((Vec3){ out.x, out.y, 1 });
+}
+
 /* it comes down through the thatch */
-static void meet_roof(Way *way, const House *house) {
+static void meet_roof(Way *way, const Sim *sim, const House *house) {
     enum { LOOKS = 8 };
     float over_m = 0;
     for (int32_t i = 0; i <= LOOKS; i++) {
@@ -155,8 +166,9 @@ static void meet_roof(Way *way, const House *house) {
             continue;
         }
         const float meets = share - (1 - was_m / (was_m - over_m)) / LOOKS;
-        if (!way->any || meets < way->best->share) {
-            *way->best = (VillageHit){ meets, -1, FACE_THATCH, { 0, 0, 1 }, NULL };
+        if (!roof_fires_is_open(&sim->roof_fires, (Vec2){ at.x, at.y }) &&
+            (!way->any || meets < way->best->share)) {
+            *way->best = (VillageHit){ meets, -1, FACE_THATCH, square_to_roof(house, at), NULL };
             way->any = true;
         }
     }
@@ -169,7 +181,7 @@ bool arrow_meets_house(const Sim *sim, Vec3 from, Vec3 by, VillageHit *out) {
         const float reach_m = vec2_len(house->walls.half_m) + house->eave_out_m;
         if (comes_near(&way, house->walls.at_m, reach_m)) {
             meet_walls(&way, house);
-            meet_roof(&way, house);
+            meet_roof(&way, sim, house);
         }
     }
     return way.any;

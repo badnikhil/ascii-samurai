@@ -59,8 +59,9 @@ typedef struct { /* what a blade has left of a face; its letters stay where they
     VillageFace face;
     Vec2 part[4]; /* corners in the order of the face's, 0..1 across and down it */
     Vec2 charred; /* for the picture: how black it is from fire, 0..1, and up to which height */
+    uint8_t burnt[4]; /* of a house on fire, at those corners: 0 whole .. 255 burnt away */
 } FacePart;
-#define VILLAGE_PARTS_MAX 8192
+#define VILLAGE_PARTS_MAX 16384
 
 typedef struct {
     VillageFace *faces; /* owned */
@@ -76,6 +77,10 @@ typedef struct {
     int32_t smoke_count;
     int32_t prop_faces[VILLAGE_PROPS_MAX + 1]; /* prop i: from [i] up to [i + 1] */
     bool props_gone[VILLAGE_PROPS_MAX];        /* they are drawn as parts */
+    /* house i: from [i] up to [i + 1] */
+    int32_t house_faces[VILLAGE_BUILDINGS_MAX + 1];
+    VillageFace *of_houses; /* owned: a copy of these faces, for those that burn are taken out, */
+    bool houses_gone[VILLAGE_BUILDINGS_MAX]; /* and drawn as parts */
     FacePart *parts;                           /* owned: of what is cut, where it is now */
     int32_t part_count;
     uint32_t made;    /* how many villages so far */
@@ -88,7 +93,8 @@ typedef struct {
 void village_look_collect(VillageLook *look, const Village *village, const Terrain *terrain);
 /* room for what is cut, which may be a tree where no village is; false: no memory */
 MUST_CHECK bool village_look_make_parts(VillageLook *look);
-/* takes the faces of those props out */
+/* takes the faces of those props out, or of a house, and the smoke over its roof */
 void village_look_hide_props(VillageLook *look, const bool gone[VILLAGE_PROPS_MAX]);
+void village_look_hide_house(VillageLook *look, int32_t house, const Plot *walls);
 void village_look_free(VillageLook *look); /* safe on a zeroed one */
 #endif

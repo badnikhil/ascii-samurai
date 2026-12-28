@@ -37,6 +37,10 @@
 #define LEAST_PART_KG 0.4f
 #define CRUMBLES_S 5.0f
 
+/* what falls off a burning house */
+#define DROPS_BURNT 0.4f
+#define ALL_OF_IT_M 50.0f /* as WoodFire.up_m */
+
 static void heat_props(Wood *wood, const WoodAround *around, const Flames *flames);
 static void burn_piece(Wood *wood, int32_t number, const WoodAround *around, const Flames *flames,
                        float dt_s);
@@ -230,6 +234,31 @@ static void break_at_foot(Wood *wood, int32_t number, const WoodAround *around, 
     if (count > 0) {
         (void)wood_leave_parts(wood, number, parts, count, &topples, around);
     }
+}
+
+WoodPiece *wood_drop_burning(Wood *wood, const VillageLook *built, Timber timber,
+                             Colliders *colliders) {
+    wood_count_from(wood, built->at);
+    WoodPiece *piece = wood_next_place(wood, colliders);
+    const Vec3 at = vec3_sub(built->at, wood->origin);
+    *piece = (WoodPiece){ .prop = WOOD_NO_PROP,
+                          .timber = timber,
+                          .face_count = built->face_count,
+                          .at = at,
+                          .axes = { { 1, 0, 0 }, { 0, 1, 0 }, { 0, 0, 1 } },
+                          .fire = { .heat = 1,
+                                    .burnt = DROPS_BURNT,
+                                    .burns = true,
+                                    .charred = BLACK_BURNS,
+                                    .up_m = ALL_OF_IT_M } };
+    for (int32_t i = 0; i < built->face_count; i++) {
+        piece->faces[i] = (FacePart){ .face = built->faces[i],
+                                      .part = { { 0, 0 }, { 1, 0 }, { 0, 1 }, { 1, 1 } } };
+    }
+    wood_weigh(piece);
+    piece->was_at = piece->at;
+    piece->was_axes = piece->axes;
+    return piece;
 }
 
 /* What lies there burnt out falls to pieces, and then nothing of it is left. */

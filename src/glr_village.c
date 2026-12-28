@@ -11,6 +11,7 @@
 #define ABOVE_PART 7 /* the places of aAbovePart and aBelowPart in village.glsl */
 #define BELOW_PART 8
 #define CHARRED 9 /* aCharred */
+#define BURNT 10  /* aBurnt */
 #define ROUND_FACES 4096
 #define SAME_LAMP_M 0.01f
 #define PUFFS 1900 /* letters over each roof, as in smoke.glsl */
@@ -115,6 +116,7 @@ static void draw_built(const VillageLook *village, Vec3 origin, LookPass pass) {
     glVertexAttrib4f(ABOVE_PART, 0, 0, 1, 0); /* of these all is there */
     glVertexAttrib4f(BELOW_PART, 0, 1, 1, 1);
     glVertexAttrib4f(CHARRED, 0, 0, 0, 1);
+    glVertexAttrib4f(BURNT, 0, 0, 0, 0);
     glBindVertexArray(V.closed_vao);
     glDrawArraysInstanced(GL_TRIANGLES, 0, VERTICES_PER_FACE, closed);
     glBindVertexArray(V.cut_vao);
@@ -140,7 +142,13 @@ static void draw_parts(const VillageLook *village, Vec3 origin, LookPass pass) {
                           (const void *)offsetof(FacePart, charred));
     glEnableVertexAttribArray(CHARRED);
     glVertexAttribDivisor(CHARRED, 1);
+    glVertexAttribPointer(BURNT, 4, GL_UNSIGNED_BYTE, GL_TRUE, sizeof(FacePart),
+                          (const void *)offsetof(FacePart, burnt));
+    glEnableVertexAttribArray(BURNT);
+    glVertexAttribDivisor(BURNT, 1);
+    glEnable(GL_SAMPLE_ALPHA_TO_COVERAGE); /* fire eats holes into them */
     glDrawArraysInstanced(GL_TRIANGLES, 0, VERTICES_PER_FACE, village->part_count);
+    glDisable(GL_SAMPLE_ALPHA_TO_COVERAGE);
 }
 
 void glr_village_draw_round(const VillageLook *village, Vec3 origin, int32_t light, Vec3 at,
