@@ -34,6 +34,10 @@ typedef struct {
     uint32_t seed;
     int32_t kind; /* TreeKind */
     Vec2 leans_m; /* how far its crown stands aside of its foot; by itself 0 */
+    /* what her blade does to it (wood_tree.c) */
+    ColliderId solid; /* its trunk, from trees_settle on */
+    float paid_j;     /* the energy of all cuts into it */
+    bool is_felled;   /* its stump and what fell are pieces of Wood; its place here is empty */
 } Tree;
 
 /* The top of a tree as a weight on a spring, by its first way of swinging. */
@@ -47,6 +51,7 @@ typedef struct {
 
 #define TREES_SQUARE_M 16.0f
 #define TREE_STREAMLINES_MPS 10.0f /* in more wind a crown folds up and its drag grows slower */
+#define TREE_CROWN_DRAG 0.35f      /* its drag coefficient */
 #define TREES_AWAKE_M 48.0f        /* they swing within so far of where the action is */
 
 typedef struct {
@@ -96,6 +101,10 @@ MUST_CHECK bool trees_settle(Trees *trees, Colliders *colliders);
 /* the wind on those round centre_m; the others wait as they are */
 void trees_step(Trees *trees, const WindField *wind, Vec2 centre_m, float dt_s);
 uint32_t trees_hash(const Trees *trees);
+/* what its trunk is to a blade */
+Timber tree_timber(const Tree *tree);
+/* from the side: what the air pushes against */
+float tree_crown_m2(const Tree *tree);
 
 typedef struct { /* squares of trees, both ends included */
     int32_t x0, y0, x1, y1;

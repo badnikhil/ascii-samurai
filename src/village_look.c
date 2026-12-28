@@ -40,9 +40,8 @@ void village_look_collect(VillageLook *look, const Village *village, const Terra
     }
     if (!look->faces) {
         look->faces = malloc(VILLAGE_FACES_MAX * sizeof *look->faces);
-        look->parts = malloc(VILLAGE_PARTS_MAX * sizeof *look->parts);
     }
-    if (!look->faces || !look->parts) {
+    if (!look->faces || !village_look_make_parts(look)) {
         fprintf(stderr, "village: no memory to draw it\n");
         return;
     }
@@ -81,6 +80,13 @@ static void tie_paper_to_lamps(VillageLook *look, int32_t first_face, int32_t fi
             }
         }
     }
+}
+
+bool village_look_make_parts(VillageLook *look) {
+    if (!look->parts) {
+        look->parts = malloc(VILLAGE_PARTS_MAX * sizeof *look->parts);
+    }
+    return look->parts != NULL;
 }
 
 void village_look_hide_props(VillageLook *look, const bool gone[VILLAGE_PROPS_MAX]) {

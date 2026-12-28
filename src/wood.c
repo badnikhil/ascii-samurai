@@ -18,7 +18,6 @@
 static void feel_blade(Wood *wood, const WoodAround *around);
 static int32_t prop_of(const Wood *wood, const Village *village, ColliderId id);
 static int32_t piece_of(const Wood *wood, ColliderId id);
-static WoodBlow *blow_through(Wood *wood, int32_t piece);
 static bool goes_on(const WoodBlow *blow);
 static Vec3 first_place(const WoodAround *around, const BladeThrough *cut);
 static void note_swept(WoodBlow *blow, const BladeLine *blade);
@@ -68,9 +67,13 @@ static void feel_blade(Wood *wood, const WoodAround *around) {
         const int32_t piece =
             prop >= 0 ? wood_take_prop(wood, around, prop) : piece_of(wood, cut->collider);
         if (piece < 0) {
+            if (wood_tree_feel_blade(wood, around, cut)) {
+                wood->is_struck = true;
+                bites_j += cut->energy_j;
+            }
             continue;
         }
-        WoodBlow *blow = blow_through(wood, piece);
+        WoodBlow *blow = wood_blow_through(wood, piece);
         wood->is_struck = true;
         if (blow->energy_j == 0) {
             note_swept(blow, &around->blade_was);
@@ -97,8 +100,7 @@ static void feel_blade(Wood *wood, const WoodAround *around) {
     }
 }
 
-/* the one that is in this piece already, or a new one */
-static WoodBlow *blow_through(Wood *wood, int32_t piece) {
+WoodBlow *wood_blow_through(Wood *wood, int32_t piece) {
     WoodBlow *longest_over = &wood->blows[0];
     for (int32_t i = 0; i < WOOD_BLOWS; i++) {
         WoodBlow *blow = &wood->blows[i];
@@ -178,19 +180,23 @@ static void end_blow(Wood *wood, WoodBlow *blow, const WoodAround *around) {
     if (count < 2) {
         return;
     }
-    /* A force that does the work E at the speed v leaves the push E / v. */
-    const float per_mps2 = 1 / vec3_dot(blow->blade_mps, blow->blade_mps);
-    const WoodShove shove = {
-        middle, vec3_scale(blow->blade_mps, PUSHED * blow->energy_j * per_mps2)
-    };
+    const WoodShove shove = wood_shove_by(blow->blade_mps, middle, blow->energy_j);
     blow->stays = wood_leave_parts(wood, blow->piece, parts, count, &shove, around);
+}
+
+/* A force that does the work E at the speed v leaves the push E / v. */
+WoodShove wood_shove_by(Vec3 blade_mps, Vec3 at, float energy_j) {
+    const float per_mps2 = 1 / fmaxf(vec3_dot(blade_mps, blade_mps), 1);
+    return (WoodShove){ at, vec3_scale(blade_mps, PUSHED * energy_j * per_mps2) };
 }
 
 bool wood_leave_parts(Wood *wood, int32_t number, WoodPiece *parts, int32_t count,
                       const WoodShove *shove, const WoodAround *around) {
     WoodPiece from = wood->pieces[number];
     bool stays = false;
-    wood->props_cut[from.prop] = true;
+    if (from.prop != WOOD_NO_PROP) {
+        wood->props_cut[from.prop] = true;
+    }
     wake_near(wood, shove->at, around->colliders);
     for (int32_t i = 0; i < count; i++) {
         parts[i].is_fast = from.is_fast && is_held(wood, &parts[i], around->terrain);
@@ -363,6 +369,9 @@ Vec2 wood_way_off(const Wood *wood, Vec3 her, float reach_m) {
     float nearest_m = reach_m;
     for (int32_t i = 0; i < wood_count(wood); i++) {
         const WoodPiece *piece = &wood->pieces[i];
+        if (piece->tree.is_there && still_falls(piece)) {
+            way = vec2_add(way, wood_tree_way_off(wood, piece, her));
+        }
         for (int32_t k = 0; k < piece->corner_count && still_falls(piece); k++) {
             const Vec3 at = vec3_add(wood->origin, wood_from_piece(piece, piece->corners[k]));
             const Vec2 off = { her.x - at.x, her.y - at.y };

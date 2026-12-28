@@ -53,6 +53,15 @@ void leaves_from_trees(Leaves *leaves, const Sim *sim) {
     from_crowns(leaves, sim, about);
     from_bamboo(leaves, sim, about);
     from_litter(leaves, sim);
+    leaves_from_felled(leaves, sim);
+}
+
+/* needles come off in bunches: as long and as narrow as leaves of bamboo */
+LeafKind leaf_kind_of(const Tree *tree, int32_t day_of_year) {
+    const bool is_cherry = tree->kind == TREE_CHERRY || tree->kind == TREE_WEEPING;
+    return is_cherry                   ? (day_of_year < BLOOM_ENDS_DAY ? LEAF_PETAL : LEAF_CHERRY)
+           : tree->kind == TREE_MAPLE ? LEAF_MAPLE
+                                       : LEAF_BAMBOO;
 }
 
 /* Maple: red about the 20th of November in the south of Japan, bare a month later. Cherry: in bloom
@@ -193,9 +202,8 @@ static int32_t crowns_near(const Sim *sim, Vec2 about, LeafCrown out[CROWNS_MAX]
         const int32_t *first = &trees->first_in_square[y * trees->squares_x];
         for (int32_t i = first[near.x0]; near.x0 <= near.x1 && i < first[near.x1 + 1]; i++) {
             const Tree *tree = &trees->items[i];
-            const bool is_cherry = tree->kind == TREE_CHERRY || tree->kind == TREE_WEEPING;
             const Vec2 off = { tree->foot.x - about.x, tree->foot.y - about.y };
-            if ((tree->kind != TREE_MAPLE && !is_cherry) || count == CROWNS_MAX ||
+            if (tree->kind == TREE_PINE || tree->kind == TREE_CEDAR || count == CROWNS_MAX || tree->is_felled ||
                 vec2_dot(off, off) > CROWNS_NEAR_M * CROWNS_NEAR_M) {
                 continue;
             }
@@ -206,9 +214,7 @@ static int32_t crowns_near(const Sim *sim, Vec2 about, LeafCrown out[CROWNS_MAX]
                 tree->crown_m,
                 0.5f * (tree->height_m - tree->crown_base_m),
                 tree_dress(tree, day).leaves,
-                !is_cherry             ? LEAF_MAPLE
-                : day < BLOOM_ENDS_DAY ? LEAF_PETAL
-                                       : LEAF_CHERRY,
+                leaf_kind_of(tree, day),
                 tree->seed | 1u, /* 0 is none */
             };
         }

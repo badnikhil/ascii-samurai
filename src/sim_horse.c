@@ -247,7 +247,8 @@ static bool swing_is_barred(const Sim *sim) {
     for (int32_t i = 0; i < count; i++) {
         const Collider *thing = colliders_get(&sim->colliders, near[i]);
         const Shape *shape = &thing->shape;
-        const bool gives_way = surface_is_hollow(&thing->surface); /* bamboo, and wood that parts */
+        /* bamboo, and wood that parts */
+        const bool gives_way = surface_is_hollow(&thing->surface) && !thing->surface.is_trunk;
         if (gives_way || shape->z1 < horse->body.pos.z + SWING_UP_M) {
             continue;
         }

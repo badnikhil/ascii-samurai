@@ -1,10 +1,12 @@
-/* wood: the wooden props of the village that her blade cuts in two, where and as steeply as it went
- * through them. What is still fast in the ground stays; the rest falls, tumbles and comes to lie,
- * and can be cut again.
+/* wood: the wooden props of the village and the trees that her blade cuts in two, where and as
+ * steeply as it went through them. What is still fast in the ground stays; the rest falls, tumbles
+ * and comes to lie, and can be cut again.
  *
  * wood.c        the blade: which thing it went through, and in what plane
  * wood_split.c  the shape: a thing and a plane make two or more pieces
  * wood_blocks.c what is solid of a piece for her
+ * wood_tree.c   the blade in a standing tree: a notch, or it falls
+ * wood_crown.c  the crown of a felled tree: air, boughs on the ground
  * wood_burn.c   fire: how it catches, burns through and crumbles
  * wood_fall.c   the weight: how a piece falls. The pool of bodies.h has only balls and upright
  *               capsules, which cannot tip over, so a piece has a step of its own.
@@ -16,6 +18,7 @@
 #ifndef WOOD_H
 #define WOOD_H
 #include "blade_strike.h"
+#include "felled.h"
 #include "skeleton.h"
 #include "village_look.h"
 
@@ -30,12 +33,9 @@
 #define WOOD_SWEPT_PLACES 48
 #define WOOD_BLOWS 4 /* one swing is in so many things at once: panels of a fence */
 #define WOOD_FLAMES 4 /* on each piece that burns */
+#define WOOD_NOTCHES 16
+#define WOOD_NO_PROP (-1)
 #define WOOD_FAST_M 0.2f /* what goes so deep into the ground is held by it */
-
-typedef struct { /* all p with dot(out, p) = off_m */
-    Vec3 out;    /* unit */
-    float off_m;
-} Plane;
 
 typedef struct {
     Plane plane;
@@ -71,7 +71,8 @@ typedef struct {
     float reach_m; /* no corner is farther out */
     float mass_kg;
     Vec3 turns[3]; /* the inverse of its moments of inertia: its spin is turns * momentum */
-    int32_t prop;  /* what it is of: Village.props */
+    int32_t prop;  /* what it is of: Village.props; or WOOD_NO_PROP */
+    Felled tree;   /* and then of a tree */
     Timber timber;
     bool is_parted; /* the last blow went through it */
     bool has_flame; /* the lantern of a post, */
@@ -103,6 +104,7 @@ typedef enum {
     WOOD_CUT,   /* it is through */
     WOOD_THUD,  /* on the ground */
     WOOD_KNOCK, /* on wood */
+    WOOD_CROWN, /* the crown of a tree comes down; hard: m/s */
     WOOD_BURST  /* a burning lantern on the ground: it breaks and its oil goes up */
 } WoodKnockKind;
 
@@ -132,6 +134,13 @@ typedef struct { /* one blow on its way through one thing */
     bool stays; /* the line is still on it: a part of the thing stands fast */
 } WoodBlow;
 
+typedef struct { /* in a tree that still stands */
+    int32_t tree;   /* of Trees.items */
+    Vec3 at_m;      /* the middle of the trunk there, in the world */
+    float radius_m;
+    Vec2 from;      /* unit: the side on which the blade went in */
+} WoodNotch;
+
 typedef struct Wood {
     Vec3 origin;
     WoodPiece pieces[WOOD_PIECES_MAX]; /* the last ones: piece n is pieces[n % WOOD_PIECES_MAX] */
@@ -143,12 +152,16 @@ typedef struct Wood {
     bool is_hot;                 /* it has to go on */
     bool is_struck; /* by a blade that cuts, in this step */
     WoodBlow blows[WOOD_BLOWS];
+    uint32_t notched; /* so many so far, as `knocked` */
+    WoodNotch notches[WOOD_NOTCHES];
     uint32_t knocked; /* so many so far: the last is knocks[(knocked - 1) % WOOD_KNOCKS] */
     WoodKnock knocks[WOOD_KNOCKS];
 } Wood;
 
 typedef struct {
     const Village *village;
+    Trees *trees;
+    const WindField *wind;
     const Terrain *terrain;
     Colliders *colliders;
     const BladeStrike *strike; /* of this step, or NULL */
@@ -183,9 +196,6 @@ static inline Vec3 wood_along_piece(const WoodPiece *piece, Vec3 v) {
 static inline Vec3 wood_to_piece(const WoodPiece *piece, Vec3 p) {
     return wood_along_piece(piece, vec3_sub(p, piece->at));
 }
-static inline float plane_over(const Plane *plane, Vec3 p) {
-    return vec3_dot(plane->out, p) - plane->off_m;
-}
 /* corner i of what is left of a face, as in village.glsl */
 static inline Vec3 face_part_corner(const FacePart *of, int32_t i) {
     const Vec3 *c = of->face.corner;
@@ -207,6 +217,21 @@ int32_t wood_take_prop(Wood *wood, const WoodAround *around, int32_t prop);
 /* puts what a piece was split into in its place; true: a part of it still stands fast */
 bool wood_leave_parts(Wood *wood, int32_t number, WoodPiece *parts, int32_t count,
                       const WoodShove *shove, const WoodAround *around);
+/* the drag of a blade that has paid so much */
+WoodShove wood_shove_by(Vec3 blade_mps, Vec3 at, float energy_j);
+/* the blow that is in this piece already, or a new one */
+WoodBlow *wood_blow_through(Wood *wood, int32_t piece);
+/* false: what is cut is no tree */
+bool wood_tree_feel_blade(Wood *wood, const WoodAround *around, const BladeThrough *cut);
+/* her way out from under a trunk that comes down over her; 0: she is not under it */
+Vec2 wood_tree_way_off(const Wood *wood, const WoodPiece *piece, Vec3 her);
+/* in each short step, and once after them */
+void wood_crown_feel(WoodPiece *piece, Vec3 origin, const WoodAround *around, float dt_s);
+void wood_crown_end_step(Wood *wood, WoodPiece *piece, Vec3 spin_before, float dt_s);
+/* rad/s, along the axes of the world */
+Vec3 wood_spin_of(const WoodPiece *piece, Vec3 momentum);
+/* turns: the push times its lever, kg m^2 / s */
+void wood_push(WoodPiece *piece, Vec3 impulse_ns, Vec3 turns);
 /* The pieces a cut leaves, where they are; at most `max`. Less than two: it holds together. */
 int32_t wood_split(const WoodPiece *from, const WoodPlane *cut, WoodPiece *out, int32_t max);
 /* After its faces are set: mass, middle, sides and corners. The middle becomes its `at`. */
@@ -216,6 +241,7 @@ void wood_tell(Wood *wood, const WoodKnock *knock);
 /* of the posts `old`, on which the whole thing stood, so much as this piece still fills */
 void wood_stand_blocks(const Wood *wood, WoodPiece *piece, const ColliderId *old, int32_t count,
                        Colliders *colliders);
+void wood_add_block(WoodPiece *piece, const Shape *block, Colliders *colliders);
 /* for a new piece; the oldest goes when there is no room */
 WoodPiece *wood_next_place(Wood *wood, Colliders *colliders);
 /* What lies is a floor of low posts for her; they are taken away when it moves again. */

@@ -100,8 +100,6 @@ static void shudder(WoodPiece *piece, float dt_s);
 static void hold(Falling *of, Touch *touch);
 static void hold_turning(Falling *of, Touch *touch);
 static void give(Falling *of, const Touch *touch, Vec3 impulse_ns);
-static void push(WoodPiece *piece, Vec3 impulse_ns, Vec3 turns);
-static Vec3 spin_of(const WoodPiece *piece, Vec3 momentum);
 static void turn(BodyAxes *axes, Vec3 by);
 static void end(Falling *of, Wood *wood, const WoodAround *around);
 
@@ -120,6 +118,7 @@ void wood_fall_step(Wood *wood, const WoodAround *around, float dt_s) {
         find_near(wood, piece, around, &near);
         Falling of = { .piece = piece };
         const float fell_mps = piece->vel_mps.z;
+        const Vec3 spin = wood_spin_of(piece, piece->momentum);
         for (int32_t k = 0; k < SHORT_STEPS; k++) {
             short_step(&of, wood, around, &near, dt_s / SHORT_STEPS);
         }
@@ -127,6 +126,9 @@ void wood_fall_step(Wood *wood, const WoodAround *around, float dt_s) {
             wood_lantern_press(piece, wood->origin, around->terrain);
             /* it takes the blow in many small pushes: told as one */
             of.met_ns = fmaxf(of.met_ns, piece->mass_kg * (piece->vel_mps.z - fell_mps));
+        }
+        if (piece->tree.bough_count > 0) {
+            wood_crown_end_step(wood, piece, spin, dt_s);
         }
         end(&of, wood, around);
     }
@@ -191,7 +193,10 @@ static void short_step(Falling *of, const Wood *wood, const WoodAround *around, 
                        float dt_s) {
     WoodPiece *piece = of->piece;
     piece->vel_mps.z -= GRAVITY_MPS2 * dt_s;
-    of->spin = spin_of(piece, piece->momentum);
+    if (piece->tree.bough_count > 0) {
+        wood_crown_feel(piece, wood->origin, around, dt_s);
+    }
+    of->spin = wood_spin_of(piece, piece->momentum);
     of->count = 0;
     touch_ground(of, wood, around->terrain, dt_s);
     touch_shapes(of, near, dt_s);
@@ -222,10 +227,15 @@ static void touch_ground(Falling *of, const Wood *wood, const Terrain *terrain, 
     }
 }
 
+/* a long trunk has few corners: it meets others with its edges too */
 static void touch_shapes(Falling *of, const Near *near, float dt_s) {
+    const WoodPiece *piece = of->piece;
+    const int32_t corners = piece->corner_count;
+    const int32_t places = corners + (piece->tree.is_there ? piece->edge_count : 0);
     for (int32_t s = 0; s < near->shape_count; s++) {
-        for (int32_t i = 0; i < of->piece->corner_count; i++) {
-            const Vec3 at = wood_from_piece(of->piece, of->piece->corners[i]);
+        for (int32_t i = 0; i < places; i++) {
+            const Vec3 at = wood_from_piece(
+                piece, i < corners ? piece->corners[i] : piece->edges[i - corners]);
             const ShapeGap gap = shape_gap(&near->shapes[s], at);
             if (gap.gap_m > -DEEPEST_M) {
                 add_touch(of, &(Meeting){ at, gap.normal, -gap.gap_m, &SURFACE_HARD_SOIL, NULL },
@@ -310,12 +320,12 @@ static Vec3 speed_at(const Falling *of, const Touch *touch) {
     if (!other) {
         return speed;
     }
-    const Vec3 turns = vec3_cross(spin_of(other, other->momentum), touch->other_arm);
+    const Vec3 turns = vec3_cross(wood_spin_of(other, other->momentum), touch->other_arm);
     return vec3_sub(speed, vec3_add(other->vel_mps, turns));
 }
 
 static float per_ns_along(const WoodPiece *piece, Vec3 arm, Vec3 way) {
-    const Vec3 turns = spin_of(piece, vec3_cross(arm, way));
+    const Vec3 turns = wood_spin_of(piece, vec3_cross(arm, way));
     return 1 / piece->mass_kg + vec3_dot(way, vec3_cross(turns, arm));
 }
 
@@ -373,45 +383,45 @@ static void hold(Falling *of, Touch *touch) {
 /* as friction does, but against the turning of one on the other */
 static void hold_turning(Falling *of, Touch *touch) {
     WoodPiece *piece = of->piece, *other = touch->other;
-    const Vec3 others = other ? spin_of(other, other->momentum) : (Vec3){ 0, 0, 0 };
+    const Vec3 others = other ? wood_spin_of(other, other->momentum) : (Vec3){ 0, 0, 0 };
     const Vec3 spin = vec3_sub(of->spin, others);
     const float radps = vec3_len(spin);
     if (radps == 0) {
         return;
     }
     const Vec3 about = vec3_scale(spin, 1 / radps);
-    const float per_turn = vec3_dot(about, spin_of(piece, about)) +
-                           (other ? vec3_dot(about, spin_of(other, about)) : 0);
+    const float per_turn = vec3_dot(about, wood_spin_of(piece, about)) +
+                           (other ? vec3_dot(about, wood_spin_of(other, about)) : 0);
     const Vec3 was = touch->stilled;
     const Vec3 asks = vec3_sub(was, vec3_scale(spin, 1 / per_turn));
     const float lever_m = piece->torn_steps > 0 ? PRESSED_DENT_M : DENT_M;
     const float most = lever_m * touch->pushed_ns, long_asks = vec3_len(asks);
     touch->stilled = long_asks > most ? vec3_scale(asks, most / long_asks) : asks;
     const Vec3 by = vec3_sub(touch->stilled, was);
-    push(piece, (Vec3){ 0, 0, 0 }, by);
-    of->spin = vec3_add(of->spin, spin_of(piece, by));
+    wood_push(piece, (Vec3){ 0, 0, 0 }, by);
+    of->spin = vec3_add(of->spin, wood_spin_of(piece, by));
     if (other) {
-        push(other, (Vec3){ 0, 0, 0 }, vec3_scale(by, -1));
+        wood_push(other, (Vec3){ 0, 0, 0 }, vec3_scale(by, -1));
     }
 }
 
 /* and the opposite to the other one */
 static void give(Falling *of, const Touch *touch, Vec3 impulse_ns) {
     const Vec3 turns = vec3_cross(touch->arm, impulse_ns);
-    push(of->piece, impulse_ns, turns);
-    of->spin = vec3_add(of->spin, spin_of(of->piece, turns));
+    wood_push(of->piece, impulse_ns, turns);
+    of->spin = vec3_add(of->spin, wood_spin_of(of->piece, turns));
     if (touch->other) {
         const Vec3 back_ns = vec3_scale(impulse_ns, -1);
-        push(touch->other, back_ns, vec3_cross(touch->other_arm, back_ns));
+        wood_push(touch->other, back_ns, vec3_cross(touch->other_arm, back_ns));
     }
 }
 
-static void push(WoodPiece *piece, Vec3 impulse_ns, Vec3 turns) {
+void wood_push(WoodPiece *piece, Vec3 impulse_ns, Vec3 turns) {
     piece->vel_mps = vec3_add(piece->vel_mps, vec3_scale(impulse_ns, 1 / piece->mass_kg));
     piece->momentum = vec3_add(piece->momentum, turns);
 }
 
-static Vec3 spin_of(const WoodPiece *piece, Vec3 momentum) {
+Vec3 wood_spin_of(const WoodPiece *piece, Vec3 momentum) {
     const Vec3 along = wood_along_piece(piece, momentum);
     return body_axes_vector(&piece->axes, (Vec3){ vec3_dot(piece->turns[0], along),
                                                   vec3_dot(piece->turns[1], along),

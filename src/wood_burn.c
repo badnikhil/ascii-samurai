@@ -55,7 +55,8 @@ void wood_burn_step(Wood *wood, const WoodAround *around, const Flames *flames, 
     heat_props(wood, around, flames);
     int32_t burning = 0;
     for (int32_t i = 0; i < wood_count(wood); i++) {
-        if (wood->pieces[i].face_count > 0) { /* else it crumbled away */
+        /* else it crumbled away; green trees do not burn */
+        if (wood->pieces[i].face_count > 0 && !wood->pieces[i].tree.is_there) {
             burn_piece(wood, i, around, flames, dt_s);
             burning += wood->pieces[i].fire.burns;
         }

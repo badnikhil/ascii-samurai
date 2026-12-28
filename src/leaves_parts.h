@@ -51,7 +51,11 @@ typedef struct {
 float leaf_torn_by(float wind_mps);
 LeafSeason leaf_season(LeafKind kind, int32_t day_of_year);
 Vec3 leaf_colour(LeafKind kind, int32_t day_of_year, uint32_t own, bool has_lain);
+LeafKind leaf_kind_of(const Tree *tree, int32_t day_of_year);
 void leaves_from_trees(Leaves *leaves, const Sim *sim);
+
+/* leaves_felled.c: what a tree loses that her blade has felled */
+void leaves_from_felled(Leaves *leaves, const Sim *sim);
 
 /* leaves_form.c */
 Leaf leaf_new(LeafKind kind, Vec3 at, int32_t day_of_year, uint32_t own);

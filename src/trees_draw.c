@@ -37,7 +37,7 @@ static void draw_in_sight(const Trees *trees, WorldRect rect, DrawTrunk draw,
         const int32_t *first = &trees->first_in_square[y * trees->squares_x];
         for (int32_t i = first[near.x0]; i < first[near.x1 + 1]; i++) {
             const Tree *tree = &trees->items[i];
-            if (tree->foot.x > rect.x0 - 1 && tree->foot.x < rect.x1 + 1 &&
+            if (!tree->is_felled && tree->foot.x > rect.x0 - 1 && tree->foot.x < rect.x1 + 1 &&
                 tree->foot.y > rect.y0 - 1 && tree->foot.y < rect.y1 + 1) {
                 draw(tree, frame, out);
             }

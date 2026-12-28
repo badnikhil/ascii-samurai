@@ -30,7 +30,9 @@ static struct {
 } V;
 
 static void read_from(GLuint vao, GLuint faces, GLsizei stride, int32_t first);
-static void draw_parts(const VillageLook *village);
+static void use_program(const VillageLook *village, Vec3 origin, LookPass pass);
+static void draw_built(const VillageLook *village, Vec3 origin, LookPass pass);
+static void draw_parts(const VillageLook *village, Vec3 origin, LookPass pass);
 static void gather_round(Round *round, const VillageLook *village, Vec3 at);
 static bool is_near(const VillageLook *village, Vec3 origin);
 
@@ -85,9 +87,21 @@ void glr_village_shutdown(void) {
 }
 
 void glr_village_draw(const VillageLook *village, Vec3 origin, LookPass pass) {
-    if (!is_near(village, origin)) {
-        return;
+    if (is_near(village, origin)) {
+        draw_built(village, origin, pass);
     }
+    if (village->part_count > 0) { /* also of trees, where no village is */
+        draw_parts(village, origin, pass);
+    }
+}
+
+static void use_program(const VillageLook *village, Vec3 origin, LookPass pass) {
+    const Vec3 from = vec3_sub(village->at, origin);
+    glr_program_use(PROGRAM_VILLAGE, pass);
+    glUniform3f(glr_program_place(PROGRAM_VILLAGE, "uFrom"), from.x, from.y, from.z);
+}
+
+static void draw_built(const VillageLook *village, Vec3 origin, LookPass pass) {
     const int32_t closed = village->face_count - village->cut_count;
     if (V.changes != village->changes) {
         V.changes = village->changes;
@@ -97,9 +111,7 @@ void glr_village_draw(const VillageLook *village, Vec3 origin, LookPass pass) {
         read_from(V.closed_vao, V.faces, sizeof(VillageFace), 0);
         read_from(V.cut_vao, V.faces, sizeof(VillageFace), closed);
     }
-    const Vec3 from = vec3_sub(village->at, origin);
-    glr_program_use(PROGRAM_VILLAGE, pass);
-    glUniform3f(glr_program_place(PROGRAM_VILLAGE, "uFrom"), from.x, from.y, from.z);
+    use_program(village, origin, pass);
     glVertexAttrib4f(ABOVE_PART, 0, 0, 1, 0); /* of these all is there */
     glVertexAttrib4f(BELOW_PART, 0, 1, 1, 1);
     glVertexAttrib4f(CHARRED, 0, 0, 0, 1);
@@ -109,13 +121,11 @@ void glr_village_draw(const VillageLook *village, Vec3 origin, LookPass pass) {
     glEnable(GL_SAMPLE_ALPHA_TO_COVERAGE);
     glDrawArraysInstanced(GL_TRIANGLES, 0, VERTICES_PER_FACE, village->cut_count);
     glDisable(GL_SAMPLE_ALPHA_TO_COVERAGE);
-    if (village->part_count > 0) {
-        draw_parts(village);
-    }
 }
 
 /* they move: loaded for each picture */
-static void draw_parts(const VillageLook *village) {
+static void draw_parts(const VillageLook *village, Vec3 origin, LookPass pass) {
+    use_program(village, origin, pass);
     glBindBuffer(GL_ARRAY_BUFFER, V.parts);
     glBufferData(GL_ARRAY_BUFFER, village->part_count * (GLsizeiptr)sizeof(FacePart),
                  village->parts, GL_STREAM_DRAW);
