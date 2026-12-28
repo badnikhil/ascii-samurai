@@ -142,6 +142,7 @@ On still, mild June evenings fireflies come out over the grass, most of them nea
     ./game --scene fireflies --view world                   # a meadow on a June evening
     ./game --scene fire --view world                        # a campfire and torches at night
     ./play bow                                              # straw targets behind the village, for her longbow
+    ./play logs                                             # cedars on a river bank: fell one, cut it into logs, they roll into the river
     ./play fog                                              # mist over the river at sunrise
 
 | Option | Meaning |
@@ -160,6 +161,19 @@ On still, mild June evenings fireflies come out over the grass, most of them nea
 | `--camera_near N`, `--camera_far N`, `--blow_kick 0` | how much nearer and farther the camera goes by itself, in %; no push at a hard blow |
 
 The shaders are in `assets/look/` and are read when the game starts.
+
+### Logs, splashes and burning trees
+
+J fells a young tree. With the sword out, turn to the trunk that lies there and press J again: she stoops and the
+blade parts it where it passed, by the same energy rule as a standing tree. A blow that is too weak leaves a cut that
+the next one goes on with. What is cut off has no boughs: it rolls down a slope, floats with nine tenths of it under
+water and drifts with the current. A crooked log comes to rest on its bend. Whatever falls into a river or a puddle
+splashes by its weight and speed: an arrow, a log, a trunk that comes down across a puddle. A burning lantern goes
+out in water with steam. Trees burn: a green one is hard to light, and a crown that lies on the ground catches within
+two seconds, also from a burning arrow shot through it. The leaves burn away and the trunk stays, black.
+
+    ./play logs
+    ./game --take logs
 
 ### The longbow
 
