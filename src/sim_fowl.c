@@ -11,6 +11,7 @@
 #define MINDS_CUT 4.0f
 #define BREAST_UP_M 1.1f
 #define THUNDER_WITHIN_M 160.0f /* every one near her */
+#define BANG_WITHIN_M 260.0f    /* a shell over the lake: all of the village */
 #define CROWN_WITHIN_M 45.0f    /* a tree that comes down */
 #define KNOCK_WITHIN_M 12.0f
 #define SHOT_MPS 45.0f          /* where she aims: as if it were on its way */
@@ -73,6 +74,14 @@ static void add_what_happens(Threats *threats, const Sim *sim) {
     const Shock *thunder = &sim->storm.thunder;
     if (thunder->is_on && thunder->age_s < 0.2f) {
         add(threats, (FowlThreat){ .at = thunder->at, .within_m = THUNDER_WITHIN_M });
+    }
+    const Vec3 middle = { sim->village.middle_m.x, sim->village.middle_m.y, 0 };
+    for (uint32_t i = 0; i < FIREWORKS_KEPT && i < sim->fireworks.count; i++) {
+        const Firework *one = &sim->fireworks.all[i];
+        const float far_m = vec3_len(vec3_sub(one->burst_at, middle));
+        if (firework_is_heard(one, one->flies_s, far_m, 0.2f)) {
+            add(threats, (FowlThreat){ .at = one->burst_at, .within_m = BANG_WITHIN_M });
+        }
     }
     for (int32_t i = 0; i < WOOD_KNOCKS; i++) {
         const WoodKnock *knock = &sim->wood.knocks[i];
