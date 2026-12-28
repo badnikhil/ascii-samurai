@@ -1,6 +1,6 @@
 // Cloth that hangs: door curtains, banners, washing, the papers of a shrine; and what holds it. A letter belongs to
 // its place on the cloth and bends with it. look_hanging.c makes the mesh.
-const int INDIGO = 0, MADDER = 1, WASHED = 2, TOWEL = 3, FOLDED = 4, ROD = 5, ROPE = 6, POLE = 7, SAIL = 8, DROP = 9; // as HungStuff
+const int INDIGO = 0, MADDER = 1, WASHED = 2, TOWEL = 3, FOLDED = 4, ROD = 5, ROPE = 6, POLE = 7, SAIL = 8, DROP = 9, SCRAP = 10; // as HungStuff
 #ifdef VERTEX
 layout(location = 0) in vec3 aPos;
 layout(location = 1) in vec3 aNormal;
@@ -8,9 +8,10 @@ layout(location = 2) in vec2 aPlace;
 layout(location = 3) in vec2 aEdge;
 layout(location = 4) in vec2 aSize;
 layout(location = 5) in uvec4 aKind; // stuff, wet, a number of its own, metres from the eye
+layout(location = 6) in vec2 aBurnt; // metres to the edge that fire has left; how much fire: 1 it burns, 0 there was none
 uniform int uPass;                   // 0 the picture, 1 + n shadow map n
 out vec3 vPos, vNormal;
-out vec2 vPlace, vEdge;
+out vec2 vPlace, vEdge, vBurnt;
 flat out vec2 vSize;
 flat out float vWet;
 flat out int vStuff;
@@ -21,6 +22,7 @@ void main() {
     vNormal = aNormal;
     vPlace = aPlace;
     vEdge = aEdge;
+    vBurnt = aBurnt;
     vSize = aSize;
     vStuff = int(aKind.x);
     vWet = float(aKind.y) / 255.0;
@@ -30,7 +32,7 @@ void main() {
 }
 #else
 in vec3 vPos, vNormal;
-in vec2 vPlace, vEdge;
+in vec2 vPlace, vEdge, vBurnt;
 flat in vec2 vSize;
 flat in float vWet;
 flat in int vStuff;
@@ -40,6 +42,7 @@ uniform int uPass;
 out vec4 outColour;
 const uvec2 FALLS = uvec2(FOUR(15, 60, 92, 8), FOUR(9, 92, 1, 15));   // / \ | ( ) | ! /
 const uvec2 DENSE = uvec2(FOUR(24, 6, 32, 3), FOUR(24, 6, 3, 32));    // 8 & @ #
+const float HOLES_AHEAD_M = 0.75;
 const vec3 PALE = vec3(0.88, 0.84, 0.74);
 
 // how far a place is inside a stroke of the brush, metres; it gets thinner to its end
@@ -79,13 +82,19 @@ float left_white(vec2 place, vec2 edge) {
 }
 
 void main() {
-    if (uPass != 0) { if (vStuff == DROP) discard; outColour = vec4(1.0); return; }
+    if (uPass != 0) { if (vStuff == DROP || vStuff == SCRAP) discard; outColour = vec4(1.0); return; }
     vec2 dx_m = dFdx(vPlace), dy_m = dFdy(vPlace);
     vec3 way = eye.xyz - vPos, normal = normalize(vNormal);
     if (vStuff == DROP) { // one sign, and nothing round it
         float drop = glyph_ink(1.0, vPlace / vSize, dx_m / vSize, dy_m / vSize, 0.35);
         if (drop < 0.3) discard;
         outColour = vec4(vec3(0.75, 0.85, 1.0) * (stage_of(vPos, normal) + 0.6 * lit_rgb.rgb) * world_left(), 1.0);
+        return;
+    }
+    if (vStuff == SCRAP) { // one sign, black, its edge alight while it is new
+        float scrap = glyph_ink(one_of(DENSE.x, vOwn), vPlace, dx_m, dy_m, 0.5);
+        if (scrap < 0.3) discard;
+        outColour = vec4((vec3(0.030) * stage_of(vPos, normal) + GLOWING * vWet * vWet) * world_left(), 1.0);
         return;
     }
     if (dot(normal, way) < 0.0) normal = -normal;
@@ -99,6 +108,20 @@ void main() {
     vec2 cell = floor(q), to_middle = (vec2(cell.x + 0.5, cell.y + 0.5 - 0.5 * float(is_cloth_) * cell.x) - vPlace / step_m) * step_m;
     uint seed = hash_at(ivec2(cell), vOwn * 31u + uint(vStuff));
     float uneven = mix(0.72, 1.20, unit(hash_u(seed)));
+
+    // fire eats the cloth away in whole signs; beside its edge it is black, and at the edge it glows
+    float black = 0.0, glows = 0.0;
+    if (is_cloth_ && vBurnt.y > 0.25) {
+        float weak = rough_at(vPlace + to_middle + float(vOwn), 1.1); // where it burns through first: holes open ahead of the edge and join it
+        float to_edge = vBurnt.x - to_middle.y - 0.06 * unit(hash_u(seed ^ 3u)) - HOLES_AHEAD_M * smoothstep(0.45, 0.80, weak);
+        if (to_edge < 0.0) discard;
+        black = 1.0 - smoothstep(0.05, 0.22, to_edge);
+        glows = smoothstep(0.55, 0.95, vBurnt.y) * (1.0 - smoothstep(0.0, 0.11, to_edge)) * (0.7 + 0.3 * sin(screen.w * 9.0 + 6.3 * unit(seed)));
+    } else if (!is_cloth_) {
+        vec2 soot = burnt_at(vPos.xy);
+        black = max(1.2 * vBurnt.y, soot.x * (1.0 - smoothstep(0.5, 1.6, vPos.z - height_at(vPos.xy))));
+        black = min(black, 0.95);
+    }
 
     vec3 dyed = vStuff == INDIGO ? vec3(0.070, 0.115, 0.380) : vStuff == MADDER ? vec3(0.56, 0.060, 0.045) : vStuff == WASHED ? vec3(0.30, 0.42, 0.56) : vStuff == SAIL ? vec3(0.060, 0.075, 0.130)
         : vStuff == TOWEL ? vec3(0.16, 0.24, 0.50) : vStuff == FOLDED ? vec3(0.95, 0.95, 0.92) : vStuff == ROPE ? vec3(0.70, 0.54, 0.26)
@@ -125,6 +148,8 @@ void main() {
     sign += wetted * stage * hem * 0.9;
     body += wetted * stage * hem * 0.25;
     if (is_cloth_) sign += running(vPlace, vWet) * stage * 0.22;
+    sign = mix(sign, sign * 0.10, black) + GLOWING * glows;
+    body = mix(body, body * 0.06, black) + GLOWING * 0.25 * glows;
     outColour = vec4(mix(max(body, vec3(0.0009, 0.0010, 0.0018)), sign, ink) * world_left(), 1.0);
 }
 #endif

@@ -217,12 +217,14 @@ void main() {
     }
     if (is_cut) vTips = vec3(0.52, 0.62, 0.31) * (light + 0.05) * mix(0.35, 1.0, luck); // the inside of a stem, as the stubs of low_grass
     vec2 burnt = burnt_at(root.xy);
-    if (burnt.x + burnt.y > 0.0) { // charred from below, its tip still alight
+    if (burnt.x + burnt.y > 0.0) { // charred, here and there a tip still alight
         vColour *= 1.0 - 0.92 * smoothstep(0.0, 0.35, burnt.x + burnt.y);
-        vTips = mix(vTips * (1.0 - smoothstep(0.0, 0.5, burnt.x)), GLOWING * mix(0.3, 1.0, luck), smoothstep(0.1, 0.6, burnt.y));
+        vTips *= 1.0 - smoothstep(0.0, 0.5, max(burnt.x, burnt.y));
+        vTips += GLOWING * step(0.90, luck) * smoothstep(0.1, 0.6, burnt.y); // a few: with all of them the scar was a field of gold
     }
     float night_edge = mix(mix(0.15, 1.0, ends), 1.0, lit_rgb.w);
-    float calm = night_edge * (1.0 - 0.45 * before_her);
+    float is_stick = (1.0 - lit_rgb.w) * smoothstep(3.0, 1.2, letters); // a blade of one or two signs is all tip, and by lamplight a bright stick
+    float calm = night_edge * (1.0 - 0.45 * before_her) * (1.0 - 0.65 * is_stick);
     vColour *= calm;
     vTips *= calm;
 }

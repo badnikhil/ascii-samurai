@@ -65,18 +65,25 @@ vec2 burnt_at(vec2 xy) {
     return any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0))) ? vec2(0.0) : textureLod(uRainOnLand, uv, 0.0).ba;
 }
 const vec3 GLOWING = vec3(2.1, 0.52, 0.05); // embers
-// Over what the ground is else: black soil under flakes of ash, and embers among them that breathe with the wind
+// How much of what the ground was before is hidden under black soil and ash; burnt: of burnt_at
+float burnt_hides(float burnt, vec2 xy) {
+    if (burnt <= 0.0) return 0.0;
+    vec2 place = xy + mod(origin.xy, 1024.0);
+    float over = burnt + 0.9 * (rough_at(place, 3.1) - 0.5) + 0.7 * (rough_at(place, 0.9) - 0.5); // in rags at its edge
+    return max(smoothstep(0.30, 0.40, over), step(0.3, over) * smoothstep(0.5, 0.9, burnt));
+}
+// Over what the ground is else: black soil under flakes of ash, and embers among them that breathe with the wind.
+// xy: of the pixel, not of the cell, or the scar ends in squares
 vec3 burnt_over(vec3 seen, vec2 xy, LandCell cell, vec3 light) {
     vec2 burnt = burnt_at(xy), place = xy + mod(origin.xy, 1024.0);
-    if (burnt.x <= 0.0) return seen;
-    float over = burnt.x + 0.9 * (rough_at(place, 3.1) - 0.5) + 0.7 * (rough_at(place, 0.9) - 0.5); // in rags at its edge
-    if (over <= 0.3) return seen;
+    float hides = burnt_hides(burnt.x, xy);
+    if (hides <= 0.0) return seen;
     bool is_ash = chance(cell.own, 16u) < 0.45;
     float own = chance(cell.own, 24u), ink = land_ink(cell, one_of(is_ash ? FOUR(12, 94, 26, 7) : FOUR(3, 5, 26, 27), cell.own)); // , ~ : ' and # % : ;
     vec3 ground = mix(vec3(0.0022), is_ash ? vec3(0.20) * mix(0.08, 1.0, pow(own, 5.0)) : vec3(0.014) * (0.5 + own), ink) * mix(vec3(luminance(light)), light, 0.35);
     float breath = 0.65 + 0.35 * sin(screen.w * (1.5 + 2.5 * own) + 40.0 * own);
     if (is_ash) ground += GLOWING * ink * step(1.0 - 0.45 * burnt.y, fract(own * 7.3)) * breath; // they go out one by one
-    return mix(seen, ground, max(smoothstep(0.30, 0.40, over), smoothstep(0.5, 0.9, burnt.x)));
+    return mix(seen, ground, hides);
 }
 
 // What kind of meadow it is. Share of the tufts that arch out of one foot; of their blades with a seed head;

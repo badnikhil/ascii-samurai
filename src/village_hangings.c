@@ -15,6 +15,7 @@
 #define BANNERS_APART_M 3.4f /* along the way, on each side */
 #define BESIDE_WAY_M 1.9f
 #define STREET_REACH_M 34.0f
+#define FENCE_BEHIND_M 0.55f /* so far behind the banners of the street */
 #define WASHING_HALF_M 1.55f
 #define WASHING_UP_M 1.95f
 #define WASHINGS_MAX 3
@@ -130,12 +131,28 @@ static const PathSpan *way_through_torii(const Yard *yard) {
     return best;
 }
 
-/* pairs of banners on both sides of it, from the square to the torii */
+/* only where nothing else is in the way */
+static void add_fence(const Yard *yard, Vec2 from, Vec2 to) {
+    enum { LOOKS = 9 };
+    bool is_free = true;
+    for (int32_t i = 0; i < LOOKS; i++) {
+        const Vec2 at = vec2_lerp(from, to, (float)i / (LOOKS - 1));
+        is_free = is_free && !village_covers(yard->village, at, 0.2f);
+    }
+    if (is_free) {
+        village_stand_fence(yard->village, from, to);
+    }
+}
+
+/* Pairs of banners on both sides of it, from the square to the torii. Between the last two on its
+ * left a fence runs behind them, where the grass stands high. */
 static void add_street(const Yard *yard) {
     const Village *village = yard->village;
     const PathSpan *way = way_through_torii(yard);
     const float torii_m = vec2_len(vec2_sub(village->torii.at_m, village->middle_m));
     float since_m = BANNERS_APART_M;
+    Vec2 behind_m[2] = { { 0, 0 } }; /* the last two banners on the left, the last first */
+    int32_t on_left = 0;
     for (int32_t i = 1; way && i < way->count; i++) {
         const Vec2 *point = &yard->land.biomes->path_points[way->first + i];
         const Vec2 leg = vec2_sub(point[0], point[-1]);
@@ -151,8 +168,17 @@ static void add_street(const Yard *yard) {
             if (!village_covers(village, at, 0.3f)) {
                 add_banner(yard, at);
                 since_m = 0;
+                if (side > 0) {
+                    behind_m[1] = behind_m[0];
+                    behind_m[0] =
+                        vec2_add(at, vec2_scale(aside, FENCE_BEHIND_M / BESIDE_WAY_M));
+                    on_left++;
+                }
             }
         }
+    }
+    if (on_left > 1) {
+        add_fence(yard, behind_m[1], behind_m[0]);
     }
 }
 

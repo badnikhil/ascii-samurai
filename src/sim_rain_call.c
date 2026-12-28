@@ -5,7 +5,7 @@
 
 /* TASTE, all of it */
 #define CLOUDS_LAG_S 0.45f /* closed over her as the blade is up */
-#define RAIN_LAG_S 0.5f    /* a downpour half a second after the bolt */
+#define RAIN_LAG_S 0.9f    /* first drops with the bolt, a downpour a second after it */
 #define CALLED_MM_H 40.0f
 #define STAYS_S 15.0f
 #define GUST_FROM_M 14.0f
@@ -54,7 +54,7 @@ static void gather_clouds(Sim *sim) {
     wind_send_front(&sim->wind, GUST_FROM_M, GUST_SPEED_UP);
 }
 
-/* The bolt comes down to the point of her blade, and with it the rain. */
+/* The bolt comes down to the point of her blade, and with it the first drops. */
 static void strike_blade(Sim *sim) {
     sim->rain_call.has_struck = true;
     storm_strike_at(&sim->storm, sim->sword.sweep.tip);

@@ -100,7 +100,13 @@ bool glr_look_init(const GlrLookConfig *config) {
     if (!has_textures || !targets_init() ||
         !glr_lamps_init(FIRST_UNIT + UNIT_LAMPS, L.work->lamp_texels) ||
         !glr_programs_init(L.work->defined, glr_frame_bytes()) ||
-        !glr_textures_strew(L.empty_vao) || !glr_trees_init() || !glr_gl_ok("the 3D picture")) {
+        !glr_textures_strew(L.empty_vao) || !glr_trees_init()) {
+        glr_look_shutdown();
+        return false;
+    }
+    glBindFramebuffer(GL_FRAMEBUFFER, L.samples_fbo);
+    glr_land_warm_up();
+    if (!glr_gl_ok("the 3D picture")) {
         glr_look_shutdown();
         return false;
     }

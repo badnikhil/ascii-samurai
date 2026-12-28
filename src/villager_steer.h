@@ -17,4 +17,7 @@ void villager_next_point(Villager *v);
 int32_t villager_nearest_point(const VillagerPath *path, Vec2 at_m);
 /* `vel`, with room for the others and for her, if she is there */
 Vec2 villager_with_room(const Villagers *all, const Villager *v, const HerSigns *her, Vec2 vel);
+/* `vel`, towards her no faster than his feet can still stop: nobody pushes her about, not even one
+ * who runs from fire */
+Vec2 villager_not_into_her(const Villager *v, const HerSigns *her, Vec2 vel);
 #endif

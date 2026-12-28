@@ -115,7 +115,7 @@ void main() {
         vec3 fall = (stage + lamps) * by_day + 0.16 * horizon.w;
         float dark = mix(1.0, 0.55, water.x) * (1.0 - band);
         vec3 seen = (soil + what * mark * (0.45 + 0.55 * unit(hash_u(kind)))) * fall * dark + gleam * (0.02 + 0.5 * mark);
-        if (burns.x > 0.0) seen = burnt_over(seen, centre, cell, fall);
+        if (burns.x > 0.0) seen = burnt_over(seen, vPos.xy, cell, fall);
         float far_m = length(vPos - eye.xyz), by_grass = smoothstep(0.4 * GRASS_ENDS_M, GRASS_ENDS_M, far_m);
         if (by_grass > 0.0) { // where no blades are drawn any more the meadow goes on as signs of the screen, up to the sky
             vec2 cell = letter_cell(7.0);

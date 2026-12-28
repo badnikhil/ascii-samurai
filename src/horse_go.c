@@ -106,27 +106,27 @@ bool horse_can_go(const Horse *horse, const HorseSurroundings *around, Vec2 to_m
     return way_is_free(&way, horse_at(horse), vec2_norm(off), vec2_len(off));
 }
 
-/* off: from the flames to the horse, as grass_fire_way_off gives it; way: a unit vector */
+/* off: from the flames to the horse, as flames_way_off gives it; way: a unit vector */
 static bool is_before(Vec2 off, Vec2 way) {
     return vec2_dot(off, way) < -0.5f * vec2_len(off);
 }
 
 static bool fire_bars(const Horse *horse, const HorseSurroundings *around, Vec2 way, float far_m) {
     const Vec2 at = horse_at(horse), there = vec2_add(at, vec2_scale(way, far_m + FIRE_COMES_M));
-    return around->fire &&
-           (grass_fire_bars(around->fire, at, there) ||
-            is_before(grass_fire_way_off(around->fire, at, STOPS_BEFORE_FIRE_M), way));
+    return around->flames.grass &&
+           (grass_fire_bars(around->flames.grass, at, there) ||
+            is_before(flames_way_off(&around->flames, at, STOPS_BEFORE_FIRE_M), way));
 }
 
 /* Under her it does not wait for flames to reach it: from those before it it steps back, and from
  * others, or when it cannot, it trots off. False: none are near. */
 static bool shuns_fire(const Horse *horse, const HorseSurroundings *around, HorseWish *out) {
-    if (!around->fire || horse->mood != HORSE_RIDDEN) {
+    if (!around->flames.grass || horse->mood != HORSE_RIDDEN) {
         return false;
     }
     const Vec2 at = horse_at(horse);
     const float near_m = horse->walker.speed_mps < 0 ? BACKS_TO_M : BACKS_FROM_FIRE_M;
-    const Vec2 off = grass_fire_way_off(around->fire, at, near_m);
+    const Vec2 off = flames_way_off(&around->flames, at, near_m);
     if (vec2_len(off) == 0) {
         return false;
     }
@@ -135,7 +135,7 @@ static bool shuns_fire(const Horse *horse, const HorseSurroundings *around, Hors
     const Vec2 back = vec2_sub(at, vec2_scale(ahead, BACKS_OVER_M));
     const float backs_mps = fminf(BACKS_MPS * BACKS_TO_M / vec2_len(off), BACKS_MOST_MPS);
     const bool can_back = is_before(off, ahead) && water_over(around, back) < WADES_GLADLY_M &&
-                          !grass_fire_bars(around->fire, at, back);
+                          !grass_fire_bars(around->flames.grass, at, back);
     *out = can_back
                ? (HorseWish){ -backs_mps, heading, false }
                : (HorseWish){ HORSE_SPEEDS[HORSE_TROT].usual_mps, atan2f(off.y, off.x), true };

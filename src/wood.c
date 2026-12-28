@@ -23,7 +23,6 @@ static bool goes_on(const WoodBlow *blow);
 static Vec3 first_place(const WoodAround *around, const BladeThrough *cut);
 static void note_swept(WoodBlow *blow, const BladeLine *blade);
 static void end_blow(Wood *wood, WoodBlow *blow, const WoodAround *around);
-static int32_t take_prop(Wood *wood, const WoodAround *around, int32_t prop);
 static Vec3 on_middle_of(const Wood *wood, const WoodBlow *blow, Vec3 at);
 static void shake(WoodPiece *piece, Vec3 blade_mps, float joules);
 static int32_t split_along(const Wood *wood, const WoodBlow *blow, const Plane *plane,
@@ -67,7 +66,7 @@ static void feel_blade(Wood *wood, const WoodAround *around) {
         const BladeThrough *cut = &around->strike->through[i];
         const int32_t prop = prop_of(wood, around->village, cut->collider);
         const int32_t piece =
-            prop >= 0 ? take_prop(wood, around, prop) : piece_of(wood, cut->collider);
+            prop >= 0 ? wood_take_prop(wood, around, prop) : piece_of(wood, cut->collider);
         if (piece < 0) {
             continue;
         }
@@ -168,7 +167,7 @@ static int32_t piece_of(const Wood *wood, ColliderId id) {
 }
 
 static void end_blow(Wood *wood, WoodBlow *blow, const WoodAround *around) {
-    WoodPiece from = wood->pieces[blow->piece], parts[PARTS_MAX];
+    WoodPiece parts[PARTS_MAX];
     Vec3 middle;
     const Plane plane = plane_of(blow, wood->origin, &middle);
     const int32_t count = split_along(wood, blow, &plane, parts);
@@ -179,31 +178,40 @@ static void end_blow(Wood *wood, WoodBlow *blow, const WoodAround *around) {
     if (count < 2) {
         return;
     }
-    wood->props_cut[from.prop] = true;
-    wake_near(wood, middle, around->colliders);
     /* A force that does the work E at the speed v leaves the push E / v. */
     const float per_mps2 = 1 / vec3_dot(blow->blade_mps, blow->blade_mps);
-    const Vec3 push_ns = vec3_scale(blow->blade_mps, PUSHED * blow->energy_j * per_mps2);
-    blow->stays = false;
+    const WoodShove shove = {
+        middle, vec3_scale(blow->blade_mps, PUSHED * blow->energy_j * per_mps2)
+    };
+    blow->stays = wood_leave_parts(wood, blow->piece, parts, count, &shove, around);
+}
+
+bool wood_leave_parts(Wood *wood, int32_t number, WoodPiece *parts, int32_t count,
+                      const WoodShove *shove, const WoodAround *around) {
+    WoodPiece from = wood->pieces[number];
+    bool stays = false;
+    wood->props_cut[from.prop] = true;
+    wake_near(wood, shove->at, around->colliders);
     for (int32_t i = 0; i < count; i++) {
         parts[i].is_fast = from.is_fast && is_held(wood, &parts[i], around->terrain);
         if (parts[i].is_fast) {
-            blow->stays = true;
+            stays = true;
             parts[i].tilts = from.tilts;
             parts[i].tilt_rate = from.tilt_rate;
             parts[i].foot = from.foot;
             wood_stand_blocks(wood, &parts[i], from.blocks, from.block_count, around->colliders);
         } else if (parts[i].is_parted) {
-            push(&parts[i], middle, push_ns);
+            push(&parts[i], shove->at, shove->push_ns);
         } else if (parts[i].has_flame) {
-            tug_lantern(&parts[i], middle);
+            tug_lantern(&parts[i], shove->at);
         }
     }
     wood_take_blocks(&from, around->colliders); /* after the new ones are there, see wood_step */
-    wood->pieces[blow->piece] = parts[0];
+    wood->pieces[number] = parts[0];
     for (int32_t i = 1; i < count; i++) {
         *wood_next_place(wood, around->colliders) = parts[i];
     }
+    return stays;
 }
 
 /* the plane is measured from Wood.origin, a split along the axes of the piece */
@@ -243,8 +251,7 @@ static bool is_being_cut(const Wood *wood, int32_t piece) {
     return is;
 }
 
-/* A prop as it was built becomes one piece that stands fast. Returns its number. */
-static int32_t take_prop(Wood *wood, const WoodAround *around, int32_t prop) {
+int32_t wood_take_prop(Wood *wood, const WoodAround *around, int32_t prop) {
     if (wood->made == 0) {
         const Vec2 middle = around->village->middle_m;
         wood->origin =
@@ -327,6 +334,11 @@ static void tug_lantern(WoodPiece *lantern, Vec3 post) {
 }
 
 WoodPiece *wood_next_place(Wood *wood, Colliders *colliders) {
+    for (int32_t i = 0; i < wood_count(wood); i++) {
+        if (wood->pieces[i].face_count == 0) { /* it crumbled away */
+            return &wood->pieces[i];
+        }
+    }
     WoodPiece *place = &wood->pieces[wood->made++ % WOOD_PIECES_MAX];
     wood_take_blocks(place, colliders);
     return place;
@@ -385,6 +397,9 @@ uint32_t wood_hash(const Wood *wood, uint32_t hash) {
         const int32_t steps[] = { piece->is_fast, piece->is_asleep, piece->still_steps };
         hash = fnv1a_bytes(hash, now, sizeof now);
         hash = fnv1a_bytes(hash, steps, sizeof steps);
+        if (piece->fire.burnt > 0) {
+            hash = fnv1a_bytes(hash, &piece->fire.burnt, sizeof piece->fire.burnt);
+        }
     }
     return hash;
 }

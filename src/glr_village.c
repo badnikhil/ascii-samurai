@@ -126,7 +126,7 @@ static void draw_parts(const VillageLook *village) {
         glEnableVertexAttribArray(ABOVE_PART + i);
         glVertexAttribDivisor(ABOVE_PART + i, 1);
     }
-    glVertexAttribPointer(CHARRED, 1, GL_FLOAT, GL_FALSE, sizeof(FacePart),
+    glVertexAttribPointer(CHARRED, 2, GL_FLOAT, GL_FALSE, sizeof(FacePart),
                           (const void *)offsetof(FacePart, charred));
     glEnableVertexAttribArray(CHARRED);
     glVertexAttribDivisor(CHARRED, 1);

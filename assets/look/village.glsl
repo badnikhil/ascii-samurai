@@ -12,14 +12,15 @@ layout(location = 5) in uvec4 aKind;  // stuff, glow, 1 + the lamp behind it; w:
 layout(location = 6) in uint aSeed;
 layout(location = 7) in vec4 aAbovePart; // of a face that was cut: where its corners are now, two each,
 layout(location = 8) in vec4 aBelowPart; // 0..1 across and down; the letters stay where they were
-layout(location = 9) in float aCharred; // 0..1, by a fire that it lies in
+layout(location = 9) in vec2 aCharred; // how black from fire, 0..1, and up to which height
 uniform vec3 uFrom; // the middle of the village
 uniform int uPass;  // 0 the picture, 1 + n shadow map n
 out vec3 vPos;
 out vec2 vAt; // metres across and down
 flat out vec3 vAcross, vDown, vNormal;
 flat out vec2 vSize, vCount;
-flat out float vGlow, vTorn, vCharred;
+flat out float vGlow, vTorn;
+flat out vec2 vCharred;
 flat out int vStuff;
 flat out uint vSeed;
 out vec2 vSides; // how far in from its left and its right end, metres
@@ -45,7 +46,7 @@ void main() {
     vStuff = int(aKind.x);
     vGlow = float(aKind.y) / 255.0 * (aKind.z == 0u ? 1.0 : lamp_state[aKind.z - 1u].w);
     vTorn = float(aKind.w) / 255.0;
-    vCharred = aCharred;
+    vCharred = vec2(aCharred.x, aCharred.y + uFrom.z);
     vSeed = aSeed;
     vSides = vec2(in_from(at, corner[0], corner[2], vAcross), in_from(at, corner[1], corner[3], -vAcross));
     vPos = at + uFrom;
@@ -65,18 +66,21 @@ in vec3 vPos;
 in vec2 vAt;
 flat in vec3 vAcross, vDown, vNormal;
 flat in vec2 vSize, vCount;
-flat in float vGlow, vTorn, vCharred;
+flat in float vGlow, vTorn;
+flat in vec2 vCharred;
 flat in int vStuff;
 flat in uint vSeed;
 in vec2 vSides;
 uniform int uPass;
 out vec4 outColour;
+float charred = 0.0; // here: how black fire has made it, 0..1; set first in main
 // the materials of the house in the lane (MADE_OF in things.glsl), so that all houses are of one country
 const vec3 WOOD_IS = vec3(0.50, 0.33, 0.20), BEAM_IS = vec3(0.24, 0.17, 0.14), PLASTER_IS = vec3(0.86, 0.82, 0.74), TILE_IS = vec3(0.24, 0.30, 0.46);
-const vec3 FRESH_IS = vec3(0.95, 0.76, 0.48); // wood that was cut just now
+const vec3 FRESH_IS = vec3(0.62, 0.45, 0.28); // wood that was cut just now: paler, and it read as a flame on the post
 const vec3 STRAW_IS = vec3(0.78, 0.54, 0.19), STONE_IS = vec3(0.42, 0.43, 0.48), RED_IS = vec3(0.62, 0.07, 0.05), BAMBOO_IS = vec3(0.42, 0.53, 0.14);
 const vec3 SHOJI_IS = vec3(0.92, 0.88, 0.76), SHOJI_DARK = vec3(0.95, 0.27, 0.045), SHOJI_HOT = vec3(1.60, 0.92, 0.38); // by day; lit from behind
 const vec3 EDGE_BY_NIGHT = vec3(0.20, 0.25, 0.34); // by eye
+const float SOOT_FROM_M = 0.7, SOOT_MOST = 0.65;
 const vec3 NIGHT_BODY = vec3(0.0009, 0.0010, 0.0018);
 
 // code - 32, four in a number (see FOUR); none of these can spell a word
@@ -120,7 +124,7 @@ Letter letter_of(vec2 cell, vec2 count, vec2 at_m, uint seed) {
     if (vStuff == PLASTER) return Letter(eight_of(LIME, seed), PLASTER_IS, 0.75 * uneven);
     if (vStuff == TILE) return vSize.y - at_m.y < 0.17 ? Letter(16.0, TILE_IS, 1.5) : Letter(53.0, TILE_IS, uneven); // 0 at the eaves, U
     if (vStuff == BLOCK) return is_edge && abs(vNormal.z) > 0.7 ? Letter(29.0, STONE_IS, 1.5) : Letter(eight_of(WORN, seed), STONE_IS, mix(0.45, 1.0, other * other));
-    if (vStuff == FRESH) return Letter(eight_of(BEAMS, seed), FRESH_IS, 2.0 * uneven);
+    if (vStuff == FRESH) return Letter(eight_of(BEAMS, seed), FRESH_IS, 1.6 * uneven);
     if (vStuff == SOIL) return Letter(eight_of(CLODS, seed), vec3(0.46, 0.27, 0.14), mix(0.45, 1.0, other));
     if (vStuff == LOGS) return Letter(one_of(LOG_ENDS, seed), WOOD_IS, 1.2 * uneven);
     if (vStuff == RED) return Letter(is_long ? 29.0 : (seed & 3u) == 0u ? 40.0 : 92.0, RED_IS, 1.35 * uneven);
@@ -174,10 +178,10 @@ vec3 paper_on_ribs(vec2 dx_m, vec2 dy_m, vec3 stage) {
     // a tear runs up from the lower edge, in rags; a few ribs still cross it
     float along = floor(q.x / 2.0), beside = abs((q.x / cells.x) - mix(0.25, 0.75, unit(vSeed)));
     float rag = 1.1 * vTorn - 0.15 - 3.2 * beside + 0.25 * (unit(hash_at(ivec2(along, 7), vSeed)) - 0.5);
-    rag += 4.0 * vCharred * vCharred; // fire eats on from the tear, black and glowing along its rim, until only the ribs are left
+    rag += 4.0 * charred * charred; // fire eats on from the tear, black and glowing along its rim, until only the ribs are left
     float over_hole = 1.0 - (cell.y + 0.5) / cells.y - rag;
     if (over_hole < 0.0) return NIGHT_BODY + (is_rib ? BEAM_IS * stage * 0.6 * ink : vec3(0.0));
-    return vCharred <= 0.0 ? seen : over_hole < 0.06 ? GLOWING * max(ink, 0.2) : seen * smoothstep(0.0, 0.5, over_hole);
+    return charred <= 0.0 ? seen : over_hole < 0.06 ? GLOWING * max(ink, 0.2) : seen * smoothstep(0.0, 0.5, over_hole);
 }
 
 // a flat stone, worn: a line of signs along its rim, a few thrown inside
@@ -239,6 +243,11 @@ void main() {
     vec3 normal = dot(vNormal, eye.xyz - vPos) < 0.0 ? -vNormal : vNormal;
     vec3 stage = stage_of(middle + normal * 0.03, normal);
     stage += mix(vec3(0.10, 0.12, 0.16), vec3(0.62, 0.60, 0.57) * horizon.w, lit_rgb.w) * (0.35 + 0.65 * abs(dot(normal, fwd.xyz))); // the side to the eye is never quite black
+    charred = vCharred.x * (1.0 - smoothstep(-0.15, 0.10, middle.z - vCharred.y + 0.15 * (unit(hash_at(ivec2(cell), vSeed ^ 9u)) - 0.5)));
+    if (abs(vNormal.z) < 0.7) { // what stands beside ground that burnt is black with soot below
+        float up_m = middle.z - height_at(middle.xy);
+        charred = max(charred, burnt_at(middle.xy + SOOT_FROM_M * normal.xy).x * (1.0 - smoothstep(0.1, 1.2, up_m + 0.5 * unit(hash_at(ivec2(cell), vSeed ^ 11u)))) * step(vCharred.x, 0.0) * SOOT_MOST);
+    }
     if (vStuff == ON_RIBS || vStuff == TORN) { outColour = vec4(paper_on_ribs(dx_m, dy_m, stage) * world_left(true), 1.0); return; }
     if (vStuff == PAPER) { outColour = vec4(paper(dx_m, dy_m, stage) * world_left(true), 1.0); return; }
     if (vStuff == STEP) {
@@ -284,9 +293,9 @@ void main() {
     if (is_edge && min(vSize.x, vSize.y) < 0.30) seen += (letter.colour + 0.15) * EDGE_BY_NIGHT * (1.0 - lit_rgb.w) * mix(0.35, 1.0, max(normal.z, 0.0));
     // closed: the thing itself, dark, light above and darker at its sides
     vec3 body = letter.colour * stage * mix(0.042, 0.022, lit_rgb.w) * mix(0.55, 1.0, abs(normal.z));
-    if (vStuff == FRESH) body = letter.colour * stage * 0.22;
+    if (vStuff == FRESH) body = letter.colour * stage * 0.14;
     if (vStuff == FISH) body = letter.colour * stage * 0.10; // pale: it is told from the grass by its form
-    float black = 1.0 - 0.93 * smoothstep(0.0, 0.7, vCharred), still_glows = 4.0 * vCharred * (1.0 - vCharred);
+    float black = 1.0 - 0.93 * smoothstep(0.0, 0.7, charred), still_glows = vCharred.x > 0.0 ? 4.0 * charred * (1.0 - charred) : 0.0;
     seen = seen * black + GLOWING * 0.8 * step(1.0 - 0.3 * still_glows, unit(flake));
     body *= black;
     outColour = vec4(mix(max(body, NIGHT_BODY), seen, ink) * world_left(), 1.0);

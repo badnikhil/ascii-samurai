@@ -471,8 +471,9 @@ void main() {
     Lit lit = lit_place(not_shaded, pos, form);
     float wet = max(smoothstep(-0.14, -0.02, water.x), kind == WET_SAND ? mix(0.35, 0.85, smoothstep(0.34, 0.06, z - origin.w)) : 0.0);
     wet = max(wet, rained.x);
+    bool is_burnt = !is_wet && burns.x > 0.0 && burnt_hides(burnt_at(vPos.xy).x, vPos.xy) >= 1.0; // PERF: nothing of what grew or lay there is seen
     vec4 low = vec4(-1.0); // the low layer of the meadow, up to its edge
-    if (!HAS_WATER || !is_wet && kind != ROCK && kind != SAND && kind != WET_SAND) {
+    if (!is_burnt && (!HAS_WATER || !is_wet && kind != ROCK && kind != SAND && kind != WET_SAND)) {
         Slow slow = Slow(vGround, vSlow.x, vSlow.y, vSlow.z, vShade);
         vec3 stage = stage_facing(Lit(lit.not_shaded, lit.open, lit.from_sky, lit.lamps / low_grass_gain(lawn_of(tuft_at(xy, vec2(0.0))))), form);
         low = low_grass(xy, cell, slow, stage);
@@ -483,11 +484,11 @@ void main() {
         }
     }
     vec4 large = vec4(-1.0), small = vec4(-1.0); // stones of the bank
-    if (!IS_PLAIN && !is_wet && (kind == PEBBLES || (water.x > -0.8 && kind != ROCK && water.w > -0.3))) { // they lie over the rim of the bank
+    if (!IS_PLAIN && !is_wet && !is_burnt && (kind == PEBBLES || (water.x > -0.8 && kind != ROCK && water.w > -0.3))) { // they lie over the rim of the bank
         large = bank_stone(here, vec2(0.0), 0.95, 0.42, 63u);
         if (large.x < 0.0) small = bank_stone(here, vec2(4.0), 0.36, 0.75, 62u);
     }
-    bool is_hidden = max(large.x, small.x) >= 0.0; // PERF: under a stone nobody sees the ground itself, the dear part
+    bool is_hidden = is_burnt || max(large.x, small.x) >= 0.0; // PERF: under a stone nobody sees the ground itself, the dear part
     bool may_be_yard = yards.z > 0.0 && !is_hidden && (kind == EARTH || kind == TRODDEN);
     Yard yard = may_be_yard ? yard_frayed(xy, place) : NO_YARD;
     vec3 seen = is_hidden ? vec3(0.0) : lit_ground(xy, place, yard.is_there ? TRODDEN : kind, yard.is_there ? 0.5 : -water.w, wet, is_wet, lit, frays); // 0.5: no ruts of its own
@@ -495,7 +496,7 @@ void main() {
     if (is_wet) {
         seen *= mix(1.0, nets(top, water.x), not_shaded) * 1.5 * kind_signs(place, px_m, kind);
         seen = under_clouds(water_over(water, top, stone, lit, seen, px_m, way_in), xy);
-    } else {
+    } else if (!is_burnt) {
         if (!is_hidden) {
             vec2 at = xy + origin.xy; // a carpet of straw: it ends in tongues and islands, not along a line
             float frayed = 0.5 * sin(at.x * 2.3 + 1.7 * sin(at.y * 1.9)) + 0.3 * sin(at.y * 4.1 + 1.5 * sin(at.x * 3.7)) + 0.2 * sin(at.x * 8.3 + 2.0 * sin(at.y * 6.1));
@@ -534,7 +535,7 @@ void main() {
             seen = mix(seen, fresh_earth, 0.9 * crack.y) * (1.0 - 0.92 * crack.x);
         }
     }
-    if (burns.x > 0.0 && !is_wet) seen = burnt_over(seen, xy, cell, less_orange(stage_facing(lit, up)) * mix(MOON_GAIN, DAY_GAIN + 0.2, lit_rgb.w));
+    if (burns.x > 0.0 && !is_wet) seen = burnt_over(seen, vPos.xy, cell, less_orange(stage_facing(lit, up)) * mix(MOON_GAIN, DAY_GAIN + 0.2, lit_rgb.w));
     if (white > 0.0) seen = mix(seen, snow_ground(place, cell, px_m, lit, form), white);
     outColour = vec4((BLACK + seen) * world_left(), 1.0);
 }

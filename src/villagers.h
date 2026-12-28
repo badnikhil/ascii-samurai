@@ -1,7 +1,7 @@
 /* villagers: the people of the island. An old man with a stick, a woman with a basket on her back
  * and a farmer with a carrying pole stand, look about, work a little and walk along the paths. They
  * walk as she does (hero_gait) on bodies of their own, make room, turn their heads to her, bow when
- * she bows and step back when the sword is out.
+ * she bows, step back when the sword is out and keep away from fire (villager_fire.h).
  *
  * In the pool of bodies each is a capsule that is carried, as she is: whoever runs into one gives
  * and gets the push that their masses ask for, and he stumbles until his feet have caught it.
@@ -14,6 +14,7 @@
 #include <stdint.h>
 
 #include "bodies.h"
+#include "flames.h"
 #include "hero_bow.h"
 #include "hero_gait.h"
 #include "lamp_orders.h"
@@ -34,6 +35,7 @@ typedef enum {
     VILLAGER_WORKS,
     VILLAGER_WALKS,
     VILLAGER_BACKS_OFF, /* from the drawn sword */
+    VILLAGER_FEARS_FIRE,
     VILLAGER_STUMBLES
 } VillagerDoes;
 
@@ -111,6 +113,19 @@ typedef struct {                           /* what he has in his hands; see vill
     Vec3 basket[VILLAGER_BASKETS], prev_basket[VILLAGER_BASKETS]; /* the knot over each */
 } VillagerLoad;
 
+typedef struct { /* villager_fire.c */
+    float minds_s;    /* so long he still minds a fire; 0: he knows of none */
+    float startles_s; /* so long he flinches, before he runs */
+    float shields;    /* 0..1: his arms are up before his face, */
+    float points;     /* or one is stretched out at the fire */
+    float watches_s;  /* since he stopped to look */
+    float runs_s;     /* since he ran off */
+    bool sees, runs;  /* flames, now; from them */
+    Vec2 fire_m;      /* the nearest */
+    Vec2 way;         /* a unit vector away from it; 0: he is far enough */
+    int32_t steps;
+} VillagerFright;
+
 typedef struct { /* never copy one: the gait points to the build */
     VillagerKind kind;
     VillagerTool tool;
@@ -128,6 +143,7 @@ typedef struct { /* never copy one: the gait points to the build */
     float look_rad;    /* from straight ahead */
     Vec2 vel_mps, accel_mps2;
     float heading_rad, facing_rad, turn_radps;
+    VillagerFright fright;
     HeroBow bow;
     float answer_s; /* until he bows back; below 0 he does not */
     float nod_s, nodded_s; /* left of a nod to somebody he passes; until he nods again */
@@ -148,7 +164,7 @@ typedef struct {
 
 typedef struct { /* what they see of her */
     Vec3 pos;
-    bool is_there, armed;
+    bool is_there, armed, stands;
     bool bows; /* is on her way down */
 } HerSigns;
 
@@ -158,6 +174,7 @@ typedef struct { /* borrowed for a step */
     HerSigns her;
     const VillageWays *ways;
     const Village *village;
+    Flames flames;         /* .grass NULL: nothing can burn */
     const bool *props_cut; /* for each of Village.props: a blade has cut it down; NULL: none */
     double calendar_day;
     const HeroWalk *walk; /* recorded, or NULL: they walk by formulas */

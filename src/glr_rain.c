@@ -217,7 +217,8 @@ static void draw_tiles(uint32_t program, const LookScene *look, float share) {
     const float much = signs * how_many(rate);
     /* looking level one sees through three times as much rain as from the usual camera: as many
      * signs as there would close the view like a wall */
-    const float in_air = much * clampf(-look->camera.fwd.z / FROM_ABOVE, LEVEL_LEAST, 1);
+    const float level = clampf(-look->camera.fwd.z / FROM_ABOVE, LEVEL_LEAST, 1);
+    const float in_air = much * level;
     const float hard = clampf((rate - FAR_FROM_MM_H) / (DOWNPOUR_MM_H - FAR_FROM_MM_H), 0, 1);
     const int32_t first_x = floor_to_i32(look->about.x / TILE_M) - TILES_ASIDE;
     const int32_t first_y = floor_to_i32(look->about.y / TILE_M) - TILES_ASIDE;
@@ -234,7 +235,7 @@ static void draw_tiles(uint32_t program, const LookScene *look, float share) {
         draw_square(program, VEIL, MOST[VEIL] * in_air, shown);
         draw_square(program, STREAKS, MOST[STREAKS] * kept * much * in_air / signs, shown);
         draw_square(program, LANDING, MOST[LANDING] * much, shown);
-        draw_square(program, FAR, MOST[FAR] * hard * signs, shown);
+        draw_square(program, FAR, MOST[FAR] * hard * signs * level * level, shown);
     }
 }
 

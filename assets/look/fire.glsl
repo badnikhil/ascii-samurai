@@ -6,7 +6,8 @@ uniform vec4 uFire[FIRES_SHOWN], uFireIs[FIRES_SHOWN];
 uniform vec4 uSpot[GRASS_SPOTS]; // of a fire in the grass, as in fire_step.glsl
 uniform float uSpotSteams;
 uniform int uSpots;
-uniform vec4 uSpotBurns[GRASS_SPOTS / 4]; // four in each
+uniform vec4 uSpotIs[GRASS_SPOTS / 2]; // two in each: how much it burns, how far from its middle flames stand
+vec2 spot_is(int spot) { return (spot & 1) == 0 ? uSpotIs[spot >> 1].xy : uSpotIs[spot >> 1].zw; }
 uniform float uBack; // the picture is so long before the last step
 out vec2 vOff;       // -1 .. 1 to the right and up
 flat out vec4 vColour;
@@ -33,7 +34,7 @@ void main() {
         kind = nth < GRASS_SMOKE ? SMOKES : nth < GRASS_SMOKE + GRASS_FLAME ? FLAMES : EMBERS;
         f = int(abs(aGoes.w));
         fire = uSpot[f];
-        is = vec4(uSpotBurns[f >> 2][f & 3], uSpotSteams, 0.0, 0.0);
+        is = vec4(spot_is(f).x, uSpotSteams, 0.0, 0.0);
         tall = max(fire.w, 0.0) * is.x;
     }
     vec2 half_m; // of the sign
@@ -67,7 +68,7 @@ void main() {
         } else {
             vNear = near;
             if (unit(hash_u(own ^ 5u)) < (of_grass ? 0.25 : 0.72) * vNear) { gl_Position = vec4(0.0, 0.0, 2.0, 1.0); return; }
-            float most_m = mix(0.042, 0.066, smoothstep(8.0, 60.0, float(uSpots))); // the more places burn the fewer signs has each: then larger ones
+            float most_m = mix(0.058, 0.066, smoothstep(8.0, 60.0, float(uSpots))); // the more places burn the fewer signs has each: then larger ones
             float size = max(of_grass ? min(0.012 + 0.030 * tall, most_m) : 0.030 + 0.022 * tall, (of_grass ? 3.5 : 6.5) * px_m) * mix(1.1, 0.8, h);
             half_m = vec2(0.6, 1.0) * size;
             vColour = vec4(colour * mix(0.45, 1.25, unit(hash_u(own))) * (of_grass ? 0.6 : 1.0), 0.85); // one sign covers the next, or they would add up to paint
