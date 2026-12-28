@@ -1,6 +1,6 @@
 #!/bin/bash
 # Starts the game in the 3D view at a place, in plain words:
-# ./play [village|flash|firelane|sun|sunset|lake|beach|river|waterfall|house|door|meadow|bamboo|grove|forest|dusk|knocker|lantern|deer|horse|koi|stone|swim|leaves|sakura|treefall|logs|whetstone|cloth|people|bow|duel|take|crossing|onestone|hearth|rainend|fire|grassfire|villagefire|rooffire|fog|beams|flashfilm|SCENE] [hour] [rain|storm|snow|mm/h] [more options of ./game]
+# ./play [village|flash|firelane|sun|sunset|lake|beach|river|waterfall|house|door|meadow|bamboo|grove|forest|dusk|knocker|lantern|deer|horse|koi|stone|swim|leaves|sakura|treefall|logs|rope-bridge|whetstone|cloth|people|bow|duel|take|crossing|onestone|hearth|rainend|fire|grassfire|villagefire|rooffire|fog|beams|flashfilm|SCENE] [hour] [rain|storm|snow|mm/h] [more options of ./game]
 # without anything: on the island, near the village. Best picture: HIGH=1 ./play ...
 cd "$(dirname "$0")" || exit 1
 s=island at= o= h=18 day=172 place=
@@ -55,6 +55,7 @@ case "$place" in
   sakura)  s=sakura day=97 h=8.6 ;; # cherries in bloom along a canal; also at 17.3 and 20.5
   treefall) s=treefall day=95 h=16.8 ;; # walk up to a tree, J: a young one falls to one cut, the thick maple to the west takes three
   logs)    s=logs h=18.6 ;; # J fells the cedar on the bank; walk along the trunk, turn to it, J: a log rolls into the river
+  rope-bridge) s=rope-bridge h=19.3 ;; # walk out and run on it; back on a bank turn to a rope, J: it parts, J again: the rope under it; both sides, and it falls
   whetstone) s=whetstone h=21 ;; # E at the water: she sharpens her sword
   cloth)   s=cloth h=17.4 ;; # walk in through the door curtain; J cuts a banner
   fire)    s=fire day=262 h=21 ;; # a campfire in the meadow by night
@@ -64,7 +65,7 @@ case "$place" in
   fog)     at=pond:-15:14 day=188 h=5.6 ;; # mist over the river at sunrise; it is gone two hours later
   koi)     s=koi h=7.6 ;; # X at the edge: she kneels, the keys move her hand, E puts it in
   bandits|bones|core|exchange|fight|fireflies|flat|hero|island|lane|lanterns|meadow|pins|shadows|sky|slash|slope|trees|weather|windtunnel) s=$place ;;
-  *) echo "./play knows no \"$place\". Places: village flash firelane sun sunset lake beach river waterfall house door meadow bamboo grove forest dusk knocker lantern deer horse koi stone swim leaves sakura treefall logs whetstone cloth people bow duel take crossing onestone hearth rainend fire grassfire villagefire rooffire fog beams flashfilm"
+  *) echo "./play knows no \"$place\". Places: village flash firelane sun sunset lake beach river waterfall house door meadow bamboo grove forest dusk knocker lantern deer horse koi stone swim leaves sakura treefall logs rope-bridge whetstone cloth people bow duel take crossing onestone hearth rainend fire grassfire villagefire rooffire fog beams flashfilm"
      echo "then, if you like: the hour (0 to 24), and rain, storm or snow. Example: ./play beach 17 rain"; exit 1 ;;
 esac
 h=${hour:-$h}
