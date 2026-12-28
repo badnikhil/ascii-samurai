@@ -17,7 +17,6 @@
 #define STRAW_FROM 0.25f /* of the way up the timber, */
 #define STRAW_TO 0.70f
 
-static RoofFireAround around_of(Sim *sim);
 static void catch_from_below(Sim *sim, const RoofFireAround *around);
 static void drop_straw(Sim *sim);
 static void fall_in(Sim *sim, const RoofFall *fall);
@@ -26,7 +25,7 @@ static void add_straw(Site3 *site, const RoofTimber *timber);
 
 void sim_roof_fire_step(Sim *sim) {
     RoofFires *fires = &sim->roof_fires;
-    const RoofFireAround around = around_of(sim);
+    const RoofFireAround around = sim_roof_around(sim);
     const uint32_t fell = fires->fell;
     roof_fires_step(fires, &around);
     if (fires->steps % TICK_STEPS != 0) {
@@ -41,7 +40,7 @@ void sim_roof_fire_step(Sim *sim) {
 }
 
 void sim_roof_touch(Sim *sim, Vec3 at, float dt_s) {
-    const RoofFireAround around = around_of(sim);
+    const RoofFireAround around = sim_roof_around(sim);
     roof_fires_touch(&sim->roof_fires, &around, at, dt_s);
 }
 
@@ -54,7 +53,7 @@ void sim_light_roof(Sim *sim, Vec2 at_m) {
     }
 }
 
-static RoofFireAround around_of(Sim *sim) {
+RoofFireAround sim_roof_around(Sim *sim) {
     return (RoofFireAround){ .village = &sim->village,
                              .wind = &sim->wind,
                              .grass = &sim->grass_fire,

@@ -90,7 +90,9 @@
 #include "banner_fire.h"
 #include "fire.h"
 #include "grass_fire.h"
+#include "fire_brands.h"
 #include "roof_fire.h"
+#include "thrown_water.h"
 /* 13 objects */
 #include "arrows.h"
 #include "house.h"
@@ -230,6 +232,9 @@ typedef struct Sim {
     GrassFire grass_fire; /* that has got away from one: sim_light_grass */
     BannerFires banner_fires; /* and what it has set on fire of the village's banners */
     RoofFires roof_fires;     /* and houses */
+    FireBrands fire_brands;   /* that fly from these to others */
+    uint8_t walls_open[VILLAGE_BUILDINGS_MAX][WALL_COUNT]; /* as RoofFire.bays_open: not solid */
+    ThrownWater thrown_water; /* on them, out of the pails of the villagers */
     /* 13 objects */
     ThrownKatana thrown;
     Arrows arrows; /* that she has shot */

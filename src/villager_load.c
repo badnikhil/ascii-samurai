@@ -1,5 +1,6 @@
 #include "villager_load.h"
 
+#include "villager_pails.h"
 #include "villager_pole.h"
 
 #define STICK_SIDE_M 0.27f  /* to his right */
@@ -61,6 +62,8 @@ void villager_load_step(Villager *v, const Terrain *terrain, float dt_s) {
         hold_stick(v, terrain, dt_s);
     } else if (v->tool == TOOL_POLE) {
         villager_pole_hold(v, terrain, dt_s);
+    } else if (v->tool == TOOL_PAIL) {
+        villager_pail_hold(v, dt_s);
     } else if (v->tool == TOOL_BROOM) {
         hold_broom(v, terrain, dt_s);
     } else if (v->tool == TOOL_TAPER || v->tool == TOOL_SNUFFER) {
@@ -96,6 +99,7 @@ float villager_work_bow_rad(const Villager *v) {
     const float side = v->tool == TOOL_BROOM ? stroke_at(v) : 0;
     return v->tool == TOOL_BROOM  ? BROOM_BOW_RAD * (1 - side * side) * v->stoop
            : v->tool == TOOL_POLE ? villager_pole_bow_rad(v)
+           : v->tool == TOOL_PAIL ? villager_pail_bow_rad(v)
                                   : 0;
 }
 

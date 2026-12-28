@@ -10,6 +10,7 @@
  * that run east or north. Between two of these her side sinks in by 5 cm. */
 #define WALL_POST_M 0.25f
 #define WALL_STEP_M 0.42f
+#define BAY_POST_M 0.10f /* what stays of a wall that burnt */
 #define RACK_POST_M 0.10f
 #define THIN_STEP_M 0.38f /* narrower than she is */
 #define RACK_TALL_M 2.0f
@@ -228,6 +229,43 @@ static void add_house(const House *house, Colliders *colliders) {
         add_row(plot_to_world(&house->walls, (Vec2){ -half.x, y }),
                 plot_to_world(&house->walls, (Vec2){ half.x, y }), floor, &SURFACE_WOOD,
                 colliders);
+    }
+}
+
+Vec2 house_wall_at(const House *house, HouseWall wall, float along) {
+    static const Vec2 OUT[WALL_COUNT] = { { 0, -1 }, { 1, 0 }, { 0, 1 }, { -1, 0 } };
+    const Vec2 out = OUT[wall], half = house->walls.half_m;
+    return (Vec2){ (out.x - along * out.y) * half.x, (out.y + along * out.x) * half.y };
+}
+
+void village_open_bay(const Village *village, const House *house, HouseWall wall, int32_t bay,
+                      Colliders *colliders) {
+    const bool is_end = wall == WALL_LEFT || wall == WALL_RIGHT;
+    const float bays = (float)(is_end ? house->bays_y : house->bays_x);
+    const Vec2 left = house_wall_at(house, wall, 2 * (float)bay / bays - 1);
+    const Vec2 right = house_wall_at(house, wall, 2 * (float)(bay + 1) / bays - 1);
+    const Vec2 middle = vec2_lerp(left, right, 0.5f);
+    const Vec2 half = { fmaxf(0.5f * fabsf(right.x - left.x), 2 * WALL_POST_M),
+                        fmaxf(0.5f * fabsf(right.y - left.y), 2 * WALL_POST_M) };
+    const Plot gap = { plot_to_world(&house->walls, middle), half, house->walls.turn_rad };
+    for (ColliderId i = village->first_collider; i < village->end_collider; i++) {
+        const Collider *solid = colliders_get(colliders, i);
+        const bool is_wall = solid->alive && solid->shape.radius_m == WALL_POST_M &&
+                             solid->shape.z1 == house->wall_top_m;
+        if (is_wall && plot_gap(&gap, solid->shape.at) < 0) {
+            Shape sill = solid->shape;
+            sill.z1 = house->floor_m;
+            colliders_remove(colliders, i);
+            colliders_add_prop(colliders, &sill, &SURFACE_WOOD); /* gets the same number */
+        }
+    }
+    const float foot = house->ground_m - INTO_GROUND_M;
+    const Vec2 ends[2] = { left, right };
+    for (int32_t i = 0; i < 2; i++) {
+        const Vec2 at = plot_to_world(&house->walls, ends[i]);
+        const Shape post =
+            shape_post((Vec3){ at.x, at.y, foot }, BAY_POST_M, house->wall_top_m - foot);
+        colliders_add_prop(colliders, &post, &SURFACE_WOOD);
     }
 }
 

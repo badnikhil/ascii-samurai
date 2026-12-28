@@ -8,6 +8,8 @@
 #define NOTICES_M 14.0f
 #define MINDS_M 17.0f
 #define SAFE_M 9.0f
+#define HELPER_NOTICES_M 1.2f /* who throws water goes nearer */
+#define HELPER_SAFE_M 2.0f
 #define SAFE_SPREAD_M 2.0f /* from one to the next */
 #define STOPS_LATER_M 0.7f /* one who runs goes so much farther */
 #define STARTLES_LEAST_S 0.35f
@@ -86,7 +88,10 @@ void villager_mind_fire(Villager *v, const VillagersAround *around) {
         fright->watches_s = 0;
     }
     fright->startles_s = fmaxf(fright->startles_s - dt_s, 0);
-    fright->minds_s = fright->sees ? CALMS_S : fmaxf(fright->minds_s - dt_s, 0);
+    /* who has water to fetch does not stand and stare */
+    fright->minds_s = v->pail.helps && !fright->runs ? 0
+                      : fright->sees                 ? CALMS_S
+                                                     : fmaxf(fright->minds_s - dt_s, 0);
     const bool is_off = fright->runs && fright->startles_s <= 0;
     fright->runs_s = is_off ? fright->runs_s + dt_s : 0;
     const bool watches = fright->minds_s > 0 && fright->startles_s <= 0 && !fright->runs;
@@ -122,10 +127,13 @@ void villager_startle(Villager *v, Vec3 at) {
 static void look_for_fire(Villager *v, const VillagersAround *around) {
     VillagerFright *fright = &v->fright;
     const Vec2 at = { v->body.pos.x, v->body.pos.y };
+    const bool helps = v->pail.helps;
+    const float minds_m = helps ? HELPER_SAFE_M : MINDS_M;
+    const float notices_m = helps ? HELPER_NOTICES_M : NOTICES_M;
     const Vec2 off =
-        flames_way_off(&around->flames, at, fright->minds_s > 0 ? MINDS_M : NOTICES_M);
+        flames_way_off(&around->flames, at, fright->minds_s > 0 ? minds_m : notices_m);
     const float far_m = vec2_len(off);
-    const float safe_m = SAFE_M + SAFE_SPREAD_M * villager_any(v, 11);
+    const float safe_m = helps ? HELPER_SAFE_M : SAFE_M + SAFE_SPREAD_M * villager_any(v, 11);
     fright->sees = far_m > 0;
     fright->runs = fright->sees && far_m < safe_m + (fright->runs ? STOPS_LATER_M : 0);
     fright->way = fright->runs ? free_way(v, around, off) : (Vec2){ 0, 0 };

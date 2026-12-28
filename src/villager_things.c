@@ -136,6 +136,12 @@ void figure_add_pole(Figure *f, float alpha) {
     add_hanging(f, back, vec3_lerp(load->prev_basket[1], load->basket[1], alpha));
 }
 
+void figure_add_pail(Figure *f, float alpha) {
+    const VillagerLoad *load = &f->v->load;
+    add_hanging(f, vec3_lerp(load->prev_grip, load->grip, alpha),
+                vec3_lerp(load->prev_basket[0], load->basket[0], alpha));
+}
+
 /* a pail of water on two ropes; it hangs in line with them */
 static void add_hanging(Figure *f, Vec3 end, Vec3 knot) {
     static const float WICKER[][2] = { /* metres below the knot, radius */

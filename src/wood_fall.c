@@ -501,6 +501,19 @@ static Vec3 far_end_of(const Wood *wood, const WoodPiece *piece, Vec3 at, const 
     return far;
 }
 
+/* A burning thing that comes down where water stands: it hisses and is out. */
+static void put_out_in_puddle(Wood *wood, WoodPiece *piece, const Sim *sim, Vec3 at) {
+    const Vec3 middle = vec3_add(wood->origin, piece->at);
+    const bool is_in = puddles_depth_mm(&sim->puddles, (Vec2){ at.x, at.y }) >= PUDDLES_DEEP_MM ||
+                       puddles_depth_mm(&sim->puddles, (Vec2){ middle.x, middle.y }) >=
+                           PUDDLES_DEEP_MM;
+    if (is_in) {
+        piece->fire.burns = false;
+        piece->fire.heat = piece->fire.flames = 0;
+        wood_tell(wood, &(WoodKnock){ .kind = WOOD_HISS, .at_m = at, .to_m = at });
+    }
+}
+
 /* asleep once it has not moved for a while; the hardest touch of the step is told */
 static void end(Falling *of, Wood *wood, const WoodAround *around) {
     WoodPiece *piece = of->piece;
@@ -525,6 +538,9 @@ static void end(Falling *of, Wood *wood, const WoodAround *around) {
             const Vec2 on = { at.x, at.y };
             piece->has_flame = puddles_depth_mm(&around->sim->puddles, on) < PUDDLES_DEEP_MM;
             wood_tell(wood, &(WoodKnock){ .kind = piece->has_flame ? WOOD_BURST : WOOD_HISS, .at_m = at, .to_m = at, .kg = piece->mass_kg, .hard = of->met_ns });
+        }
+        if (piece->fire.burns && !of->met_wood) {
+            put_out_in_puddle(wood, piece, around->sim, at);
         }
         piece->quiet_steps = 0;
         piece->told_ns = of->met_ns;

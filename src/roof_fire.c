@@ -14,17 +14,22 @@
 #define COOLS_S 4.0f
 #define WET_STOPS 0.5f /* as in the grass */
 #define TOUCH_LIGHTS_S 0.7f
+#define WIND_FELT_MOST_MPS 2.7f /* TASTE: thatch lies close, more wind drives the fire no faster */
 #define SPARK_LIGHTS 0.12f /* the luck of one spark from below */
 #define BURNS_S 22.0f      /* through all of its straw */
 #define FLARES_UP_AT 0.07f /* of it: then its flames are at their highest, */
 #define SINKS_FROM 0.45f   /* until here */
 #define LOW 0.15f
 #define DROWNED_BELOW 0.05f
+#define DRIES_S 70.0f /* what was thrown on it, */
+#define DRIES_HOT_S 28.0f /* and beside flames */
 
 /* the walls */
 #define WALL_CATCHES_AT 0.45f /* so much of the straw over it is gone */
 #define WALL_NEAR_M 0.45f     /* its cells of the roof */
 #define WALL_BURNS_S 17.0f
+#define WALL_GONE 0.85f /* one walks through what is left of it */
+#define BAY_LOOKS 3     /* places along it that are looked at */
 
 /* the timbers */
 #define TIMBER_BURNS_S 38.0f /* in the midst of flames */
@@ -47,18 +52,17 @@ static const Way WAYS[] = { { 1, 0 }, { 0, 1 }, { -1, 0 }, { 0, -1 }, { 1, 1 }, 
                             { -2, -1 }, { -1, -2 }, { 1, -2 }, { 2, -1 } };
 enum { WAY_COUNT = sizeof WAYS / sizeof WAYS[0] };
 
-static RoofFire *known(RoofFires *fires, const Village *village, int32_t house);
 static void burn_roof(RoofFires *fires, int32_t house, const RoofFireAround *around);
 static float warmed_per_s(const RoofFire *roof, int32_t cell, Vec2 wind);
-static void warm(RoofFire *roof, int32_t cell, float heat, float wet);
 static void burn_straw(RoofFire *roof, int32_t cell, GrassFire *grass);
 static void open_up(RoofFire *roof, int32_t cell, GrassFire *grass);
 static void burn_wall(RoofFire *roof, int32_t cell, float soaked);
+static void open_bays(RoofFire *roof);
+static float soaked_at(const RoofCell *cell, const GrassFire *grass);
 static bool is_over_wall(const RoofFire *roof, int32_t cell);
 static void char_timbers(RoofFires *fires, int32_t house, GrassFire *grass);
 static void let_fall(RoofFires *fires, int32_t house, int32_t timber, GrassFire *grass);
 static void sum_up(RoofFire *roof);
-static int32_t cell_at(const RoofFire *roof, Vec2 local_m);
 static bool exists(const RoofFire *roof, int32_t col, int32_t row);
 
 void roof_fires_step(RoofFires *fires, const RoofFireAround *around) {
@@ -72,6 +76,7 @@ void roof_fires_step(RoofFires *fires, const RoofFireAround *around) {
             fires->burning += fires->all[i].burning > 0;
         }
     }
+    roof_fires_radiate(fires, around, TICK_S);
 }
 
 void roof_fires_touch(RoofFires *fires, const RoofFireAround *around, Vec3 at, float dt_s) {
@@ -79,21 +84,23 @@ void roof_fires_touch(RoofFires *fires, const RoofFireAround *around, Vec3 at, f
         const House *house = &around->village->houses[i];
         const float over_m = at.z - house_roof_m(house, (Vec2){ at.x, at.y });
         if (house->kind != HOUSE_STORE && fabsf(over_m) < house->roof_thick_m) {
-            RoofFire *roof = known(fires, around->village, i);
-            const int32_t cell = cell_at(roof, plot_to_local(&house->walls, (Vec2){ at.x, at.y }));
-            warm(roof, cell, (1 / TOUCH_LIGHTS_S + 1 / COOLS_S) * dt_s, around->wet);
+            RoofFire *roof = roof_fires_known(fires, around->village, i);
+            const Vec2 on = plot_to_local(&house->walls, (Vec2){ at.x, at.y });
+            const int32_t cell = roof_cell_at(roof, on);
+            roof_cell_warm(roof, cell, (1 / TOUCH_LIGHTS_S + 1 / COOLS_S) * dt_s, around->wet);
         }
     }
 }
 
 void roof_fires_spark(RoofFires *fires, const RoofFireAround *around, int32_t house, Vec2 at_m) {
     if (hash_unit(house, 3, fires->steps) < SPARK_LIGHTS) {
-        RoofFire *roof = known(fires, around->village, house);
-        warm(roof, cell_at(roof, plot_to_local(&roof->house.walls, at_m)), 1, around->wet);
+        RoofFire *roof = roof_fires_known(fires, around->village, house);
+        const int32_t cell = roof_cell_at(roof, plot_to_local(&roof->house.walls, at_m));
+        roof_cell_warm(roof, cell, 1, around->wet);
     }
 }
 
-static RoofFire *known(RoofFires *fires, const Village *village, int32_t house) {
+RoofFire *roof_fires_known(RoofFires *fires, const Village *village, int32_t house) {
     RoofFire *roof = &fires->all[house];
     if (!roof->is_known) {
         const House *of = &village->houses[house];
@@ -110,8 +117,8 @@ static RoofFire *known(RoofFires *fires, const Village *village, int32_t house) 
 static void burn_roof(RoofFires *fires, int32_t house, const RoofFireAround *around) {
     RoofFire *roof = &fires->all[house];
     const Vec2 at = roof->house.walls.at_m;
-    const Vec2 wind = vec2_rot(wind_at_ref(around->wind, at.x, at.y), -roof->house.walls.turn_rad);
-    const float soaked = around->grass->soaked;
+    const Vec2 blows = vec2_rot(wind_at_ref(around->wind, at.x, at.y), -roof->house.walls.turn_rad);
+    const Vec2 wind = vec2_scale(blows, fminf(WIND_FELT_MOST_MPS / (vec2_len(blows) + 1e-3f), 1));
     float warmed[ROOF_CELLS]; /* all from the same moment */
     for (int32_t i = 0; i < ROOF_CELLS; i++) {
         const RoofCell *cell = &roof->cells[i];
@@ -121,11 +128,13 @@ static void burn_roof(RoofFires *fires, int32_t house, const RoofFireAround *aro
     }
     for (int32_t i = 0; i < ROOF_CELLS; i++) {
         RoofCell *cell = &roof->cells[i];
+        const float soaked = soaked_at(cell, around->grass);
+        cell->wet = fmaxf(cell->wet - TICK_S / (roof->burning ? DRIES_HOT_S : DRIES_S), 0);
         if (cell->burns) {
             burn_straw(roof, i, around->grass);
         } else if (warmed[i] > 0) {
             const float uneven = 1 + UNEVEN * (2 * hash_unit(i, 4, roof->house.seed) - 1);
-            warm(roof, i, warmed[i] * uneven * TICK_S, fmaxf(around->wet, soaked));
+            roof_cell_warm(roof, i, warmed[i] * uneven * TICK_S, fmaxf(around->wet, soaked));
         } else {
             cell->heat = fmaxf(cell->heat - TICK_S / COOLS_S, 0);
         }
@@ -135,6 +144,9 @@ static void burn_roof(RoofFires *fires, int32_t house, const RoofFireAround *aro
     }
     char_timbers(fires, house, around->grass);
     sum_up(roof);
+    if (roof->burning > 0) {
+        open_bays(roof);
+    }
 }
 
 /* The fastest of its neighbours lights a cell, as in the grass. */
@@ -158,7 +170,7 @@ static float warmed_per_s(const RoofFire *roof, int32_t cell, Vec2 wind) {
     return most;
 }
 
-static void warm(RoofFire *roof, int32_t number, float heat, float wet) {
+void roof_cell_warm(RoofFire *roof, int32_t number, float heat, float wet) {
     RoofCell *cell = &roof->cells[number];
     cell->heat += heat * fmaxf(1 - wet / WET_STOPS, 0);
     if (cell->heat >= 1 && cell->burnt < 1) {
@@ -168,7 +180,7 @@ static void warm(RoofFire *roof, int32_t number, float heat, float wet) {
 
 static void burn_straw(RoofFire *roof, int32_t number, GrassFire *grass) {
     RoofCell *cell = &roof->cells[number];
-    const float dry = 1 - grass->soaked;
+    const float dry = 1 - soaked_at(cell, grass);
     cell->burnt = fminf(cell->burnt + TICK_S * dry / BURNS_S, 1);
     const float high = lerpf(LOW, 1, smoothf(0.9f, SINKS_FROM, cell->burnt));
     cell->flames = high * smoothf(0, FLARES_UP_AT, cell->burnt) * dry * dry;
@@ -190,6 +202,11 @@ static void open_up(RoofFire *roof, int32_t number, GrassFire *grass) {
     if (plot_gap(&roof->house.walls, at) < 0) {
         grass_fire_scorch(grass, at);
     }
+}
+
+/* by the rain, or by what was thrown there */
+static float soaked_at(const RoofCell *cell, const GrassFire *grass) {
+    return fmaxf(grass->soaked, cell->wet);
 }
 
 static void burn_wall(RoofFire *roof, int32_t number, float soaked) {
@@ -220,7 +237,7 @@ static void char_timbers(RoofFires *fires, int32_t house, GrassFire *grass) {
         float hot = 0;
         for (int32_t k = 0; k < TIMBER_LOOKS; k++) {
             const Vec3 on = vec3_lerp(timber->low, timber->high, (float)k / (TIMBER_LOOKS - 1));
-            const RoofCell *over = &roof->cells[cell_at(roof, (Vec2){ on.x, on.y })];
+            const RoofCell *over = &roof->cells[roof_cell_at(roof, (Vec2){ on.x, on.y })];
             hot += over->burns ? 1.0f / TIMBER_LOOKS : 0;
         }
         timber->burnt = fminf(timber->burnt + TICK_S * hot * dry / TIMBER_BURNS_S, 1);
@@ -256,13 +273,14 @@ static void let_fall(RoofFires *fires, int32_t house, int32_t number, GrassFire 
 }
 
 static void sum_up(RoofFire *roof) {
-    roof->burning = 0;
+    roof->burning = roof->open = 0;
     roof->flames = 0;
     Vec3 sum = { 0, 0, 0 };
     for (int32_t i = 0; i < ROOF_CELLS; i++) {
         const RoofCell *cell = &roof->cells[i];
         roof->burning += cell->burns + cell->wall_burns;
         roof->flames += cell->flames;
+        roof->open += cell->burnt > STRAW_LEFT;
         if (cell->flames > 0) {
             const Vec3 at = roof_place(&roof->house, roof_cell_middle(roof, i));
             sum = vec3_add(sum, vec3_scale(at, cell->flames));
@@ -270,6 +288,25 @@ static void sum_up(RoofFire *roof) {
     }
     if (roof->flames > 0) {
         roof->middle_m = vec3_scale(sum, 1 / roof->flames);
+    }
+}
+
+/* boards, paper and doors go; plaster stays */
+static void open_bays(RoofFire *roof) {
+    for (int32_t wall = 0; wall < WALL_COUNT; wall++) {
+        const bool is_end = wall == WALL_LEFT || wall == WALL_RIGHT;
+        const int32_t bays = is_end ? roof->house.bays_y : roof->house.bays_x;
+        for (int32_t bay = 0; bay < bays; bay++) {
+            float gone = 0;
+            for (int32_t i = 0; i < BAY_LOOKS; i++) {
+                const float share = ((float)bay + ((float)i + 0.5f) / BAY_LOOKS) / (float)bays;
+                const Vec2 at = house_wall_at(&roof->house, (HouseWall)wall, 2 * share - 1);
+                gone += roof->cells[roof_cell_at(roof, at)].wall / BAY_LOOKS;
+            }
+            if (gone > WALL_GONE && roof->house.bay[wall][bay] != BAY_PLASTER) {
+                roof->bays_open[wall] |= (uint8_t)(1u << bay);
+            }
+        }
     }
 }
 
@@ -321,7 +358,7 @@ bool roof_fires_is_open(const RoofFires *fires, Vec2 at_m) {
     for (int32_t i = 0; i < VILLAGE_BUILDINGS_MAX && !is_open; i++) {
         const RoofFire *roof = &fires->all[i];
         is_open = roof->has_burnt && isfinite(house_roof_m(&roof->house, at_m)) &&
-                  roof->cells[cell_at(roof, plot_to_local(&roof->house.walls, at_m))].burnt >
+                  roof->cells[roof_cell_at(roof, plot_to_local(&roof->house.walls, at_m))].burnt >
                       STRAW_LEFT;
     }
     return is_open;
@@ -332,8 +369,7 @@ Vec2 roof_cell_middle(const RoofFire *roof, int32_t cell) {
                    ((float)(cell / ROOF_COLS) + 0.5f - 0.5f * (float)roof->rows) * ROOF_CELL_M };
 }
 
-/* the nearest one */
-static int32_t cell_at(const RoofFire *roof, Vec2 at) {
+int32_t roof_cell_at(const RoofFire *roof, Vec2 at) {
     const float col = floorf(at.x / ROOF_CELL_M + 0.5f * (float)roof->cols);
     const float row = floorf(at.y / ROOF_CELL_M + 0.5f * (float)roof->rows);
     return (int32_t)clampf(row, 0, (float)(roof->rows - 1)) * ROOF_COLS +

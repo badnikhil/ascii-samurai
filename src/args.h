@@ -33,6 +33,8 @@ typedef struct {
     Vec2 off_place_m;
     bool has_rain; /* --rain: so much of it is held */
     float rain_mm_h;
+    bool has_wind; /* --wind: it is held */
+    Vec2 wind_mps;
     bool has_storm; /* --storm: a storm is held, with its lightning */
     bool has_snow; /* --snow: the same, and the cold */
     float snow_mm_h, snow_c;

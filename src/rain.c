@@ -76,6 +76,7 @@ void rain_init(Rain *rain, uint32_t seed) {
     memset(rain, 0, sizeof *rain);
     rng_seed(&rain->rng, seed);
     rain->curtain_seed = hash_u32(seed);
+    rain->covers[RAIN_COVERS_MAX].surface = RAIN_ON_ROOF;
 }
 
 bool rain_add_cover(Rain *rain, const RainCover *cover) {

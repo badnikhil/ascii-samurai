@@ -46,4 +46,5 @@ void figure_add_pack(Figure *f);
 void figure_add_cape(Figure *f); /* of straw, against the rain */
 void figure_add_broom(Figure *f, float alpha);
 void figure_add_pole(Figure *f, float alpha);
+void figure_add_pail(Figure *f, float alpha);
 #endif
