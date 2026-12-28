@@ -23,7 +23,7 @@ const float TOP_M = 7.0; // no mist higher over her feet
 const float THIN = 0.030, THIN_TALL_M = 2.6;    // of the light lost in a metre near the ground; it thins with height
 const float DENSE = 0.45, DENSE_TALL_M = 0.60;  // the same in hollows and over water
 const float HOLLOW_M = 1.2;                     // so far under the land around it a place is all hollow
-const float SUN_GAIN = 0.26, LAMP_GAIN_IN_MIST = 5.0, SKY_GAIN = 0.22;
+const float SUN_GAIN = 0.26, LAMP_GAIN_IN_MIST = 5.0, SKY_GAIN = 0.22, BURST_GAIN = 0.10; // the last: of SUN_GAIN; fireworks would drown the picture in one colour
 
 // x: how high the ground or the water lies there, on the mean of some metres; y: 0 open land .. 1 water or a hollow
 vec2 land_under(vec2 xy) {
@@ -101,7 +101,7 @@ void main() {
     const int ORDER[16] = int[](0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5);
     float begin = (float(ORDER[cell.x + 4 * cell.y]) + 0.5) / 16.0;
     float steps = clamp(ceil((to_m - from_m) * STEPS_A_METRE), STEPS_LEAST, uSteps), step_m = (to_m - from_m) / steps;
-    vec3 sun = SUN_GAIN * lit_rgb.rgb * to_light.w * thrown_on(dot(way, to_light.xyz)), sky_light = SKY_GAIN * ((has(SKYLIGHT) ? vec3(0.0) : shade_rgb.rgb) + sky.rgb + bounced(eye.xyz + way * outFar));
+    vec3 sun = SUN_GAIN * mix(1.0, BURST_GAIN, burns.y) * lit_rgb.rgb * to_light.w * thrown_on(dot(way, to_light.xyz)), sky_light = SKY_GAIN * ((has(SKYLIGHT) ? vec3(0.0) : shade_rgb.rgb) + sky.rgb + bounced(eye.xyz + way * outFar));
     meet_lamps(way, from_m, to_m);
     for (int i = 0; i < int(steps); i++) {
         vec3 pos = eye.xyz + way * (from_m + (float(i) + begin) * step_m);

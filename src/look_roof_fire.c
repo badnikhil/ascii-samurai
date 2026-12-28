@@ -10,8 +10,10 @@
 #define CANES_APART_M 0.7f /* across the rafters, and out from the wall to the eaves */
 #define CANE_WIDE_M 0.055f
 #define OVER_WALL_M 0.1f   /* what is higher over the walls belongs to the roof, */
+#define CEILING_OVER_M 0.02f /* boards so far over the doors are the ceiling of the room */
 #define EAVES_HANG_M 1.2f  /* and canes from so far below: the eaves come down lower */
 #define DARK_FROM 0.25f    /* so much of the walls is burnt when no lamp is left behind them */
+#define LAMP_FALLS 0.5f    /* so much of the straw over the lamp of a room is burnt when that is gone */
 #define FRAME_FACES_MAX 700
 #define SKY_COMES_IN_BY 12 /* PERF: cells; then the shade below is drawn anew */
 
@@ -48,8 +50,19 @@ void look_roof_fire_collect(VillageLook *look, const Sim *sim) {
     }
 }
 
+static bool took_lamp(const RoofFire *roof) {
+    const Vec3 lamp = house_lamp_m(&roof->house);
+    return straw_burnt_at(roof, (Vec2){ lamp.x, lamp.y }) > LAMP_FALLS;
+}
+
+bool look_roof_fire_took_lamp(const Sim *sim, int32_t house) {
+    const RoofFire *roof = &sim->roof_fires.all[house];
+    return roof->has_burnt && took_lamp(roof);
+}
+
 static void add_house(const Burning *of, int32_t house) {
     const VillageLook *look = of->look;
+    const bool has_no_lamp = took_lamp(of->roof);
     for (int32_t i = look->house_faces[house]; i < look->house_faces[house + 1]; i++) {
         VillageFace face = look->of_houses[i];
         const float over_wall_m = look->at.z + face.corner[0].z - of->roof->house.wall_top_m;
@@ -57,7 +70,8 @@ static void add_house(const Burning *of, int32_t house) {
         if (face.stuff == FACE_WOOD && over_wall_m > OVER_WALL_M) {
             face.stuff = FACE_CANE; /* what holds the ridge down goes with it, as canes do */
         }
-        if (!is_ceiling) { /* it kept the light of the sky out: now one sees the frame */
+        const bool is_gone = face.stuff == FACE_LANTERN && has_no_lamp;
+        if (!is_ceiling && !is_gone) { /* it kept the light of the sky out: now one sees the frame */
             add_in_parts(of, &face, -1);
         }
     }
@@ -95,7 +109,9 @@ static uint8_t burnt_at(const Burning *of, const VillageFace *face, Vec3 at) {
                           face->stuff == FACE_BUNDLE;
     const float over_wall_m = local.z - house->wall_top_m;
     const bool is_eave = face->stuff == FACE_CANE && over_wall_m > -EAVES_HANG_M;
-    const bool is_on_roof = is_straw || is_eave || over_wall_m > OVER_WALL_M;
+    const bool is_ceiling = face->stuff == FACE_BOARDS &&
+                            local.z > house->floor_m + HOUSE_DOOR_UP_M + CEILING_OVER_M;
+    const bool is_on_roof = is_straw || is_eave || is_ceiling || over_wall_m > OVER_WALL_M;
     float burnt = is_on_roof ? straw_burnt_at(of->roof, (Vec2){ local.x, local.y })
                              : wall_burnt_at(of->roof, local);
     if (!is_on_roof && face->stuff == FACE_WOOD) {

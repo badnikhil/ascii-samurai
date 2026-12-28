@@ -29,7 +29,10 @@ void house_add_room(Site3 *site, const House *house) {
         for (int32_t i = 0; i < line.bays; i++) {
             const Vec2 span = { line.bay_m * (float)i, line.bay_m * (float)(i + 1) };
             const uint8_t bay = house->bay[wall][i];
-            const float from_m = bay == BAY_PAPER || bay == BAY_DOOR ? HOUSE_DOOR_UP_M : 0;
+            const float from_m = bay == BAY_PLASTER ? 0 : HOUSE_DOOR_UP_M;
+            if (bay == BAY_BOARDS) {
+                (void)wall_add_inside(site, &line, span, (Vec2){ 0, from_m }, FACE_BOARDS, 0);
+            }
             (void)wall_add_inside(site, &line, span, (Vec2){ from_m, top_m }, FACE_PLASTER, 0);
         }
     }

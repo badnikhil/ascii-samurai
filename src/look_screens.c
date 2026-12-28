@@ -3,6 +3,7 @@
 #include <math.h>
 
 #include "hash.h"
+#include "look_roof_fire.h"
 #include "look_scene.h"
 #include "village_faces.h"
 
@@ -201,7 +202,7 @@ int32_t look_screens_lamps(LookScene *look, const Sim *sim, int32_t lamps) {
     const int32_t glows = lamps; /* those before the windows are the first */
     for (int32_t i = 0; i < sim->village.house_count && lamps < LOOK_LAMPS; i++) {
         const House *house = &sim->village.houses[i];
-        if (!look_screens_shows_room(look, sim, i)) {
+        if (!look_screens_shows_room(look, sim, i) || look_roof_fire_took_lamp(sim, i)) {
             continue;
         }
         const Vec3 at = house_lamp_m(house);
