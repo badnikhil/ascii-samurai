@@ -94,6 +94,7 @@
 /* 13 objects */
 #include "arrows.h"
 #include "house.h"
+#include "rope_bridge.h"
 #include "shock.h"
 #include "skim.h"
 #include "thrown_katana.h"
@@ -157,6 +158,7 @@ typedef struct Sim {
     FallRock fall_rock;
     FallFlow fall_flow;
     RiverPool river_pool; /* where she can swim in a river; follows from the land */
+    RiverPool bridge_pool; /* the same under the rope bridge */
     /*  1 clock and calendar */
     SimClock clock;
     /*  2 sky */
@@ -233,6 +235,8 @@ typedef struct Sim {
     /* 13 objects */
     ThrownKatana thrown;
     Arrows arrows; /* that she has shot */
+    RopeBridge bridge; /* none until sim_rope_bridge_lay */
+    BridgeWalk bridge_walk;
     Dwelling house; /* one she can go into; none until a scene builds it */
     Shock shock;     /* of a blade that was stopped */
     VillageWays ways; /* of the village: how its people get about in it */

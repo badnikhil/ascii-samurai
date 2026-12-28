@@ -1,7 +1,7 @@
 // The village: flat faces of wood, thatch, paper and stone. A letter belongs to its place on its face; on every
 // face they are counted so that whole ones fit. Farther away one letter stands where four stood.
 const int DARK = 0, TIMBER = 1, BOARDS = 2, THATCH = 3, THATCH_END = 4, BUNDLE = 5, PLASTER = 6, PAPER = 7, DOOR = 8;
-const int TILE = 9, BLOCK = 10, SOIL = 11, LEAF = 12, FISH = 13, RED = 14, CANE = 15, WHITE = 16, LOGS = 17, STEP = 18, ON_RIBS = 19, FRESH = 20, TORN = 21, TARGET = 22; // as FaceStuff
+const int TILE = 9, BLOCK = 10, SOIL = 11, LEAF = 12, FISH = 13, RED = 14, CANE = 15, WHITE = 16, LOGS = 17, STEP = 18, ON_RIBS = 19, FRESH = 20, TORN = 21, TARGET = 22, ROPE = 23; // as FaceStuff
 #ifdef VERTEX
 layout(location = 0) in vec3 aAboveLeft;
 layout(location = 1) in vec3 aAboveRight;
@@ -140,6 +140,7 @@ Letter letter_of(vec2 cell, vec2 count, vec2 at_m, uint seed) {
     if (vStuff == SOIL) return Letter(eight_of(CLODS, seed), vec3(0.46, 0.27, 0.14), mix(0.45, 1.0, other));
     if (vStuff == LOGS) return Letter(one_of(LOG_ENDS, seed), WOOD_IS, 1.2 * uneven);
     if (vStuff == RED) return Letter(is_long ? 29.0 : (seed & 3u) == 0u ? 40.0 : 92.0, RED_IS, 1.35 * uneven);
+    if (vStuff == ROPE) return Letter((int(cell.x + cell.y) & 1) == 0 ? 51.0 : 15.0, mix(STRAW_IS, WOOD_IS, 0.35), 1.25 * uneven); // S / S /: the strands of laid rope
     if (vStuff == CANE) return Letter(is_long ? 29.0 : 92.0, mix(BAMBOO_IS, STRAW_IS, 0.6 * unit(vSeed)), 1.0);
     if (vStuff == LEAF) return Letter(one_of(GREEN, vSeed), mix(vec3(0.16, 0.38, 0.10), vec3(0.36, 0.62, 0.20), unit(hash_u(vSeed))), 1.0);
     if (vStuff == FISH) return Letter((seed & 1u) == 0u ? 8.0 : 9.0, vec3(0.74, 0.78, 0.84), 1.5 * uneven); // ( ) : scales

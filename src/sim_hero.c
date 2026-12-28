@@ -9,6 +9,7 @@
 #include "physics_constants.h"
 #include "river_flow.h"
 #include "sim_grass.h"
+#include "sim_rope_bridge.h"
 #include "sim_lantern.h"
 #include "sim_koi.h"
 #include "sim_whet.h"
@@ -150,6 +151,7 @@ Entity sim_hero_apply_input(Sim *sim, const Input *in, const SurfaceQuery *surfa
             hero_sword_wait(&sim->sword, 0); /* the last step comes to its end first */
         }
     }
+    hers.move = vec2_scale(hers.move, sim_rope_bridge_pace(sim));
     const HeroWater round = sim_water_round(sim, hero);
     /* where there is a map there is water to swim in; elsewhere she stops breast-deep, as ever */
     hero->wade_depth_m = sim->biomes.biome ? INFINITY : hero->wade_depth_m;
@@ -255,7 +257,9 @@ void sim_hero_body_step(Sim *sim, const FallWater *water) {
         const float bows = fmaxf(hero_bow_hands(&sim->bow, &sim->gait.body),
                                  archery_arms(&sim->archery, &sim->gait.body));
         const bool is_free = sim->sword.left_busy == 0 && bows == 0;
-        const float shies = is_free ? hero_shy_reach(&sim->shy, &sim->gait.body) : 0;
+        const float shies = is_free ? fmaxf(hero_shy_reach(&sim->shy, &sim->gait.body),
+                                            sim_rope_bridge_reach(sim))
+                                    : 0;
         sim->sword.left_busy = fmaxf(fmaxf(sim->sword.left_busy, shies),
                                      fmaxf(bows, skim_pose_left(&sim->skim.pose)));
         katana_step(&sim->thrown, SIM_DT_S);
@@ -289,7 +293,8 @@ HeroWater sim_water_round(const Sim *sim, const Entity *hero) {
     const FallWater fall = sim_fall_water(sim), *water = &fall;
     const Vec2 at = { hero->pos.x, hero->pos.y };
     const float bed_m = terrain_height(&sim->terrain, at.x, at.y) -
-                        river_pool_deeper_m(&sim->river_pool, &sim->terrain, at);
+                        river_pool_deeper_m(&sim->river_pool, &sim->terrain, at) -
+                        river_pool_deeper_m(&sim->bridge_pool, &sim->terrain, at);
     HeroWater round = { -INFINITY, bed_m, { 0, 0 }, 0 };
     if (!sim->biomes.biome) {
         return round;

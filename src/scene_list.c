@@ -59,6 +59,7 @@
     SCENE(fire) \
     /* 13 objects */ \
     SCENE(skim) \
+    SCENE(rope_bridge) \
     /* 14 particles */ \
     SCENE(fireflies) \
     SCENE(leaves) \

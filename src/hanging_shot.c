@@ -1,6 +1,7 @@
 #include "hanging_shot.h"
 
 #include "hanging_cut.h"
+#include "triangle.h"
 
 #define TUGS_MPS 5.0f /* TASTE: what the shaft and its feathers draw along, of the nodes round it */
 
@@ -8,28 +9,15 @@ typedef struct {
     Vec3 from, by; /* from the origin of the cloth */
 } Shot;
 
-/* Moeller and Trumbore 1997. out: how far along ab and ac */
-static bool goes_through(const Shot *shot, Vec3 a, Vec3 b, Vec3 c, Vec2 *out) {
-    const Vec3 ab = vec3_sub(b, a), ac = vec3_sub(c, a), p = vec3_cross(shot->by, ac);
-    const float det = vec3_dot(ab, p);
-    if (fabsf(det) < 1e-9f) {
-        return false;
-    }
-    const Vec3 off = vec3_sub(shot->from, a), q = vec3_cross(off, ab);
-    const float share = vec3_dot(ac, q) / det;
-    *out = (Vec2){ vec3_dot(off, p) / det, vec3_dot(shot->by, q) / det };
-    return out->x >= 0 && out->y >= 0 && out->x + out->y <= 1 && share >= 0 && share <= 1;
-}
-
 /* the place in this cell of nodes, 0..1 each way */
 static bool meets_cell(const Cloth *cloth, const ClothPiece *piece, const Shot *shot, int32_t node,
                        Vec2 *out) {
     const Vec3 a = cloth->pos[node], b = cloth->pos[node + 1];
     const Vec3 c = cloth->pos[node + piece->cols], d = cloth->pos[node + piece->cols + 1];
-    if (goes_through(shot, a, b, c, out)) {
+    if (triangle_crossed(shot->from, shot->by, (Vec3[3]){ a, b, c }, out)) {
         return true;
     }
-    if (goes_through(shot, d, c, b, out)) {
+    if (triangle_crossed(shot->from, shot->by, (Vec3[3]){ d, c, b }, out)) {
         *out = (Vec2){ 1 - out->x, 1 - out->y };
         return true;
     }

@@ -1,0 +1,31 @@
+# At dusk she walks out over the gorge below the waterfall; the bridge sags and sways under her. On the far bank she
+# turns and cuts the ropes at its posts, and the bridge swings down across the gorge.
+scene rope-bridge
+picture 1080 1920
+seed 7
+time 172 17.6
+wind -3.4 -2.6
+sharp
+lens 40
+lead 4
+length 56
+
+# places count from before the first posts, which stand at -1.6; the last ones stand at -23.1
+start 0.4 0
+pace 1.35
+stop -12.3 0 1.5
+# past the posts, and back to the ropes on the south side; then to those on the north side
+go -24.0 0.1
+stop -24.35 0.62 0.1
+stop -23.75 0.14 7.4
+go -24.1 -0.2
+stop -24.35 -0.62 0.1
+stop -23.75 -0.14 60
+
+key 27.0 attack 0.1 -22.7 -0.55
+key 29.4 attack 0.1 -22.7 -0.55
+key 32.4 attack 0.1 -22.7 -0.55
+key 41.2 attack 0.1 -22.7 0.55
+key 44.0 attack 0.1 -22.7 0.55
+
+eye 0  -8 -17 1.5   -12 0 -1.5
