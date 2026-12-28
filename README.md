@@ -144,6 +144,7 @@ On still, mild June evenings fireflies come out over the grass, most of them nea
     ./play bow                                              # straw targets behind the village, for her longbow
     ./play logs                                             # cedars on a river bank, to be cut into logs
     ./play rooffire                                         # a lantern, a street and a thatched house to shoot at
+    ./play paper                                            # a lit house: J slits its paper doors and the light falls out
     ./play fog                                              # mist over the river at sunrise
 
 | Option | Meaning |
@@ -198,6 +199,23 @@ paper and board walls burn from the top down, while posts and plaster stay as a 
 out. Tiled storehouses do not burn. Burning goes some forty times faster than in truth. As a film:
 
     ./game --take rooffire
+
+### Paper doors that are cut
+
+The lit windows and doors of the village are paper on a lattice of thin bars, two leaves to a bay.
+Her blade (J) slits the paper along the line in which its way crosses the door, and cuts the bars
+and the frame on the way for the energy that their wood costs. Between two bars the slit opens
+like a lens and its edges curl out and stir in the wind. The lamp in the room shines out through
+every slit on her and on the street, and in mist one sees the beam in the air.
+
+A corner that is held by neither groove any more, as between two cuts that cross, drops out. An
+arrow leaves a small hole and sticks in the wall behind, a stone a ragged one. A burning arrow sets
+the paper on fire, and the fire is up the door within some seconds. Rain soaks the paper, it goes
+dark and the slits gape. The door of boards can be cut too, and what still hangs in its grooves
+slides on when somebody opens it.
+
+    ./play paper          # before a lit paper door at night: walk up to it, J, and J again
+    ./game --take paper
 
 ## The samurai
 
