@@ -46,6 +46,7 @@ static const float CUT_TO[SWORD_CHANNELS] = { 0.95f, 0.95f, 1.0f, 0.62f, 0.80f, 
 static void note_keys(HeroSword *sword, const Input *in);
 static SwordMoveId wished(const HeroSword *sword, bool running);
 static bool may_break_off(const HeroSword *sword);
+static bool lasts_with_key(SwordMoveId move);
 static SwordMoveId after(const HeroSword *sword, bool running);
 static void pay_for_cuts(HeroSword *sword, float dt_s);
 static void posture(const SwordMove *move, float time_s, float *out_channel);
@@ -219,7 +220,7 @@ static void note_keys(HeroSword *sword, const Input *in) {
         const bool parries =
             in->held[ACT_CROUCH] && hero_sword_move(sword, MOVE_HIGH_PARRY)->moment;
         sword->wish = parries ? WISH_PARRY : WISH_SHEATHE;
-    } else if (sword->raises && sword->wish == WISH_NONE && sword->move != MOVE_RAISED) {
+    } else if (sword->raises && sword->wish == WISH_NONE && !lasts_with_key(sword->move)) {
         sword->wish = WISH_RAISE;
     }
 }
@@ -239,7 +240,7 @@ static SwordMoveId wished(const HeroSword *sword, bool running) {
     }
     const bool was_stopped = sword->move == MOVE_GUARD && sword->steps_since_strike < STOPPED_STEPS;
     if (sword->wish == WISH_RAISE && (still_out || now->next != MOVE_DRAW)) {
-        return MOVE_RAISED;
+        return sword->rain_falls ? MOVE_SWEEPS_RAIN : MOVE_RAISED;
     }
     if (sword->blow_is_over || was_stopped) { /* from where the blade is, not round through her */
         const float falling_s = hero_sword_turn_s(sword, MOVE_FALLING_CUT);
@@ -297,6 +298,11 @@ static bool may_break_off(const HeroSword *sword) {
            (only_gathers && (sword->wish == WISH_SHEATHE || sword->wish == WISH_PARRY));
 }
 
+/* her power over the rain: let go too early, it is broken off */
+static bool lasts_with_key(SwordMoveId move) {
+    return move == MOVE_RAISED || move == MOVE_SWEEPS_RAIN;
+}
+
 /* what comes by itself */
 static SwordMoveId after(const HeroSword *sword, bool running) {
     const SwordMove *move = hero_sword_move(sword, sword->move);
@@ -305,11 +311,13 @@ static SwordMoveId after(const HeroSword *sword, bool running) {
     if (holds && move->waits_in && !sword->blow_is_over && sword->time_s >= move->over_s) {
         return move->waits_in;
     }
-    if (sword->move == MOVE_RAISED && sword->raises) {
-        return MOVE_RAISED;
+    if (lasts_with_key(sword->move) && sword->raises) {
+        return sword->move;
     }
     const bool walks_on = sword->move == MOVE_LOW_FINISH && !sword->steps_in;
-    const bool ends = sword->blow_is_over || walks_on || (sword->time_s >= move->over_s && !holds);
+    const bool let_go = lasts_with_key(sword->move);
+    const bool is_over = sword->blow_is_over || (sword->time_s >= move->over_s && !holds);
+    const bool ends = is_over || walks_on || let_go;
     const SwordMoveId then = ends ? move->then : sword->move;
     if (then == MOVE_GUARD || then == MOVE_CARRY) {
         return running ? MOVE_CARRY : MOVE_GUARD;

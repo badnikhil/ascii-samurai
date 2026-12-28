@@ -19,12 +19,16 @@
 /* Where they hang in the picture, over her. Lower than real ones, as they are smaller: a cloud 50 m
  * wide here looks as one of 200 m does at 1000 m. */
 #define CLOUD_BASE_M 250.0f
+/* the sine of 20 degrees: a lower light would drive the shadows over the land at the pace of our
+ * short days, faster than any wind */
+#define CLOUD_LOWEST_THROW 0.35f
 
 typedef struct {
     Vec2 corner_m; /* where on the map the world's corner lies, 0 .. CLOUD_ROUND_M */
     Vec2 sky_m;    /* the same for the clouds themselves, 0 .. CLOUD_SKY_ROUND_M */
     Vec2 mps;      /* how fast they go */
     float share;   /* 0..1 of the land in shade */
+    float parted_m; /* so far round her they have parted; 0: they have not (sim_rain_call.h) */
 } LookClouds;
 
 /* back_s: so long before the wind field's own moment */

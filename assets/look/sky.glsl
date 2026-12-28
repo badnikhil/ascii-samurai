@@ -77,6 +77,8 @@ float mean_of(vec3 light, float half_) {
 }
 
 vec3 star_way(vec3 star) { return vec3(dot(uEast, star), dot(uNorth, star), dot(uUpward, star)); }
+// how far the clouds are one closed layer that way
+float closed_at(vec3 way) { return uDeck.x * (1.0 - parted(eye.xy + way.xy * (uCloudsAt.z - eye.z) / max(way.z, 0.012))); }
 float unit_xy(int a, int b, uint salt) { return unit(hash_at(ivec2(a, b), salt)); }
 
 // The closed layer that rain and snow fall from: 0..1, dark rolls to light ones. Soft at every size: broad bands bent
@@ -169,7 +171,8 @@ void cloud_letter() {
     float lies = atan(edge.y, max(edge.x, 0.05)) * smoothstep(0.0, 0.5, edge.x) * smoothstep(0.15, 0.6, length(thins));
     float light = luminance(here.rgb) / max(2.6 * uLevels.x + 2.2 * uLevels.y, 0.004), body = smoothstep(0.20, 0.75, here.a);
     float close_ = smoothstep(0.015, 0.17, up_), many = body * mix(0.62, 1.30, smoothstep(0.10, 0.40, light)) * (0.35 + 0.65 * close_);
-    many *= 1.0 - uDeck.x; // an even grey has none: strewn over it they were noise
+    float closed = closed_at(normalize(at)), rim = 4.0 * closed * (1.0 - closed);
+    many *= max(1.0 - closed, rim); // an even grey has none: strewn over it they were noise
     float dense = smoothstep(0.0, 0.12, many - chance(own, 24u)) * smoothstep(0.08, 0.35, here.a) * close_;
     letter(px, uNet.xy * mix(0.62, 1.12, body * smoothstep(0.05, 0.45, light)) * mix(0.6, 1.0, close_), vec2(cos(lies), sin(lies)), ramp_pick(0, 0.05 + 0.55 * light + 0.45 * body * light, 1.6 * chance(own, 16u) - 0.8), here.rgb * dense * fades * 1.15);
 }
@@ -241,7 +244,8 @@ const float TALL_M = 44.0;
 float deep_at(vec2 xy, float far) {
     vec2 at = xy + uCloudsAt.xy;
     at += (vec2(even(at, 16.0), even(at + 420.0, 16.0)) - 0.5) * 22.0; // or some have straight sides
-    float level = mix(-CLOUD_SOFT, 1.0 + CLOUD_SOFT, clouds.z), some = 4.0 * clouds.z * (1.0 - clouds.z);
+    float share = clouds.z * (1.0 - parted(xy));
+    float level = mix(-CLOUD_SOFT, 1.0 + CLOUD_SOFT, share), some = 4.0 * share * (1.0 - share);
     float wide = far > 0.0 ? textureLod(uClouds, at / uCloudsAt.w + 0.31, 0.0).r - 0.5 : 0.0;
     float here = textureLod(uClouds, at / CLOUD_ROUND_M, 0.0).r;
     return clamp((level + 1.1 * far * some * wide - 0.10 * far * some - here) / 0.42, 0.0, 1.0);
@@ -342,7 +346,7 @@ vec4 air_and_clouds(vec2 px) { // a: how much of a cloud is there
     return seen;
 }
 // a cloud's own letters carry the rest of its light
-vec3 body_of(vec4 seen, vec3 way) { return seen.rgb * (1.0 - 0.60 * (1.0 - uDeck.x) * seen.a * smoothstep(0.015, 0.17, way.z)); }
+vec3 body_of(vec4 seen, vec3 way) { return seen.rgb * (1.0 - 0.60 * (1.0 - closed_at(way)) * seen.a * smoothstep(0.015, 0.17, way.z)); }
 void main() {
     if (uStep == STEP_STARS || uStep == STEP_LETTERS || uStep == STEP_METEOR) {
         float ink = ink_at(vPick.x, vAt);
@@ -365,7 +369,7 @@ void main() {
         // the bolt stands in the water as a bright line, no broader than a texel
         vec2 to_bolt = normalize(strike.xy - eye.xy);
         float beside = 1.0 - smoothstep(0.0, 0.03, distance(normalize(there.xy + 1e-6), to_bolt));
-        vec3 shown = mix(clear_air(there) * over.w + over.rgb, closed_layer(there), uDeck.x);
+        vec3 shown = mix(clear_air(there) * over.w + over.rgb, closed_layer(there), closed_at(there));
         outColour = vec4(shown + vec3(0.80, 0.95, 1.25) * strike.w * beside, 1.0);
         return;
     }
@@ -374,12 +378,13 @@ void main() {
         if (way.z < -0.03) { outColour = vec4(0.0); return; }
         way.z = max(way.z, 0.0);
         vec3 air_ = clear_air(way);
-        if (uDeck.x >= 1.0) { outColour = vec4(closed_layer(way), 1.0); return; }
+        float closed = closed_at(way);
+        if (closed >= 1.0) { outColour = vec4(closed_layer(way), 1.0); return; }
         // behind the land; but a sign on the edge of the land has its middle there and takes this colour
-        if (is_covered(ivec2(gl_FragCoord.xy) * COARSE)) { outColour = vec4(mix(air_, closed_layer(way), uDeck.x), uDeck.x); return; }
+        if (is_covered(ivec2(gl_FragCoord.xy) * COARSE)) { outColour = vec4(mix(air_, closed_layer(way), closed), closed); return; }
         vec4 cloud_ = clouds.z > 0.01 ? through_clouds(way) : vec4(0.0, 0.0, 0.0, 1.0);
         outColour = vec4((air_ + milky_way(way)) * cloud_.w + cloud_.rgb, 1.0 - cloud_.w);
-        if (uDeck.x > 0.0) outColour = mix(outColour, vec4(closed_layer(way), 1.0), uDeck.x);
+        if (closed > 0.0) outColour = mix(outColour, vec4(closed_layer(way), 1.0), closed);
         return;
     }
     if (way.z < -0.01) discard; // beside the land it stays dark
@@ -387,7 +392,7 @@ void main() {
     vec2 px = gl_FragCoord.xy, cell = letter_cell(SKY_WIDE), middle = cell_middle(px, cell);
     vec4 seen = air_and_clouds(px);
     vec4 moon = moon_at(way);
-    float open = (1.0 - seen.a) * (1.0 - seen.a);
+    float open = (1.0 - seen.a) * (1.0 - seen.a) * (1.0 - closed_at(way)); // no moon before a closed layer
     vec3 way_there = normalize(fwd.xyz + (right.xyz * (middle.x - 0.5 * screen.x) + up.xyz * (middle.y - 0.5 * screen.y)) / screen.z);
     vec4 there = air_and_clouds(middle);
     vec3 light = body_of(there, way_there) + sun_at(way_there) * (1.0 - there.a) * (1.0 - there.a);

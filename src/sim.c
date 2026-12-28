@@ -457,7 +457,8 @@ static void settle_weather(Sim *sim) {
 
 static void sky_of_moment(Sim *sim) {
     const SkyLight clear = sky_light_at(&sim->clock);
-    sim->sky = sky_light_under_clouds(&clear, sim->atmosphere.cloud_cover);
+    const float cover = rain_call_cover_over_her(&sim->rain_call, sim->atmosphere.cloud_cover);
+    sim->sky = sky_light_under_clouds(&clear, cover);
 }
 
 /* a metre per post, from the world origin, rounded up to whole tiles */

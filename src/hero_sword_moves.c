@@ -66,6 +66,11 @@ static const SwordKey LOW_FINISH[] = {
 static const SwordKey RAISED[] = {
     { 0,    { 74, 0.62f, 90,    -4,  -16, -0.05f, 0.00f, 0.22f,   1, 0, 1,        0, 0 } },
 };
+static const SwordKey SWEEPS_RAIN[] = {
+    { 0,    { 60, 0.50f, 104,    20,   34, -0.04f, 0.02f, 0.26f,  1, 0, 1,        0, 0 } },
+    { 0.45f, { 60, 0.50f, 104,   20,   34, -0.04f, 0.02f, 0.26f,  1, 0, 1,        0, 0 } },
+    { 0.78f, { -54, 0.60f, -66, -14,  -24, 0.08f, 0.07f, 0.42f,   1, 0, 1,        0, 0 } },
+};
 static const SwordKey SHAKE_OFF[] = {
     { 0,    { 12, 0.50f, 46,     -6,  -10, 0.02f, 0.05f, 0.34f,   1, 0, 1,        0, 0 } },
     { 0.12f, { 12, 0.50f, 46,    -6,  -10, 0.02f, 0.05f, 0.34f,   1, 0, 1,        0, 0 } },
@@ -124,4 +129,7 @@ const SwordMove SWORD_MOVES[MOVE_COUNT] = {
                           .then = MOVE_GUARD, .next = MOVE_RISING_CUT },
     [MOVE_RAISED] = { "to the sky", KEYS(RAISED), .from_deg = 62, .gather_s = 0.9f,
                       .over_s = 0.9f, .then = MOVE_GUARD, .next = MOVE_FALLING_CUT },
+    [MOVE_SWEEPS_RAIN] = { "sweeps the rain away", KEYS(SWEEPS_RAIN), .from_deg = 130,
+                           .gather_s = 0.40f, .over_s = 0.78f, .then = MOVE_GUARD,
+                           .next = MOVE_RISING_CUT },
 };

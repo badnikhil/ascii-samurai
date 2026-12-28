@@ -24,7 +24,8 @@
 #define SHARED(name) "#define " #name " " GLSL_INT(name) "\n"
 /* clang-format off */
 #define SHARED_NUMBERS                                                                             \
-    SHARED(CLOUD_ROUND_M) SHARED(CLOUD_SHADE) SHARED(CLOUD_SOFT)                                   \
+    SHARED(CLOUD_ROUND_M) SHARED(CLOUD_SHADE) SHARED(CLOUD_SOFT) SHARED(CLOUD_BASE_M)              \
+    SHARED(CLOUD_LOWEST_THROW)                                                                     \
     SHARED(LOOK_SPHERES) SHARED(LOOK_GUST_BINS) SHARED(LOOK_LAMPS) SHARED(LOOK_FRONT_M)            \
     SHARED(LOOK_SEED_BOX_M) SHARED(LOOK_LEAN_MAX_RAD) SHARED(ORBIT_NEAR_M)                         \
     SHARED(LAMPS_SHINING) SHARED(LAMPS_WITH_SHADOW) SHARED(LAMP_REACH_M)                           \
