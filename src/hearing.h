@@ -16,6 +16,7 @@
 #include "arrow_sounds.h"
 #include "bamboo_sounds.h"
 #include "bandit_sounds.h"
+#include "bell_sounds.h"
 #include "deer_sounds.h"
 #include "horse_sounds.h"
 #include "fight_sounds.h"
@@ -40,6 +41,7 @@ typedef struct {
     BambooSounds bamboo;
     WoodSounds wood;
     JarSounds jars;
+    BellSounds bell;
     SnowSounds snow;
     ArrowSounds arrows;
     SkimSounds skim;

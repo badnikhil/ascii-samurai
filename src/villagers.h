@@ -59,6 +59,7 @@ typedef enum {
     DUTY_REST,
     DUTY_LAMPS,
     DUTY_PLAY,
+    DUTY_BELL, /* he strikes it, on the last night of the year */
     DUTY_TALK /* with somebody on the square, and between two talks an errand */
 } VillagerDuty;
 
@@ -82,6 +83,7 @@ typedef struct { /* villager_day.c */
     float hand;               /* 0 .. 1: it is on the door, at `grip` */
     Vec3 grip;
     float cover;              /* 0 on her back .. 1 over her head: the basket, in the rain */
+    float hauls;              /* 0 .. 1: at the rope of the bell; set by whoever steps that */
     float speaks;             /* 0 .. 1: he has the word, and his hand is in it */
     float greet_s;            /* until he bows again to her when she passes */
     float gone_s;             /* so long he has looked at what he came for and found cut down */
@@ -131,6 +133,12 @@ typedef struct { /* villager_fire.c */
     int32_t steps;
 } VillagerFright;
 
+typedef struct { /* villager_bell.c */
+    float heeds_s; /* so much longer he minds the bell; 0: he does not */
+    bool bows;     /* he will */
+    Vec3 at;
+} VillagerHears;
+
 typedef struct { /* villager_pails.c */
     bool helps;     /* against a fire: his day waits */
     float fill;     /* 0..1 of TOOL_PAIL */
@@ -160,6 +168,7 @@ typedef struct { /* never copy one: the gait points to the build */
     Vec2 vel_mps, accel_mps2;
     float heading_rad, facing_rad, turn_radps;
     VillagerFright fright;
+    VillagerHears hears;
     VillagerPail pail;
     HeroBow bow;
     float answer_s; /* until he bows back; below 0 he does not */

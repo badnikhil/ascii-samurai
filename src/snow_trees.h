@@ -3,6 +3,7 @@
  * throws its load off whole: which ones have done so follows from how bare the tree is. */
 #ifndef SNOW_TREES_H
 #define SNOW_TREES_H
+#include "bell_ring.h"
 #include "must_check.h"
 #include "snow_air.h"
 #include "trees.h"
@@ -30,6 +31,7 @@ typedef struct {
     const struct Arrows *arrows;
     const Terrain *terrain;
     const WindField *wind;
+    const BellRing *bell; /* its ring shakes them too */
     Snow *snow;
     SnowAir *air;
     Vec2 centre_m;

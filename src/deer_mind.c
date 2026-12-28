@@ -27,6 +27,7 @@
 #define FLIGHT_MOST_S 14.0f
 #define NEAR_HERD_M 9.0f
 #define AT_WATER_M 2.5f
+#define HEEDS_BELL_AT 0.45f /* they look up, and do not leave */
 #define FRIGHT_LEAVES 0.5f /* of their trust */
 
 static void notice(const Moment *now, Deer *deer, int32_t self);
@@ -355,6 +356,17 @@ static Vec2 choose_refuge(const Moment *now, Vec2 from_m, Vec2 feared_m) {
         }
     }
     return best_m;
+}
+
+void deer_hear_bell(DeerHerd *herd, Vec2 at_m, float was_m, float far_m) {
+    for (int32_t i = 0; i < herd->count; i++) {
+        Deer *deer = &herd->deer[i];
+        const float off_m = vec2_len(vec2_sub(at_m, at_of(deer)));
+        if (off_m >= was_m && off_m < far_m && deer->alarm < HEEDS_BELL_AT) {
+            deer->alarm = HEEDS_BELL_AT;
+            deer->feared_m = at_m;
+        }
+    }
 }
 
 float deer_daylight(float ground_lux) { /* from a full moon, 0.1 lx, to a dark day */

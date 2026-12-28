@@ -48,6 +48,7 @@ int32_t villager_round_spot(const Villagers *all, const Villager *v, const Villa
     case DUTY_LAMPS: spot = villager_lantern_next(all, v, around); break;
     case DUTY_PLAY: spot = play_spot(all, v, around); break;
     case DUTY_REST: spot = villager_dry_spot(all, v, around); break;
+    case DUTY_BELL: spot = village_spot_of(ways, SPOT_BELL, -1, 0); break;
     case DUTY_HOME: break;
     }
     return spot < 0 || (spot != day->home && is_taken(all, v, spot)) ? day->home : spot;

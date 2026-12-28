@@ -8,6 +8,7 @@
 #include "hero_swim_pose.h"
 #include "physics_constants.h"
 #include "river_flow.h"
+#include "sim_bell.h"
 #include "sim_boat.h"
 #include "sim_grass.h"
 #include "sim_lantern.h"
@@ -236,6 +237,7 @@ void sim_hero_body_step(Sim *sim, const FallWater *water) {
         skim_pose_stance(&sim->skim.pose, sim->walk, &sim->gait.stance);
         archery_stance(&sim->archery, &sim->gait.stance);
         sim_house_lean(sim, &sim->gait.stance);
+        sim_bell_lean(sim, &sim->gait.stance);
         lift_feet_from_snow(sim, hero);
         hero_shy_look(&sim->shy, &sim->gait);
         archery_look(&sim->archery, &sim->gait);
@@ -259,8 +261,9 @@ void sim_hero_body_step(Sim *sim, const FallWater *water) {
         }
         blade_edge_wear(&sim->edge, &sim->sword, &sim->colliders);
         knocker_hand_reach(&sim->knocker_hand, &sim->knocker, &sim->gait.body);
+        const float holds_rope = sim_bell_arms(sim);
         skim_pose_arms(&sim->skim.pose, sim->walk, &sim->gait.body, sim->skim.wanted.at);
-        const float bows = fmaxf(hero_bow_hands(&sim->bow, &sim->gait.body),
+        const float bows = fmaxf(fmaxf(hero_bow_hands(&sim->bow, &sim->gait.body), holds_rope),
                                  archery_arms(&sim->archery, &sim->gait.body));
         const bool is_free = sim->sword.left_busy == 0 && bows == 0;
         const float shies = is_free ? hero_shy_reach(&sim->shy, &sim->gait.body) : 0;

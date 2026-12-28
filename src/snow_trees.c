@@ -25,6 +25,7 @@
  * comes down. */
 #define SHAKE_J_M2 6000.0f
 #define NEAR_TRUNK_M 0.25f
+#define RUNG_THROWS 1.5f /* of the snow, for each part of a full blow on the bell; by eye */
 
 /* while it falls: for each metre that its tip goes through the air */
 #define TORN_PER_M 0.018f
@@ -46,6 +47,7 @@ static float struck_bare(const Tree *tree, float energy_j);
 static void shake(SnowTrees *on, const SnowTreesAround *around, int32_t number, float more);
 static void throw_off(SnowTrees *on, const SnowTreesAround *around, Throws what);
 static void feel_wind(SnowTrees *on, const SnowTreesAround *around);
+static void feel_bell(SnowTrees *on, const SnowTreesAround *around);
 static void feel_fall(SnowTrees *on, const SnowTreesAround *around, const WoodPiece *piece);
 static bool holds_any(const SnowTreesAround *around, int32_t number);
 
@@ -102,6 +104,9 @@ void snow_trees_step(SnowTrees *on, const SnowTreesAround *around) {
         }
         if (on->step % ASKED_STEPS == 0) {
             feel_wind(on, around);
+        }
+        if (around->bell->is_on) {
+            feel_bell(on, around);
         }
     }
     on->heard_notch = wood->notched;
@@ -199,6 +204,25 @@ static void feel_wind(SnowTrees *on, const SnowTreesAround *around) {
             if (!trees->items[i].is_felled &&
                 bare > snow_trees_bare(&on->all[i], around->snow) + GUST_THROWS) {
                 throw_off(on, around, (Throws){ i, bare });
+            }
+        }
+    }
+}
+
+static void feel_bell(SnowTrees *on, const SnowTreesAround *around) {
+    const Trees *trees = around->trees;
+    if (trees->count == 0) {
+        return;
+    }
+    const Vec2 middle = { around->bell->at.x, around->bell->at.y };
+    const TreeSquares near = trees_squares(trees, middle, BELL_RING_ENDS_M);
+    for (int32_t y = near.y0; y <= near.y1; y++) {
+        const int32_t *first = &trees->first_in_square[y * trees->squares_x];
+        for (int32_t i = first[near.x0]; near.x0 <= near.x1 && i < first[near.x1 + 1]; i++) {
+            const Vec3 foot = trees->items[i].foot;
+            const float hard = bell_ring_meets(around->bell, (Vec2){ foot.x, foot.y });
+            if (hard > 0 && !trees->items[i].is_felled) {
+                shake(on, around, i, fminf(RUNG_THROWS * hard, 0.9f));
             }
         }
     }

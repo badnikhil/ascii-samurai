@@ -120,7 +120,7 @@ static const Sewn SEWN[HANGING_KINDS] = {
 
 static Vec3 straight_place(const HungCloth *hung, const HungPart *part, Vec2 share);
 static Vec3 held_place(const HungCloth *hung, const HungPart *part, Vec2 share);
-static Vec2 yard_wind(const Hanging *what, const WindField *wind);
+static Vec2 yard_wind(const Hanging *what, const HangingAir *air);
 static void feel_wind(HungCloth *hung, const HangingAir *air);
 static Vec2 pull_of(const HungCloth *hung);
 static void bend_pole(HungCloth *hung, float dt_s);
@@ -393,21 +393,25 @@ static float drifting(const Hanging *what, const WindField *wind, float size_m, 
 }
 
 /* at 10 m, as it gets there */
-static Vec2 yard_wind(const Hanging *what, const WindField *wind) {
+static Vec2 yard_wind(const Hanging *what, const HangingAir *air) {
+    const WindField *wind = air->wind;
     const float gust = YARD_GUST_SPREAD * drifting(what, wind, YARD_GUST_M, GUST_SEED);
     const float puff = YARD_PUFF_SPREAD * drifting(what, wind, YARD_PUFF_M, GUST_SEED + 1);
     const Vec2 open_wind = wind_at_ref(wind, what->at.x, what->at.y);
     const float wanders = fminf(YARD_TURNS_BELOW_MPS / fmaxf(vec2_len(open_wind), 0.1f), 1);
     const float turn =
         wanders * YARD_TURN_RAD * drifting(what, wind, YARD_GUST_M, GUST_SEED + 2);
-    return vec2_scale(vec2_rot(open_wind, turn), fmaxf(1 + gust + puff, 0.05f) * what->open);
+    const Vec2 pushed =
+        air->shock ? shock_wind(air->shock, (Vec2){ what->at.x, what->at.y }) : (Vec2){ 0, 0 };
+    return vec2_add(pushed, vec2_scale(vec2_rot(open_wind, turn),
+                                       fmaxf(1 + gust + puff, 0.05f) * what->open));
 }
 
 /* The eddies push square to the wind: that is what makes a sheet flap that lies along it. */
 static void feel_wind(HungCloth *hung, const HangingAir *air) {
     Cloth *cloth = &hung->cloth;
     const Sewn *sewn = &SEWN[hung->what.kind];
-    const Vec2 yard = yard_wind(&hung->what, air->wind);
+    const Vec2 yard = yard_wind(&hung->what, air);
     const float per_m = 1 / sewn->eddy_m;
     const float from_x = (float)(((double)hung->origin.x - air->wind->drift_x_m) * (double)per_m);
     const float from_y = (float)(((double)hung->origin.y - air->wind->drift_y_m) * (double)per_m);

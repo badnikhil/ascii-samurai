@@ -3,6 +3,7 @@
 #include <math.h>
 
 #include "hash.h"
+#include "villager_bell.h"
 #include "villager_lanterns.h"
 
 #define HOURS 24.0f
@@ -59,12 +60,16 @@ static const DayPart DAYS[VILLAGER_KINDS][PARTS] = {
                          { 24, DUTY_HOME, TOOL_NONE } },
 };
 static const DayPart LIGHTING = { 0, DUTY_LAMPS, TOOL_TAPER };
+static const DayPart RINGING = { 0, DUTY_BELL, TOOL_NONE };
 static const DayPart PUTTING_OUT = { 0, DUTY_LAMPS, TOOL_SNUFFER };
 
 const DayPart *villager_plan_at(const Villagers *all, const Villager *v,
                                 const VillagersAround *around) {
     if (v->day.lights && villager_lanterns_wait(all, around)) {
         return villager_is_evening(around) ? &LIGHTING : &PUTTING_OUT;
+    }
+    if (v->kind == VILLAGER_BROAD && villager_rings_now(around->calendar_day)) {
+        return &RINGING;
     }
     const double day = around->calendar_day;
     const float hour =

@@ -27,7 +27,7 @@ typedef struct { /* one that slides or has slid */
     float thick_m;
     int32_t rows_off;  /* so many rows of lumps have gone over the edge */
     float bare;        /* 1, and less as new snow falls */
-    int32_t house, side, lot;
+    int32_t house, side, lot; /* house: -1 for a roof that is none */
 } RoofSlab;
 
 typedef struct {
@@ -47,6 +47,9 @@ typedef struct {
     float air_c, hours; /* hours: of the calendar, in this step */
 } SnowRoofsAround;
 void snow_roofs_step(SnowRoofs *roofs, const SnowRoofsAround *around);
+/* All that lies on a slope which is no house's lets go now. Side: as RoofLotPlace.up is to the left
+ * (0) or to the right (1) of `along`. False: too many slide just now. */
+bool snow_roofs_throw(SnowRoofs *roofs, Snow *snow, const RoofLotPlace *slope, int32_t side);
 
 int32_t snow_roof_lots(const House *house); /* of each side */
 RoofLotPlace snow_roof_lot(const House *house, int32_t side, int32_t lot);

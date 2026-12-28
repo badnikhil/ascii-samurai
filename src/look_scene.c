@@ -13,6 +13,7 @@
 #include "hero_katana.h"
 #include "hero_mesh.h"
 #include "look_archery.h"
+#include "look_bell.h"
 #include "look_boat.h"
 #include "look_knocker.h"
 #include "look_river_lantern.h"
@@ -447,6 +448,7 @@ static void collect_village(LookScene *look, const LookFrom *from) {
     look_jars_collect(&look->village, from->sim, from->alpha);
     look_roof_fire_collect(&look->village, from->sim);
     look_boat_collect(&look->village, from->sim, from->alpha);
+    look_bell_collect(&look->village, from->sim, from->alpha);
     if (village->is_there) {
         look->set.at = (Vec3){ 0, 0, 0 };
         look->set.lamp_count = look->village.lamp_count;

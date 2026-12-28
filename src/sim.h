@@ -104,6 +104,7 @@
 #include "thrown_katana.h"
 #include "village.h"
 #include "village_ways.h"
+#include "temple_bell.h"
 #include "jars.h"
 #include "wood.h"
 /* 14 particles */
@@ -250,6 +251,9 @@ typedef struct Sim {
     Dwelling house; /* one she can go into; none until a scene builds it */
     Shock shock;     /* of a blade that was stopped */
     VillageWays ways; /* of the village: how its people get about in it */
+    TempleBell bell;  /* none until a scene peoples its village: sim_bell.h */
+    BellRinger bell_hers, bell_his; /* she at its rope; and the villager of the last night */
+    float bell_rests_s;             /* until he strikes again */
     Skim skim;       /* the flat stone she skips over the water */
     Village village; /* none until a scene lays one out; its solid things are in `colliders` */
     Wood wood;       /* what her blade has made of its wooden things */

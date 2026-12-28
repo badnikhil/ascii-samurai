@@ -170,6 +170,7 @@ static void choose_awake(LookHangings *hangings, const LookScene *look, const Si
 
 static HangingAir air_of(const Sim *sim, const Flames *flames) {
     return (HangingAir){ .wind = &sim->wind,
+                         .shock = &sim->bell.push,
                          .land = &sim->terrain,
                          .wet = sim->wetness.open.soft,
                          .flames = flames };
