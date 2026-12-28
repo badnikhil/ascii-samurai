@@ -12,6 +12,7 @@
 #define STOPS_LATER_M 0.7f /* one who runs goes so much farther */
 #define STARTLES_LEAST_S 0.35f
 #define STARTLES_SPREAD_S 0.25f
+#define NOTICES_LATER_S 0.4f /* from the first to the last of them */
 #define CALMS_S 3.0f
 #define LOOKS_EVERY 6  /* PERF: steps */
 #define STEP_M 1.4f    /* so far he looks whether the way is free */
@@ -62,6 +63,8 @@
 
 static void look_for_fire(Villager *v, const VillagersAround *around);
 static Vec2 free_way(const Villager *v, const VillagersAround *around, Vec2 off);
+static float startle_long_s(const Villager *v);
+static bool flinches(const Villager *v);
 static bool wants_to_ward(const Villager *v);
 static bool steps_back(const VillagerFright *fright);
 static float towards(float from, float to, float step);
@@ -79,7 +82,7 @@ void villager_mind_fire(Villager *v, const VillagersAround *around) {
         look_for_fire(v, around);
     }
     if (fright->sees && !minded) {
-        fright->startles_s = STARTLES_LEAST_S + STARTLES_SPREAD_S * villager_any(v, 12);
+        fright->startles_s = startle_long_s(v) + NOTICES_LATER_S * villager_any(v, 19);
         fright->watches_s = 0;
     }
     fright->startles_s = fmaxf(fright->startles_s - dt_s, 0);
@@ -93,7 +96,7 @@ void villager_mind_fire(Villager *v, const VillagersAround *around) {
     fright->points = towards(fright->points, points, dt_s / POINTS_IN_S);
     fright->flares_s = fmaxf(fright->flares_s - dt_s, 0);
     fright->wards = towards(fright->wards, wants_to_ward(v), dt_s / WARDS_IN_S);
-    const bool shields = fright->startles_s > 0;
+    const bool shields = flinches(v);
     fright->ducks = fright->ducks && fright->minds_s > 0;
     fright->shields = towards(fright->shields, shields, dt_s / (shields ? RAISES_S : LOWERS_S));
     if (fright->minds_s > 0) {
@@ -137,6 +140,16 @@ static void look_for_fire(Villager *v, const VillagersAround *around) {
     fright->calm_cells += (cells - fright->calm_cells) * USED_TO_IT;
 }
 
+static float startle_long_s(const Villager *v) {
+    return STARTLES_LEAST_S + STARTLES_SPREAD_S * villager_any(v, 12);
+}
+
+/* until then he has not taken in what he sees */
+static bool flinches(const Villager *v) {
+    const float left_s = v->fright.startles_s;
+    return left_s > 0 && (v->fright.ducks || left_s <= startle_long_s(v));
+}
+
 static bool wants_to_ward(const Villager *v) {
     const VillagerFright *fright = &v->fright;
     const float turn = fright->watches_s / WARDS_EVERY_S + villager_any(v, 16);
@@ -160,7 +173,7 @@ Vec2 villager_from_fire(const Villager *v) {
     const Vec2 at = { v->body.pos.x, v->body.pos.y };
     const Vec2 off = vec2_norm(vec2_sub(at, fright->fire_m));
     if (fright->startles_s > 0) {
-        return vec2_scale(off, FLINCHES_MPS);
+        return vec2_scale(off, flinches(v) ? FLINCHES_MPS : 0);
     }
     if (fright->runs) {
         const float mps = fmaxf(FEAR_HURRIES * VILLAGER_PEOPLE[v->kind].run_mps, RUNS_LEAST_MPS);
