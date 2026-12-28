@@ -87,6 +87,8 @@
 /* 11 ground */
 #include "bamboo_snow.h"
 #include "snow.h"
+#include "snow_roofs.h"
+#include "snow_trees.h"
 /* 12 fire */
 #include "banner_fire.h"
 #include "fire.h"
@@ -231,6 +233,9 @@ typedef struct Sim {
     /* 11 ground */
     Snow snow; /* what falls and lies, and her prints in it */
     BambooSnow bamboo_snow;
+    SnowTrees snow_trees; /* these three: sim_snow.h */
+    SnowRoofs snow_roofs;
+    SnowAir snow_air;
     /* 12 fire */
     Fires fires; /* in the open; none until a scene lights one (fires_add) */
     GrassFire grass_fire; /* that has got away from one: sim_light_grass */

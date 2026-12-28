@@ -1,0 +1,17 @@
+# The village snowed in: she fells a young pine, its boughs let their snow go, and its crash loosens the snow of the roof.
+scene snowworld
+place village 0 0
+picture 1080 1920
+seed 7
+sharp
+time 25 9
+snow 3 -4
+wind 0.8 0.2
+lens 52
+lead 5
+length 7
+start -11.8 2.7
+pace 1.2
+stop -9.4 2.4 30
+eye 0  -8.2 -8.6 2.2   -10.0 4 2.9
+key 0.3 attack 0.1 -8.4 2.4

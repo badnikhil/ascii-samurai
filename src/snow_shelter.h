@@ -6,6 +6,6 @@
 
 /* made anew when a village or a cover has come: 20 ms, once in a game */
 void snow_shelter_follow(Snow *snow, const SnowAround *around);
-/* open and sun, each 0..1 */
-Vec2 snow_shelter_at(const Snow *snow, Vec2 at_m);
+/* x open, y sun, each 0..1; z SnowMoved.ground */
+Vec3 snow_shelter_at(const Snow *snow, Vec2 at_m);
 #endif

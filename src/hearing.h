@@ -30,6 +30,7 @@
 #include "thunder.h"
 #include "whet_sounds.h"
 #include "jar_sounds.h"
+#include "snow_sounds.h"
 #include "wood_sounds.h"
 
 typedef struct {
@@ -39,6 +40,7 @@ typedef struct {
     BambooSounds bamboo;
     WoodSounds wood;
     JarSounds jars;
+    SnowSounds snow;
     ArrowSounds arrows;
     SkimSounds skim;
     BanditSounds bandits;

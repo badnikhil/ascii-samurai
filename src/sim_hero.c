@@ -15,6 +15,7 @@
 #include "sim_whet.h"
 #include "sim_house.h"
 #include "sim_horse.h"
+#include "sim_snow.h"
 
 #define BOWS_SINK_M 0.11f /* TASTE: under a load as heavy as she is */
 #define BOWS_LEAN 0.16f
@@ -141,7 +142,10 @@ Entity sim_hero_apply_input(Sim *sim, const Input *in, const SurfaceQuery *surfa
         return (Entity){ 0 };
     }
     Entity *hero = &sim->world.ents[sim->hero_entity];
-    const float grass_m = sim_stands_on_terrain(sim, hero) ? grass_before(&sim->grass, hero) : 0;
+    const bool wades = sim_stands_on_terrain(sim, hero);
+    const Vec2 stands = { hero->pos.x, hero->pos.y };
+    const float grass_m =
+        wades ? grass_before(&sim->grass, hero) + sim_snow_as_grass_m(sim, stands) : 0;
     const Swordswoman she = { &sim->hero, &sim->sword, hero };
     const EntitySurroundings around = { &sim->terrain, &sim->colliders };
     Input hers = hero_keep_distance(&she, &around, in);

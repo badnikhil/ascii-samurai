@@ -214,6 +214,9 @@ vec4 coat(vec2 place, vec3 weave, float wide_m) {
 }
 #endif
 // Short strokes that lie as hair does, dense ones on the back; none of them spells anything with its neighbours.
+#ifdef HORSE
+uniform float uOnBack; // 0..1: snow
+#endif
 float fur_glyph(vec2 cell, bool is_light, vec2 place) {
     uint seed = hash_at(ivec2(cell) + ivec2(0, vPart * 512), 401u);
 #ifdef HORSE
@@ -327,6 +330,15 @@ void main() {
     if (is_hair()) rim = 0.35; // hair is dull
 #endif
     if (has(RIM)) seen += own * light * rim * smoothstep(0.55, 0.15, facing) * smoothstep(0.35, 0.8, dot(normal, side));
+#ifdef HORSE
+    if (uOnBack > 0.0 && (vCoat == TRUNK || vCoat == NECK || vCoat == MANE || vCoat == SADDLE_CLOTH)) { // it lies along its back
+        const vec2 STEP_M = vec2(0.034, 0.052);
+        vec2 on = vec2(vWeave.x * vWeave.z, vWeave.y) / STEP_M;
+        uint flake = hash_at(ivec2(floor(on)), 61u);
+        if (normal.z > mix(1.02, 0.52, uOnBack) + 0.22 * (unit(flake) - 0.5))
+            seen = snow_seen(snow_light(stage_of(vPos + normal * 0.05, normal), 1.0, normal), vec2(ink_at(snow_sign(flake), vec2(fract(on.x), 1.0 - fract(on.y))), chance(flake, 8u)));
+    }
+#endif
     outColour = vec4(seen * in_water() * world_left(), 1.0);
 }
 #endif

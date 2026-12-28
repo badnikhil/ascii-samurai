@@ -72,6 +72,7 @@
     SCENE(firelane) \
     SCENE(snowlane) \
     SCENE(folkalive) \
+    SCENE(snowworld) \
     SCENE(whetstone) \
     SCENE(house) \
     /* 16 camera, views */ \

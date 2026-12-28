@@ -7,6 +7,8 @@ uniform vec3 uAbout; // what the picture is of: she, or what a camera that stand
 // the ground under it; how much it was, 0..1. Of kind 5, clods round a print: uHers is where, how far the foot was drawn
 // out ahead, since when it stands; uDump the way of the toes, since when it is out (below 0: not yet), its number
 uniform vec3 uDump;
+uniform vec4 uFlies; // of kind 4: its speed as it set out, and how wide it was
+uniform float uBursts, uPhase; // 1: it has struck the ground and flies out all round. Of kind 6: who breathes, 0..1
 out vec2 vAt;
 flat out vec4 vColour;
 flat out float vGlyph;
@@ -30,7 +32,7 @@ vec3 hour_light() { return mix(vec3(0.42, 0.52, 0.72), vec3(1.00, 1.04, 1.12), l
 // breathes walks out of it.
 void breath(vec3 from, vec3 ahead, vec2 corner, uint one, uint two) {
     float runs = smoothstep(1.5, 4.0, length(uHers.xy)), every = mix(2.8, 1.3, runs);
-    float age = fract(screen.w / every) * every - 0.55 * unit(one), lives = mix(0.7, 1.4, unit(two)), part = age / lives; // it leaves her for half a second
+    float age = fract(screen.w / every + uPhase) * every - 0.55 * unit(one), lives = mix(0.7, 1.4, unit(two)), part = age / lives; // it leaves her for half a second
     if (age < 0.0 || part >= 1.0) return;
     vec3 pos = from - uHers.xyz * 0.6 * age;
     vec3 own = vec3(unit(hash_u(two)) + unit(hash_u(two ^ 9u)), unit(hash_u(two ^ 3u)) + unit(hash_u(two ^ 11u)), unit(hash_u(two ^ 5u)) + unit(hash_u(two ^ 13u))) - 1.0; // thick in its middle
@@ -38,7 +40,7 @@ void breath(vec3 from, vec3 ahead, vec2 corner, uint one, uint two) {
     pos += ahead * out_ + own * wide + vec3(wind.zw * 0.05 * age, 0.09 * age) + (uHers.xyz + ahead * 0.2) * 0.25 * (1.0 - exp(-4.0 * age));
     float px_m = screen.z / max(dot(pos - eye.xyz, fwd.xyz), 0.1), tall = max(0.022 + 0.030 * part, 5.0 * screen.y / 1080.0 / px_m) * px_m;
     vGlyph = (one & 1u) == 0u ? 94.0 : (one & 2u) == 0u ? 67.0 : 7.0; // ~ c '
-    put(pos, corner * vec2(0.5, 1.0) * 0.5 * tall, hour_light() * 0.85, uHers.w * 0.50 * (1.0 - part) * smoothstep(0.0, 0.08, age));
+    put(pos, corner * vec2(0.5, 1.0) * 0.5 * tall, hour_light() * 0.85, uHers.w * 0.70 * (1.0 - part) * smoothstep(0.0, 0.08, age));
 }
 void her_breath(vec2 corner, uint one, uint two) {
     if (her.w < 0.5) return;
@@ -56,24 +58,30 @@ void shed(vec2 corner, uint one, uint two) {
     vec3 pos = her.xyz + vec3(aside * (wide + 0.35 * age), high + 0.25 * age - 4.9 * age * age) - vec3(uHers.xy * 0.75 * age, 0.0);
     if (pos.z < height_at(pos.xy)) return;
     vGlyph = (one & 1u) == 0u ? STAR : PLUS;
-    put(pos, corner * vec2(0.5, 1.0) * mix(4.0, 7.0, unit(two)) * screen.y / 1080.0 * clamp(sqrt(screen.z / length(eye.xyz - pos) / 140.0), 0.8, 2.0), hour_light(), 1.0 - 0.6 * age / LIVES_S);
+    put(pos, corner * vec2(0.5, 1.0) * mix(5.0, 11.0, unit(two)) * screen.y / 1080.0 * clamp(screen.z / length(eye.xyz - pos) / 650.0, 0.35, 2.0), hour_light(), 1.0 - 0.6 * age / LIVES_S);
 }
 // A crown lets go: clods fall, the smaller the slower, and break up into a veil of powder that hangs and drifts off
 void dump(vec2 corner, uint one, uint two) {
+    one = hash_u(one ^ hash_u(uint(uDump.z) + 311u)); // no two fall alike
+    two = hash_u(one);
     float age = uHers.w - 0.22 * unit(one) * unit(one), fine = unit(two); // not all in the same moment
     if (age < 0.0) return;
     vec3 own = vec3(unit(hash_u(two)), unit(hash_u(two ^ 3u)), unit(hash_u(two ^ 5u))) * 2.0 - 1.0;
     float most = mix(10.0, 2.6, fine * fine), fell = most * most / 9.81 * log(cosh(min(9.81 * age / most, 20.0))); // against the air
-    vec3 pos = uHers.xyz + own * abs(own) * vec3(0.55, 0.55, 0.8) + vec3(own.xy * (0.05 + 0.25 * fine) * age + wind.zw * 0.22 * fine * age, -fell);
+    float slows = mix(0.9, 0.35, fine), goes = slows * (1.0 - exp(-age / slows)); // the finer the sooner the air stops it
+    vec3 pos = uHers.xyz + own * abs(own) * vec3(uFlies.ww, 0.8 * uFlies.w + 0.35 * (1.0 - uBursts)) + vec3(own.xy * (0.05 + 0.25 * fine) * age + wind.zw * 0.22 * fine * age, -fell) + uFlies.xyz * goes;
+    if (uBursts > 0.5) pos += vec3(own.xy * mix(2.2, 4.6, unit(hash_u(one ^ 71u))), abs(own.z) * mix(2.0, 6.0, unit(hash_u(one ^ 73u)))) * goes;
     float left_ = pos.z - uDump.x;
+    float lies = 1.0;
     if (left_ < 0.0) { // it bursts on the ground
+        lies = smoothstep(3.0, 1.2, age);
         if (fine < 0.4) return;
         pos.z = uDump.x + 0.05 + 0.25 * unit(hash_u(two ^ 7u));
         pos.xy += own.xy * 0.5;
     }
     vGlyph = fine > 0.6 ? ((one & 1u) == 0u ? DOT : QUOTE) : (one & 1u) == 0u ? STAR : CROSS;
-    float tall = mix(26.0, 8.0, sqrt(fine)) * screen.y / 1080.0 * clamp(sqrt(screen.z / length(eye.xyz - pos) / 140.0), 0.8, 2.0);
-    put(pos, corner * vec2(0.5, 1.0) * 0.5 * tall, hour_light() * mix(vec3(0.17, 0.24, 0.40), vec3(1.0), step(0.40, unit(hash_u(one)))), mix(1.0, 0.75, fine) * smoothstep(5.0, 3.0, age));
+    float tall = mix(26.0, 8.0, sqrt(fine)) * (uBursts > 0.5 ? 0.75 : 1.0) * screen.y / 1080.0 * clamp(sqrt(screen.z / length(eye.xyz - pos) / 140.0), 0.8, 2.0);
+    put(pos, corner * vec2(0.5, 1.0) * 0.5 * tall, hour_light() * mix(mix(vec3(0.17, 0.24, 0.40), vec3(0.42, 0.50, 0.68), lit_rgb.w), vec3(1.0), step(0.40, unit(hash_u(one)))), mix(1.0, 0.75, fine) * (uBursts > 0.5 ? smoothstep(1.7, 0.5, age) * 0.75 : smoothstep(5.0, 3.0, age) * lies));
 }
 // A foot that comes down throws a little out before it, one that is pulled out drops what lies on it. They stay lying.
 void clods(vec2 corner, uint one, uint two) {

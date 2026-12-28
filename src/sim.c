@@ -16,6 +16,7 @@
 #include "sim_boat.h"
 #include "sim_deer.h"
 #include "sim_horse.h"
+#include "sim_snow.h"
 #include "sim_splash.h"
 #include "sim_storm.h"
 #include "sim_flash.h"
@@ -123,7 +124,8 @@ bool sim_init_with_terrain(Sim *sim, const SimConfig *config, int32_t posts_x, i
     koi_init(&sim->koi, rng_stream_seed(config->seed, RNG_STREAM_KOI));
     koi_catch_init(&sim->koi_catch, rng_stream_seed(config->seed, RNG_STREAM_KOI) + 1);
     /* 11 ground */
-    if (!snow_init(&sim->snow) || !bamboo_snow_init(&sim->bamboo_snow)) {
+    if (!snow_init(&sim->snow) || !bamboo_snow_init(&sim->bamboo_snow) ||
+        !snow_trees_init(&sim->snow_trees, sim->trees.capacity)) {
         goto fail;
     }
     /* 12 fire */
@@ -152,6 +154,7 @@ void sim_shutdown(Sim *sim) {
     /* 12 fire */
     grass_fire_shutdown(&sim->grass_fire);
     /* 11 ground */
+    snow_trees_shutdown(&sim->snow_trees);
     bamboo_snow_shutdown(&sim->bamboo_snow);
     snow_shutdown(&sim->snow);
     /* 10 water */
@@ -302,7 +305,7 @@ void sim_step(Sim *sim, const Input *in) {
     }
     /* 11 ground */
     snow_step(&sim->snow, &(SnowAround){ &sim->atmosphere, &sim->sky, &sim->terrain, &sim->rain,
-                                         &sim->village, &sim->clock });
+                                         &sim->village, &sim->fires, &sim->clock });
     if (sim->hero_entity != SIM_NO_HERO && snow_lies(&sim->snow)) {
         const Vec3 goes = sim->world.ents[sim->hero_entity].vel;
         snow_tread(&sim->snow, &sim->terrain, &sim->gait, hypotf(goes.x, goes.y));
@@ -320,6 +323,7 @@ void sim_step(Sim *sim, const Input *in) {
     sim_arrows_step(sim);
     sim_jars_step(sim);
     sim_wood_step(sim);
+    sim_snow_step(sim, activity_centre(sim));
     /* 14 particles */
     clippings_step(&sim->clippings, &sim->wind, &sim->terrain, SIM_DT_S);
     fireflies_live(sim);
@@ -432,7 +436,7 @@ uint32_t sim_hash(const Sim *sim) {
     const uint32_t houses =
         thrown_water_hash(roof_fires_hash(flying, &sim->roof_fires), &sim->thrown_water);
     const uint32_t bow = arrows_hash(archery_hash(houses, &sim->archery), &sim->arrows);
-    const uint32_t lamps = lamp_orders_hash(bow, &sim->lamp_orders);
+    const uint32_t lamps = lamp_orders_hash(sim_snow_hash(bow, sim), &sim->lamp_orders);
     return boat_hash(rain_call_hash(lamps, &sim->rain_call), &sim->boat);
 }
 

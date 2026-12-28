@@ -31,6 +31,7 @@
 
 static const float MOON_WIDE = 0.021f; /* four times the true one */
 static const Vec2 MOON_HANGS = { 0.068f, -0.075f };
+static const Vec3 MOUTH_M = { 0.11f, 0, -0.07f }; /* from the middle of a head */
 #define SHADOW_COMES_M 8.0f /* a man's, from beside the picture into it */
 #define EYES_LIT 2.5f       /* so much more light in them, by the story of her fight */
 #define CRACK_REACHES_M 1.9f
@@ -70,6 +71,7 @@ static void collect_head(LookScene *look, const Sim *sim, const BodyPose *pose);
 static void collect_living(LookScene *look, const LookFrom *from);
 static bool may_be_seen(const LookScene *look, Vec3 at);
 static void collect_villagers(LookScene *look, const LookFrom *from);
+static void add_breath(LookScene *look, const Villager *v, float alpha);
 static void collect_part(void *about, int32_t part);
 static float her_eyes_open(const Sim *sim, float time_s);
 static float eyes_open_at(float time_s);
@@ -201,6 +203,8 @@ void look_scene_collect(LookScene *look, const LookFrom *from) {
     look_deer_collect(look, from);
     look_horse_collect(look, from);
     look->bamboo_snow = &sim->bamboo_snow;
+    look->snow_air = &sim->snow_air;
+    look->snow_roofs = &sim->snow_roofs;
     look->her_mps = sim_hero_motion(sim).vel;
     look->air_c = sim_atmosphere(sim)->temp_c;
     look->mist = look_mist_in(sim_atmosphere(sim), sim_sky(sim)->sun_dir.z);
@@ -360,11 +364,21 @@ static bool may_be_seen(const LookScene *look, Vec3 at) {
     return fmaxf(fabsf(seen.x), fabsf(seen.y)) < seen.w + SHADOW_COMES_M / look->camera.half_view;
 }
 
+static void add_breath(LookScene *look, const Villager *v, float alpha) {
+    const BodyPose pose = body_pose_at(&v->gait.body, alpha);
+    const BodyAxes *head = &pose.axes[TURNS_WITH_HEAD];
+    const Vec3 mouth = vec3_add(pose.joint[JOINT_HEAD], body_axes_vector(head, MOUTH_M));
+    look->breaths[look->breath_count++] =
+        (LookBreath){ vec3_sub(mouth, look->origin),
+                      body_axes_vector(head, (Vec3){ 1, 0, 0 }), v->body.vel };
+}
+
 /* after the bandits in their mesh; the card takes the triangles anew when others are awake */
 static void collect_villagers(LookScene *look, const LookFrom *from) {
     const Villagers *folk = &from->sim->villagers;
     const int32_t first = look->folk.vertex_count;
     uint32_t who = 0;
+    look->breath_count = 0;
     for (int32_t i = 0; i < folk->count; i++) {
         const Villager *v = &folk->all[i];
         if (v->sleeps) {
@@ -379,6 +393,7 @@ static void collect_villagers(LookScene *look, const LookFrom *from) {
         if (!villager_is_in(v) && may_be_seen(look, entity_at(&v->body, from->alpha))) {
             villager_mesh_add(&look->folk, v, look->origin, from->alpha);
             look_add_sphere(look, entity_at(&v->body, from->alpha), 0.24f);
+            add_breath(look, v, from->alpha);
             who = who * 31 + 8 * (uint32_t)(v->id + 1) + (uint32_t)v->tool + 1 +
                   (v->day.cape ? 1000 : 0);
         }
@@ -515,6 +530,8 @@ static void collect_trees(LookScene *look, const LookFrom *from) {
                                          .far_quality = look->quality.of[QUALITY_FAR],
                                          .canal = look_canal(look),
                                          .day_of_year = sim->clock.day_of_year,
+                                         .on_trees = &sim->snow_trees,
+                                         .snow = &sim->snow,
                                      });
     look_reeds_collect(&look->reeds,
                        &(ReedsSeen){ &look->land, &look->camera, &sim->boat, look->origin, from->orbit->follow,

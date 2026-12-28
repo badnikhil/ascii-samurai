@@ -76,6 +76,7 @@ typedef enum {
     PROGRAM_LAND_IN_RAIN, /* these three: when the ground is wet */
     PROGRAM_LAND_IN_SNOW, /* all of them, when snow lies */
     PROGRAM_SNOWFALL,
+    PROGRAM_SNOW_LUMP,
     PROGRAM_FOOTPRINTS,
     PROGRAM_SEA,
     PROGRAM_SKY,

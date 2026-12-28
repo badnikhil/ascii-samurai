@@ -9,6 +9,7 @@
 #include "mat4.h"
 #include "must_check.h"
 #include "orbit.h"
+#include "snow_trees.h"
 #include "tree_dress.h"
 #include "tree_shapes.h"
 #include "tree_signs.h"
@@ -20,8 +21,9 @@ typedef struct { /* one cloud or one piece of wood, as the shaders read it; plac
                   * its trunk, w how much it faces the light, 0..1. The thin end; w: radius */
     Vec4 colour; /* of its brightest signs; w: how much light gets there, 0..1 */
     /* For the body of wood own.xzw is how aslant its thick end is cut: Felled, felled_clip. */
-    Vec4 own;    /* x: share of its signs to draw. y: a number of its own, 0..1. Cloud: z its Foliage,
-                  * w how hard the wind blows there, 0..1. Wood: z which way it grows, TreeGrain,
+    Vec4 own;    /* x: share of its signs to draw. y: a number of its own, 0..1. Cloud: z its Foliage
+                  * and as a fraction how much snow lies on it, w how hard the wind blows there,
+                  * 0..1. Wood: z which way it grows, TreeGrain,
                   * and w how far its letters are turned, rad */
 } TreePart;
 
@@ -71,6 +73,8 @@ typedef struct {
     float far_quality; /* 0..1, Quality.of[QUALITY_FAR] */
     Canal canal;
     int32_t day_of_year;
+    const SnowTrees *on_trees;
+    const Snow *snow; /* NULL: none lies */
 } TreesSeen;
 void look_trees_collect(LookTrees *look, const TreesSeen *seen);
 

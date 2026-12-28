@@ -1,13 +1,17 @@
 // The snow that lies, for every program of the 3D picture; after common.glsl. How much there is where is worked out
 // as in src/snow.c, so that her feet, her prints and the picture agree.
-uniform sampler2D uShelter; // of the ground near houses: r how open it is to the sky, g to the winter's sun
+uniform sampler2D uShelter; // near houses: r how open the ground is to the sky, g to the winter's sun, b what has moved there, a what is left on the roof over it
 const vec3 SNOW_SUN = vec3(0.0, -0.8, 0.6);
 bool has_snow() { return snow_lies.x > 0.0; }
 
-vec2 shelter_at(vec2 xy) {
+// xy as above, z: -1 melted .. 0 as it fell; above 0 metres that were heaped on top; w 0..1
+vec4 sheltered(vec2 xy) {
     vec2 at = (xy - shelter.xy) * shelter.z;
-    return shelter.z > 0.0 && all(greaterThan(at, vec2(0.0))) && all(lessThan(at, vec2(1.0))) ? textureLod(uShelter, at, 0.0).rg : vec2(1.0);
+    if (shelter.z <= 0.0 || any(lessThan(at, vec2(0.0))) || any(greaterThan(at, vec2(1.0)))) return vec4(1.0, 1.0, 0.0, 1.0);
+    vec4 there = textureLod(uShelter, at, 0.0);
+    return vec4(there.rg, there.b * 255.0 / 127.0 - 128.0 / 127.0, there.a);
 }
+vec2 shelter_at(vec2 xy) { return sheltered(xy).xy; }
 // under an open sky, metres; sun: against that of level ground
 float snow_open_depth(float sun) {
     float at = clamp(sun * 2.0, 0.0, 3.0);
@@ -21,9 +25,9 @@ float snow_drifts(vec2 at) {
 }
 // on the ground there, which faces so
 float snow_depth(vec2 xy, vec3 normal) {
-    vec2 open = shelter_at(xy);
+    vec4 open = sheltered(xy);
     float washed = step(origin.w + 0.35, height_at(xy));
-    return snow_open_depth(snow_sun(normal) * open.y) * open.x * snow_holds(normal) * washed * (1.0 + 1.5 * snow.z * (snow_drifts(xy + origin.xy) - 0.5));
+    return snow_open_depth(snow_sun(normal) * open.y) * open.x * snow_holds(normal) * washed * (1.0 + 1.5 * snow.z * (snow_drifts(xy + origin.xy) - 0.5)) * (1.0 + min(open.z, 0.0)) + max(open.z, 0.0);
 }
 // on a thing; is_roof: nothing is over it. Off a steep one it slides later than off the ground: straw and moss hold it
 float snow_on_thing(vec3 pos, vec3 normal, bool is_roof) {

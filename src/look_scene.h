@@ -51,8 +51,10 @@
 #include "rgbf.h"
 #include "skeleton.h"
 #include "snow.h"
+#include "snow_roofs.h"
 #include "solid_mesh.h"
 #include "village_look.h"
+#include "villagers.h"
 #include "wind.h"
 
 struct Sim;
@@ -81,6 +83,10 @@ LookLight look_light_at_noon(void); /* clear, the lamps out: whatever the hour i
 
 #define LOOK_SHADOW_NEAR_M 5.5f /* half the breadth of the sharp shadow map */
 #define LOOK_SEED_BOX_M 26.0f   /* the seeds in the air fill a square of this size round her */
+
+typedef struct {
+    Vec3 mouth, ahead, mps; /* from the origin; unit */
+} LookBreath;
 
 typedef struct LookScene {
     struct Crew *crew; /* NULL, or whose threads may help */
@@ -157,6 +163,10 @@ typedef struct LookScene {
     const Puddles *puddles;
     const Snow *snow;
     const BambooSnow *bamboo_snow;
+    const SnowAir *snow_air;
+    const SnowRoofs *snow_roofs;
+    LookBreath breaths[VILLAGERS_MAX]; /* of the villagers in the picture */
+    int32_t breath_count;
     Vec3 her_mps;
     float air_c;
     float mist; /* 0 clear .. 1 as thick as it gets */

@@ -19,6 +19,7 @@ typedef struct {
     Terrain terrain;
     Rain rain;
     Village village; /* none */
+    Fires fires;     /* none */
     SimClock clock;
     SnowAround around;
 } Yard;
@@ -152,7 +153,8 @@ static bool yard_setup(Yard *yard) {
     clock_set_calendar(&yard->clock, DAY_OF_YEAR, CLOCK_NOON_S);
     yard->air.temp_c = COLD_C;
     yard->around = (SnowAround){ &yard->air,  &yard->sky,     &yard->terrain,
-                                 &yard->rain, &yard->village, &yard->clock };
+                                 &yard->rain, &yard->village, &yard->fires,
+                                 &yard->clock };
     yard->snow.calendar_day = 0;
     if (!terrain_init(&yard->terrain, 65, 65) || !snow_init(&yard->snow)) {
         return false;
