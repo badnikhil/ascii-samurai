@@ -230,6 +230,8 @@ static void note_keys(HeroSword *sword, const Input *in) {
         const bool parries =
             in->held[ACT_CROUCH] && hero_sword_move(sword, MOVE_HIGH_PARRY)->moment;
         sword->wish = parries ? WISH_PARRY : WISH_SHEATHE;
+    } else if (in->pressed[ACT_SEND_BOLT] && sword->rain_falls && !sword->raises && !away) {
+        sword->wish = WISH_POINT;
     } else if (sword->raises && sword->wish == WISH_NONE && !lasts_with_key(sword->move)) {
         sword->wish = WISH_RAISE;
     }
@@ -242,6 +244,9 @@ static SwordMoveId wished(const HeroSword *sword, bool running) {
     }
     if (sword->wish == WISH_PARRY) {
         return MOVE_HIGH_PARRY;
+    }
+    if (sword->wish == WISH_POINT) {
+        return MOVE_POINTS;
     }
     /* the point has not found the mouth yet: no need to draw */
     const bool still_out = sword->move == MOVE_SHEATHE && sword->time_s < now->keys[1].at_s;

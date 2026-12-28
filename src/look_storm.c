@@ -101,9 +101,6 @@ typedef struct { /* how a channel is drawn */
 #define BLADE_SPARKS_RISE 0.35f
 #define BARK 500
 #define BARK_FROM 0.4f /* of its height, below its top */
-#define SCAR_GLOWS_S 14.0f
-#define SCAR_SEEN_M 80.0f
-#define SCAR_LETTER_M 0.16f
 #define SHAKEN_M 24.0f
 #define SHAKEN_DROPS 90 /* of a tree */
 #define SHAKEN_S 1.5f
@@ -125,7 +122,6 @@ static Vec3 channel_at(const Channel *channel, float share, KnownKnots *known);
 static Vec2 knot_aside(int32_t knot, uint32_t seed);
 static float letter_m_at(const LookScene *look, Vec3 at);
 static bool is_seen(const LookScene *look, Vec3 at);
-static void add_scar(LookScene *look, const Sim *sim);
 static void shake_trees(LookScene *look, const Sim *sim);
 
 void look_storm_light(LookScene *look, const Sim *sim, Vec3 about) {
@@ -212,7 +208,7 @@ void look_storm_add(LookScene *look, const Sim *sim) {
             throw_sparks(look, strike);
         }
     }
-    add_scar(look, sim);
+    look_storm_scar(look, sim);
     shake_trees(look, sim);
 }
 
@@ -232,8 +228,8 @@ static void throw_sparks(LookScene *look, const Strike *strike) {
         return;
     }
     look_fires_burst(&look->fires, burst);
-    if (strike->tree != STRIKE_NO_TREE) {
-        burst.at.z -= BARK_FROM * look->trees.shapes.made_from[strike->tree].height_m;
+    if (strike->what == STRUCK_TREE) {
+        burst.at.z -= BARK_FROM * look->trees.shapes.made_from[strike->number].height_m;
         burst.count = BARK;
         burst.is_wood = true;
         look_fires_burst(&look->fires, burst);
@@ -415,47 +411,6 @@ static float letter_m_at(const LookScene *look, Vec3 at) {
 static bool is_seen(const LookScene *look, Vec3 at) {
     const Vec4 there = mat4_point(&look->to_screen, vec3_sub(at, look->origin));
     return there.w > 0 && fmaxf(fabsf(there.x), fabsf(there.y)) < 1.1f * there.w;
-}
-
-/* ---- the tree it struck ---- */
-
-/* The bark is blown off in a strip down the trunk: it glows for a while, then the pale wood shows. */
-static void add_scar(LookScene *look, const Sim *sim) {
-    const int32_t i = sim->storm.scorched_tree;
-    const TreeShapes *shapes = &look->trees.shapes;
-    if (i == STRIKE_NO_TREE || i >= shapes->made_count) {
-        return;
-    }
-    const Vec3 foot = sim->trees.items[i].foot;
-    if (vec3_len(vec3_sub(foot, look->camera.eye)) > SCAR_SEEN_M) {
-        return;
-    }
-    const float glows = expf(-sim->storm.scorched_s / SCAR_GLOWS_S);
-    for (int32_t k = shapes->first_wood[i]; k < shapes->first_wood[i + 1]; k++) {
-        const TreeWood *wood = &shapes->wood[k];
-        if (wood->from_swing > 0 || wood->to_swing > 0) { /* a bough */
-            continue;
-        }
-        const float long_m = vec3_len(vec3_sub(wood->to, wood->from));
-        const int32_t letters = 1 + (int32_t)(long_m / (0.8f * SCAR_LETTER_M));
-        for (int32_t n = 0; n < letters; n++) {
-            const float share = ((float)n + 0.5f) / (float)letters;
-            Vec3 at = vec3_add(foot, vec3_lerp(wood->from, wood->to, share));
-            const Vec3 to_eye = vec3_norm(vec3_sub(look->camera.eye, at));
-            const float turns = 0.7f * sinf(1.3f * at.z); /* it winds round the trunk */
-            const Vec3 out = vec3_add(to_eye, vec3_scale(look->camera.right, turns));
-            at = vec3_add(at, vec3_scale(vec3_norm(out),
-                                         1.1f * lerpf(wood->from_m, wood->to_m, share)));
-            const float beat = 0.7f + 0.3f * sinf(5 * look->time_s + 7 * at.z);
-            add_letter(look, (BlowLetter){ .pos = at,
-                                           .along = vec3_scale(look->camera.right,
-                                                               0.5f * LETTER_BROAD * SCAR_LETTER_M),
-                                           .over = { 0, 0, 0.5f * SCAR_LETTER_M },
-                                           .light = glows * beat,
-                                           .white = BLOW_SCAR,
-                                           .glyph = sign_of("/|%!", hash2_u32(n, k, SALT)) });
-        }
-    }
 }
 
 /* ---- thunder in the trees ---- */

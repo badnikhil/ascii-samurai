@@ -16,7 +16,6 @@
 static int32_t tree_at(const Trees *trees, const BladeThrough *cut);
 static void notch(Wood *wood, const WoodAround *around, const Tree *tree, const BladeThrough *cut,
                   float share);
-static void fell(Wood *wood, const WoodAround *around, int32_t number, const BladeThrough *cut);
 static void stand_as_piece(WoodPiece *out, const Tree *tree, int32_t number, Vec3 origin);
 static void add_stump_block(Wood *wood, const Tree *tree, int32_t number, float top_m,
                             Colliders *colliders);
@@ -34,11 +33,11 @@ bool wood_tree_feel_blade(Wood *wood, const WoodAround *around, const BladeThrou
     const bool sticks =
         around->strike->kind == STRIKE_STUCK && around->strike->collider == cut->collider;
     if (cut->is_out && cut->is_severed) {
-        fell(wood, around, number, cut);
+        wood_fell_tree(wood, around, number, cut);
     } else if (cut->is_out || sticks) { /* the blow is over */
         const float share = tree->paid_j / whole_j;
         if (share > WOOD_BREAKS_AT) {
-            fell(wood, around, number, cut);
+            wood_fell_tree(wood, around, number, cut);
         } else {
             notch(wood, around, tree, cut, share);
         }
@@ -77,7 +76,8 @@ static void notch(Wood *wood, const WoodAround *around, const Tree *tree, const 
                                                           around->blade_mps.y }), -1) };
 }
 
-static void fell(Wood *wood, const WoodAround *around, int32_t number, const BladeThrough *cut) {
+void wood_fell_tree(Wood *wood, const WoodAround *around, int32_t number,
+                    const BladeThrough *cut) {
     Tree *tree = &around->trees->items[number];
     wood_count_from(wood, tree->foot);
     WoodPiece *whole = wood_next_place(wood, around->colliders);
@@ -121,6 +121,15 @@ int32_t wood_take_tree(Wood *wood, const WoodAround *around, int32_t number) {
     tree->solid = COLLIDER_NONE;
     tree->is_felled = true;
     return (int32_t)(whole - wood->pieces);
+}
+
+bool wood_tree_stands(const Wood *wood, const Trees *trees, int32_t number) {
+    bool stands = !trees->items[number].is_felled;
+    for (int32_t i = 0; i < wood_count(wood) && !stands; i++) { /* it may be a piece, whole */
+        const Felled *tree = &wood->pieces[i].tree;
+        stands = tree->is_there && tree->number == number && tree->cut_count == 0;
+    }
+    return stands;
 }
 
 void wood_count_from(Wood *wood, Vec3 foot) {

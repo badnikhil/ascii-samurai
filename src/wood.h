@@ -11,6 +11,7 @@
  * wood_water.c  water: what floats, drifts and splashes
  * wood_burn.c   fire: how it catches, burns through and crumbles
  * wood_tree_burn.c the same of trees
+ * wood_bolt.c   lightning: splinters, a slab off the trunk
  * wood_fall.c   the weight: how a piece falls. The pool of bodies.h has only balls and upright
  *               capsules, which cannot tip over, so a piece has a step of its own.
  *
@@ -62,6 +63,7 @@ typedef struct { /* wood_burn.h */
     float charred;  /* 0..1: how black it is, up to there */
     float crumbled; /* 0..1: so much has fallen to ashes */
     bool burns, has_broken; /* now; at its foot */
+    bool by_bolt; /* a crown: all of it caught at once, boiled dry */
 } WoodFire;
 
 typedef struct { /* wood_water.c */
@@ -270,6 +272,10 @@ Vec2 wood_log_ahead(const Wood *wood, Vec3 her, Vec2 ahead);
 void wood_water_look(Wood *wood, WoodPiece *piece, const WoodAround *around);
 void wood_water_push(WoodPiece *piece, float dt_s);
 void wood_water_end_step(Wood *wood, WoodPiece *piece);
+/* it was never cut through */
+bool wood_tree_stands(const Wood *wood, const Trees *trees, int32_t tree);
+/* parts the trunk there: a stump and what falls; of `cut` only at and normal count */
+void wood_fell_tree(Wood *wood, const WoodAround *around, int32_t tree, const BladeThrough *cut);
 /* a tree that stands becomes a piece that stands, uncut: its number */
 int32_t wood_take_tree(Wood *wood, const WoodAround *around, int32_t tree);
 /* false: what is cut is no tree */

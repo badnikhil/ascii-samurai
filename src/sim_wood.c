@@ -149,6 +149,16 @@ void sim_wood_cut_cord(Sim *sim, int32_t post) {
     }
 }
 
+void sim_wood_strike_tree(Sim *sim, int32_t tree) {
+    const WoodAround around = around_of(sim);
+    wood_tree_struck(&sim->wood, &around, tree);
+}
+
+void sim_wood_strike_pole(Sim *sim, const WoodStem *pole) {
+    const WoodAround around = around_of(sim);
+    wood_splinter(&sim->wood, &around, &VILLAGE_LANTERN_POST.timber, pole);
+}
+
 void sim_wood_push_lantern(Sim *sim, int32_t post, Vec2 push_radps) {
     const WoodAround around = around_of(sim);
     LanternSwing *swing = &sim->wood.pieces[piece_of_post(sim, &around, post)].swing;

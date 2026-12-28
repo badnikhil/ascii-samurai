@@ -12,6 +12,7 @@
 #define OF_STEAM 0x80000u
 #define STEAMS_S 2.2f
 #define THING_WIDE_M 0.09f /* flames stand close together on a thing */
+#define CROWN_WIDE_M 0.35f
 #define ROOF_WIDE_M 0.42f
 #define ROOF_FLAMES 190 /* of all houses; when more cells burn some have none */
 #define ROOF_ASIDE_M 0.2f
@@ -62,6 +63,7 @@ int32_t look_flames_gather(const LookScene *look, const Sim *sim, LookFlame out[
 static void add_of_wood(FlameList *to, const Wood *wood) {
     for (int32_t i = 0; i < wood_count(wood) && wood->burning > 0; i++) {
         const WoodPiece *piece = &wood->pieces[i];
+        const float wide_m = piece->tree.bough_count > 0 ? CROWN_WIDE_M : THING_WIDE_M;
         Vec3 feet[WOOD_FLAMES];
         const int32_t count = wood_flames(wood, piece, feet);
         for (int32_t k = 0; k < count; k++) {
@@ -70,7 +72,7 @@ static void add_of_wood(FlameList *to, const Wood *wood) {
                                  .foot_m = feet[k],
                                  .long_m = wood_flame_m(piece) / flames,
                                  .burns = piece->fire.flames,
-                                 .wide_m = THING_WIDE_M });
+                                 .wide_m = wide_m });
         }
     }
 }

@@ -22,4 +22,6 @@ typedef struct {
 void look_storm_light(struct LookScene *look, const struct Sim *sim, Vec3 about);
 /* From look_blow_collect. */
 void look_storm_add(struct LookScene *look, const struct Sim *sim);
+/* the tree that was struck last: look_storm_scar.c */
+void look_storm_scar(struct LookScene *look, const struct Sim *sim);
 #endif

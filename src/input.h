@@ -70,6 +70,7 @@ typedef enum {
     ACT_FLASH,
     ACT_WHISTLE,
     ACT_CALL_RAIN,
+    ACT_SEND_BOLT,
     ACT_ARCHERY,
     ACT_PAUSE,
     ACT_VIEW,

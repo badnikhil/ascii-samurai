@@ -116,6 +116,18 @@ static void tell(Sim *sim, ArrowKnock knock) {
     sim->arrows.knocks[sim->arrows.knocked++ % ARROW_KNOCKS] = knock;
 }
 
+/* for cloth on its way */
+static void note_pass(Sim *sim, Vec3 from, Vec3 to, bool burns) {
+    sim->arrows.passes[sim->arrows.passed++ % ARROW_PASSES] =
+        (ArrowPass){ from, to, burns, sim->clock.step };
+}
+
+void sim_arrows_burn_through(Sim *sim, Vec3 from, Vec3 to) {
+    const BannerFireAround banners = { &sim->village, &sim->terrain, sim_flames(sim) };
+    note_pass(sim, from, to, true);
+    banner_fires_shot(&sim->banner_fires, &banners, from, to);
+}
+
 /* one step of its flight, past or into all that is on the way */
 static void go(Sim *sim, Arrow *arrow) {
     const float up_m = arrow->tip.z - terrain_height(&sim->terrain, arrow->tip.x, arrow->tip.y);
@@ -142,13 +154,11 @@ static void go(Sim *sim, Arrow *arrow) {
         }
         from = vec3_add(at, vec3_scale(vec3_norm(by), GOES_ON_M));
     }
-    const ArrowPass pass = { arrow->was_tip, arrow->tip, arrow->burns_s > 0,
-                             sim->clock.step };
-    sim->arrows.passes[sim->arrows.passed++ % ARROW_PASSES] = pass;
-    if (pass.burns) {
-        const BannerFireAround banners = { &sim->village, &sim->terrain, sim_flames(sim) };
-        banner_fires_shot(&sim->banner_fires, &banners, pass.from, pass.to);
+    if (arrow->burns_s > 0) {
+        sim_arrows_burn_through(sim, arrow->was_tip, arrow->tip);
         wood_burn_touch_crown(&sim->wood, arrow->tip, SMEARS_TWIGS_S);
+    } else {
+        note_pass(sim, arrow->was_tip, arrow->tip, false);
     }
     frighten(sim, arrow);
     if (arrow->state == ARROW_FLIES && arrow->state_s > SHOT_AT_MOST_S) {

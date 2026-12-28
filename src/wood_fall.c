@@ -86,6 +86,7 @@ typedef struct {
     float met_ns; /* of the hardest touch in this step */
     Vec3 met_at;
     bool met_wood;
+    bool is_debris; /* neither of a prop nor of a tree: off a burning house, or splinters */
 } Falling;
 
 static void find_near(Wood *wood, const WoodPiece *piece, const WoodAround *around, Near *near);
@@ -107,6 +108,7 @@ static void hold(Falling *of, Touch *touch);
 static void hold_turning(Falling *of, Touch *touch);
 static void give(Falling *of, const Touch *touch, Vec3 impulse_ns);
 static void turn(BodyAxes *axes, Vec3 by);
+static Vec3 spin_halfway(const WoodPiece *piece, Vec3 spin, float dt_s);
 static void end(Falling *of, Wood *wood, const WoodAround *around);
 
 void wood_fall_step(Wood *wood, const WoodAround *around, float dt_s) {
@@ -123,11 +125,11 @@ void wood_fall_step(Wood *wood, const WoodAround *around, float dt_s) {
         Near near;
         find_near(wood, piece, around, &near);
         wood_water_look(wood, piece, around);
-        Falling of = { .piece = piece };
+        Falling of = { .piece = piece,
+                       .is_debris = piece->prop == WOOD_NO_PROP && !piece->tree.is_there };
         const float fell_mps = piece->vel_mps.z;
         const Vec3 spin = wood_spin_of(piece, piece->momentum);
-        const bool is_debris = piece->prop == WOOD_NO_PROP && !piece->tree.is_there;
-        const int32_t steps = is_debris ? DEBRIS_STEPS : SHORT_STEPS;
+        const int32_t steps = of.is_debris ? DEBRIS_STEPS : SHORT_STEPS;
         for (int32_t k = 0; k < steps; k++) {
             short_step(&of, wood, around, &near, dt_s / (float)steps);
         }
@@ -244,7 +246,21 @@ static void short_step(Falling *of, const Wood *wood, const WoodAround *around, 
         }
     }
     piece->at = vec3_add(piece->at, vec3_scale(piece->vel_mps, dt_s));
+    if (of->is_debris) { /* else a thin splinter that tumbles gathers speed out of nothing */
+        of->spin = spin_halfway(piece, of->spin, dt_s);
+    }
     turn(&piece->axes, vec3_scale(of->spin, dt_s));
+}
+
+/* its spin once it has turned for half the step, with the momentum it has */
+static Vec3 spin_halfway(const WoodPiece *piece, Vec3 spin, float dt_s) {
+    BodyAxes axes = piece->axes;
+    turn(&axes, vec3_scale(spin, 0.5f * dt_s));
+    const Vec3 l = piece->momentum;
+    const Vec3 along = { vec3_dot(axes.fwd, l), vec3_dot(axes.left, l), vec3_dot(axes.up, l) };
+    return body_axes_vector(&axes, (Vec3){ vec3_dot(piece->turns[0], along),
+                                           vec3_dot(piece->turns[1], along),
+                                           vec3_dot(piece->turns[2], along) });
 }
 
 static void touch_ground(Falling *of, const Wood *wood, const Terrain *terrain, float dt_s) {

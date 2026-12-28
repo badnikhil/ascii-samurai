@@ -83,7 +83,8 @@ void wood_tree_burn(Wood *wood, int32_t number, const WoodAround *around, const 
     if (!fire->burns) {
         return;
     }
-    const float dry = 1 - flames->grass->soaked;
+    /* the rain takes some seconds to win over what a bolt has boiled dry */
+    const float dry = fmaxf(1 - flames->grass->soaked, fire->by_bolt ? 1 - fire->burnt : 0);
     const float most = smoothf(1, SINKS_FROM, fire->burnt) * dry * dry;
     fire->foot_m = terrain_height(around->terrain, wood->origin.x + piece->at.x,
                                   wood->origin.y + piece->at.y) - wood->origin.z;
@@ -105,7 +106,8 @@ int32_t wood_tree_flames(const Wood *wood, const WoodPiece *piece, Vec3 out_feet
     int32_t count = 0;
     for (int32_t i = 0; i < tree->bough_count && count < WOOD_FLAMES; i += every) {
         const float begins = (1 - EACH_BURNS) * (float)i / (float)tree->bough_count;
-        const float gone = (piece->fire.burnt - begins) / EACH_BURNS;
+        const float gone = piece->fire.by_bolt ? piece->fire.burnt
+                                               : (piece->fire.burnt - begins) / EACH_BURNS;
         if (gone >= 0 && gone < 1) {
             out_feet[count++] =
                 vec3_add(wood->origin, wood_from_piece(piece, tree->boughs[i].at));

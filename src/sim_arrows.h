@@ -8,4 +8,6 @@
 /* way: unit; burns_s: so long its tip still burns, or 0 */
 void sim_arrows_shoot(Sim *sim, Vec3 tip, Vec3 way, float mps, float burns_s);
 void sim_arrows_step(Sim *sim);
+/* fire goes through the air there, as with an arrow that burns: cloth on that way catches */
+void sim_arrows_burn_through(Sim *sim, Vec3 from, Vec3 to);
 #endif
