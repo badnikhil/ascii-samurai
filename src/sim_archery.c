@@ -40,6 +40,7 @@ static bool may_have_it(const Sim *sim);
 static void go_on(Archery *archery, ArcheryDoes does);
 static void read_keys(Sim *sim, const Input *in);
 static void begin_to_aim(Sim *sim, const Input *in);
+static void aim_at_ground(Sim *sim);
 static bool find_mark(const Sim *sim, Vec2 aim, Vec3 *out);
 static void aim_on(Sim *sim, const Input *in);
 static bool find_flame(const Sim *sim, Vec3 *out);
@@ -196,11 +197,17 @@ static void begin_to_aim(Sim *sim, const Input *in) {
     archery->off_rad = (Vec2){ 0, 0 };
     archery->has_let_go = archery->keys_are_free = false;
     archery->wants_fire = false;
-    if (!find_mark(sim, in->aim, &archery->mark)) {
-        const Vec3 feet = her_feet(sim);
-        const Vec2 at = { feet.x + AIMS_AHEAD_M * in->aim.x, feet.y + AIMS_AHEAD_M * in->aim.y };
-        archery->mark = (Vec3){ at.x, at.y, terrain_height(&sim->terrain, at.x, at.y) };
+    archery->has_mark = find_mark(sim, in->aim, &archery->mark);
+    if (!archery->has_mark) {
+        aim_at_ground(sim);
     }
+}
+
+static void aim_at_ground(Sim *sim) {
+    Archery *archery = &sim->archery;
+    const Vec3 feet = her_feet(sim);
+    const Vec2 at = { feet.x + AIMS_AHEAD_M * archery->aim.x, feet.y + AIMS_AHEAD_M * archery->aim.y };
+    archery->mark = (Vec3){ at.x, at.y, terrain_height(&sim->terrain, at.x, at.y) };
 }
 
 typedef struct {
@@ -288,6 +295,9 @@ static void aim_on(Sim *sim, const Input *in) {
         archery->off_rad.y = clampf(archery->off_rad.y, -OFF_MOST_RAD, OFF_MOST_RAD);
     }
     if (does != ARCHERY_LOOSES) {
+        if (archery->rides && !archery->has_mark) {
+            aim_at_ground(sim);
+        }
         const Vec3 feet = her_feet(sim), from = { feet.x, feet.y, feet.z + BREAST_UP_M };
         archery->way = sim_archery_way(sim, from, yumi_speed_mps(YUMI_DRAW_M));
     }

@@ -76,6 +76,7 @@ typedef struct Archery {
     Vec2 aim;        /* unit: where she aimed over the ground as she began */
     bool keys_are_free; /* the walking keys have been up since */
     Vec3 mark;       /* what she aims at, in the world */
+    bool has_mark;   /* else it is the ground ahead, and from the saddle it goes along with her */
     Vec2 off_rad;    /* held to the left of it and over it, by the keys */
     Vec3 way;        /* unit: of the arrow, as she aims now */
     Vec3 flame;      /* that she holds the arrow into */
