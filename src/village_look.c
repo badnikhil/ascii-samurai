@@ -207,7 +207,7 @@ static Vec2 letter_m(FaceStuff stuff) {
     case FACE_RINGS: return (Vec2){ 0.026f, 0.042f };
     case FACE_FRESH: return (Vec2){ 0.040f, 0.055f }; /* the edge of a board is thin */
     case FACE_CLAY: return (Vec2){ 0.036f, 0.050f }; /* a shard is no broader than a hand */
-    case FACE_GRAIN: return (Vec2){ 0.026f, 0.036f };
+    case FACE_GRAIN: return (Vec2){ 0.022f, 0.027f };
     case FACE_TILE: return (Vec2){ 0.150f, 0.165f }; /* a letter is a tile */
     default: return (Vec2){ 0.060f, 0.100f };
     }

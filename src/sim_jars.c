@@ -11,10 +11,10 @@
 #define ARROW_IN_M 0.30f
 #define COMES_LEAST_MPS 0.8f /* slower it only leans on a jar */
 #define TOUCH_M 0.03f
+#define BOUGH_REACHES_M 0.25f
 #define POUR_S 0.16f /* the water of a broken jar is on the ground after some of these */
 #define HOLE_FLOW 0.62f /* the jet is thinner than the hole */
 #define SHAFT_M 0.004f
-#define LANDS_LEAST_NS 0.05f
 #define FALLS_WITHIN_M 0.40f
 #define FALLS_AFTER_STEPS 5
 #define FALLS_J 9.0f
@@ -151,32 +151,39 @@ static void feel_stones(Sim *sim) {
 
 typedef struct { /* the hardest that a piece of wood is about to hit something with */
     Vec3 at, way;
-    float energy_j, mps;
+    float energy_j, push_ns;
 } WoodHit;
 
-static void look_at_place(const WoodPiece *piece, const Shape *shape, Vec3 origin, Vec3 on_piece,
-                          float kg, WoodHit *hit) {
-    const Vec3 arm = body_axes_vector(&piece->axes, on_piece);
+typedef struct { /* of a piece, along its axes */
+    Vec3 at;
+    float reach_m; /* the twigs round it */
+    float kg;      /* it hits with so much; 0: with all that is stiff behind it */
+} HitPlace;
+
+static void look_at_place(const WoodPiece *piece, const Shape *shape, Vec3 origin,
+                          HitPlace place, WoodHit *hit) {
+    const Vec3 arm = body_axes_vector(&piece->axes, place.at);
     const Vec3 at = vec3_add(origin, vec3_add(piece->at, arm));
     const Vec3 mps =
         vec3_add(piece->vel_mps, vec3_cross(wood_spin_of(piece, piece->momentum), arm));
     const ShapeGap gap = shape_gap(shape, at);
     const float comes_mps = -vec3_dot(mps, gap.normal);
-    if (gap.gap_m > TOUCH_M + comes_mps * SIM_DT_S || comes_mps < COMES_LEAST_MPS) {
+    if (gap.gap_m > place.reach_m + TOUCH_M + comes_mps * SIM_DT_S || comes_mps < COMES_LEAST_MPS) {
         return;
     }
     const Vec3 turns = wood_spin_of(piece, vec3_cross(arm, gap.normal));
-    const float per_kg = kg > 0 ? 1 / kg
-                                : 1 / piece->mass_kg +
-                                      vec3_dot(gap.normal, vec3_cross(turns, arm));
+    const float per_kg = place.kg > 0 ? 1 / place.kg
+                                      : 1 / piece->mass_kg +
+                                            vec3_dot(gap.normal, vec3_cross(turns, arm));
     const float energy_j = 0.5f * comes_mps * comes_mps / per_kg;
     if (energy_j > hit->energy_j) {
-        *hit = (WoodHit){ at, vec3_scale(gap.normal, -1), energy_j, comes_mps };
+        *hit = (WoodHit){ at, vec3_scale(gap.normal, -1), energy_j, comes_mps / per_kg };
     }
 }
 
-/* corners, edges, and the boughs of a crown, each with its own weight */
-static WoodHit hit_by_wood(const Sim *sim, const Shape *shape) {
+/* Corners, edges, and the boughs of a crown. A bough breaks a jar with its own weight only; against
+ * stone, which stands longer, the tree behind it pushes on. */
+static WoodHit hit_by_wood(const Sim *sim, const Shape *shape, bool is_stone) {
     WoodHit hit = { .energy_j = 0 };
     const Wood *wood = &sim->wood;
     for (int32_t i = 0; i < wood_count(wood); i++) {
@@ -188,14 +195,15 @@ static WoodHit hit_by_wood(const Sim *sim, const Shape *shape) {
             continue;
         }
         for (int32_t k = 0; k < piece->corner_count; k++) {
-            look_at_place(piece, shape, wood->origin, piece->corners[k], 0, &hit);
+            look_at_place(piece, shape, wood->origin, (HitPlace){ piece->corners[k], 0, 0 }, &hit);
         }
         for (int32_t k = 0; k < piece->edge_count; k++) {
-            look_at_place(piece, shape, wood->origin, piece->edges[k], 0, &hit);
+            look_at_place(piece, shape, wood->origin, (HitPlace){ piece->edges[k], 0, 0 }, &hit);
         }
         for (int32_t k = 0; k < piece->tree.bough_count; k++) {
             const FelledBough *bough = &piece->tree.boughs[k];
-            look_at_place(piece, shape, wood->origin, bough->at, bough->kg, &hit);
+            const HitPlace place = { bough->at, BOUGH_REACHES_M, is_stone ? 0 : bough->kg };
+            look_at_place(piece, shape, wood->origin, place, &hit);
         }
     }
     return hit;
@@ -219,8 +227,7 @@ static Shoulder horse_shoulder(const Sim *sim) {
 }
 
 static Shoulder her_shoulder(const Sim *sim) {
-    const HeroMotion her = sim_hero_motion(sim);
-    const Vec2 mps = { her.vel.x, her.vel.y };
+    const Vec2 mps = sim->jars.her_mps;
     if (sim->hero_entity == SIM_NO_HERO || ride_carries(&sim->ride) ||
         vec2_len(mps) < SHOULDERS_FROM_MPS) {
         return (Shoulder){ .kg = 0 };
@@ -252,7 +259,7 @@ static void feel_wood_and_shoulders(Sim *sim) {
         }
         const Vec3 foot = foot_of(sim, prop);
         const Shape shape = shape_post(foot, prop->what->half_m.x, prop->what->tall_m);
-        const WoodHit hit = hit_by_wood(sim, &shape);
+        const WoodHit hit = hit_by_wood(sim, &shape, false);
         if (hit.energy_j > 0) {
             strike(sim, jar, hit.at, hit.way, hit.energy_j);
             continue;
@@ -268,9 +275,11 @@ static void feel_wood_and_shoulders(Sim *sim) {
     }
 }
 
-/* Wood meets the loose stones by itself from then on; a shoulder gives them its push. */
+/* What hits a lantern gives it its push; from then on wood meets the loose stones by itself. */
 void sim_jars_feel_lanterns(Sim *sim, const WoodAround *around) {
     const Shoulder who[2] = { horse_shoulder(sim), her_shoulder(sim) };
+    const HeroMotion her = sim_hero_motion(sim);
+    sim->jars.her_mps = (Vec2){ her.vel.x, her.vel.y };
     for (int32_t i = 0; i < sim->village.prop_count; i++) {
         const PlacedProp *prop = &sim->village.props[i];
         if (prop->what != &VILLAGE_STONE_LANTERN || sim->wood.props_gone[i]) {
@@ -278,9 +287,10 @@ void sim_jars_feel_lanterns(Sim *sim, const WoodAround *around) {
         }
         const Shape shape =
             shape_post(foot_of(sim, prop), prop->what->half_m.x, prop->what->tall_m);
-        const WoodHit hit = hit_by_wood(sim, &shape);
+        const WoodHit hit = hit_by_wood(sim, &shape, true);
         if (hit.energy_j > 0) {
-            stone_lantern_loosen(&sim->wood, around, i, (Vec3){ 0, 0, 0 }, 0);
+            const Vec3 push_ns = vec3_scale((Vec3){ hit.way.x, hit.way.y, 0 }, hit.push_ns);
+            stone_lantern_loosen(&sim->wood, around, i, push_ns, hit.at.z - shape.z0);
             continue;
         }
         for (int32_t k = 0; k < 2; k++) {
@@ -291,6 +301,11 @@ void sim_jars_feel_lanterns(Sim *sim, const WoodAround *around) {
                 const Vec2 push = vec2_scale(way, 0.5f * who[k].kg * mps);
                 stone_lantern_loosen(&sim->wood, around, i, (Vec3){ push.x, push.y, 0 },
                                      who[k].up_m);
+                if (k == 1) { /* and that much slower she goes on */
+                    Vec3 *vel = &sim->world.ents[sim->hero_entity].vel;
+                    vel->x -= push.x / HER_KG;
+                    vel->y -= push.y / HER_KG;
+                }
                 break;
             }
         }
@@ -332,10 +347,10 @@ static void put_out(Sim *sim) {
     for (int32_t i = 0; i < sim->fires.count; i++) {
         Fire *fire = &sim->fires.all[i];
         const Vec2 at = { fire->at.x, fire->at.y };
-        if (fire->up_m <= 0 && !fire->is_out && fire->burns > 0 &&
+        if (fire->up_m <= 0 && fire->burns > 0 &&
             puddles_depth_mm(&sim->puddles, at) >= PUDDLES_DEEP_MM) {
-            fire->is_out = true;
-            fire->burns = 0;
+            fire->burns = fire->wood_kg = 0; /* what is left of it is soaked */
+            fire->wet = 1;
             sim_splash_hiss(sim, fire->at);
         }
     }
@@ -375,10 +390,6 @@ static void move_shards(Sim *sim) {
             (ShardsFoot){ at, foot->planted ? (Vec3){ 0, 0, 0 } : foot->path_vel, FOOT_RADIUS_M };
     }
     shards_step(&jars->shards, &around, SIM_DT_S);
-    if (jars->shards.lands.hardest_ns > LANDS_LEAST_NS) {
-        jars_tell(jars, (JarKnock){ .kind = JAR_SHARDS, .prop = -1, .at = jars->shards.lands.at_m,
-                                    .way = { 0, 0, 1 }, .hard = jars->shards.lands.all_ns });
-    }
 }
 
 void sim_jars_step(Sim *sim) {

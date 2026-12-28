@@ -50,8 +50,7 @@ typedef struct { /* water on its way out of a jar that broke */
 typedef enum {
     JAR_BREAKS,  /* hard: joules; litres: what comes out */
     JAR_KNOCKED, /* it held */
-    JAR_PIERCED, /* by an arrow */
-    JAR_SHARDS   /* they land; hard: kg m/s of all of them in this step */
+    JAR_PIERCED  /* by an arrow */
 } JarKnockKind;
 
 typedef struct { /* for the sound and the picture */
@@ -73,7 +72,8 @@ typedef struct Jars { /* zeroed: the first step looks for them in the village */
     uint32_t poured;
     GrainHeap heaps[JAR_HEAPS];
     uint32_t heaped;
-    Vec3 stones_mps[STONES_MAX]; /* of the thrown stones, a step ago */
+    Vec3 stones_mps[STONES_MAX]; /* of the thrown stones, a step ago, */
+    Vec2 her_mps;                /* and of her: what stopped her took that */
     Shards shards;
     Spill spill;
 } Jars;

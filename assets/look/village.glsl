@@ -102,7 +102,7 @@ const uvec2 WORN = uvec2(FOUR(24, 6, 32, 22), FOUR(16, 3, 5, 24));    // 8 & @ 6
 const uvec2 CLODS = uvec2(FOUR(5, 67, 79, 26), FOUR(88, 11, 5, 67));  // % c o : x + % c
 const uvec2 PANE = uvec2(FOUR(24, 6, 32, 3), FOUR(24, 6, 3, 32)); // 8 & @ #
 const uvec2 POT = uvec2(FOUR(5, 79, 5, 24), FOUR(16, 5, 79, 5));   // % o % 8 0 % o %
-const uint KERNELS = FOUR(7, 14, 12, 27); // ' . , ;
+const uint KERNELS = FOUR(8, 79, 9, 16); // ( o ) 0
 const uint LOG_ENDS = FOUR(16, 32, 16, 79);             // 0 @ 0 o
 const uint GREEN = FOUR(86, 57, 9, 8);                  // v Y ) (
 
@@ -145,7 +145,7 @@ Letter letter_of(vec2 cell, vec2 count, vec2 at_m, uint seed) {
         float runs = smoothstep(0.24, 0.32, vGlow + 0.09 * (unit(hash_at(ivec2(cell.x, 9), vSeed)) - 0.5));
         return Letter(eight_of(POT, seed), mix(CLAY_IS, GLAZE_IS, runs), mix(1.15, 1.5, runs) * uneven);
     }
-    if (vStuff == GRAIN) return Letter(one_of(KERNELS, seed), RICE_IS, 1.5 * uneven);
+    if (vStuff == GRAIN) return Letter(one_of(KERNELS, seed), RICE_IS, 1.25 * mix(0.55, 1.15, other));
     if (vStuff == SOIL) return Letter(eight_of(CLODS, seed), vec3(0.46, 0.27, 0.14), mix(0.45, 1.0, other));
     if (vStuff == LOGS) return Letter(one_of(LOG_ENDS, seed), WOOD_IS, 1.2 * uneven);
     if (vStuff == RED) return Letter(is_long ? 29.0 : (seed & 3u) == 0u ? 40.0 : 92.0, RED_IS, 1.35 * uneven);
@@ -327,8 +327,8 @@ void main() {
     // closed: the thing itself, dark, light above and darker at its sides
     vec3 body = letter.colour * stage * mix(0.042, 0.022, lit_rgb.w) * mix(0.55, 1.0, abs(normal.z));
     if (vStuff == TARGET) body = letter.colour * stage * 0.22;
-    if (vStuff == CLAY) body = letter.colour * stage * 0.12;
-    if (vStuff == GRAIN) body = letter.colour * stage * 0.20;
+    if (vStuff == CLAY) body = letter.colour * stage * 0.08;
+    if (vStuff == GRAIN) body = letter.colour * stage * 0.05;
     if (vStuff == FRESH) body = letter.colour * stage * 0.14;
     if (vStuff == FISH) body = letter.colour * stage * 0.10; // pale: it is told from the grass by its form
     float black = 1.0 - 0.93 * smoothstep(0.0, 0.7, charred), still_glows = vCharred.x > 0.0 ? 4.0 * charred * (1.0 - charred) : 0.0;

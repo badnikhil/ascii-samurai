@@ -8,6 +8,7 @@
 
 #define TABLE_J 25.0f
 #define TABLE_NS 1.2f     /* the shards of a jar that land in one step */
+#define LANDS_LEAST_NS 0.05f
 #define TABLE_L 70.0f
 #define JET_EVERY_STEPS 5 /* a trickle is many small falls */
 
@@ -59,7 +60,6 @@ static void hear_knock(JarSounds *sounds, const JarKnock *knock, const Ears *ear
         add(sounds, &CRACK, knock->at, 0.6f * hard, ears, out);
         add(sounds, &HUM, knock->at, hard, ears, out);
         break;
-    case JAR_SHARDS: add(sounds, &GRIT, knock->at, knock->hard / TABLE_NS, ears, out); break;
     }
 }
 
@@ -70,6 +70,10 @@ void jar_sounds_hear(JarSounds *sounds, const Sim *sim, const Ears *ears, SoundS
     }
     for (; sounds->heard != jars->knocked; sounds->heard++) {
         hear_knock(sounds, &jars->knocks[sounds->heard % JAR_KNOCKS], ears, out);
+    }
+    const ShardsLanding *lands = &jars->shards.lands;
+    if (lands->hardest_ns > LANDS_LEAST_NS) {
+        add(sounds, &GRIT, lands->at_m, lands->all_ns / TABLE_NS, ears, out);
     }
     for (int32_t i = 0; i < jars->count && sim->clock.step % JET_EVERY_STEPS == 0; i++) {
         const Jar *jar = &jars->all[i];
