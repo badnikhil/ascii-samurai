@@ -10,6 +10,9 @@
 #define OF_ARROWS 0x20000u
 #define OF_HOUSES 0x40000u
 #define OF_STEAM 0x80000u
+#define OF_DOORS 0x100000u
+#define DOOR_FLAMES 16 /* round the fire in one paper door */
+#define DOOR_FLAME_M 0.30f
 #define STEAMS_S 2.2f
 #define THING_WIDE_M 0.09f /* flames stand close together on a thing */
 #define ROOF_WIDE_M 0.42f
@@ -30,6 +33,7 @@ typedef struct {
 static void add_of_cloth(FlameList *to, const HungCloth *hung, int32_t number);
 static void add_of_wood(FlameList *to, const Wood *wood);
 static void add_of_arrows(FlameList *to, const Sim *sim);
+static void add_of_doors(FlameList *to, const Screens *screens);
 static void add_steam(FlameList *to, const HeroSwim *swim);
 static void add_of_house(FlameList *to, const RoofFire *roof, int32_t house, float share);
 
@@ -43,6 +47,7 @@ int32_t look_flames_gather(const LookScene *look, const Sim *sim, LookFlame out[
     FlameList to = { out, 0 };
     add_of_wood(&to, &sim->wood);
     add_of_arrows(&to, sim);
+    add_of_doors(&to, &sim->screens);
     add_steam(&to, &sim->swim);
     int32_t cells = 1;
     for (int32_t i = 0; i < sim->village.house_count; i++) {
@@ -89,6 +94,32 @@ static void add_of_arrows(FlameList *to, const Sim *sim) {
                                  .long_m = ARROW_FLAME_M / ARROW_FLAME_THICK,
                                  .burns = ARROW_FLAME_THICK,
                                  .wide_m = THING_WIDE_M });
+        }
+    }
+}
+
+/* all round the hole that fire has eaten into the paper, where there still is some */
+static void add_of_doors(FlameList *to, const Screens *screens) {
+    for (int32_t i = 0; i < screens->count * SCREEN_TEARS; i++) {
+        const Screen *screen = &screens->all[i / SCREEN_TEARS];
+        const ScreenTear *fire = &screen->tears[i % SCREEN_TEARS];
+        if (i % SCREEN_TEARS >= screen->tear_count || fire->kind != TEAR_FIRE ||
+            !screen_burns(screen)) {
+            continue;
+        }
+        for (int32_t k = 0; k < DOOR_FLAMES; k++) {
+            const float turn = TAU_F * ((float)k + 0.5f) / DOOR_FLAMES, down = sinf(turn);
+            const Vec2 at = { fire->from.x + fire->opens_m * cosf(turn),
+                              fire->from.y + fire->opens_m * down /
+                                                 (down > 0 ? SCREEN_BURNS_DOWN : 1) };
+            if (at.x > 0 && at.x < screen->wide_m && at.y > 0 &&
+                at.y < HOUSE_DOOR_UP_M - HOUSE_LOW_BOARD_M) {
+                add(to, (LookFlame){ .who = OF_DOORS + (uint32_t)(i * DOOR_FLAMES + k),
+                                     .foot_m = screen_to_world(screen, at),
+                                     .long_m = DOOR_FLAME_M,
+                                     .burns = 1,
+                                     .wide_m = THING_WIDE_M });
+            }
         }
     }
 }

@@ -16,6 +16,7 @@
 #define SCREEN_FRAME_M 0.030f /* the beams round it are so broad and thick */
 #define SCREEN_BAR_WIDE_M 0.036f /* a bar of the lattice as the picture draws it */
 #define SCREEN_BAR_DEEP_M 0.012f
+#define SCREEN_BURNS_DOWN 2.6f /* fire is so much slower downwards; as in screens.glsl */
 #define SCREEN_PANES_X 2 /* as paper() in village.glsl divides a door */
 #define SCREEN_PANES_Y 4
 

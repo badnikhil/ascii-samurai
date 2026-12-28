@@ -151,10 +151,10 @@ Letter letter_of(vec2 cell, vec2 count, vec2 at_m, uint seed) {
 }
 
 // a sheet of paper behind thin bars; the light stands low in the room
-vec3 paper(vec2 dx_m, vec2 dy_m, vec3 stage) {
+vec3 paper(vec2 at_m, vec2 dx_m, vec2 dy_m, vec3 stage) { // at_m: so that its letters stand upright
     float px_m = length(dy_m) + 1e-5, day = 1.0 - paper_lit(0u);
     vec2 panes = max(floor(vSize / max(vec2(0.42, 0.36), 13.0 * px_m) + 0.5), 1.0), pane_m = vSize / panes;
-    vec2 pane = floor(vAt / pane_m), in_m = vAt - pane * pane_m, bar_m = vec2(max(0.018, 0.9 * px_m));
+    vec2 pane = floor(at_m / pane_m), in_m = at_m - pane * pane_m, bar_m = vec2(max(0.018, 0.9 * px_m));
     vec2 clear_m = pane_m - 2.0 * bar_m, letters = max(floor(clear_m / max(vec2(0.066, 0.100), vec2(4.5, 8.0) * px_m) + 0.5), 1.0);
     vec2 q = (in_m - bar_m) / clear_m * letters, cell = floor(q);
     vec3 fill = mix(max(vec3(0.110, 0.032, 0.006) * vGlow, NIGHT_BODY), vec3(0.20, 0.18, 0.14) * 0.8, day);
@@ -262,13 +262,18 @@ vec4 torn_paper(vec2 dx_m, vec2 dy_m, vec3 stage) {
     Torn torn = torn_at(vDoor, at);
     bool is_bar = is_on_bar(at, vSize, max(0.5 * SCREEN_BAR_WIDE_M, 0.9 * length(dy_m)));
     if (is_bar ? torn.bars < 0.0 : torn.paper < 0.0) return vec4(0.0);
-    vec3 seen = paper(dx_m, dy_m, stage) * (1.0 - 0.45 * screen_door[vDoor].z);
+    vec3 seen = paper(vStuff == CUT_PAPER_BACK ? vSize - vAt : vAt, dx_m, dy_m, stage) * (1.0 - 0.45 * screen_door[vDoor].z);
     if (is_bar && torn.bars < CUT_END_M) { // pale wood where the blade went, in small signs
         vec2 q = at / vec2(0.010, 0.015);
         float ink = glyph_ink(eight_of(BEAMS, hash_at(ivec2(floor(q)), vSeed)), fract(q), dx_m / vec2(0.010, 0.015), dy_m / vec2(0.010, 0.015), 0.4);
         return vec4(FRESH_IS * (stage + 0.25) * mix(0.25, 1.3, ink), 1.0);
     }
-    if (torn.by_fire) return vec4(seen * (is_bar ? 0.35 : smoothstep(0.0, 0.12, torn.paper)) + (is_bar ? 0.3 : 1.0) * GLOWING * smoothstep(0.035, 0.0, abs(torn.paper)), 1.0);
+    if (torn.by_fire) { // black towards the edge, and the edge itself glows, all in small signs
+        vec2 step_m = max(vec2(0.017, 0.026), vec2(3.0, 5.0) * length(dy_m)), q = at / step_m;
+        uint own = hash_at(ivec2(floor(q)), vSeed);
+        float ink = glyph_ink(eight_of(WORN, own), fract(q), dx_m / step_m, dy_m / step_m, 0.3), glows = smoothstep(0.045, 0.0, torn.paper) * mix(0.5, 1.6, unit(own));
+        return vec4(seen * (is_bar ? 0.35 : smoothstep(0.02, 0.14, torn.paper)) + (is_bar ? 0.3 : 1.2) * GLOWING * glows * ink, 1.0);
+    }
     return vec4(seen * (1.0 + 1.6 * smoothstep(EDGE_M, 0.0, torn.paper) * paper_lit(0u)), 1.0);
 }
 // a strip that hangs from the edge of a slit: a letter for each
@@ -320,7 +325,7 @@ void main() {
         return;
     }
     if (vStuff == PAPER_STRIP) { outColour = vec4(paper_strip(dx_m, dy_m, stage) * world_left(true), 1.0); return; }
-    if (vStuff == PAPER) { outColour = vec4((paper(dx_m, dy_m, stage) * (1.0 - 0.9 * charred) + GLOWING * smoothstep(0.05, 0.0, left.x)) * world_left(true), 1.0); return; }
+    if (vStuff == PAPER) { outColour = vec4((paper(vAt, dx_m, dy_m, stage) * light_behind(vPos, vNormal) * (1.0 - 0.9 * charred) + GLOWING * smoothstep(0.05, 0.0, left.x)) * world_left(true), 1.0); return; }
     if (vStuff == STEP) {
         outColour = flat_stone(dx_m, dy_m, stage) * vec4(vec3(world_left()), 1.0);
         outColour.rgb = water_on_thing(false, outColour.rgb, vPos, normal, unit(hash_at(ivec2(floor(vAt / 0.08)), vSeed)));

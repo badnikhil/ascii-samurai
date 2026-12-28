@@ -6,7 +6,7 @@ layout(std140) uniform Lamps {
     vec4 lamp_now[LAMPS_SHINING];          // the few that shine here: place from the origin; w: how strong, 0: none
     vec4 lamp_rest[LAMPS_SHINING];         // the same without wind and flicker
     vec4 lamp_inside[LAMPS_WITH_SHADOW];  // behind a door: the flame in the room; w: how much their shadows count
-    vec4 lamp_door[LAMPS_WITH_SHADOW];    // squares of its lattice, across and down; how near its shadows begin, 0: no door; w: 1 of a lamp in a room, 2 of its fire
+    vec4 lamp_door[LAMPS_WITH_SHADOW];    // squares of its lattice, across and down; how near its shadows begin, 0: no door; w: 1 of a lamp in a room, 2 of its fire, 3 in a room of the village
     vec4 lamp_across[LAMPS_WITH_SHADOW], lamp_up[LAMPS_WITH_SHADOW], lamp_ahead[LAMPS_WITH_SHADOW]; // seen from that flame
     vec4 lamp_halo[LAMPS_SHINING / 4];   // how much each lights the air in the light picture
     vec4 lamp_ground;                    // the land that uLampGround shows: its south-west corner, its side; w: how much light hangs in the air
@@ -170,6 +170,17 @@ vec2 lamp_on_land(vec3 pos) {
     return vec2(lamp_sum(pos, vec3(0.0, 0.0, 1.0), ON_SOIL));
 }
 
+// What comes straight through a cut in a paper door: a hard light on whoever stands before it. 0..1
+float beam_on(vec3 pos, vec3 normal) {
+    float sum = 0.0;
+    for (int i = 0; i < min(lamp_count.x, LAMPS_WITH_SHADOW); i++) {
+        if (lamp_door[i].w < 2.5 || lamp_now[i].w <= 0.0) continue;
+        vec3 way = lamp_now[i].xyz - pos;
+        float far2 = dot(way, way), facing = max(dot(normal, way) / sqrt(far2 + 1e-4) + 0.1, 0.0);
+        if (facing > 0.0) sum += lamp_now[i].w * lamp_falls(far2, reach_of(i)) * facing * lamp_free(i, pos + normal * 0.03, lamp_now[i].xyz);
+    }
+    return 1.0 - exp(-0.5 * sum);
+}
 // Paper of a door, seen from outside: how much of the light of the fire comes to it from behind (an oil lamp alone would only show the furniture). Who walks there is a shadow on it.
 float light_behind(vec3 pos, vec3 normal) {
     float all = 1e-4, there = 1e-4;

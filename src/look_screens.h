@@ -8,8 +8,12 @@
 
 struct LookScene;
 
-/* After look_wood_collect, for the strips go behind the parts of the doors. */
+/* Before look_wood_collect: takes the doors as they were built out of the village. */
+void look_screens_hide(VillageLook *look, const Screens *screens);
+/* does one see into that house? */
+bool look_screens_shows_room(const struct LookScene *look, const Sim *sim, int32_t house);
+/* After it, for the strips go behind the parts of the doors. */
 void look_screens_collect(VillageLook *look, const Sim *sim, float alpha);
-/* one lamp for each house with such a door, after the `lamps` that are there: how many now */
+/* one lamp for each house that one sees into, after the `lamps` that are there: how many now */
 int32_t look_screens_lamps(struct LookScene *look, const Sim *sim, int32_t lamps);
 #endif

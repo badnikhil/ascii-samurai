@@ -74,7 +74,7 @@ float lamps_at(vec3 pos) {
         if (far2 > LAMP_REACH_M * LAMP_REACH_M) continue;
         float light = lamp_now[i].w * lamp_falls(far2 + 0.1);
         if (i < LAMPS_WITH_SHADOW && lamp_door[i].z > 0.0) light *= DOOR_GLOW;
-        else if (i < LAMPS_WITH_SHADOW && lamp_inside[i].w > 0.0) light *= lamp_free(i, pos, lamp_now[i].xyz);
+        else if (i < LAMPS_WITH_SHADOW && lamp_inside[i].w > 0.0) light *= lamp_free(i, pos, lamp_now[i].xyz) * (lamp_door[i].w > 2.5 ? 2.5 : 1.0); // by eye: a blade of light out of a cut door
         sum += light;
     }
     return sum;

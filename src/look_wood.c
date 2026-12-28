@@ -80,6 +80,9 @@ static void add_piece(VillageLook *look, const WoodPiece *piece, Vec3 from, floa
         part->face.lamp = lamp;
         if (part->face.stuff == FACE_SHOJI || part->face.stuff == FACE_SHOJI_BACK) {
             part->face.solid = (uint8_t)piece->door;
+            part->face.seed = look->screens.seed[piece->door - 1];
+            /* no lamp is behind what lies on the ground */
+            part->face.glow = piece->is_fast ? look->screens.glow[piece->door - 1] : 0;
         }
         part->charred = (Vec2){ piece->fire.charred, black_to_m };
         if (part->face.stuff == FACE_TORN) {

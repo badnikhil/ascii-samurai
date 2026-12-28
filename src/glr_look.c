@@ -324,6 +324,8 @@ static void draw_lamp_shadows(const LookScene *look) {
     casters.stands = (LampMesh){ L.things.mesh_vao,        L.things.indices,
                                  &look->things,            { 0, 0, 0 },
                                  look->fires.stand_first, look->fires.stand_count };
+    casters.folk = (LampMesh){ L.folk.mesh_vao, L.folk.indices, &look->folk, { 0, 0, 0 }, 0,
+                               look->folk.index_count };
     glr_lamps_draw(look, &casters);
     glBindVertexArray(L.empty_vao);
     glr_lamps_draw_ground(look, glr_program(PROGRAM_LAMP_GROUND));

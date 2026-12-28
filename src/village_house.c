@@ -19,6 +19,7 @@
 #define TILE_RIDGE_M 0.13f
 #define INSIDE_M 0.05f /* so far behind the outer face of a wall is its inner one */
 #define ROOM_LAMP_HALF_M 0.13f
+#define CEILING_M (DOOR_UP_M + 0.38f) /* or as high as the roof lets it */
 #define LIT_SHARE 0.85f /* of the windows, in the evening */
 
 static Vec3 on_wall(const HouseLine *line, float along_m, float out_m, float up_m);
@@ -28,8 +29,8 @@ static void add_post(Site3 *site, const HouseLine *line, float along_m, float to
 static void add_rail(Site3 *site, const HouseLine *line, Vec2 span, Vec2 up);
 static void add_bay(Site3 *site, const HouseLine *line, int32_t bay, const House *house);
 static bool add_paper(Site3 *site, const HouseLine *line, Vec2 span, const House *house);
-static void add_inside(Site3 *site, const HouseLine *line, Vec2 span, Vec2 up, FaceStuff stuff,
-                       float glow);
+static VillageFace *add_inside(Site3 *site, const HouseLine *line, Vec2 span, Vec2 up,
+                               FaceStuff stuff, float glow);
 static void add_room(Site3 *site, const House *house);
 static void add_veranda(Site3 *site, const House *house);
 static void add_steps(Site3 *site, const HouseParts *parts);
@@ -165,22 +166,26 @@ static void add_bay(Site3 *site, const HouseLine *line, int32_t bay, const House
 static bool add_paper(Site3 *site, const HouseLine *line, Vec2 span, const House *house) {
     const float glow = any_of(site) < LIT_SHARE ? 0.75f + 0.25f * any_of(site) : 0;
     add_wall_face(site, line, span, (Vec2){ 0, HOUSE_LOW_BOARD_M }, FACE_BOARDS);
-    add_face_lit(site,
+    const VillageFace *sheet = add_face_lit(site,
                  (Vec3[4]){ on_wall(line, span.x, 0, DOOR_UP_M),
                             on_wall(line, span.y, 0, DOOR_UP_M), on_wall(line, span.x, 0, HOUSE_LOW_BOARD_M),
                             on_wall(line, span.y, 0, HOUSE_LOW_BOARD_M) },
                  FACE_PAPER, glow);
     if (house->kind != HOUSE_STORE) {
-        add_inside(site, line, span, (Vec2){ HOUSE_LOW_BOARD_M, DOOR_UP_M }, FACE_PAPER, glow);
-        add_inside(site, line, span, (Vec2){ 0, HOUSE_LOW_BOARD_M }, FACE_BOARDS, 0);
+        VillageFace *inner = add_inside(site, line, span, (Vec2){ HOUSE_LOW_BOARD_M, DOOR_UP_M },
+                                        FACE_PAPER, glow);
+        if (sheet && inner) {
+            inner->seed = sheet->seed; /* the same letters on both sides */
+        }
+        (void)add_inside(site, line, span, (Vec2){ 0, HOUSE_LOW_BOARD_M }, FACE_BOARDS, 0);
     }
     return glow > 0;
 }
 
 /* a part of a wall as one sees it from the room */
-static void add_inside(Site3 *site, const HouseLine *line, Vec2 span, Vec2 up, FaceStuff stuff,
-                       float glow) {
-    add_face_lit(site,
+static VillageFace *add_inside(Site3 *site, const HouseLine *line, Vec2 span, Vec2 up,
+                               FaceStuff stuff, float glow) {
+    return add_face_lit(site,
                  (Vec3[4]){ on_wall(line, span.y, -INSIDE_M, up.y),
                             on_wall(line, span.x, -INSIDE_M, up.y),
                             on_wall(line, span.y, -INSIDE_M, up.x),
@@ -198,18 +203,20 @@ static void add_room(Site3 *site, const House *house) {
         for (int32_t i = 0; i < line.bays; i++) {
             const Vec2 span = { line.bay_m * (float)i, line.bay_m * (float)(i + 1) };
             const bool is_paper = house->bay[wall][i] == BAY_PAPER;
-            add_inside(site, &line, span, (Vec2){ is_paper ? DOOR_UP_M : 0, top_m }, FACE_PLASTER,
+            (void)add_inside(site, &line, span, (Vec2){ is_paper ? DOOR_UP_M : 0, top_m }, FACE_PLASTER,
                        0);
         }
     }
     const Vec2 in = { half.x - INSIDE_M, half.y - INSIDE_M };
+    const float up_m = clampf(top_m - house->eave_out_m * house->roof_rise, DOOR_UP_M + 0.04f,
+                              CEILING_M);
     add_face(site,
              (Vec3[4]){ { -in.x, in.y, 0.01f }, { in.x, in.y, 0.01f }, { -in.x, -in.y, 0.01f },
                         { in.x, -in.y, 0.01f } },
              FACE_BOARDS);
     add_face(site,
-             (Vec3[4]){ { -in.x, -in.y, top_m }, { in.x, -in.y, top_m }, { -in.x, in.y, top_m },
-                        { in.x, in.y, top_m } },
+             (Vec3[4]){ { -in.x, -in.y, up_m }, { in.x, -in.y, up_m },
+                        { -in.x, in.y, up_m }, { in.x, in.y, up_m } },
              FACE_BOARDS);
     const Vec3 lamp = house_lamp_m(house);
     add_box(site, (Vec3){ lamp.x - 0.9f, in.y - 0.5f, 0 }, (Vec3){ lamp.x + 0.5f, in.y, 0.85f },

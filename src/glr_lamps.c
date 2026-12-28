@@ -166,7 +166,7 @@ void glr_lamps_upload(const LookScene *look) {
             block.inside[i] = with_w(light->inside, look->tricks_off & LOOK_SHADOW ? 0 : light->shadow);
             block.door[i] =
                 (Vec4){ light->squares.x, light->squares.y, light->door_near_m,
-                        (float)(light->is_in_room + light->is_hearth + light->is_in_house) };
+                        (float)(light->is_in_room + light->is_hearth + 2 * light->is_in_house) };
             block.across[i] = light->to_door[0];
             block.up[i] = light->to_door[1];
             block.ahead[i] = light->to_door[2];
@@ -308,6 +308,9 @@ static void draw_light(const LookScene *look, int32_t i, const LampCasters *cast
                        (const void *)((size_t)drawn->first[face] * sizeof *L.list));
         glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, set->indices);
         draw_part(program, &casters->stands);
+        if (light->is_in_house && casters->folk.count > 0) {
+            draw_part(program, &casters->folk);
+        }
         if (sees_her) {
             glUniform1f(glGetUniformLocation(program, "uThere"), there);
             draw_part(program, &casters->her);

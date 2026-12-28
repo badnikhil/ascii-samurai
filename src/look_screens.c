@@ -6,8 +6,8 @@
 #include "look_scene.h"
 #include "village_faces.h"
 
-#define ROOM_LAMP 36.0f /* by eye: against 0.5 of the glow before each lit window; */
-#define GLOW_LEFT 0.5f  /* so much of that is left to an eye that sees the flame's own light */
+#define ROOM_LAMP 60.0f /* by eye: against 0.5 of the glow before each lit window; */
+#define GLOW_LEFT 0.4f  /* so much of that is left to an eye that sees the flame's own light */
 #define GLOW_EASES_S 0.8f
 #define GLOW_BEFORE_M 1.2f
 /* as torn_at in screens.glsl */
@@ -28,6 +28,15 @@
 static void add_flaps(VillageLook *look, const Sim *sim, int32_t number, const ScreenTear *slit,
                       float time_s);
 
+void look_screens_hide(VillageLook *look, const Screens *screens) {
+    LookScreens *out = &look->screens;
+    for (; out->hidden < screens->count; out->hidden++) {
+        const VillageFace sheet = village_look_hide_door(look, &screens->all[out->hidden]);
+        out->seed[out->hidden] = sheet.seed;
+        out->glow[out->hidden] = sheet.glow;
+    }
+}
+
 void look_screens_collect(VillageLook *look, const Sim *sim, float alpha) {
     const Screens *screens = &sim->screens;
     LookScreens *out = &look->screens;
@@ -35,8 +44,6 @@ void look_screens_collect(VillageLook *look, const Sim *sim, float alpha) {
     out->count = screens->count;
     for (int32_t i = 0; i < screens->count; i++) {
         const Screen *screen = &screens->all[i];
-        village_look_hide_door(look, screen->place.house, screen->corner, screen->along,
-                               screen->wide_m);
         out->door[i] = (Vec4){ screen->wide_m, HOUSE_DOOR_UP_M - HOUSE_LOW_BOARD_M, screen->wet,
                                (float)screen->tear_count };
         for (int32_t k = 0; k < screen->tear_count; k++) {
@@ -130,26 +137,44 @@ static void add_flaps(VillageLook *look, const Sim *sim, int32_t number, const S
     }
 }
 
+/* the first of its doors that is torn, or NULL */
+static const Screen *torn_door_of(const Sim *sim, int32_t house) {
+    for (int32_t i = 0; i < sim->screens.count; i++) {
+        if (sim->screens.all[i].place.house == house && sim->screens.all[i].tear_count > 0) {
+            return &sim->screens.all[i];
+        }
+    }
+    return NULL;
+}
+
+static bool has_eye_in(const LookScene *look, const House *house) {
+    const Vec2 eye = { look->camera.eye.x, look->camera.eye.y };
+    return house->kind != HOUSE_STORE && plot_gap(&house->walls, eye) < 0;
+}
+
+bool look_screens_shows_room(const LookScene *look, const Sim *sim, int32_t house) {
+    return torn_door_of(sim, house) || has_eye_in(look, &sim->village.houses[house]);
+}
+
 int32_t look_screens_lamps(LookScene *look, const Sim *sim, int32_t lamps) {
-    bool has_lamp[VILLAGE_BUILDINGS_MAX] = { false };
-    for (int32_t i = 0; i < sim->screens.count && lamps < LOOK_LAMPS; i++) {
-        const int32_t number = sim->screens.all[i].place.house;
-        if (has_lamp[number]) {
+    const int32_t glows = lamps; /* those before the windows are the first */
+    for (int32_t i = 0; i < sim->village.house_count && lamps < LOOK_LAMPS; i++) {
+        const House *house = &sim->village.houses[i];
+        if (!look_screens_shows_room(look, sim, i)) {
             continue;
         }
-        has_lamp[number] = true;
-        const House *house = &sim->village.houses[number];
         const Vec3 at = house_lamp_m(house);
         const Vec2 on = plot_to_world(&house->walls, (Vec2){ at.x, at.y });
-        look->set.lamps[lamps] = (Vec4){ on.x, on.y, house->floor_m + at.z, ROOM_LAMP };
-        const float eased = fminf(sim->screens.all[i].tears[0].age_s / GLOW_EASES_S, 1);
-        for (int32_t k = 0; k < lamps; k++) {
-            const Vec2 glows = { look->set.lamps[k].x, look->set.lamps[k].y };
+        const Screen *torn = torn_door_of(sim, i);
+        const float eased = torn ? fminf(torn->tears[0].age_s / GLOW_EASES_S, 1) : 0;
+        for (int32_t k = 0; k < glows; k++) {
+            const Vec2 glow = { look->set.lamps[k].x, look->set.lamps[k].y };
             if (look->set.lamp[k].kind == LAMP_PLAIN &&
-                plot_gap(&house->walls, glows) < GLOW_BEFORE_M) {
+                plot_gap(&house->walls, glow) < GLOW_BEFORE_M) {
                 look->set.lamps[k].w *= lerpf(1, GLOW_LEFT, eased);
             }
         }
+        look->set.lamps[lamps] = (Vec4){ on.x, on.y, house->floor_m + at.z, ROOM_LAMP };
         look->set.lamp[lamps++] = (LookLamp){ .kind = LAMP_IN_HOUSE };
     }
     return lamps;

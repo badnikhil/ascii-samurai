@@ -227,6 +227,7 @@ void main() {
         float off = 0.71 * (vPlace.y - 0.5) - 0.40 * dot(along, normalize(normalize(to_fire + 1e-5) + to_eye)); // metres
         lamps_in_it += WARM * min(length(to_fire), 1.5) * fresh.w * (0.9 * smoothstep(1.5, 0.7, 6.0 * min(vPlace.x, 1.0 - vPlace.x)) + 3.5 * exp(-off * off / 0.006));
     }
+    lamps += WARM * 2.6 * beam_on(vPos, normal);
     vec3 seen = (colour + 0.07) * of_eyes + colour * tint * tone + colour * (lamps + 0.6 * fly_lit(vPos)) + tint * gleam + lamps_in_it;
     float hatless = vStuff == HAT ? 1.0 : hat_leaves(vPos, vec3(0.0));
     if (vStuff == FACE || vStuff == EYE) hatless *= hatless * hatless * mix(0.01, 1.0, hat_leaves(vPos, key)); // nobody sees a face under it

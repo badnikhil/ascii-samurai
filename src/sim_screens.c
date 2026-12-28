@@ -11,6 +11,7 @@
 #define PAPER_THICK_M 0.003f /* the sheet and its lattice as one board: a door weighs some 3 kg */
 #define LOW_BOARD_THICK_M 0.012f
 #define REACHED_EVERY_M 0.04f /* a cut ends where the blade did, to so much */
+#define TEARS_ON_M 0.16f       /* so little left to the edge of a door goes along; estimated */
 #define TIPS_OUT_MPS 0.55f    /* TASTE: the blade, drawn back, takes a loose corner along */
 #define SETTLES_M 0.007f      /* what still hangs above a cut sinks by the breadth of the cut */
 #define STONE_FROM_MPS 2.0f
@@ -213,15 +214,30 @@ static void cut_on(Sim *sim, ScreenPlace place, Vec2 from, Vec2 to) {
     }
 }
 
+/* from `at` on along `way` to the edge of the door, if that is near */
+static Vec2 torn_on(const Screen *screen, Vec2 at, Vec2 way) {
+    const float to_x = way.x > 0 ? screen->wide_m - at.x : at.x;
+    const float to_y = way.y > 0 ? HOUSE_DOOR_UP_M - at.y : at.y;
+    const float goes_m = fminf(to_x / fmaxf(fabsf(way.x), 1e-4f), to_y / fmaxf(fabsf(way.y), 1e-4f));
+    return goes_m > 0 && goes_m < TEARS_ON_M ? vec2_add(at, vec2_scale(way, goes_m)) : at;
+}
+
 /* The blade is out of it: what is parted all through is two pieces now. */
 static void end_cut(Sim *sim, int32_t number) {
     Screen *screen = &sim->screens.all[number];
     screen->is_cut_now = false;
-    const Vec3 from = screen_to_world(screen, screen->cut_from);
-    const Vec3 to = screen_to_world(screen, screen->cut_to);
-    if (vec3_len(vec3_sub(to, from)) < REACHED_EVERY_M) {
+    const Vec2 way = vec2_sub(screen->cut_to, screen->cut_from);
+    if (vec2_len(way) < REACHED_EVERY_M) {
         return;
     }
+    screen->cut_from = torn_on(screen, screen->cut_from, vec2_scale(vec2_norm(way), -1));
+    screen->cut_to = torn_on(screen, screen->cut_to, vec2_norm(way));
+    if (screen->cut_tear < SCREEN_TEARS) {
+        screen->tears[screen->cut_tear].from = screen->cut_from;
+        screen->tears[screen->cut_tear].to = screen->cut_to;
+    }
+    const Vec3 from = screen_to_world(screen, screen->cut_from);
+    const Vec3 to = screen_to_world(screen, screen->cut_to);
     wood_tell(&sim->wood, &(WoodKnock){ .kind = WOOD_PAPER, .at_m = from, .to_m = to,
                                         .hard = screen->cut_j });
     const int32_t before = wood_count(&sim->wood);

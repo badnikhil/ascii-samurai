@@ -375,7 +375,10 @@ static void collect_villagers(LookScene *look, const LookFrom *from) {
                               look->origin);
             who = who * 31 + 7;
         }
-        if (!villager_is_in(v) && may_be_seen(look, entity_at(&v->body, from->alpha))) {
+        const int32_t lives_in = from->sim->ways.spot[v->day.home].of;
+        const bool shows =
+            !villager_is_in(v) || look_screens_shows_room(look, from->sim, lives_in);
+        if (shows && may_be_seen(look, entity_at(&v->body, from->alpha))) {
             villager_mesh_add(&look->folk, v, look->origin, from->alpha);
             look_add_sphere(look, entity_at(&v->body, from->alpha), 0.24f);
             who = who * 31 + 8 * (uint32_t)(v->id + 1) + (uint32_t)v->tool + 1 +
@@ -427,6 +430,7 @@ static void collect_set(LookScene *look, const LookFrom *from) {
 static void collect_village(LookScene *look, const LookFrom *from) {
     const Village *village = &from->sim->village;
     village_look_collect(&look->village, village, look->terrain);
+    look_screens_hide(&look->village, &from->sim->screens);
     look_wood_collect(&look->village, &from->sim->wood, from->alpha);
     look_screens_collect(&look->village, from->sim, from->alpha);
     look_roof_fire_collect(&look->village, from->sim);
