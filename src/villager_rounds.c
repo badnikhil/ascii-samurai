@@ -16,6 +16,7 @@
 static int32_t play_spot(const Villagers *all, const Villager *v, const VillagersAround *around);
 static int32_t talk_spot(const Villagers *all, const Villager *v, const VillagersAround *around);
 static int32_t call_spot(const Villagers *all, const Villager *v, const VillagersAround *around);
+static int32_t watch_spot(const Villagers *all, const Villager *v, const VillagersAround *around);
 static bool is_taken(const Villagers *all, const Villager *v, int32_t spot);
 static float gap_m(const Villager *v, Vec2 to);
 static bool is_free(const Villagers *all, const Villager *v, const VillagersAround *around,
@@ -47,6 +48,7 @@ int32_t villager_round_spot(const Villagers *all, const Villager *v, const Villa
     }
     case DUTY_LAMPS: spot = villager_lantern_next(all, v, around); break;
     case DUTY_PLAY: spot = play_spot(all, v, around); break;
+    case DUTY_WATCH: spot = watch_spot(all, v, around); break;
     case DUTY_REST: spot = villager_dry_spot(all, v, around); break;
     case DUTY_HOME: break;
     }
@@ -113,6 +115,19 @@ static int32_t talk_spot(const Villagers *all, const Villager *v, const Villager
         empty = !one && empty < 0 ? i : empty;
     }
     return empty;
+}
+
+/* Every other one on the shore, the rest in the street; where one place is full, at the other. */
+static int32_t watch_spot(const Villagers *all, const Villager *v, const VillagersAround *around) {
+    const int32_t me = (int32_t)(v - all->all);
+    for (int32_t i = 0; i < 2 * WATCH_PLACES; i++) {
+        const int32_t place = (me + i / WATCH_PLACES) % 2, nth = i % WATCH_PLACES;
+        const int32_t spot = village_spot_of(around->ways, SPOT_WATCH, place, nth);
+        if (spot >= 0 && !is_taken(all, v, spot)) {
+            return spot;
+        }
+    }
+    return -1;
 }
 
 /* An errand. If she is in the village and has not been greeted yet, it leads by where she is;

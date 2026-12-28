@@ -58,7 +58,8 @@ typedef enum {
     DUTY_REST,
     DUTY_LAMPS,
     DUTY_PLAY,
-    DUTY_TALK /* with somebody on the square, and between two talks an errand */
+    DUTY_TALK, /* with somebody on the square, and between two talks an errand */
+    DUTY_WATCH /* the fireworks, from the street or the shore */
 } VillagerDuty;
 
 typedef enum {
@@ -149,6 +150,7 @@ typedef struct { /* never copy one: the gait points to the build */
     float answer_s; /* until he bows back; below 0 he does not */
     float nod_s, nodded_s; /* left of a nod to somebody he passes; until he nods again */
     int32_t looks_at;      /* one more than another of the villagers, or 0 */
+    float watches;  /* 0 .. 1: he looks up at the fireworks, and a child points */
     float stoop;    /* 0 .. 1 of the way down to his work */
     bool on_ground; /* not on the floor of a house, which nothing solid makes */
     bool sleeps;
@@ -169,6 +171,13 @@ typedef struct { /* what they see of her */
     bool bows; /* is on her way down */
 } HerSigns;
 
+typedef struct { /* what they know of the fireworks */
+    bool is_on;     /* everybody is out to see them */
+    bool is_in_sky; /* the newest shell is at `at`, or its stars are */
+    Vec3 at;
+    Vec2 battery_m;
+} Festival;
+
 typedef struct { /* borrowed for a step */
     EntitySurroundings ground;
     Bodies *bodies;
@@ -177,6 +186,7 @@ typedef struct { /* borrowed for a step */
     const Village *village;
     Flames flames;         /* .grass NULL: nothing can burn */
     const bool *props_cut; /* for each of Village.props: a blade has cut it down; NULL: none */
+    Festival festival;
     double calendar_day;
     const HeroWalk *walk; /* recorded, or NULL: they walk by formulas */
     float rain_mm_h;

@@ -58,12 +58,16 @@ static const DayPart DAYS[VILLAGER_KINDS][PARTS] = {
                          { 24, DUTY_HOME, TOOL_NONE } },
 };
 static const DayPart LIGHTING = { 0, DUTY_LAMPS, TOOL_TAPER };
+static const DayPart WATCHING = { 0, DUTY_WATCH, TOOL_NONE };
 static const DayPart PUTTING_OUT = { 0, DUTY_LAMPS, TOOL_SNUFFER };
 
 const DayPart *villager_plan_at(const Villagers *all, const Villager *v,
                                 const VillagersAround *around) {
     if (v->day.lights && villager_lanterns_wait(all, around)) {
         return villager_is_evening(around) ? &LIGHTING : &PUTTING_OUT;
+    }
+    if (around->festival.is_on) {
+        return &WATCHING;
     }
     const double day = around->calendar_day;
     const float hour =

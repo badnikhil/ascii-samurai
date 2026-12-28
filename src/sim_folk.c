@@ -1,5 +1,6 @@
 #include "sim_folk.h"
 
+#include "sim_fireworks.h"
 #include "sim_grass_fire.h"
 #include "village_posts.h"
 
@@ -19,6 +20,7 @@ VillagersAround sim_folk_around(Sim *sim) {
         .village = &sim->village,
         .flames = sim_flames(sim),
         .props_cut = sim->wood.props_cut,
+        .festival = sim_festival(sim),
         .calendar_day = clock_calendar_day(&sim->clock),
         .rain_mm_h = sim->rain.rate_mm_h,
         .sun_z = sim->sky.sun_dir.z,
@@ -35,7 +37,11 @@ bool sim_add_villager(Sim *sim, const VillagerSpawn *spawn) {
 
 void sim_people_village(Sim *sim, int32_t most) {
     village_posts_place(&sim->village, sim_land(sim), &sim->colliders);
-    village_ways_make(&sim->ways, &sim->village, sim_land(sim), &sim->colliders);
+    const Fireworks *shells = &sim->fireworks;
+    const ShowPlace show = { shells->has_battery,
+                             { shells->battery.x, shells->battery.y },
+                             shells->people_m };
+    village_ways_make(&sim->ways, &sim->village, sim_land(sim), &sim->colliders, &show);
     for (int32_t i = 0, count = 0; i < sim->village.house_count && count < most; i++) {
         const int32_t home = village_spot_of(&sim->ways, SPOT_HOME, i, 0);
         if (home < 0) {
