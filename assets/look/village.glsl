@@ -79,6 +79,7 @@ const vec3 WOOD_IS = vec3(0.50, 0.33, 0.20), BEAM_IS = vec3(0.24, 0.17, 0.14), P
 const vec3 FRESH_IS = vec3(0.62, 0.45, 0.28); // wood that was cut just now: paler, and it read as a flame on the post
 const vec3 STRAW_IS = vec3(0.78, 0.54, 0.19), STONE_IS = vec3(0.42, 0.43, 0.48), RED_IS = vec3(0.62, 0.07, 0.05), BAMBOO_IS = vec3(0.42, 0.53, 0.14);
 const vec3 SHOJI_IS = vec3(0.92, 0.88, 0.76), SHOJI_DARK = vec3(0.95, 0.27, 0.045), SHOJI_HOT = vec3(1.60, 0.92, 0.38); // by day; lit from behind
+const vec3 EDGE_BY_NIGHT = vec3(0.20, 0.25, 0.34); // by eye
 const float SOOT_FROM_M = 0.7, SOOT_MOST = 0.65;
 const vec3 NIGHT_BODY = vec3(0.0009, 0.0010, 0.0018);
 
@@ -141,7 +142,7 @@ vec3 paper(vec2 dx_m, vec2 dy_m, vec3 stage) {
     vec2 pane = floor(vAt / pane_m), in_m = vAt - pane * pane_m, bar_m = vec2(max(0.018, 0.9 * px_m));
     vec2 clear_m = pane_m - 2.0 * bar_m, letters = max(floor(clear_m / max(vec2(0.066, 0.100), vec2(4.5, 8.0) * px_m) + 0.5), 1.0);
     vec2 q = (in_m - bar_m) / clear_m * letters, cell = floor(q);
-    vec3 fill = mix(max(vec3(0.110, 0.032, 0.006) * vGlow, NIGHT_BODY), vec3(0.20, 0.18, 0.14) * 0.8, day);
+    vec3 fill = mix(max(vec3(0.110, 0.032, 0.006) * vGlow, NIGHT_BODY), vec3(0.20, 0.18, 0.14) * 0.4, day);
     if (any(lessThan(in_m, bar_m)) || any(greaterThan(in_m, pane_m - bar_m))) return BEAM_IS * stage * 0.10;
     uint seed = hash_at(ivec2(cell + pane * 8.0), vSeed);
     vec2 share = (pane * pane_m + (cell + 0.5) / letters * clear_m) / vSize - vec2(0.5, 0.65);
@@ -156,19 +157,22 @@ vec3 paper(vec2 dx_m, vec2 dy_m, vec3 stage) {
 // small and too even to be read as text.
 vec3 paper_on_ribs(vec2 dx_m, vec2 dy_m, vec3 stage) {
     float px_m = length(dy_m) + 1e-5, day = 1.0 - paper_lit(0u);
-    vec2 cells = max(floor(vSize / max(vec2(0.0165, 0.0230), vec2(4.0, 6.0) * px_m) + 0.5), 1.0), q = vAt / vSize * cells, cell = floor(q);
-    vec2 at = ((cell + 0.5) / cells - 0.5) * vSize;
-    float r = length(at), leaf = cos(1.5 * atan(at.x, at.y)), big = 0.115 * step(12.0, cells.x);
+    vec2 cells = max(floor(vSize / max(vec2(0.0200, 0.0300), vec2(6.0, 9.0) * px_m) + 0.5), 1.0), q = vAt / vSize * cells, cell = floor(q);
+    // the crest has a finer net of its own, or its few large signs were no crest
+    vec2 fine = max(floor(vSize / max(vec2(0.0165, 0.0230), vec2(4.0, 6.0) * px_m) + 0.5), 1.0), fine_q = vAt / vSize * fine;
+    vec2 at = ((floor(fine_q) + 0.5) / fine - 0.5) * vSize;
+    float r = length(at), leaf = cos(1.5 * atan(at.x, at.y)), big = 0.115 * step(12.0, fine.x);
     bool is_ring = r < big && r > big * 0.80, is_leaf = r > big * 0.10 && r < big * 0.68 * abs(leaf);
     bool is_rib = mod(cell.y, 3.0) < 0.5;
     float tone = 0.45 + 0.75 * exp(-14.0 * dot(at, at)); // the flame is behind the middle
     vec3 hot = mix(SHOJI_DARK, SHOJI_HOT, clamp(tone - 0.2, 0.0, 1.0)) * tone * 1.10 * vGlow;
-    vec3 fill = mix(max(max(hot * 0.42, NIGHT_BODY), SHOJI_IS * stage * 0.16), vec3(0.20, 0.18, 0.14) * 0.8, day); // out, it is still pale paper
-    vec3 plain = mix(max(hot, SHOJI_IS * stage * 0.55), SHOJI_IS * 0.40, day) * (is_rib ? 0.55 : 1.0);
+    vec3 fill = mix(max(max(hot * 0.20, NIGHT_BODY), SHOJI_IS * stage * 0.10), vec3(0.20, 0.18, 0.14) * 0.4, day); // out, it is still pale paper
+    vec3 plain = mix(max(1.3 * hot, SHOJI_IS * stage * 0.55), SHOJI_IS * 0.55, day) * (is_rib ? 0.70 : 1.0);
     vec3 paint = mix(max(vec3(0.30, 0.035, 0.012) * vGlow, RED_IS * stage * 0.16), RED_IS * 0.25, day);
     bool is_crest = is_ring || is_leaf;
-    float sign = is_crest ? (is_ring ? 79.0 : 10.0) : is_rib ? 29.0 : 13.0; // o * = -
-    float ink = glyph_ink(sign, q - cell, dx_m / vSize * cells, dy_m / vSize * cells, 0.5);
+    if (is_crest) { q = fine_q; cells = fine; }
+    float sign = is_crest ? (is_ring ? 79.0 : 10.0) : is_rib ? 29.0 : one_of(FOUR(26, 94, 11, 27), hash_at(ivec2(cell), vSeed)); // o * = and : ~ + ;
+    float ink = glyph_ink(sign, fract(q), dx_m / vSize * cells, dy_m / vSize * cells, 0.5);
     vec3 seen = mix(is_crest ? paint * 0.35 : fill, is_crest ? paint : plain, ink);
     if (vStuff != TORN) return seen;
     // a tear runs up from the lower edge, in rags; a few ribs still cross it
@@ -284,6 +288,9 @@ void main() {
         outColour = vec4(snow_seen(snow_light(stage_of(middle + vNormal * 0.03, normal), 1.0, normal), vec2(ink, unit(hash_u(flake)))) * world_left(), 1.0);
         return;
     }
+    // By night the upper and the left edge of thin things (carts, fences, posts) have the light of the sky, or they are lost in the dark
+    bool is_edge = cell.y < 0.5 || cell.x < 0.5;
+    if (is_edge && min(vSize.x, vSize.y) < 0.30) seen += (letter.colour + 0.15) * EDGE_BY_NIGHT * (1.0 - lit_rgb.w) * mix(0.35, 1.0, max(normal.z, 0.0));
     // closed: the thing itself, dark, light above and darker at its sides
     vec3 body = letter.colour * stage * mix(0.042, 0.022, lit_rgb.w) * mix(0.55, 1.0, abs(normal.z));
     if (vStuff == FRESH) body = letter.colour * stage * 0.14;

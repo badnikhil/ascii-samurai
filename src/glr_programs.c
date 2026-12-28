@@ -224,9 +224,9 @@ static const char *const DEFINED[PROGRAM_COUNT] = {
 
 /* what every program begins with, in this order */
 static const char *const SHARED_PARTS[] = {
-    "common",      "sun_shadow", "waves",       "snow",    "meadow", "falling_water",
-    "still_water", "yards",      "seen",        "lamps",   "letter_ramp", "letters",
-    "stuff",       "cutaway",    "wet",         "backlight"
+    "common",      "land_signs", "sun_shadow",  "waves",   "snow",   "meadow",
+    "falling_water", "still_water", "yards", "seen",    "lamps",  "letter_ramp",
+    "letters",     "stuff",      "cutaway",     "wet",     "backlight"
 };
 #define SHARED_CHARS (sizeof SHARED_PARTS / sizeof SHARED_PARTS[0] * SHADER_CHARS)
 

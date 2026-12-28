@@ -18,6 +18,7 @@ flat out float vOver; // 1 over the dark body, 0 where it stands out over its ri
 const float LETTER = 0.055; // from column to column of the bark, metres
 // Needles are stiff and tremble a little; leaves turn on their stalks and are carried to and fro.
 const float TURNS[7] = float[](0.10, 0.16, 0.42, 0.36, 0.36, 0.30, 0.30), CARRIED_M[7] = float[](0.006, 0.012, 0.022, 0.020, 0.030, 0.014, 0.030);
+const vec3 NIGHT_RIM = vec3(0.045, 0.070, 0.100); // by eye
 const int BLOSSOM = 5; // FOLIAGE_BLOSSOM: from here on flowers
 const float MOST_BLOSSOM = 0.80, MOST_NIGHT = 0.70, MOST_DAY = 0.42; // the luminance that no needle passes, or it outshines her
 
@@ -92,6 +93,8 @@ void main() {
     if (is_blossom && gives) vColour += colour * glows_through(pos, smoothstep(0.4, 1.0, length(aOn.xy)));
     if (has_snow() && uWood < 0.5 && unit(hash_u(aSeed ^ 57u)) < smoothstep(0.15, 0.65, normal.z) * smoothstep(0.0, 0.03, snow_lies.y)) // it lies on the crowns
         vColour = snow_light(stage_there(pos, normal, aColour.w), 1.0, normal) * mix(0.55, 1.05, any) * mix(0.6, 1.0, shade);
+    // By night the rim of a crown that looks up or to the left has the light of the sky, or it is lost before it
+    if (gives && uWood < 0.5 && !is_blossom) vColour += (0.5 + any) * NIGHT_RIM * (1.0 - lit_rgb.w) * smoothstep(0.45, 0.85, length(aOn.xy)) * smoothstep(-0.2, 0.6, dot(aOn.xy, vec2(-0.5, 0.85)));
     // What stands far on this side of her is dark: it frames the picture and does not cover it.
     float from_eye = length(eye.xyz - aAt.xyz) / eye.w;
     vColour *= mix(is_blossom ? 0.75 : 0.16, 1.0, smoothstep(0.50, 0.85, from_eye));

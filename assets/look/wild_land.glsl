@@ -22,6 +22,7 @@ out vec4 vForm; // the slope east and north, over a metre and over three; the gr
 out float vUnder;  // so far under the finer ring
 out float vHollow; // how much lower it lies than what is round it
 out float vShade;  // what tall grass leaves of the light there, for the light picture
+out vec2 vRise;    // the slope over a few squares of the net, for the cells of the signs: they must not change with every bump
 invariant gl_Position; // the programs' squares meet without a gap
 uniform usampler2D uSquares; // whose a square of LOOK_SQUARE_M is; each lod has four of the one before in one
 // whose the square of the net is that this corner belongs to: the corners of one all say the same
@@ -46,7 +47,7 @@ bool is_out_of_sight() {
 }
 void main() {
     gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
-    vPos = vec3(0.0); vGround = vForm = vec4(0.0); vSlow = vec3(0.0); vUnder = vHollow = vShade = vSnow = 0.0;
+    vPos = vec3(0.0); vGround = vForm = vec4(0.0); vSlow = vec3(0.0); vRise = vec2(0.0); vUnder = vHollow = vShade = vSnow = 0.0;
     int land = land_of_square();
     if (land != LAND_OPEN && HAS_SNOW) land = LAND;
     if (LAND != land || is_out_of_sight()) return; // another program's
@@ -66,6 +67,8 @@ void main() {
         far[i] = height_at(vPos.xy + way * 1.5);
     }
     vForm = vec4(near.x - near.y, near.z - near.w, 0.0, 0.0) / 1.4 + vec4(0.0, 0.0, far.x - far.y, far.z - far.w) / 3.0;
+    float wide_m = 3.0 * uRing.z;
+    vRise = vec2(height_at(vPos.xy + vec2(wide_m, 0.0)) - height_at(vPos.xy - vec2(wide_m, 0.0)), height_at(vPos.xy + vec2(0.0, wide_m)) - height_at(vPos.xy - vec2(0.0, wide_m))) / (2.0 * wide_m);
     vHollow = 0.25 * dot(far, vec4(1.0)) - height_at(vPos.xy);
     vShade = IS_LIGHT ? stand_shade(vPos.xy, 0.0) : 1.0;
     if (HAS_SNOW) {
@@ -80,6 +83,7 @@ in vec4 vGround;
 in vec3 vSlow;
 in vec4 vForm;
 in float vUnder, vHollow, vShade, vSnow;
+in vec2 vRise;
 out vec4 outColour;
 const float DAY_GAIN = 0.62; // she leads
 const float MOON_GAIN = 1.55; // the moon must still draw the shape of the land
@@ -101,7 +105,7 @@ vec3 stones(vec2 place, float stone_m, float share, float round_) {
     return vec3(smoothstep(0.03, round_, g.b) * here, fract(own * 57.0), g.b);
 }
 // one of them, closed, lit from above, with its outline of signs; x < 0: none here
-vec3 boulder_over(vec3 under, vec2 place, vec4 stone, float net_m, vec3 light, float px_m, float damp) {
+vec3 boulder_over(vec3 under, vec2 place, vec4 stone, float net_m, vec3 light, LandCell cell, float damp) {
     vec2 way = to_light.xy / max(length(to_light.xy), 0.05), out_ = vec2(stone.w, -stone.z);
     if (stone.x < -0.45) return under;
     float shade_ = smoothstep(-0.45, 0.0, stone.x) * (0.5 - 0.5 * dot(out_, way)); // it stands: dark at its foot, away from the light
@@ -111,12 +115,9 @@ vec3 boulder_over(vec3 under, vec2 place, vec4 stone, float net_m, vec3 light, f
     vec3 paint = mix(vec3(0.25, 0.255, 0.275), vec3(0.29, 0.25, 0.20), step(0.6, stone.y)) * (0.65 + 0.7 * fract(stone.y * 13.0)) * damp;
     float moss = smoothstep(0.52, 0.66, rough_at(place, 4.0) + 0.12 * stone.x) * step(0.45, fract(stone.y * 31.0));
     paint = mix(paint, vec3(0.105, 0.205, 0.035), 0.7 * moss);
-    vec2 worn = signs_on(place, px_m, vec2(0.058, 0.074), vec2(0.86, -0.50), 2.2, 0.78, 14u, FOUR(32, 40, 6, 24)); // @ H & 8
-    float edge_m = stone.x * net_m * 0.33;
-    vec2 rim = signs_on(place, px_m, vec2(0.050, 0.030), stone.zw, 0.0, 1.0, 15u, FOUR(13, 29, 13, 13));
-    float line = smoothstep(0.075, 0.055, edge_m);
-    float seen = mix(mix(0.22, 0.50 + 0.50 * worn.y, worn.x), mix(0.16, 1.9, rim.x), line);
-    return paint * light * facing * seen;
+    float rim = smoothstep(0.24, 0.12, stone.x * net_m), ink = land_ink(cell, one_of(FOUR(32, 40, 6, 24), cell.own)); // @ H & 8
+    vec3 stone_ = paint * mix(vec3(luminance(light)), light, 0.35) * facing; // grey beside a lamp too: orange it was a patch of the ground
+    return mix(land_paper(stone_) * mix(1.0, 1.5, rim), stone_ * mix(0.70 + 0.60 * chance(cell.own, 8u), 1.8, rim), ink);
 }
 // Which way the ripples of the sand run, and where in a ripple a place is
 float ripple_at(vec2 place) {
@@ -175,6 +176,16 @@ vec2 shape_of(int kind, vec2 place, float trodden) {
     }
     return vec2(high, tone);
 }
+bool is_soil(int kind) { return kind == EARTH || kind == TRODDEN || kind == MUD || kind == LITTER; }
+// The paper of dry ground at a place, asked in every pixel and not by the cell. Ways are lighter, under grass it is green.
+vec3 dry_paper(vec2 xy, int kind) {
+    vec3 tint = is_soil(kind) ? TINT[EARTH] : TINT[kind];
+    if (is_soil(kind)) tint = mix(tint, vec3(0.045, 0.100, 0.036), 0.55 * smoothstep(0.0, 0.9, textureLod(uTuftMap, (xy - map.xy) / map.zw, 0.0).r));
+    if (is_soil(kind)) tint *= mix(1.0, 1.8, lit_rgb.w); // by day it is open to the sky
+    if (kind == EARTH || kind == TRODDEN) tint *= 1.0 + 1.1 * smoothstep(0.15, 0.60, yard_at(xy).walked);
+    vec3 stage = less_orange(stage_mixed(0.40 * max(to_light.w, lit_rgb.w), 1.0)) * mix(MOON_GAIN, DAY_GAIN, lit_rgb.w);
+    return land_paper(tint * (stage + lamp_seen(lamp_on_land(vec3(xy, height_at(xy))).x)));
+}
 // The colour of the land where it is seen, without its signs
 vec3 lit_ground(vec2 xy, vec2 place, int kind, float trodden, float wet, bool is_bed, Lit lit, vec2 frays) {
     vec2 way = to_light.xy / max(length(to_light.xy), 0.05);
@@ -192,6 +203,10 @@ vec3 lit_ground(vec2 xy, vec2 place, int kind, float trodden, float wet, bool is
     float shade_ = mix(0.45, 1.0, IS_LIGHT ? vShade : stand_shade(xy, 0.0));
     vec3 stage = less_orange(stage_facing(Lit(lit.not_shaded, lit.open, lit.from_sky, vec3(0.0)), normal)) * shade_;
     float slant = clamp(1.0 - 0.95 * rise, 0.18, 1.9);
+    if (is_soil(kind)) { // even: each sign has nearly the light of the next
+        here.y = mix(0.90, here.y, 0.40);
+        slant = mix(1.0, slant, 0.35);
+    }
     vec3 soil = tint * max(here.y, 0.05) * slant * hollow * mix(1.0, 0.42, wet), seen = soil * (stage + 0.05 * horizon.w);
     seen *= mix(MOON_GAIN, DAY_GAIN, lit_rgb.w);
     return mix(mix(luminance(seen) * vec3(0.62, 0.98, 1.70), seen, 0.38), seen, lit_rgb.w) + soil * lit.lamps * shade_; // little colour by the moon, its own by a lamp
@@ -215,6 +230,31 @@ float kind_signs(vec2 place, float px_m, int kind) {
     float seen = mix(BODY, mix(0.50 + 0.55 * mid.y, 0.72, quiet_), mid.x);
     return mix(seen, mix(0.95 + 0.80 * top.y, 1.05, quiet_), top.x);
 }
+// The sign of the dry ground: small quiet ones, and in drifts some heavier ones between them. Few kinds side by side, or it is confetti
+const uint THIN[9] = uint[](
+    FOUR(14, 12, 26, 14), // earth . , : .
+    FOUR(14, 26, 14, 7),  // sand . : . '
+    FOUR(94, 13, 14, 13), // wet sand ~ - . -
+    FOUR(15, 29, 3, 13),  // rock / = # -
+    FOUR(79, 67, 26, 79), // pebbles o c : o
+    FOUR(12, 94, 86, 12), // litter , ~ v ,
+    FOUR(15, 60, 13, 92), // sheaths / backslash - |
+    FOUR(13, 94, 14, 13), // mud - ~ . -
+    FOUR(14, 12, 26, 14)); // trodden . , : .
+const uint THICK[9] = uint[](
+    FOUR(26, 12, 79, 14), // earth : , o .
+    FOUR(26, 14, 26, 94), // sand : . : ~
+    FOUR(94, 29, 13, 94), // wet sand ~ = - ~
+    FOUR(3, 5, 29, 6),    // rock # % = &
+    FOUR(16, 79, 47, 67), // pebbles 0 o O c
+    FOUR(88, 86, 12, 94), // litter x v , ~
+    FOUR(60, 29, 15, 13), // sheaths backslash = / -
+    FOUR(29, 94, 13, 14), // mud = ~ - .
+    FOUR(26, 12, 14, 79)); // trodden : , . o
+float soil_sign(int kind, vec2 place, LandCell cell) {
+    bool is_thick = chance(cell.own, 24u) < smoothstep(0.40, 0.62, rough_at(place, 5.0));
+    return one_of(is_thick ? THICK[kind] : THIN[kind], cell.own);
+}
 int kind_at(vec2 xy, vec2 place, vec4 water, float z, out vec2 aside) {
     vec2 broad = grain(place, 11.0).rg - 0.5, fine = grain(place, 2.1).rg - 0.5;
     aside = broad * 2.8 + fine * 1.5;
@@ -234,11 +274,11 @@ float stones_share(vec2 xy, vec2 place) {
     return 0.015 + 0.60 * smoothstep(0.50, 0.75, there.damp) * (1.0 - there.walked);
 }
 // what the sea has left on the sand: shells everywhere, more in a line as high as the last flood
-vec3 washed_up(vec2 xy, vec2 place, float px_m, int kind, vec3 seen, vec3 light) {
+vec3 washed_up(vec2 xy, vec2 place, LandCell cell, vec3 seen, vec3 light) {
     float above = height_at(xy) - origin.w;
     float line = exp(-pow((above - 0.42 - 0.12 * (rough_at(place, 19.0) - 0.5)) / 0.018, 2.0)) * smoothstep(0.42, 0.62, rough_at(place, 8.0));
-    vec2 shell = signs_on(place + 0.9, px_m, vec2(0.050, 0.060), vec2(1.0, 0.0), 6.28, 0.005 + 0.05 * line, 22u, FOUR(8, 67, 32, 10));
-    return mix(seen, vec3(0.62, 0.55, 0.47) * light, shell.x);
+    if (chance(cell.own, 16u) > 0.006 + 0.08 * line) return seen;
+    return mix(vec3(0.05, 0.04, 0.03) * light, vec3(0.62, 0.55, 0.47) * light, land_ink(cell, one_of(FOUR(8, 67, 32, 10), cell.own))); // ( c @ *
 }
 
 // a stone of the bank or of a field of pebbles
@@ -334,15 +374,13 @@ vec2 cracked(vec2 xy, float px_m) {
 }
 // The snow itself: one soft closed white, told by the light on its drifts and by small signs that lie on it.
 float snow_high(vec2 place) { return 0.34 * rough_at(place, 31.0) + 0.110 * rough_at(place + 5.0, 9.1) + 0.016 * rough_at(place, 2.3); }
-vec3 snow_ground(vec2 place, float px_m, Lit lit, vec3 form) {
+vec3 snow_ground(vec2 place, LandCell cell, float px_m, Lit lit, vec3 form) {
     float STEP_M = 0.10, here = snow_high(place);
     vec3 normal = normalize(form - vec3(snow_high(place + vec2(STEP_M, 0.0)) - here, snow_high(place + vec2(0.0, STEP_M)) - here, 0.0) * 1.5 / STEP_M);
     vec2 roofs = shelter_at(vPos.xy); // what hides the sun of the day hides a part of the sky
     vec3 light = snow_light(stage_facing(lit, normal) * mix(1.0, mix(0.62, 1.0, roofs.x * roofs.y), 1.0 - 0.7 * to_light.w), lit.open * mix(0.55, 1.0, roofs.x * roofs.y), normal);
-    vec2 at = vec2(dot(place, vec2(0.91, -0.42)), dot(place, vec2(0.42, 0.91))), mark = strewn(at, px_m, 0.056 * coarse_at(px_m), SAND * 2 + 1);
-    vec2 close = strewn(at + 0.37, px_m, 0.048 * coarse_at(px_m), SAND * 2); // fainter ones between them close the surface
-    if (close.x * 0.5 > mark.x) mark = close * vec2(0.5, 1.0);
-    mark.x *= smoothstep(0.0004, 0.0040, px_m); // close by quiet: a large . is a square. And a crystal here and there throws the light to the eye
+    // a crystal here and there throws the light to the eye
+    vec2 mark = vec2(land_ink(cell, snow_sign(cell.own)), chance(cell.own, 8u));
     float glint = step(0.975, fract(mark.y * 91.7 + dot(eye.xy + origin.xy, vec2(0.37, 0.23)))) * mark.x * (1.0 - smoothstep(0.02, 0.05, px_m));
     // PERF: the ways are a tint of the snow: the earth itself drawn under them took a whole millisecond
     vec3 trodden = mix(vec3(1.0), vec3(0.50, 0.40, 0.33), 0.85 * snow_trodden(place - mod(origin.xy, 1024.0), place, vSnow));
@@ -385,10 +423,11 @@ void main() {
     bool is_wet = HAS_WATER && water.x > 0.0 && z + water.x > ends;
     if (is_wet && is_pond) water.x = max(fresh.z - vPos.z, 0.01);
     vec2 top = xy + way_in.xy / way_in.z * max(water.x, 0.0); // the eye meets the surface before the bed
+    LandCell cell = is_wet ? land_cell(vec3(top, vPos.z + water.x), vec2(0.0), 0.0) : land_cell(vPos, vRise, 0.0);
     vec4 stone = !IS_PLAIN && water.x > -2.0 ? river_stone(to_world(top)) : vec4(-1.0);
     if (!IS_PLAIN && stone.x > 0.0) { // nothing is seen of what is under it
         vec3 stage = stage_of(vec3(top, vPos.z + max(water.x, 0.0) + 0.1), vec3(0.0, 0.0, 1.0));
-        outColour = vec4((BLACK + boulder_over(vec3(0.0), to_world(top), stone, RIVER_STONE_M, on_river_stone(stage), px_m, 0.85)) * world_left(), 1.0);
+        outColour = vec4((BLACK + boulder_over(vec3(0.0), to_world(top), stone, RIVER_STONE_M, on_river_stone(stage), cell, 0.85)) * world_left(), 1.0);
         return;
     }
     vec3 up = vec3(0.0, 0.0, 1.0);
@@ -397,7 +436,7 @@ void main() {
         vec3 there = vec3(top, vPos.z + water.x);
         Lit light = is_still ? Lit(1.0, 1.0, 1.0, vec3(0.0)) : lit_place(lit_at(there, up), there, up); // still water has a light of its own
         vec3 seen = under_clouds(water_over(water, top, stone, light, vec3(0.0), px_m, way_in), xy);
-        if (stone.x > -0.45) seen = boulder_over(seen, to_world(top), stone, RIVER_STONE_M, vec3(0.0), px_m, 0.85); // its shade
+        if (stone.x > -0.45) seen = boulder_over(seen, to_world(top), stone, RIVER_STONE_M, vec3(0.0), cell, 0.85); // its shade
         outColour = vec4((BLACK + seen) * world_left(), 1.0);
         return;
     }
@@ -406,12 +445,20 @@ void main() {
         xy += aside;
         place += aside;
     }
+    vec3 pos = vPos;
+    vec2 here = place; // of the pixel itself: a stone keeps its round outline
+    if (!is_wet) { // the rest of the dry ground is asked for in the middle of a cell
+        pos += vec3(cell.aside, dot(cell.aside, vForm.xy));
+        xy = pos.xy;
+        place = to_world(xy);
+        z += dot(cell.aside, vForm.xy);
+    }
     float white = 0.0; // how much of the ground the snow hides
     if (HAS_SNOW && !is_wet) {
         white = snow_white(vSnow, place);
         vec3 way_up = normalize(vec3(-vForm.xy, 1.0));
         if (white > 0.99) { // PERF: most of it, and all that is dear is under it
-            outColour = vec4((BLACK + snow_ground(place, px_m, lit_place(lit_at(vPos, way_up), vPos, way_up), way_up)) * world_left(), 1.0);
+            outColour = vec4((BLACK + snow_ground(place, cell, px_m, lit_place(lit_at(pos, way_up), pos, way_up), way_up)) * world_left(), 1.0);
             return;
         }
     }
@@ -420,20 +467,28 @@ void main() {
     vec3 form = normalize(vec3(-vForm.xy, 1.0));
     vec2 rained = !HAS_RAIN || is_wet || kind == SAND || kind == WET_SAND ? vec2(0.0, -1.0) : rain_on(xy);
     if (HAS_RAIN && rained.y > 0.0) discard; // a hole for pond.glsl
-    float not_shaded = is_wet ? lit_at(vec3(top, vPos.z + water.x), up) : lit_at(vPos, form); // the shadow maps are asked once
-    Lit lit = lit_place(not_shaded, vPos, form);
+    float not_shaded = is_wet ? lit_at(vec3(top, vPos.z + water.x), up) : lit_at(pos, form); // the shadow maps are asked once
+    Lit lit = lit_place(not_shaded, pos, form);
     float wet = max(smoothstep(-0.14, -0.02, water.x), kind == WET_SAND ? mix(0.35, 0.85, smoothstep(0.34, 0.06, z - origin.w)) : 0.0);
     wet = max(wet, rained.x);
-    bool is_burnt = !is_wet && burns.x > 0.0 && burnt_hides(burnt_at(xy).x, xy) >= 1.0; // PERF: nothing of what grew or lay there is seen
-    vec4 low = vec4(0.0); // the low layer of the meadow, up to its edge
-    if (!is_burnt && (!HAS_WATER || !is_wet && kind != ROCK && kind != SAND && kind != WET_SAND)) low = low_grass(vPos, Slow(vGround, vSlow.x, vSlow.y, vSlow.z, vShade), stage_facing(Lit(lit.not_shaded, lit.open, lit.from_sky, lit.lamps / low_grass_gain(lawn_of(tuft_at(xy, vec2(0.0))))), form), vec3(0.0));
+    bool is_burnt = !is_wet && burns.x > 0.0 && burnt_hides(burnt_at(vPos.xy).x, vPos.xy) >= 1.0; // PERF: nothing of what grew or lay there is seen
+    vec4 low = vec4(-1.0); // the low layer of the meadow, up to its edge
+    if (!is_burnt && (!HAS_WATER || !is_wet && kind != ROCK && kind != SAND && kind != WET_SAND)) {
+        Slow slow = Slow(vGround, vSlow.x, vSlow.y, vSlow.z, vShade);
+        vec3 stage = stage_facing(Lit(lit.not_shaded, lit.open, lit.from_sky, lit.lamps / low_grass_gain(lawn_of(tuft_at(xy, vec2(0.0))))), form);
+        low = low_grass(xy, cell, slow, stage);
+        if (low.a >= 0.0 && low.a < 0.5) {
+            LandCell between = land_cell(vPos, vRise, 1.0);
+            vec4 more = low_grass(vPos.xy + between.aside, between, slow, stage);
+            if (more.a > low.a) low = more;
+        }
+    }
     vec4 large = vec4(-1.0), small = vec4(-1.0); // stones of the bank
     if (!IS_PLAIN && !is_wet && !is_burnt && (kind == PEBBLES || (water.x > -0.8 && kind != ROCK && water.w > -0.3))) { // they lie over the rim of the bank
-        large = bank_stone(place, vec2(0.0), 0.95, 0.42, 63u);
-        if (large.x < 0.0) small = bank_stone(place, vec2(4.0), 0.36, 0.75, 62u);
+        large = bank_stone(here, vec2(0.0), 0.95, 0.42, 63u);
+        if (large.x < 0.0) small = bank_stone(here, vec2(4.0), 0.36, 0.75, 62u);
     }
-    // the dear part, the ground itself, only where it is seen: not under closed grass or a stone
-    bool is_hidden = is_burnt || low.a > 0.97 || max(large.x, small.x) >= 0.0;
+    bool is_hidden = is_burnt || max(large.x, small.x) >= 0.0; // PERF: under a stone nobody sees the ground itself, the dear part
     bool may_be_yard = yards.z > 0.0 && !is_hidden && (kind == EARTH || kind == TRODDEN);
     Yard yard = may_be_yard ? yard_frayed(xy, place) : NO_YARD;
     vec3 seen = is_hidden ? vec3(0.0) : lit_ground(xy, place, yard.is_there ? TRODDEN : kind, yard.is_there ? 0.5 : -water.w, wet, is_wet, lit, frays); // 0.5: no ruts of its own
@@ -441,38 +496,38 @@ void main() {
     if (is_wet) {
         seen *= mix(1.0, nets(top, water.x), not_shaded) * 1.5 * kind_signs(place, px_m, kind);
         seen = under_clouds(water_over(water, top, stone, lit, seen, px_m, way_in), xy);
-    } else if (low.a <= 0.97 && !is_burnt) {
+    } else if (!is_burnt) {
         if (!is_hidden) {
-            float signs = yard.is_there ? 1.0 : kind_signs(place, px_m, kind);
-            if (kind == EARTH || kind == MUD || kind == TRODDEN) signs = mix(0.60, signs, mix(0.85, 0.95, lit_rgb.w)) * mix(0.70, 0.85, lit_rgb.w); // soil is dull
-            float level = luminance(seen) / 0.10, edge = 4.0 * lit.not_shaded * (1.0 - lit.not_shaded);
-            signs *= mix(1.0, 1.4 * signs, max(edge, smoothstep(0.5, 2.0, level))); // strong light and the soft edge of a shadow are in the signs, not between them
             vec2 at = xy + origin.xy; // a carpet of straw: it ends in tongues and islands, not along a line
             float frayed = 0.5 * sin(at.x * 2.3 + 1.7 * sin(at.y * 1.9)) + 0.3 * sin(at.y * 4.1 + 1.5 * sin(at.x * 3.7)) + 0.2 * sin(at.x * 8.3 + 2.0 * sin(at.y * 6.1));
             float fallen = texture(uFallen, (at + 0.5) / vec2(textureSize(uFallen, 0))).r;
             fallen = step(0.01, fallen) * smoothstep(0.28, 0.62, fallen + 0.20 * frayed + 0.25 * (vSlow.y - 0.5));
             seen = mix(seen, luminance(seen) * vec3(1.65, 1.28, 0.66), fallen);
-            if (!yard.is_there) seen *= signs;
+            float sign_ = fallen > 0.5 ? one_of(FOUR(15, 60, 13, 29), cell.own) : soil_sign(kind, place, cell); // straw: / backslash - =
+            vec3 green = ground_green() * less_orange(stage_facing(lit, up)) * mix(MOON_GAIN, DAY_GAIN + 0.2, lit_rgb.w);
+            vec3 paper = dry_paper(vPos.xy, kind);
+            float green_there = tuft_at(xy, vec2(0.0)).r, soil_ink = land_ink(cell, sign_) * quiet_near_her(xy);
+            soil_ink *= step(chance(cell.own, 16u), 1.0 - 0.8 * smoothstep(0.0, 0.25, green_there)); // among grass only a few
+            if (low.a >= 0.0) seen = mix(paper, low.rgb, low.a);
+            else seen = yard.is_there ? yard_ground(yard, seen, paper, cell, sign_, place, green) : land_shown(seen * (kind == EARTH ? 1.0 + 0.7 * lit_rgb.w : 1.0), paper, cell, soil_ink); // or by day its small signs are too dim to read
         }
         vec3 light = less_orange(stage_facing(lit, up)) * mix(MOON_GAIN, DAY_GAIN + 0.2, lit_rgb.w);
-        if (yard.is_there && !is_hidden) seen = yard_ground(yard, seen, max(yard.walked, yard.swept) > 0.60 ? 0.7 : kind_signs(place, px_m, TRODDEN), place, px_m, light);
         if (!IS_PLAIN && max(large.x, small.x) > -0.45) {
-            seen = boulder_over(seen, place, small, 0.36, light, px_m, 1.0 - 0.45 * wet);
-            seen = boulder_over(seen, place, large, 0.95, light, px_m, 1.0 - 0.45 * wet);
+            seen = boulder_over(seen, here, small, 0.36, light, cell, 1.0 - 0.45 * wet);
+            seen = boulder_over(seen, here, large, 0.95, light, cell, 1.0 - 0.45 * wet);
         } else if (kind == TRODDEN) {
-            seen = boulder_over(seen, place, boulder(place, 0.60, yard.is_there ? stones_share(xy, place) : 0.10 - 0.06 * smoothstep(0.6, 0.95, -water.w), 64u), 0.60, light, px_m, 0.9);
+            seen = boulder_over(seen, here, boulder(here, 0.60, tuft_at(vPos.xy + middle_of(here, 0.60) - here, vec2(0.0)).r > 0.10 ? 0.0 : yard.is_there ? stones_share(vPos.xy, here) : 0.10 - 0.06 * smoothstep(0.6, 0.95, -water.w), 64u), 0.60, light, cell, 0.9);
         }
-        if (HAS_WATER && (kind == SAND || kind == WET_SAND)) seen = washed_up(xy, place, px_m, kind, seen, stage_facing(lit, up) * mix(MOON_GAIN, 1.0, lit_rgb.w));
+        if (HAS_WATER && (kind == SAND || kind == WET_SAND)) seen = washed_up(xy, place, cell, seen, stage_facing(lit, up) * mix(MOON_GAIN, 1.0, lit_rgb.w));
         if (HAS_WATER && water.w > 0.05) { // a brook: threads of water between the stones
             vec3 light_here = stage_facing(lit, up) * mix(MOON_GAIN, 1.0, lit_rgb.w);
             float drawn = threads(place, water.yz / max(length(water.yz), 0.05), length(water.yz), px_m);
             float in_it = smoothstep(0.16, 0.42, water.w + 0.25 * (rough_at(place, 5.0) - 0.5));
-            vec2 mark = signs_on(place, px_m, vec2(0.085, 0.068), water.yz / max(length(water.yz), 0.05), 0.3, 0.95, 33u, FOUR(94, 29, 13, 94));
-            seen = mix(seen, (vec3(0.02, 0.05, 0.065) + vec3(0.22, 0.32, 0.38) * smoothstep(0.50, 0.58, drawn)) * light_here * mark.x, in_it);
+            float ink = land_ink(cell, one_of(FOUR(94, 29, 13, 94), cell.own)); // ~ = - ~
+            seen = mix(seen, (vec3(0.02, 0.05, 0.065) + vec3(0.22, 0.32, 0.38) * smoothstep(0.50, 0.58, drawn)) * light_here * mix(0.10, 1.4, ink), in_it);
         }
     }
-    seen = mix(seen, low.rgb, low.a);
-    if (!IS_PLAIN && stone.x > -0.45) seen = boulder_over(seen, to_world(top), stone, RIVER_STONE_M, vec3(0.0), px_m, 0.85); // its shade
+    if (!IS_PLAIN && stone.x > -0.45) seen = boulder_over(seen, to_world(top), stone, RIVER_STONE_M, vec3(0.0), cell, 0.85); // its shade
     if (HAS_CRACKS && !is_wet) {
         vec2 crack = cracked(xy, px_m);
         if (crack.x + crack.y > 0.0) {
@@ -480,8 +535,8 @@ void main() {
             seen = mix(seen, fresh_earth, 0.9 * crack.y) * (1.0 - 0.92 * crack.x);
         }
     }
-    if (burns.x > 0.0 && !is_wet) seen = burnt_over(seen, xy, px_m, less_orange(stage_facing(lit, up)) * mix(MOON_GAIN, DAY_GAIN + 0.2, lit_rgb.w));
-    if (white > 0.0) seen = mix(seen, snow_ground(place, px_m, lit, form), white);
+    if (burns.x > 0.0 && !is_wet) seen = burnt_over(seen, vPos.xy, cell, less_orange(stage_facing(lit, up)) * mix(MOON_GAIN, DAY_GAIN + 0.2, lit_rgb.w));
+    if (white > 0.0) seen = mix(seen, snow_ground(place, cell, px_m, lit, form), white);
     outColour = vec4((BLACK + seen) * world_left(), 1.0);
 }
 #endif

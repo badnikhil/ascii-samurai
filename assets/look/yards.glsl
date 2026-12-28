@@ -32,36 +32,34 @@ float snow_trodden(vec2 xy, vec2 place, float deep) {
 }
 // the grass of a meadow, by the hour as there
 vec3 ground_green() { return mix(vec3(0.042, 0.125, 0.105), vec3(0.075, 0.165, 0.034), lit_rgb.w); }
-// ground: its colour in the light there, without signs; signs: those of bare earth
-vec3 yard_ground(Yard yard, vec3 ground, float signs, vec2 place, float px_m, vec3 light) {
-    float calm = max(yard.walked, yard.swept), coarse = coarse_at(px_m);
-    // PERF: the signs come from the pictures of strewn.glsl, one look each: laid out here, sign by sign, they took 0.5 ms
-    // feet and brooms make it light and smooth, with a little grit; where nobody walks it is darker and rough
-    // Two lots, as on all land: a close dim one, or the path is paint; on it a few clear ones: many are a spotted cloth.
-    vec2 dust = strewn(vec2(0.86 * place.x - 0.51 * place.y, 0.51 * place.x + 0.86 * place.y), px_m, 0.060 * coarse, 2); // % : * ;
-    vec2 grit = strewn(place * 1.03, px_m, 0.050 * coarse, 17); // , . ~ :
-    signs = mix(signs * 0.92, mix(0.44 + (0.10 + 0.72 * dust.y) * dust.x, 1.00 + 0.45 * grit.y, grit.x), 0.92 * smoothstep(0.15, 0.60, calm));
-    ground *= mix(0.70, 1.62, smoothstep(0.10, 0.75, yard.walked)) * mix(1.0, 1.12, yard.swept) * signs;
-    if (yard.swept > 0.05) { // the strokes lie in fans, each round the feet of who swept there
+// ground: its colour in the light there, without signs; sign_: that of bare earth in this cell; green: grass in the light there
+vec3 yard_ground(Yard yard, vec3 ground, vec3 paper, LandCell cell, float sign_, vec2 place, vec3 green) {
+    // feet and brooms make it light and smooth; where nobody walks it is darker. The edge is short: a way is seen at a glance
+    ground *= mix(0.62, 2.10, smoothstep(0.22, 0.50, yard.walked)) * mix(1.0, 1.12, yard.swept);
+    if (chance(cell.own, 16u) < smoothstep(0.10, 0.60, yard.swept)) { // the strokes lie in fans, each round the feet of who swept there
         vec2 fan = floor(place / 2.3);
         float turn = 0.9 * (unit(hash_at(ivec2(fan), 141u)) - 0.5) + (mod(fan.x + fan.y, 2.0) < 0.5 ? 0.6 : 2.2);
         vec2 way = vec2(cos(turn), sin(turn)), from = place - (fan + 0.5) * 2.3 + 2.4 * way;
-        vec2 stroke = strewn(vec2(2.4 * atan(dot(from, vec2(-way.y, way.x)), dot(from, way)), length(from)) + 3.7 * fan, px_m, 0.105 * coarse, 5); // ~ - _
-        ground *= 1.0 + (1.25 * stroke.x * (0.3 + stroke.y) - 0.28) * smoothstep(0.10, 0.60, yard.swept);
+        vec2 ahead = normalize(fwd.xy), stroke = normalize(vec2(-from.y, from.x));
+        float lean = dot(stroke, ahead) * sign(dot(stroke, vec2(ahead.y, -ahead.x))); // -1 upright to the left .. 0 across .. 1 upright to the right
+        sign_ = abs(lean) < 0.25 + 0.20 * chance(cell.own, 24u) ? 13.0 : lean > 0.0 ? 15.0 : 60.0; // - / backslash
     }
     // the wheels of the cart, a pace apart, worn in here and there, with a rim that they have pushed up
     float off = abs(yard.cart_m - 0.60), worn = smoothstep(0.30, 0.52, rough_at(place + 21.0, 13.0)) * 0.6 + 0.4;
     if (off < 0.30) ground *= 1.0 - worn * (0.62 * smoothstep(0.13, 0.05, off) - 0.20 * smoothstep(0.07, 0.02, abs(off - 0.17)));
     ground = mix(ground, ground * vec3(0.34, 0.37, 0.44), yard.damp); // wet earth is dark and has no warmth
     if (yard.creeps > 0.04) {
-        vec2 blade = strewn(place.yx, px_m, 0.060 * coarse, 13); // / backslash ( -
-        blade.x *= step(blade.y, 0.25 + 0.75 * yard.creeps);
-        ground = mix(mix(ground, ground * vec3(0.55, 0.72, 0.45), yard.creeps), ground_green() * light * (0.6 + 1.1 * blade.y), blade.x);
+        ground *= mix(vec3(1.0), vec3(0.55, 0.72, 0.45), yard.creeps);
+        if (chance(hash_u(cell.own), 0u) < 0.60 * yard.creeps) {
+            sign_ = one_of(FOUR(15, 60, 8, 92), cell.own); // / backslash ( |
+            ground = mix(ground, green, 0.7);
+        }
     }
     if (yard.straw > 0.04) {
-        vec2 stalk = strewn(place + 3.0, px_m, 0.058 * coarse, 13); // / backslash ( -
-        stalk.x *= step(stalk.y, 0.15 + 0.75 * yard.straw);
-        ground = mix(ground, vec3(0.36, 0.265, 0.105) * light * (0.55 + 0.7 * stalk.y), stalk.x);
+        if (chance(hash_u(cell.own), 8u) < 0.15 + 0.60 * yard.straw) {
+            sign_ = one_of(FOUR(15, 60, 13, 29), cell.own); // / backslash - =
+            ground = luminance(ground) * vec3(2.0, 1.45, 0.60);
+        }
     }
-    return ground;
+    return land_shown(ground, paper, cell, land_ink(cell, sign_) * quiet_near_her(place - mod(origin.xy, 1024.0)));
 }

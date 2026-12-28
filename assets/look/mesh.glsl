@@ -64,7 +64,7 @@ void main() {
         vec3 fill = vStuff == 21 || vStuff == 22 ? vec3(0.050, 0.011, 0.0012) : vStuff == 23 ? vec3(0.5, 0.16, 0.03) : vec3(0.0009, 0.0010, 0.0018);
         if (vStuff == 21 || vStuff == 22) fill = mix(paper_dark(stage_here(normalize(vNormal))) * 0.42, fill, paper_lit(uint(vPart)));
         if (vStuff == 23) fill *= paper_lit(uint(vPart));
-        if (vStuff == SHOJI || vStuff == LANTERN) fill = mix(vec3(0.155, 0.140, 0.108) * no_light_behind(), vec3(0.110, 0.032, 0.006), paper_lit(uint(vPart)));
+        if (vStuff == SHOJI || vStuff == LANTERN) fill = mix(vec3(0.070, 0.063, 0.049) * no_light_behind(), vec3(0.110, 0.032, 0.006), paper_lit(uint(vPart)));
         if (vStuff == SHOJI) fill *= mix(1.0, mix(0.12, 1.5, min(light_behind(vPos, normalize(vNormal)), 1.2)), paper_lit(uint(vPart))); // whoever walks behind it
         if (vStuff == SET_WOOD) fill = mix(vec3(0.015, 0.010, 0.006), vec3(0.010, 0.0045, 0.0018), lamps_left());
         if (vStuff == SET_STONE || vStuff == WARM_STONE || vStuff == SET_LEAF) { // closed bodies: light above, dark at the side, face by face

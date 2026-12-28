@@ -384,18 +384,21 @@ void main() {
     }
     if (way.z < -0.01) discard; // beside the land it stays dark
     if (uStep == STEP_PLAIN) { outColour = vec4((sky_colour(way) + BLACK) * world_left(), 1.0); return; }
-    vec2 px = gl_FragCoord.xy, cell = letter_cell(SKY_WIDE), middle = cell_middle(px, cell);
+    vec2 px = gl_FragCoord.xy, cell = letter_cell(SKY_WIDE);
+    float row = floor(px.y / cell.y), begins = cell.x * unit(hash_at(ivec2(int(row), 0), 6u)); // each row elsewhere
+    vec2 middle = vec2((floor((px.x + begins) / cell.x) + 0.5) * cell.x - begins, (row + 0.5) * cell.y);
     vec4 seen = air_and_clouds(px);
     vec4 moon = moon_at(way);
     float open = (1.0 - seen.a) * (1.0 - seen.a);
     vec3 way_there = normalize(fwd.xyz + (right.xyz * (middle.x - 0.5 * screen.x) + up.xyz * (middle.y - 0.5 * screen.y)) / screen.z);
     vec4 there = air_and_clouds(middle);
     vec3 light = body_of(there, way_there) + sun_at(way_there) * (1.0 - there.a) * (1.0 - there.a);
-    // quiet: a flat paper that has nearly all of the light, and a sign in one cell of three
-    uint own = hash_at(ivec2(middle / cell), 5u);
+    // A flat paper with half of the light, and signs that have the rest. By night it keeps most of it: trees and roofs are
+    // seen against it as dark shapes
+    uint own = hash_at(ivec2(floor((px.x + begins) / cell.x), row), 5u);
     float glare = smoothstep(0.8, 2.5, luminance(light)); // the sun is made of close ones
-    float ink = letter_ink(letter_level(light), glare > 0.5 ? LETTERS_DISC : LETTERS_MIST, px - middle, cell) * step(chance(own, 0u), mix(0.62, 1.0, glare));
-    vec3 shown = light * mix(mix(0.90, 0.45, glare), mix(1.70, 1.50, glare), ink);
+    float ink = letter_ink(letter_level(light) + 0.25 * (chance(own, 8u) - 0.5), glare > 0.5 ? LETTERS_DISC : LETTERS_MIST, px - middle + vec2(0.0, 0.5 * (1.0 - glare) * (chance(own, 16u) - 0.5) * cell.y), cell) * step(chance(own, 0u), mix(0.85, 1.0, glare));
+    vec3 shown = light * mix(mix(mix(0.90, 0.50, lit_rgb.w), 0.45, glare), mix(2.10, 1.50, glare), ink);
     shown = mix(shown, vec3(0.0), moon.w * open) + moon.rgb * open;
     outColour = vec4((shown + BLACK) * world_left(), 1.0);
 }
