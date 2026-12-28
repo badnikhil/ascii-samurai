@@ -93,6 +93,7 @@
 /* 12 fire */
 #include "banner_fire.h"
 #include "fire.h"
+#include "fireworks.h"
 #include "grass_fire.h"
 #include "fire_brands.h"
 #include "roof_fire.h"
@@ -247,6 +248,7 @@ typedef struct Sim {
     FireBrands fire_brands;   /* that fly from these to others */
     uint8_t walls_open[VILLAGE_BUILDINGS_MAX][WALL_COUNT]; /* as RoofFire.bays_open: not solid */
     ThrownWater thrown_water; /* on them, out of the pails of the villagers */
+    Fireworks fireworks;      /* no battery until a scene lays it: sim_fireworks_lay */
     /* 13 objects */
     ThrownKatana thrown;
     Arrows arrows; /* that she has shot */

@@ -48,8 +48,9 @@ layout(std140) uniform Frame {
     vec4 strike;        // lightning: where it comes out of the clouds, from the origin; w: how much they shine there, 0..1
     mat4 to_last;       // to the screen as it was in the picture before
     vec4 horse;         // the middle of its trunk over the ground, from the origin; w: 0..1, how far the grass before its legs gives way
-    vec4 burns;         // x: 1 when fire has blackened some of the ground near her
+    vec4 burns;         // x: 1 when fire has blackened some of the ground near her; y: how much of the light comes from fireworks, 0..1
 };
+vec3 of_fireworks() { return lit_rgb.rgb / max(max(lit_rgb.r, lit_rgb.g), max(lit_rgb.b, 1e-3)); } // their colour just now
 float by_bolt() { return smoothstep(0.35, 1.0, strike.w); } // 0..1: a bolt is the light, not only a glow in the clouds
 uniform sampler2D uClouds;  // look_clouds.h
 layout(std140) uniform Bones { vec4 bones[2 * 4 * (FORMS_MAX + 1)]; }; // FormBones in hero_form.h: for each part x, y, z and where from, twice

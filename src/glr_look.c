@@ -12,6 +12,7 @@
 #include "glr_horse.h"
 #include "glr_fall.h"
 #include "glr_fire.h"
+#include "glr_fireworks.h"
 #include "glr_frame.h"
 #include "glr_glow.h"
 #include "glr_grass.h"
@@ -419,6 +420,7 @@ static void draw_mirrored(const LookScene *look) {
     glDepthMask(GL_FALSE);
     glr_life_draw_fireflies(glr_program(PROGRAM_FIREFLIES), &look->life);
     glr_life_draw_koi(glr_program(PROGRAM_KOI), &look->life);
+    glr_fireworks_draw(look, L.empty_vao);
     glDepthMask(GL_TRUE);
     glDisable(GL_BLEND);
     glr_programs_mirror(false);
@@ -448,6 +450,7 @@ static void draw_blended(const LookScene *look) {
     glr_life_draw_seeds(look);
     glr_life_draw_fireflies(glr_program(PROGRAM_FIREFLIES), &look->life);
     glr_fire_draw(look);
+    glr_fireworks_draw(look, L.empty_vao);
     glr_blow_draw(glr_program(PROGRAM_BLOW), look);
     glDepthMask(GL_TRUE);
     glDisable(GL_BLEND);

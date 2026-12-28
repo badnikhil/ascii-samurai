@@ -165,6 +165,7 @@ void look_scene_collect(LookScene *look, const LookFrom *from) {
     look->time_s = (float)fmod(picture_time_s(from), TIME_AGAIN_S);
     look->back_s = (1 - from->alpha) * SIM_DT_S;
     look_storm_light(look, sim, about);
+    look_fireworks_light(look, sim, from->orbit->tripod.stands ? from->orbit->tripod.to : about);
     look->sphere_count = 0;
     mesh_clear(&look->folk);
     mesh_clear(&look->things);
@@ -178,6 +179,7 @@ void look_scene_collect(LookScene *look, const LookFrom *from) {
     look_knocker_collect(look, &sim->knocker, from->alpha);
     look_tapers_collect(look, &sim->villagers, from->alpha);
     collect_lamps(look, from);
+    look_fireworks_collect(look, sim);
     look_things_collect(look, from);
     look_stones_collect(look, from);
     look_whet_collect(look, from);
@@ -256,11 +258,11 @@ static void place_her(LookScene *look, const LookFrom *from) {
         look->has_her
             ? fminf(fall_weight_n(&water, look->her, HERO_RADIUS_M, HERO_HEIGHT_M) / FULL_LOAD_N, 1)
             : 0;
-    look->has_fresh = look_land_level_near(&look->land, look->her, &look->fresh_m);
-    if (!look->has_fresh && from->orbit->tripod.stands) { /* she is not at the water that is filmed */
-        look->has_fresh =
-            look_land_level_near(&look->land, from->orbit->tripod.to, &look->fresh_m);
-    }
+    const OrbitTripod *camera = &from->orbit->tripod; /* one that stands looks at other water */
+    const Vec3 to = { camera->to.x, camera->to.y,
+                      terrain_height(&sim->terrain, camera->to.x, camera->to.y) };
+    look->has_fresh = look_land_level_near(&look->land, look->her, &look->fresh_m) ||
+                      (camera->stands && look_land_level_near(&look->land, to, &look->fresh_m));
 }
 
 static void collect_her(LookScene *look, const LookFrom *from) {
@@ -489,7 +491,8 @@ static void collect_lamps(LookScene *look, const LookFrom *from) {
     const int32_t of_wood = look_fires_collect(
         look, from, sim->village.is_there ? look->set.lamp_count : look->lamps_of_set);
     const int32_t fixed = look_grass_fire_collect(look, sim, of_wood);
-    const int32_t with_arrows = look_archery_lamps(look, sim, fixed, alpha);
+    const int32_t with_shells = look_fireworks_lamps(look, sim, fixed);
+    const int32_t with_arrows = look_archery_lamps(look, sim, with_shells, alpha);
     look_river_lanterns_collect(look, &sim->lanterns, with_arrows, alpha);
     const LampMoment moment = { .sky = sim_sky(sim),
                                 .wind = &sim->wind,

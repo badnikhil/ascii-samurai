@@ -72,6 +72,7 @@ typedef enum {
     ACT_CALL_RAIN,
     ACT_SEND_BOLT,
     ACT_ARCHERY,
+    ACT_FIREWORK,
     ACT_PAUSE,
     ACT_VIEW,
     ACT_ZOOM,

@@ -16,6 +16,7 @@
 #include "sim_boat.h"
 #include "sim_deer.h"
 #include "sim_fowl.h"
+#include "sim_fireworks.h"
 #include "sim_horse.h"
 #include "sim_snow.h"
 #include "sim_splash.h"
@@ -239,6 +240,7 @@ void sim_step(Sim *sim, const Input *in) {
     sim_fowl_step(sim);
     sim_horse_step(sim);
     sim_boat_step(sim);
+    sim_fireworks_step(sim, in);
     const VillagersAround folk_around = sim_folk_around(sim);
     villagers_walk(&sim->villagers, &folk_around);
     /*  6 bodies */
@@ -438,8 +440,8 @@ uint32_t sim_hash(const Sim *sim) {
     const uint32_t hash = screens_hash(hard, &sim->screens);
     const uint32_t fires = grass_fire_hash(fires_hash(hash, &sim->fires), &sim->grass_fire);
     const uint32_t flying = fire_brands_hash(fires, &sim->fire_brands);
-    const uint32_t houses =
-        thrown_water_hash(roof_fires_hash(flying, &sim->roof_fires), &sim->thrown_water);
+    const uint32_t wet = thrown_water_hash(roof_fires_hash(flying, &sim->roof_fires), &sim->thrown_water);
+    const uint32_t houses = fireworks_hash(wet, &sim->fireworks);
     const uint32_t bow = arrows_hash(archery_hash(houses, &sim->archery), &sim->arrows);
     const uint32_t lamps = lamp_orders_hash(sim_snow_hash(bow, sim), &sim->lamp_orders);
     return boat_hash(rain_call_hash(lamps, &sim->rain_call), &sim->boat);

@@ -152,6 +152,10 @@ static bool parse_header(Take *take, const Words *words) {
         take->is_dry = true;
         return words->count == 1;
     }
+    if (is(words, "bareheaded")) {
+        take->is_bareheaded = true;
+        return words->count == 1;
+    }
     if (is(words, "weather")) {
         take->has_own_weather = true;
         return words->count == 1;
@@ -244,7 +248,8 @@ static bool parse_cue(Take *take, const Words *words) {
                    [TAKE_HOUR] = { "hour", 1 },
                    [TAKE_GUST] = { "gust", 1 },
                    [TAKE_PETAL] = { "petal", 1 },
-                   [TAKE_POUR] = { "pour", 1 } };
+                   [TAKE_POUR] = { "pour", 1 },
+                   [TAKE_SHELL] = { "shell", 3 } };
     for (size_t i = 0; i < sizeof ORDERS / sizeof ORDERS[0]; i++) {
         if (!is(words, ORDERS[i].order)) {
             continue;

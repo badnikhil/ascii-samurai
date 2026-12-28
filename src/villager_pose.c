@@ -5,6 +5,7 @@
 #include "villager_fire.h"
 #include "villager_load.h"
 #include "villager_people.h"
+#include "villager_watch.h"
 
 #define BOW_RAD 0.62f
 #define SEATED_HIPS_M 0.10f /* the hip joints over the seat */
@@ -43,6 +44,8 @@ void villagers_pose(Villagers *all, const VillagersAround *around) {
                        villager_work_bow_rad(v) + villager_nod_rad(v),
         };
         villager_fire_stance(v, &v->gait.stance);
+        villager_watch_step(v, &around->festival, around->dt_s);
+        villager_watch_stance(v, &v->gait.stance);
         sit_down(v, around);
         const HeroMotion motion = motion_of(v);
         /* in the doorway the floor is where he is, whatever the walls and the land there */
@@ -54,6 +57,7 @@ void villagers_pose(Villagers *all, const VillagersAround *around) {
         hero_gait_step(&v->gait, &motion, &under, around->dt_s);
         villager_load_step(v, around->ground.terrain, around->dt_s);
         villager_fire_arms(v);
+        villager_watch_arms(v, &around->festival);
     }
 }
 

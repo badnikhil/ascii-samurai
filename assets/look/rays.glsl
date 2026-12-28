@@ -249,7 +249,7 @@ vec3 glazed(vec3 at) {
 // own glint, and they stand in a road towards whoever looks.
 // While the clouds part it waits until they have parted before the true one.
 float moon_is_free() { return clouds.w > 0.0 ? 1.0 - clouds.z * (1.0 - parted(her.xy + to_light.xy * CLOUD_BASE_M / max(to_light.z, 0.05))) : 1.0; }
-float moon_shines() { return strike.w > 0.0 ? 0.0 : moon_is_free() * to_light.w * smoothstep(0.02, 0.15, to_light.z) * (1.0 - direct.w) * step(0.01, distance(to_light.xyz, to_sun.xyz)); }
+float moon_shines() { return strike.w > 0.0 || burns.y > 0.0 ? 0.0 : moon_is_free() * to_light.w * smoothstep(0.02, 0.15, to_light.z) * (1.0 - direct.w) * step(0.01, distance(to_light.xyz, to_sun.xyz)); }
 vec2 from_moon(vec2 uv) { return ((uv - 0.5) * screen.xy / screen.z - moon.xy) / on_rings.w; } // 1: its rim
 float disc(vec2 off) { // with its seas, and dark where the sun does not reach it
     float far2 = dot(off, off), full = dot(to_sun.xyz, to_light.xyz); // -1: the sun stands behind whoever looks

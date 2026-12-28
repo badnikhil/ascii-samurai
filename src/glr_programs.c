@@ -46,6 +46,7 @@
     SHARED(GRASS_FAR_M) SHARED(GRASS_FAR_SAVES) SHARED(GRASS_FADES)                                \
     SHARED(SCREENS_MAX) SHARED(SCREEN_TEARS) SHARED(SCREEN_PANES_X) SHARED(SCREEN_PANES_Y)      \
     "#define SCREEN_BAR_WIDE_M 0.036\n"                                                          \
+    SHARED(FIREWORKS_KEPT) SHARED(FIREWORK_FLOWN_STEPS) SHARED(FIREWORK_SMOKE_S) SHARED(FIREWORK_LAST_STAR) \
     SHARED(BOUNCE_CELLS) SHARED(BOUNCE_LAYERS) SHARED(BOUNCE_CELL_M)                             \
     "#define STREWN_TALL 1.375\n#define COMBED_M 8.0\n"
 /* clang-format on */
@@ -180,6 +181,7 @@ static const char *const PROGRAMS[PROGRAM_COUNT] = {
     [PROGRAM_SKIM] = "skim",
     [PROGRAM_FIRE_STEP] = "fire_step",
     [PROGRAM_FIRE] = "fire",
+    [PROGRAM_FIREWORKS] = "fireworks",
     [PROGRAM_HANGING] = "hanging",
     [PROGRAM_HORSE] = "deer",
     [PROGRAM_HORSE_SHADOW] = "deer",
@@ -378,7 +380,7 @@ static GLuint program_from(const char *shared, const char *body, const char *def
 void glr_programs_mirror(bool is_on) {
     static const ProgramId MIRRORED[] = { PROGRAM_MESH, PROGRAM_THINGS, PROGRAM_FIREFLIES,
                                           PROGRAM_FALL_ROCK, PROGRAM_DEER,   PROGRAM_TREE_FAR,
-                                          PROGRAM_HORSE };
+                                          PROGRAM_HORSE, PROGRAM_FIREWORKS };
     for (size_t i = 0; i < sizeof MIRRORED / sizeof MIRRORED[0]; i++) {
         glr_program_use(MIRRORED[i], PASS_PICTURE);
         glUniform1f(glr_program_place(MIRRORED[i], "uMirror"), is_on);

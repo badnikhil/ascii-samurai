@@ -20,6 +20,7 @@
 #include "fowl_sounds.h"
 #include "horse_sounds.h"
 #include "fight_sounds.h"
+#include "firework_sounds.h"
 #include "footsteps.h"
 #include "koi_sounds.h"
 #include "lamp_sounds.h"
@@ -53,6 +54,7 @@ typedef struct {
     WhetSounds whet;
     LampSounds lamps;
     Thunder thunder;
+    FireworkSounds fireworks;
 } Hearing;
 
 typedef struct { /* borrowed for a call */

@@ -39,6 +39,9 @@ typedef struct {
     /* while he holds the key it sinks behind her until the sky is in the picture: how far, 0..1 */
     bool looks_up;
     float up, prev_up, up_per_s;
+    /* and when fireworks are up there it comes near, turns to them and takes a wide lens: how far */
+    bool sees_show;
+    float show_yaw_rad, show_far_m, show, prev_show, show_per_s;
     /* then it stops before a wall or a trunk: the share of the distance it gives up */
     float short_by, prev_short_by, short_per_s, wanted_short;
     /* shares of the distance: it breathes (camera_breath.h), and a blow pushes it */

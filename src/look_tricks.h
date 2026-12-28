@@ -48,7 +48,8 @@
     TRICK(STORM, "storm")     /* lightning, and what it lights */                                 \
     TRICK(HOUR, "hour")       /* the light of the hour and of lamps; off: an even noon */         \
     TRICK(HORSE, "horse")     /* it, its prints and its dust */                                   \
-    TRICK(FOWL, "birds")      /* sparrows, crows, the heron */
+    TRICK(FOWL, "birds")      /* sparrows, crows, the heron */                                    \
+    TRICK(FIREWORKS, "fireworks") /* shells, and the light of their bursts */
 
 /* how much of the 3D picture a card has to do; auto: light on a slow one */
 typedef enum { DETAIL_AUTO, DETAIL_FULL, DETAIL_LIGHT } LookDetail;

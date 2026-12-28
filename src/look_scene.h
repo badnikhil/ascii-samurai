@@ -9,6 +9,7 @@
 #include "bamboo_snow.h"
 #include "eye.h"
 #include "fight_world.h"
+#include "fireworks.h"
 #include "grass.h"
 #include "hero_drape.h"
 #include "hero_hat.h"
@@ -23,6 +24,7 @@
 #include "look_horse.h"
 #include "look_fall.h"
 #include "look_fires.h"
+#include "look_fireworks.h"
 #include "look_flash.h"
 #include "look_folk.h"
 #include "look_grass.h"
@@ -175,6 +177,8 @@ typedef struct LookScene {
     float back_s;  /* so long before the end of the step is the moment of the picture */
     LookFires fires;
     LookGrassFire grass_fire;
+    const Fireworks *fireworks; /* the sim's */
+    float fireworks_light;      /* 0..1: how much of the light is theirs */
     LookFlash flash;
     LookStorm storm;
     bool has_soft_lightning; /* the setting */
