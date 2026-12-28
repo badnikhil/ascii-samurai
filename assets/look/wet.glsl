@@ -60,19 +60,20 @@ float beads(vec2 at_m) {
 // sun reaches it
 vec3 water_on(int stuff, inout vec3 colour, vec3 pos, vec3 normal, vec2 place, vec3 weave, float wet, float clings, float free) {
     if (wet <= 0.0) return vec3(0.0);
+    float by_night = is_hers(stuff) ? 0.50 * (1.0 - lit_rgb.w) : 0.0; // soaked she keeps so much more of her light after dark, or she is a hole in it
     vec3 falls = normalize(vec3(0.0, 0.0, -1.0) + normal * normal.z + 1e-4), to_eye = normalize(eye.xyz - pos);
     vec3 along = dFdx(pos) * dFdx(weave.y) + dFdy(pos) * dFdy(weave.y); // the way weave.y grows
     vec2 at_m = vec2(weave.x * cols_of(weave, RUN_WIDE_M) * RUN_WIDE_M, along.z > 0.0 ? -weave.y : weave.y);
     if (stuff == HAT) { // the straw drinks it from the rim inward, in patches
         float patchy = 0.5 + 0.28 * sin(place.x * 31.0 + 2.0 * sin(place.y * 9.0)) + 0.22 * sin(place.x * 83.0 + 5.0 * place.y);
-        colour = wet_colour(colour, smoothstep(0.0, 0.18, wetness.x * 1.9 - (1.0 - place.y) - 0.55 * patchy), 0.10);
+        colour = wet_colour(colour, smoothstep(0.0, 0.18, wetness.x * 1.9 - (1.0 - place.y) - 0.55 * patchy), 0.10 + by_night);
     } else if (is_robe(stuff)) { // white silk goes grey, and over shoulders and arms the skin shows through where it clings
         float close_ = smoothstep(1.12, 1.30, pos.z - her.z) * smoothstep(0.35, 0.75, 0.5 + 0.3 * sin(weave.x * 41.0 + 3.0 * weave.y) + 0.3 * sin(weave.y * 23.0 + weave.x * 9.0));
-        colour = mix(colour, mix(luminance(colour) * vec3(0.11, 0.12, 0.145), linear(STUFF[SKIN]) * 0.28, 0.75 * close_), wet);
+        colour = mix(colour, mix(luminance(colour) * (vec3(0.11, 0.12, 0.145) + by_night), linear(STUFF[SKIN]) * 0.28, 0.75 * close_), wet);
     } else if (stuff == HAIR || stuff == TAIL) { // single hairs become strands
         float strand = 0.5 + 0.5 * sin(weave.x * 88.0 + 2.0 * sin(weave.y * 6.0));
         colour *= mix(1.0, mix(0.10, 0.9, strand * strand), wet);
-    } else colour = wet_colour(colour, wet, is_skin(stuff) ? 0.85 : stuff == BLADE || stuff == BANDIT_STEEL ? 0.55 : is_hard(stuff) ? 0.45 : stuff == HAKAMA ? 0.035 : 0.11);
+    } else colour = wet_colour(colour, wet, is_skin(stuff) ? 0.85 : stuff == BLADE || stuff == BANDIT_STEEL ? 0.55 : is_hard(stuff) ? 0.45 : (stuff == HAKAMA ? 0.035 : 0.11) + by_night);
 
     bool is_folded = is_cloth(stuff) || stuff == SCARF || is_bandit_cloth(stuff);
     float sharp = is_folded ? 24.0 : 400.0, lamps = 0.0;

@@ -12,8 +12,11 @@
 #define DRESSES_S 5.0f
 #define AFTER_RAIN_S 12.0f
 #define NEAR_NODE_M 0.45f
+#define HER_PLACE_M 0.9f /* so near a place she stands on it, */
+#define PAST_HER_M 1.5f  /* and from so far it counts as reached */
 #define AT_SPOT_M 0.07f
 #define LOST_SPOT_M 0.35f  /* pushed off so far he goes back to it */
+#define STRAYED_M 2.0f     /* and from there he takes the way there anew */
 #define SLOWS_M 0.55f
 #define DOOR_S 0.8f        /* to slide it open or shut */
 #define DOOR_NEAR_M 1.15f  /* from its plane: so near he opens it, */
@@ -28,19 +31,27 @@
 #define GETS_ON_M 0.10f
 #define LIT_AT_S 1.5f        /* before he goes on: until then he reaches up */
 #define CALLS_S 3.0f
+#define HEARS_FIRE_M 18.0f /* from the foot of his steps; nearer than */
+#define TOO_NEAR_M 4.5f   /* he does not come out */
+#define SEES_GONE_M 2.2f /* from where he would stand: near enough to see that nothing is left */
+#define LOOKS_AT_GONE_S 3.5f
 #define INDOORS_S 7.0f /* to put something down and to take something else */
 
 static void look_at_the_sky(Villager *v, float rain_mm_h, float dt_s);
 static void begin_round(const Villagers *all, Villager *v, const VillagersAround *around);
+static float fire_from_steps_m(const Villager *v, const VillagersAround *around);
+static bool comes_to_look(Villager *v, const VillagersAround *around);
 static void set_out(Villager *v, const VillagersAround *around);
 static void follow_way(Villager *v, const VillagersAround *around);
 static void do_there(Villagers *all, Villager *v, const VillagersAround *around);
 static void step_door(Villager *v, const VillagersAround *around);
 static void step_basket(Villager *v, float dt_s);
 static void watch_progress(Villager *v, const VillagersAround *around);
+static bool finds_it_gone(const Villagers *all, Villager *v, const VillagersAround *around);
 static Vec2 goal_of(const Villager *v, const VillagersAround *around);
 static float before_wall_m(const Villager *v, const VillagersAround *around);
 static float gap_to(const Villager *v, Vec2 to);
+static bool she_stands_on(const VillagersAround *around, Vec2 place);
 static const VillageSpot *spot_at(const VillagersAround *around, int32_t spot);
 
 void villager_day_begin(Villagers *all, Villager *v, int32_t house, const VillagersAround *around) {
@@ -66,6 +77,9 @@ void villager_day_place(const Villagers *all, Villager *v, const VillagersAround
     day->door = day->sit = 0;
     day->left_s = INDOORS_S * villager_any(v, 1);
     day->spot = day->duty == DUTY_HOME ? day->home : villager_round_spot(all, v, around);
+    if (villagers_miss(around, spot_at(around, day->spot)->needs_prop)) { /* he has heard of it */
+        day->spot = day->home;
+    }
     const VillageSpot *spot = spot_at(around, day->spot);
     day->node = spot->node;
     day->stage = spot->kind == SPOT_HOME ? DAY_INSIDE : DAY_THERE;
@@ -92,11 +106,19 @@ void villager_day_decide(Villagers *all, Villager *v, const VillagersAround *aro
     day->runs = day->shelters ||
                 (day->duty == DUTY_PLAY && villager_any(v, 200 + day->round) < 0.75f);
     day->greet_s = fmaxf(day->greet_s - around->dt_s, 0);
+    /* he gets up when he backs away from her sword or from fire, or when his seat is gone */
+    if (v->does == VILLAGER_BACKS_OFF || v->does == VILLAGER_FEARS_FIRE ||
+        villagers_miss(around, spot_at(around, day->spot)->needs_prop)) {
+        day->sit = fmaxf(day->sit - around->dt_s / SIT_S, 0);
+    }
     if (v->does >= VILLAGER_BACKS_OFF || v->answer_s >= 0 || v->bow.depth > 0) {
         return; /* the sword, his balance and manners come first */
     }
     v->does = VILLAGER_STANDS;
     if (day->stage == DAY_INSIDE) {
+        if (comes_to_look(v, around)) {
+            return;
+        }
         day->left_s -= around->dt_s;
         const DayPart *part = villager_plan_at(all, v, around);
         if (day->left_s <= 0 && !day->shelters && part->duty != DUTY_HOME) {
@@ -109,6 +131,12 @@ void villager_day_decide(Villagers *all, Villager *v, const VillagersAround *aro
             day->left_s = day->spot != day->home ? 0 : 3 * INDOORS_S; /* every place is taken */
         }
         return;
+    }
+    if (day->stage == DAY_THERE && gap_to(v, spot_at(around, day->spot)->at_m) > STRAYED_M) {
+        set_out(v, around); /* fire or her sword has driven him off */
+    }
+    if (day->stage == DAY_OUT && fire_from_steps_m(v, around) < TOO_NEAR_M) {
+        day->stage = DAY_IN; /* back again */
     }
     const DayPart *part = villager_plan_at(all, v, around);
     if (day->stage != DAY_IN && day->stage != DAY_OUT) {
@@ -130,6 +158,9 @@ void villager_day_decide(Villagers *all, Villager *v, const VillagersAround *aro
             begin_round(all, v, around);
             set_out(v, around);
         }
+    }
+    if (finds_it_gone(all, v, around)) {
+        return;
     }
     watch_progress(v, around);
     if (day->stage == DAY_THERE) {
@@ -168,6 +199,32 @@ static void begin_round(const Villagers *all, Villager *v, const VillagersAround
     v->day.left_s = 0;
 }
 
+/* INFINITY: nothing burns within HEARS_FIRE_M */
+static float fire_from_steps_m(const Villager *v, const VillagersAround *around) {
+    if (!around->flames.grass || !flames_any(&around->flames)) {
+        return INFINITY;
+    }
+    const Vec2 steps = spot_at(around, v->day.home)->at_m;
+    const float far_m = vec2_len(flames_way_off(&around->flames, steps, HEARS_FIRE_M));
+    return far_m > 0 ? far_m : INFINITY;
+}
+
+/* Something burns before his house: out of the door and into the yard. There he minds it
+ * (villager_fire.h), and goes home when the hour has it so. */
+static bool comes_to_look(Villager *v, const VillagersAround *around) {
+    VillagerDay *day = &v->day;
+    const VillageSpot *home = spot_at(around, day->home);
+    const int32_t yard = village_spot_of(around->ways, SPOT_YARD, home->of, 1);
+    const float far_m = fire_from_steps_m(v, around);
+    if (far_m < TOO_NEAR_M || far_m > HEARS_FIRE_M || day->shelters || yard < 0) {
+        return false;
+    }
+    day->spot = yard;
+    day->stage = DAY_OUT;
+    v->heading_rad = v->facing_rad = home->heading_rad;
+    return true;
+}
+
 /* from where he is; the node he stands at, or the one he was on his way to, sees him */
 static void set_out(Villager *v, const VillagersAround *around) {
     VillagerDay *day = &v->day;
@@ -188,15 +245,17 @@ static void set_out(Villager *v, const VillagersAround *around) {
 static void follow_way(Villager *v, const VillagersAround *around) {
     VillagerDay *day = &v->day;
     const VillageSpot *spot = spot_at(around, day->spot);
-    const float gap_m = gap_to(v, goal_of(v, around));
-    if (day->stage == DAY_OUT && gap_m < NEAR_NODE_M) {
+    const Vec2 goal = goal_of(v, around);
+    const float gap_m = gap_to(v, goal);
+    const float near_m = she_stands_on(around, goal) ? PAST_HER_M : NEAR_NODE_M;
+    if (day->stage == DAY_OUT && gap_m < near_m) {
         day->node = spot_at(around, day->home)->node;
         set_out(v, around);
     } else if (day->stage == DAY_IN && gap_m < 2 * AT_SPOT_M) {
         day->stage = DAY_INSIDE;
         day->round++;
         day->left_s = INDOORS_S * (0.7f + 0.6f * villager_any(v, day->round));
-    } else if (day->stage == DAY_WAY && gap_m < NEAR_NODE_M) {
+    } else if (day->stage == DAY_WAY && gap_m < near_m) {
         if (day->node != spot->node) {
             day->node = around->ways->next[day->node][spot->node];
         } else {
@@ -276,6 +335,26 @@ static void step_basket(Villager *v, float dt_s) {
     day->cover = clampf(day->cover + (covers ? dt_s : -dt_s) / COVERS_S, 0, 1);
 }
 
+/* What he comes for was cut down: he stops before it, looks, and does something else. */
+static bool finds_it_gone(const Villagers *all, Villager *v, const VillagersAround *around) {
+    VillagerDay *day = &v->day;
+    const VillageSpot *spot = spot_at(around, day->spot);
+    const bool comes = day->stage == DAY_WAY || day->stage == DAY_THERE;
+    if (!comes || !villagers_miss(around, spot->needs_prop) ||
+        gap_to(v, spot->at_m) > SEES_GONE_M) {
+        day->gone_s = 0;
+        return false;
+    }
+    day->gone_s += around->dt_s;
+    if (day->gone_s > LOOKS_AT_GONE_S) {
+        day->gone_s = 0;
+        day->found_gone = spot->needs_prop;
+        begin_round(all, v, around);
+        set_out(v, around);
+    }
+    return true;
+}
+
 /* Held up for long he takes the way anew from the nearest place. */
 static void watch_progress(Villager *v, const VillagersAround *around) {
     VillagerDay *day = &v->day;
@@ -310,7 +389,8 @@ Vec2 villager_day_way(const Villager *v, const VillagersAround *around) {
     const Vec2 goal = goal_of(v, around);
     const Vec2 miss = vec2_sub(goal, (Vec2){ v->body.pos.x, v->body.pos.y });
     const float gap_m = vec2_len(miss);
-    if (gap_m < 1e-3f) {
+    const bool waits = gap_m < PAST_HER_M && she_stands_on(around, goal); /* until she goes */
+    if (gap_m < 1e-3f || waits) {
         return (Vec2){ 0, 0 };
     }
     const Vec2 to = vec2_scale(miss, 1 / gap_m);
@@ -323,10 +403,15 @@ Vec2 villager_day_way(const Villager *v, const VillagersAround *around) {
 }
 
 bool villager_day_heading(const Villager *v, const VillagersAround *around, float *out_rad) {
+    const VillageSpot *spot = spot_at(around, v->day.spot);
+    if (v->day.gone_s > 0) { /* towards what is left of it */
+        const Vec2 thing = around->village->props[spot->needs_prop - 1].plot.at_m;
+        *out_rad = atan2f(thing.y - v->body.pos.y, thing.x - v->body.pos.x);
+        return true;
+    }
     if (v->day.stage != DAY_THERE) {
         return false;
     }
-    const VillageSpot *spot = spot_at(around, v->day.spot);
     *out_rad = spot->heading_rad;
     return gap_to(v, spot->at_m) < LOST_SPOT_M;
 }
@@ -370,6 +455,11 @@ static float before_wall_m(const Villager *v, const VillagersAround *around) {
 
 static float gap_to(const Villager *v, Vec2 to) {
     return vec2_len(vec2_sub(to, (Vec2){ v->body.pos.x, v->body.pos.y }));
+}
+
+static bool she_stands_on(const VillagersAround *around, Vec2 place) {
+    const Vec2 off = { around->her.pos.x - place.x, around->her.pos.y - place.y };
+    return around->her.is_there && vec2_len(off) < HER_PLACE_M;
 }
 
 static const VillageSpot *spot_at(const VillagersAround *around, int32_t spot) {

@@ -13,10 +13,12 @@
 #define SEEN_YAW_RAD (PI_F / 3)
 #define SEEN_DOWN_RAD 0.838f
 #define LEAST_FORESHORTENED 0.42f
+#define LIES_FLAT 0.7f /* of a board: how much of the way out of it goes up or down */
 
 static Vec2 letter_m(FaceStuff stuff);
 static uint16_t count_of(float long_m, Vec3 along, float letter);
 static void tie_paper_to_lamps(VillageLook *look, int32_t first_face, int32_t first_lamp);
+static void add_long(Site3 *site, Vec3 from, Vec3 to, float half_m, FaceStuff stuff);
 
 void village_look_collect(VillageLook *look, const Village *village, const Terrain *terrain) {
     const bool is_known = look->made_from == village && look->middle_m.x == village->middle_m.x &&
@@ -27,17 +29,24 @@ void village_look_collect(VillageLook *look, const Village *village, const Terra
     look->made_from = village;
     look->middle_m = village->middle_m;
     look->face_count = look->lamp_count = look->smoke_count = look->left_out = look->cut_count = 0;
+    memset(look->props_gone, 0, sizeof look->props_gone);
+    memset(look->is_on_post, 0, sizeof look->is_on_post);
+    memset(look->lamps_moved_m, 0, sizeof look->lamps_moved_m);
+    look->part_count = 0;
     look->made++;
+    look->changes++;
     if (!village->is_there) {
         return;
     }
     if (!look->faces) {
         look->faces = malloc(VILLAGE_FACES_MAX * sizeof *look->faces);
+        look->parts = malloc(VILLAGE_PARTS_MAX * sizeof *look->parts);
     }
-    if (!look->faces) {
+    if (!look->faces || !look->parts) {
         fprintf(stderr, "village: no memory to draw it\n");
         return;
     }
+    look->room = VILLAGE_FACES_MAX;
     const Vec2 middle = village->middle_m;
     look->at = (Vec3){ middle.x, middle.y, terrain_height(terrain, middle.x, middle.y) };
     for (int32_t i = 0; i < village->house_count; i++) {
@@ -50,7 +59,7 @@ void village_look_collect(VillageLook *look, const Village *village, const Terra
     yard_add_faces(look, village, terrain);
     tie_paper_to_lamps(look, first_face, first_lamp);
     memmove(&look->faces[look->face_count - look->cut_count],
-            &look->faces[VILLAGE_FACES_MAX - look->cut_count],
+            &look->faces[look->room - look->cut_count],
             (size_t)look->cut_count * sizeof *look->faces);
 }
 
@@ -74,8 +83,21 @@ static void tie_paper_to_lamps(VillageLook *look, int32_t first_face, int32_t fi
     }
 }
 
+void village_look_hide_props(VillageLook *look, const bool gone[VILLAGE_PROPS_MAX]) {
+    for (int32_t i = 0; i < VILLAGE_PROPS_MAX; i++) {
+        if (gone[i] && !look->props_gone[i]) {
+            look->props_gone[i] = true;
+            for (int32_t f = look->prop_faces[i]; f < look->prop_faces[i + 1]; f++) {
+                memset(look->faces[f].corner, 0, sizeof look->faces[f].corner);
+            }
+            look->changes++;
+        }
+    }
+}
+
 void village_look_free(VillageLook *look) {
     free(look->faces);
+    free(look->parts);
     *look = (VillageLook){ 0 };
 }
 
@@ -85,33 +107,43 @@ void add_face(Site3 *site, const Vec3 corners[4], FaceStuff stuff) {
 
 VillageFace *add_face_lit(Site3 *site, const Vec3 corners[4], FaceStuff stuff, float glow) {
     VillageLook *look = site->look;
-    if (look->face_count == VILLAGE_FACES_MAX) {
+    if (look->face_count == look->room) {
         look->left_out++;
         return NULL;
     }
     const bool is_cut = stuff == FACE_LEAF || stuff == FACE_WHITE || stuff == FACE_STEP;
     look->face_count++; /* the cut ones gather at the far end and come down when all are there */
     look->cut_count += is_cut;
-    VillageFace *face = &look->faces[is_cut ? VILLAGE_FACES_MAX - look->cut_count
+    VillageFace *face = &look->faces[is_cut ? look->room - look->cut_count
                                             : look->face_count - look->cut_count - 1];
     *face = (VillageFace){ .stuff = (uint8_t)stuff,
                            .glow = (uint8_t)(255 * glow),
-                           .seed = hash2_u32(look->face_count, 1, site->seed) };
+                           .solid = site->solid,
+                           .seed = hash2_u32(look->face_count - site->first_face, 1, site->seed) };
     for (int32_t i = 0; i < 4; i++) {
         const Vec2 at = plot_to_world(&site->plot, (Vec2){ corners[i].x, corners[i].y });
         face->corner[i] = (Vec3){ at.x - look->at.x, at.y - look->at.y,
                                   corners[i].z + site->base_m - look->at.z };
     }
     const Vec3 *c = face->corner;
+    const Vec3 out = vec3_norm(vec3_cross(vec3_sub(c[2], c[0]), vec3_sub(c[1], c[0])));
+    if (stuff == FACE_BOARDS && fabsf(out.z) > LIES_FLAT) {
+        face->glow = UINT8_MAX;
+    }
+    face_count_letters(face);
+    return face;
+}
+
+void face_count_letters(VillageFace *face) {
+    const Vec3 *c = face->corner;
     const Vec3 above = vec3_sub(c[1], c[0]), below = vec3_sub(c[3], c[2]);
     const Vec3 across = vec3_add(above, below);
     const Vec3 unit = vec3_norm(across);
     const Vec3 fall = vec3_scale(vec3_add(vec3_sub(c[2], c[0]), vec3_sub(c[3], c[1])), 0.5f);
     const Vec3 down = vec3_sub(fall, vec3_scale(unit, vec3_dot(fall, unit)));
-    const Vec2 letter = letter_m(stuff);
+    const Vec2 letter = letter_m((FaceStuff)face->stuff);
     face->cols = count_of(fmaxf(vec3_len(above), vec3_len(below)), unit, letter.x);
     face->rows = count_of(vec3_len(down), vec3_norm(down), letter.y);
-    return face;
 }
 
 /* at the usual distance: 9 x 16 points of a picture of 1080 rows */
@@ -128,6 +160,7 @@ static Vec2 letter_m(FaceStuff stuff) {
     case FACE_DOOR: return (Vec2){ 0.068f, 0.095f };
     case FACE_STEP: return (Vec2){ 0.075f, 0.090f };
     case FACE_LOGS: return (Vec2){ 0.115f, 0.115f };
+    case FACE_FRESH: return (Vec2){ 0.040f, 0.055f }; /* the edge of a board is thin */
     case FACE_TILE: return (Vec2){ 0.150f, 0.165f }; /* a letter is a tile */
     default: return (Vec2){ 0.060f, 0.100f };
     }
@@ -166,7 +199,37 @@ void add_box(Site3 *site, Vec3 a_corner, Vec3 b_corner, FaceStuff stuff) {
              stuff);
 }
 
+void add_board(Site3 *site, const Vec3 corners[4], float thick_m, FaceStuff stuff) {
+    const Vec3 out = vec3_norm(
+        vec3_cross(vec3_sub(corners[2], corners[0]), vec3_sub(corners[1], corners[0])));
+    Vec3 back[4];
+    for (int32_t i = 0; i < 4; i++) {
+        back[i] = vec3_sub(corners[i], vec3_scale(out, thick_m));
+    }
+    static const int32_t ROUND[5] = { 2, 3, 1, 0, 2 };
+    site->solid = ++site->solids;
+    add_face(site, corners, stuff);
+    add_face(site, (Vec3[4]){ back[2], back[3], back[0], back[1] }, stuff);
+    for (int32_t i = 0; i < 4; i++) {
+        const int32_t a = ROUND[i], b = ROUND[i + 1];
+        add_face(site, (Vec3[4]){ corners[a], corners[b], back[a], back[b] }, stuff);
+    }
+    site->solid = 0;
+}
+
 void add_beam(Site3 *site, Vec3 from, Vec3 to, float half_m, FaceStuff stuff) {
+    site->solid = ++site->solids;
+    add_long(site, from, to, half_m, stuff);
+    site->solid = 0;
+}
+
+void add_cord(Site3 *site, Vec3 from, Vec3 to, float half_m, FaceStuff stuff) {
+    site->solid = SOLID_CORD;
+    add_long(site, from, to, half_m, stuff);
+    site->solid = 0;
+}
+
+static void add_long(Site3 *site, Vec3 from, Vec3 to, float half_m, FaceStuff stuff) {
     const Vec3 along = vec3_norm(vec3_sub(to, from));
     const Vec3 hint = fabsf(along.z) > 0.9f ? (Vec3){ 0, 1, 0 } : (Vec3){ 0, 0, 1 };
     const Vec3 side = vec3_scale(vec3_norm(vec3_cross(along, hint)), half_m);
@@ -193,8 +256,38 @@ void add_beam(Site3 *site, Vec3 from, Vec3 to, float half_m, FaceStuff stuff) {
              stuff);
 }
 
+#define SIDES 8 /* of what is round */
+
+/* corners of a circle about a place; they go round to the left as seen against `along` */
+static void ring_about(Vec3 middle, Vec3 along, float radius_m, Vec3 out[SIDES]) {
+    const Vec3 hint = fabsf(along.z) > 0.9f ? (Vec3){ 0, 1, 0 } : (Vec3){ 0, 0, 1 };
+    const Vec3 side = vec3_norm(vec3_cross(hint, along)), up = vec3_cross(along, side);
+    for (int32_t i = 0; i < SIDES; i++) {
+        const float turn = TAU_F * (float)i / SIDES;
+        out[i] = vec3_add(middle, vec3_add(vec3_scale(side, radius_m * cosf(turn)),
+                                           vec3_scale(up, radius_m * sinf(turn))));
+    }
+}
+
+void add_round_beam(Site3 *site, Vec3 foot, Vec3 top, Vec2 radius_m, FaceStuff stuff) {
+    const Vec3 along = vec3_norm(vec3_sub(top, foot));
+    Vec3 low[SIDES], high[SIDES];
+    ring_about(foot, along, radius_m.x, low);
+    ring_about(top, along, radius_m.y, high);
+    site->solid = ++site->solids;
+    for (int32_t i = 0; i < SIDES; i++) {
+        const int32_t next = (i + 1) % SIDES;
+        add_face(site, (Vec3[4]){ high[i], high[next], low[i], low[next] }, stuff);
+    }
+    for (int32_t i = 0; i < SIDES / 2 - 1; i++) { /* the ends, in strips across them */
+        const int32_t a = (SIDES - i) % SIDES, b = i + 1, c = SIDES - 1 - i, d = i + 2;
+        add_face(site, (Vec3[4]){ high[b], high[a], high[d], high[c] }, stuff);
+        add_face(site, (Vec3[4]){ low[a], low[b], low[c], low[d] }, stuff);
+    }
+    site->solid = 0;
+}
+
 void add_pole(Site3 *site, Vec3 foot, Vec3 top, Vec2 radius_m, FaceStuff stuff) {
-    enum { SIDES = 8 };
     for (int32_t i = 0; i < SIDES; i++) {
         const float a = TAU_F * (float)i / SIDES, b = TAU_F * (float)(i + 1) / SIDES;
         const Vec2 from = { cosf(a), sinf(a) }, to = { cosf(b), sinf(b) };

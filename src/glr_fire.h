@@ -1,5 +1,5 @@
-/* glr_fire: everything of a fire that flies, and the sparks of a blade: FIRE_PARTICLES places and
- * speeds in a buffer of the card. fire_step.glsl moves them, one step for each of the simulation;
+/* glr_fire: everything of a fire that flies, and the sparks of a blade: ALL_PARTICLES places and
+ * speeds in a buffer of the card, those of a fire in the grass last. fire_step.glsl moves them, one step for each of the simulation;
  * fire.glsl draws each as a letter that glows, some as a soft puff of light or smoke. */
 #ifndef GLR_FIRE_H
 #define GLR_FIRE_H

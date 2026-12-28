@@ -1,5 +1,6 @@
 // How much of the sky a place sees, from the heights of all that stands round it (glr_sky_shade.c draws them from above).
 // x: on the ground, y: 1.5 m over it; z: how high the top is there, w: the ground, both from sky_box.w
+// not dimmed: it works on the finished picture
 #ifdef VERTEX
 out vec2 vUv;
 void main() {

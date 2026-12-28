@@ -2,11 +2,12 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "look_tricks.h"
 #include "take.h"
 
 #define TAKE_PATH "assets/takes/%s.take"
 #define PATH_CHARS 96
-#define LINE_CHARS 160
+#define LINE_CHARS 400 /* `without` with every layer in it */
 #define WORDS_MAX 8
 #define SEPARATORS " \t\r\n"
 #define REMARK "#"
@@ -36,8 +37,11 @@ static bool parse_place(Take *take, const Words *words);
 static bool parse_way(Take *take, const Words *words);
 static bool parse_cue(Take *take, const Words *words);
 static bool parse_key(Take *take, const Words *words);
+static bool parse_without(Take *take, const Words *words);
 static bool parse_eye(Take *take, const Words *words);
 static bool parse_focus(Take *take, const Words *words);
+static bool parse_zoom(Take *take, const Words *words);
+static bool parse_setting(const Words *words, TakeSetting *settings, int32_t *count, Vec2 range);
 static bool parse_numbers(const Words *words, int32_t first, Numbers numbers);
 static bool parse_number(const char *word, float *out);
 static bool parse_whole(const Words *words, int32_t most, int32_t *out);
@@ -94,8 +98,8 @@ bool take_parse_line(Take *take, const char *line) {
         words.word[words.count++] = word;
     }
     return words.count == 0 || parse_header(take, &words) || parse_way(take, &words) ||
-           parse_cue(take, &words) || parse_key(take, &words) || parse_eye(take, &words) ||
-           parse_focus(take, &words);
+           parse_cue(take, &words) || parse_key(take, &words) || parse_without(take, &words) ||
+           parse_eye(take, &words) || parse_focus(take, &words) || parse_zoom(take, &words);
 }
 
 static bool is(const Words *words, const char *order) {
@@ -132,6 +136,18 @@ static bool parse_header(Take *take, const Words *words) {
     if (is(words, "place")) {
         return parse_place(take, words);
     }
+    if (is(words, "sharp")) {
+        take->is_sharp = true;
+        return true;
+    }
+    if (is(words, "beside")) {
+        take->goes_beside = true;
+        return words->count == 1;
+    }
+    if (is(words, "clear")) {
+        take->is_clear = true;
+        return true;
+    }
     if (is(words, "dry")) {
         take->is_dry = true;
         return words->count == 1;
@@ -145,6 +161,11 @@ static bool parse_header(Take *take, const Words *words) {
         return parse_numbers(words, 1, (Numbers){ { &take->snow_mm_h, &take->snow_c }, 2 }) &&
                take->snow_mm_h >= 0 && take->snow_mm_h <= SNOW_MOST_MM_H &&
                take->snow_c >= SNOW_COLDEST_C && take->snow_c <= ATMOSPHERE_SNOW_BELOW_C;
+    }
+    if (is(words, "mist")) {
+        take->has_mist = true;
+        return parse_numbers(words, 1, (Numbers){ { &take->over_dew_c }, 1 }) &&
+               take->over_dew_c >= 0;
     }
     if (is(words, "rain")) {
         return parse_numbers(words, 1, (Numbers){ { &take->rain_mm_h }, 1 }) &&
@@ -214,9 +235,16 @@ static bool parse_cue(Take *take, const Words *words) {
     } ORDERS[] = { [TAKE_LIGHT] = { "light", 2 },
                    [TAKE_OUT] = { "out", 2 },
                    [TAKE_LOOK] = { "look", 3 },
+                   [TAKE_BURN] = { "burn", 2 },
                    [TAKE_AHEAD] = { "ahead", 0 },
+                   [TAKE_STRIKE] = { "strike", 2 },
+                   [TAKE_GLOW] = { "glow", 2 },
                    [TAKE_FILL] = { "fill", 1 },
-                   [TAKE_GONE] = { "gone", 1 } };
+                   [TAKE_GONE] = { "gone", 1 },
+                   [TAKE_HOUR] = { "hour", 1 },
+                   [TAKE_GUST] = { "gust", 1 },
+                   [TAKE_PETAL] = { "petal", 1 },
+                   [TAKE_POUR] = { "pour", 1 } };
     for (size_t i = 0; i < sizeof ORDERS / sizeof ORDERS[0]; i++) {
         if (!is(words, ORDERS[i].order)) {
             continue;
@@ -248,6 +276,16 @@ static bool parse_key(Take *take, const Words *words) {
            cue->held_s > 0;
 }
 
+static bool parse_without(Take *take, const Words *words) {
+    if (!is(words, "without") || words->count != 3 || take->cue_count == TAKE_CUES_MAX) {
+        return false;
+    }
+    TakeCue *cue = &take->cues[take->cue_count++];
+    *cue = (TakeCue){ .what = TAKE_WITHOUT };
+    return parse_number(words->word[1], &cue->when) &&
+           (!strcmp(words->word[2], "none") || look_tricks_parse(words->word[2], &cue->tricks_off));
+}
+
 static bool parse_eye(Take *take, const Words *words) {
     if (!is(words, "eye") || take->eye_count == TAKE_EYES_MAX) {
         return false;
@@ -264,15 +302,26 @@ static bool parse_eye(Take *take, const Words *words) {
 }
 
 static bool parse_focus(Take *take, const Words *words) {
-    if (!is(words, "focus") || take->focus_count == TAKE_FOCUS_MAX) {
+    return is(words, "focus") &&
+           parse_setting(words, take->focus_m, &take->focus_count, (Vec2){ ORBIT_NEAR_M, INFINITY });
+}
+
+static bool parse_zoom(Take *take, const Words *words) {
+    return is(words, "zoom") && parse_setting(words, take->zoom_deg, &take->zoom_count,
+                                              (Vec2){ LENS_LEAST_DEG, LENS_MOST_DEG });
+}
+
+/* one more of them, later than the last; range: the least and the most it may be */
+static bool parse_setting(const Words *words, TakeSetting *settings, int32_t *count, Vec2 range) {
+    if (*count == TAKE_SETTINGS_MAX) {
         return false;
     }
-    TakeFocus *focus = &take->focus[take->focus_count];
-    if (!parse_numbers(words, 1, (Numbers){ { &focus->at_s, &focus->far_m }, 2 }) ||
-        focus->far_m < ORBIT_NEAR_M) {
+    TakeSetting *setting = &settings[*count];
+    if (!parse_numbers(words, 1, (Numbers){ { &setting->at_s, &setting->is }, 2 }) ||
+        setting->is < range.x || setting->is > range.y) {
         return false;
     }
-    return take->focus_count++ == 0 || focus->at_s > focus[-1].at_s;
+    return (*count)++ == 0 || setting->at_s > setting[-1].at_s;
 }
 
 static bool parse_numbers(const Words *words, int32_t first, Numbers numbers) {

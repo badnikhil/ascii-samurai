@@ -124,6 +124,7 @@ static void fall_piece(Cloth *cloth, int32_t index, float dt_s) {
     const Vec3 holder_mps = cloth->vel_mps[piece->first];
     const float settle = fminf(piece->damping_per_s * (1 + cloth->soaked) * dt_s, 1);
     const float drag_m = piece->drag_per_m / (1 + cloth->soaked) * dt_s;
+    const float streams_m = piece->streams_per_m / (1 + cloth->soaked) * dt_s;
     const float rubs_mps = piece->closed ? PLEATS_RUB_MPS2 * dt_s : 0;
     const float caught_mps = cloth->caught_mps[index];
     const float inside =
@@ -137,6 +138,9 @@ static void fall_piece(Cloth *cloth, int32_t index, float dt_s) {
             vec3_add(vec3_scale(wind, whole), vec3_scale(facing, part * vec3_dot(wind, facing)));
         const float push = drag_m * cloth->spread[i] * vec3_len(across);
         vel = vec3_add(vel, vec3_scale(across, push / (1 + push)));
+        const Vec3 along = vec3_sub(wind, across);
+        const float draws = streams_m * vec3_len(along);
+        vel = vec3_add(vel, vec3_scale(along, draws / (1 + draws)));
         vel = vec3_add(vel, vec3_scale(facing, inside * cloth->spread[i]));
         vel = vec3_add(vel, vec3_scale(vec3_sub(holder_mps, vel), settle));
         const Vec3 slides = vec3_sub(vel, holder_mps);

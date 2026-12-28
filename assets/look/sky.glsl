@@ -129,7 +129,7 @@ void star() {
     if (aLook.r < 180.0 && aLook.b < 220.0) magnitude -= 1.4;
     float above = max(uLevels.z - magnitude, 0.0);
     vec3 px = on_screen(way);
-    float shown = above / (above + 2.2) * smoothstep(0.0, 0.02, way.z);
+    float shown = above / (above + 2.2) * smoothstep(0.03, 0.18, way.z); // the haze over the land puts them out
     float open = 1.0 - coarse_at_px(px.xy).a;
     shown *= open * open * step(MOON_RAD, distance(way, uMoon.xyz));
     float shows = aStar.w + (uAgain > 0.0 ? 2.0 : 0.0); // the second ones are never the great ones
@@ -282,12 +282,18 @@ vec4 through_clouds(vec3 way) {
     return vec4(sum * near, mix(1.0, left, near));
 }
 
+// Lightning inside the clouds: they shine round the place, and the dark rolls stand before it.
+vec3 shines_within(vec3 way, float roll) {
+    if (strike.w <= 0.0) return vec3(0.0);
+    float off = acos(clamp(dot(way, normalize(strike.xyz - eye.xyz)), -1.0, 1.0));
+    return vec3(0.62, 0.80, 1.35) * strike.w * (0.75 * exp(-14.0 * off * off) + 0.16 * exp(-1.5 * off)) * mix(0.12, 1.4, roll * roll);
+}
 vec3 closed_layer(vec3 way) {
     float z = to_sun.z, roll = smoothstep(0.24, 0.76, deck_at(way));
     vec3 hue = mix(mix(vec3(0.62, 0.80, 1.22), vec3(0.90, 0.86, 1.30), smoothstep(-0.26, -0.08, z)), vec3(0.95, 1.0, 1.07), smoothstep(-0.03, 0.22, z));
     float level = 1.15 * uLevels.x + 0.5 * uLevels.y + 0.0140;
     vec3 grey = hue * level * mix(0.46, 1.30, roll) * mix(0.52, 1.0, smoothstep(0.0, 0.26, way.z));
-    return grey + vec3(0.050, 0.023, 0.009) * uDeck.w * shade_rgb.w * exp(-9.0 * max(way.z, 0.0)) * (0.6 + 0.7 * roll);
+    return grey + shines_within(way, roll) + vec3(0.050, 0.023, 0.009) * uDeck.w * shade_rgb.w * exp(-9.0 * max(way.z, 0.0)) * (0.6 + 0.7 * roll);
 }
 
 // ---- the discs ----
@@ -356,7 +362,11 @@ void main() {
         float turn = (vWay.x - 0.5) * 2.0 * PI, high = vWay.y * vWay.y * 0.5 * PI;
         vec3 there = vec3(cos(turn) * cos(high), sin(turn) * cos(high), sin(high));
         vec4 over = clouds.z > 0.01 ? through_clouds(there) : vec4(0.0, 0.0, 0.0, 1.0);
-        outColour = vec4(clear_air(there) * over.w + over.rgb, 1.0);
+        // the bolt stands in the water as a bright line, no broader than a texel
+        vec2 to_bolt = normalize(strike.xy - eye.xy);
+        float beside = 1.0 - smoothstep(0.0, 0.03, distance(normalize(there.xy + 1e-6), to_bolt));
+        vec3 shown = mix(clear_air(there) * over.w + over.rgb, closed_layer(there), uDeck.x);
+        outColour = vec4(shown + vec3(0.80, 0.95, 1.25) * strike.w * beside, 1.0);
         return;
     }
     vec3 way = normalize(vWay);
@@ -364,8 +374,9 @@ void main() {
         if (way.z < -0.03) { outColour = vec4(0.0); return; }
         way.z = max(way.z, 0.0);
         vec3 air_ = clear_air(way);
-        if (is_covered(ivec2(gl_FragCoord.xy) * COARSE)) { outColour = vec4(air_, 0.0); return; }
         if (uDeck.x >= 1.0) { outColour = vec4(closed_layer(way), 1.0); return; }
+        // behind the land; but a sign on the edge of the land has its middle there and takes this colour
+        if (is_covered(ivec2(gl_FragCoord.xy) * COARSE)) { outColour = vec4(mix(air_, closed_layer(way), uDeck.x), uDeck.x); return; }
         vec4 cloud_ = clouds.z > 0.01 ? through_clouds(way) : vec4(0.0, 0.0, 0.0, 1.0);
         outColour = vec4((air_ + milky_way(way)) * cloud_.w + cloud_.rgb, 1.0 - cloud_.w);
         if (uDeck.x > 0.0) outColour = mix(outColour, vec4(closed_layer(way), 1.0), uDeck.x);

@@ -1,0 +1,14 @@
+# She comes out through the door curtain of the house in the lane, and it swings back behind her.
+scene cloth
+picture 1080 1920
+seed 7
+time 200 16.6
+wind 1.4 0.5
+lens 36
+lead 0.1
+length 4
+pace 1.3
+start 0 3.0
+go 0 1.7
+stop -0.75 0.3 99
+eye 0  -2.2 -1.8 1.5  -0.05 2.6 1.40

@@ -17,6 +17,7 @@
     5.0f /* farther from a lamp hers is too faint; she has four times the triangles \
           * of the house */
 #define HER_FADES_M 1.0f /* and over so much of the way it grows pale */
+#define FIRE_TURNS 3     /* when time is short a fire has its shadows made so seldom */
 #define MOVED_M 4e-3f    /* a lantern that sways: the edge of a shadow is softer than that */
 #define LETTER_LAMPS 8   /* attribute of things.glsl */
 #define GROUND_M 32      /* a side of the ground whose light is worked out once, round her */
@@ -49,10 +50,12 @@ static struct {
     int32_t list_max;
     int32_t unit, texels;
     Drawn drawn[LAMPS_WITH_SHADOW];
+    int32_t pictures; /* so far */
 } L;
 
 static bool ground_light_init(void);
 static bool is_any_lit(const LookScene *look);
+static bool waits_its_turn(const LookScene *look, int32_t i);
 static void draw_light(const LookScene *look, int32_t i, const LampCasters *casters);
 static void draw_part(GLuint program, const LampMesh *mesh);
 static void draw_village(const LookScene *look, int32_t i, int32_t face);
@@ -159,7 +162,7 @@ void glr_lamps_upload(const LookScene *look) {
             block.count[1] |= light->is_fire << i;
         }
         if (i < LAMPS_WITH_SHADOW) {
-            block.inside[i] = with_w(light->inside, light->shadow);
+            block.inside[i] = with_w(light->inside, look->tricks_off & LOOK_SHADOW ? 0 : light->shadow);
             block.door[i] =
                 (Vec4){ light->squares.x, light->squares.y, light->door_near_m,
                         (float)(light->is_in_room + light->is_hearth) };
@@ -190,13 +193,24 @@ void glr_lamps_draw(const LookScene *look, const LampCasters *casters) {
     glViewport(0, 0, L.texels, L.texels);
     glEnable(GL_POLYGON_OFFSET_FILL);
     glPolygonOffset(1.5f, 2);
+    L.pictures++;
     for (int32_t i = 0; i < LAMPS_WITH_SHADOW; i++) {
         const LampLight *light = &look->lamps.lights[i];
-        if (light->lamp >= 0 && light->now > 0 && light->shadow > 0) {
+        if (light->lamp >= 0 && light->now > 0 && light->shadow > 0 && !waits_its_turn(look, i)) {
             draw_light(look, i, casters);
         }
     }
     glDisable(GL_POLYGON_OFFSET_FILL);
+}
+
+/* PERF: a fire never stands still, and its six lamps were made anew for every picture. In three
+ * pictures a flame moves a centimetre. */
+static bool waits_its_turn(const LookScene *look, int32_t i) {
+    const LampLight *light = &look->lamps.lights[i];
+    const float saves = 1 - look->quality.of[QUALITY_TRACED];
+    const int32_t turns = 1 + (int32_t)(saves * (FIRE_TURNS - 1) + 0.5f);
+    return light->is_fire && L.drawn[i].is_drawn && L.drawn[i].lamp == light->lamp &&
+           (L.pictures + i) % turns != 0;
 }
 
 static bool is_any_lit(const LookScene *look) {

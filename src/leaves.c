@@ -81,10 +81,11 @@ void leaves_step(Leaves *leaves, const Sim *sim) {
         leaf->age_s += SIM_DT_S;
         bool stays = true;
         if (leaf->state == LEAF_ON_HER) {
-            leaf_rides(leaves, leaf, &seats);
+            leaf_rides(leaf, &seats);
         } else if (leaf->state == LEAF_FLOATS) {
             leaf->heading_rad += 0.15f * leaf->turns_radps * SIM_DT_S;
-            stays = ++afloat <= LEAVES_AFLOAT_MAX && float_on(leaves, leaf, sim);
+            stays = !leaves->keeps_water_clear && ++afloat <= LEAVES_AFLOAT_MAX &&
+                    float_on(leaves, leaf, sim);
         } else {
             fall(leaves, leaf, sim, (leaves->step + leaf->own) % LOOKS_DOWN_EVERY == 0);
             leaf_takes_seat(leaf, &seats);
@@ -224,6 +225,8 @@ static bool float_on(Leaves *leaves, Leaf *leaf, const Sim *sim) {
     for (int32_t i = 0; i < leaves->whirl_count; i++) {
         goes = vec3_add(goes, vec3_scale(leaf_whirl_mps(&leaves->whirls[i], leaf->at), 0.25f));
     }
+    const Vec2 drift = leaf_pond_drift_mps(sim, here, leaf->own);
+    goes = vec3_add(goes, (Vec3){ drift.x, drift.y, 0 });
     if (sim->biomes.biome) { /* downhill, as its surface lies */
         const float level_m = biomes_water_level_m(&sim->biomes, &sim->terrain, here);
         const Vec2 east = { here.x + 1, here.y }, north = { here.x, here.y + 1 };
@@ -298,8 +301,10 @@ static void take_up(Leaves *leaves, const Sim *sim) {
             const Vec3 mps = leaf_whirl_mps(whirl, at);
             const uint32_t own = hash2_u32(floor_to_i32(at.x * 512), floor_to_i32(at.y * 512), 5);
             const bool is_wet = puddles_wetness_at(&sim->puddles, (Vec2){ at.x, at.y }) > WET_FROM;
+            /* one petal in four clings to the ground */
+            const bool is_stuck = leaves->lying_kind[i] == LEAF_PETAL && (own & 3) == 0;
             const float holds =
-                HOLDS_MPS * (1 + 2.4f * unit_from_u32(own)) * (is_wet ? WET_HOLDS : 1);
+                HOLDS_MPS * (1 + 2.4f * unit_from_u32(own)) * (is_wet || is_stuck ? WET_HOLDS : 1);
             const Vec2 wind = sim->wind.mean_mps;
             if (vec3_len(mps) > holds &&
                 (whirl->is_hers || !leaf_is_sheltered(leaves->tops, sim, at, wind))) {

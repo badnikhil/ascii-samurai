@@ -1,0 +1,14 @@
+# The yard of terms.take from the camera of the game, for its rate and the number in the reel.
+scene firelane
+picture 1080 1920
+seed 7
+time 200 21
+wind 0.3 1.1
+rain 0
+mist 2.1
+lead 14
+start 2.3 1.05
+stop 1.4 0.96 99
+lens 18.2
+length 8
+eye 0 -2.687 -6.119 8.260 1.400 0.960 0.900

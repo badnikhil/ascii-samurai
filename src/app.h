@@ -17,9 +17,15 @@
 #include "nature.h"
 #include "platform.h"
 #include "scene.h"
+#include "showcase.h"
 #include "sound.h"
 #include "ui.h"
 #include "view.h"
+
+typedef struct { /* what the last picture had of what is dear to draw and begins at once */
+    uint32_t strikes; /* of lightning, so far */
+    bool has_called_rain, has_grass_fire, has_burning_wood, has_burning_cloth;
+} DearThings;
 
 typedef struct {
     Ui ui; /* with the settings */
@@ -34,6 +40,9 @@ typedef struct {
     InputScript script; /* the steps being recorded or played */
     HudStats stats;
     LookScene look; /* the picture of the world view */
+    DearThings dear;
+    Showcase showcase;
+    uint64_t costs_off; /* LOOK_ bits that --costs leaves out of this picture */
     Hearing hearing;
     Nature nature;
     HouseSounds house_sounds;

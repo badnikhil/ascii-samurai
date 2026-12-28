@@ -9,9 +9,10 @@ vec2 strewn(vec2 at, float px_m, float cell_m, int layer) {
 }
 uniform sampler2D uYards;
 struct Yard { float walked, creeps, damp, swept, straw, cart_m; bool is_there; };
+const Yard NO_YARD = Yard(0.0, 0.0, 0.0, 0.0, 0.0, 9.0, false);
 Yard yard_at(vec2 xy) {
     vec2 uv = (xy - yards.xy) * yards.z;
-    if (yards.z <= 0.0 || any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0)))) return Yard(0.0, 0.0, 0.0, 0.0, 0.0, 9.0, false);
+    if (yards.z <= 0.0 || any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0)))) return NO_YARD;
     vec4 here = textureLod(uYards, uv, 0.0);
     vec2 up = here.rb * 2.0 - 1.0;
     return Yard(max(up.x, 0.0), max(-up.x, 0.0), here.g, max(up.y, 0.0), max(-up.y, 0.0), here.a * LOOK_YARDS_CART_M, true);

@@ -1,4 +1,5 @@
 // her light and her forms, a pixel each: what her.glsl chooses her letters by
+// not dimmed: it is about her, who stays bright
 #ifdef VERTEX
 layout(location = 0) in vec3 aPos;
 layout(location = 1) in vec3 aNormal;
@@ -133,12 +134,13 @@ void main() {
     float by_sun = leads * shape(dot(normal, to_light.xyz)) * not_shaded * back;
     if (is_robe(vStuff)) by_sun += 0.34 * leads * max(-dot(normal, to_light.xyz), 0.0) * in_open * fold; // thin silk lets some through
     // it stands for the light from round about: it steps back where that is worked out
-    float fill = mix(has(SKYLIGHT) ? mix(1.0, 0.45, lit_rgb.w) : 1.0, has(BOUNCE) ? 0.4 * FILL_LEFT : FILL_LEFT, leads);
+    float fill = mix(has(SKYLIGHT) ? mix(1.0, 0.45, lit_rgb.w) : 1.0, has(BOUNCE) ? 0.4 * FILL_LEFT : FILL_LEFT, leads) * (1.0 - 0.8 * by_bolt()); // before a bolt she is a dark shape
     float by_lamp = fill * shape(dot(normal, key)) * mix(0.30, 1.0, vStuff == HAT ? 1.0 : hat_leaves(vPos, key)) * back * mix(0.42, 1.0, in_open);
     float by_sky = has(SKYLIGHT) ? 0.0 : (0.15 + 0.07 * normal.z) * mix(0.45, 1.0, fold) * (is_robe(vStuff) ? 1.5 : 1.0) * mix(is_robe(vStuff) ? 0.5 : 0.0, 1.0, lit_rgb.w) * mix(0.60, 1.0, in_open);
     float tone = 1.0 - (1.0 - by_sun) * (1.0 - by_lamp) * (1.0 - by_sky), bright = smoothstep(0.22, 0.78, tone);
     if (is_folk(vStuff)) tone = max(tone * 0.85, vStuff == FOLK_FACE ? 0.42 * hour : 0.0); // nobody is as bright as she is
     vec3 of_sun = mix(vec3(0.92, 1.12, 1.45), hue(lit_rgb.rgb, 0.85) * mix(vec3(1.55), vec3(2.2, 2.5, 1.5), low), lit_rgb.w) * mix(0.45, 1.0, of_hour()) * mix(1.0, 0.60, low * lit_rgb.w);
+    of_sun *= 1.0 + 1.3 * by_bolt(); // no lamp of hers comes near it
     vec3 of_lamp = mix(vec3(0.84, 1.02, 1.45), mix(hue(lit_rgb.rgb, 0.32) * 1.45, hue(shade_rgb.rgb, 0.40) * 1.15, low), lit_rgb.w) * hour, of_sky = mix(vec3(0.74, 0.94, 1.62), hue(shade_rgb.rgb, 0.50) * 1.25, lit_rgb.w) * hour;
     float lamp_left = by_lamp * (1.0 - 0.9 * low * smoothstep(0.05, 0.45, by_sun)), sky_left = by_sky * (1.0 - 0.7 * low * smoothstep(0.05, 0.45, by_sun)); // orange and blue on one place are pink
     vec3 tint = (of_sun * by_sun + of_lamp * lamp_left + of_sky * sky_left) / max(by_sun + lamp_left + sky_left, 1e-3);
@@ -185,6 +187,7 @@ void main() {
             float off = 0.71 * (vPlace.y - 0.5) - 0.40 * dot(along, normalize(normalize(mix(key, to_light.xyz, leads)) + to_eye)); // metres
             float at_edge = smoothstep(1.5, 0.7, 6.0 * min(vPlace.x, 1.0 - vPlace.x));
             gleam += fresh.w * (3.4 * at_edge * exp(-off * off / 0.00035) + 0.45 * exp(-off * off / 0.018)) * mix(1.0, not_shaded, leads) * mix(0.6, 1.0, hour);
+            gleam += (3.0 + 5.0 * at_edge) * by_bolt(); // all of it throws a bolt back
         }
     }
     vec3 on_water = water_on(vStuff, colour, vPos, normal, vPlace, vWeave, wet, clings, not_shaded);
@@ -216,6 +219,14 @@ void main() {
     float lamp_lit = clamp(luminance(lamps), 0.0, 1.0);
     if (is_robe(vStuff)) lamps = mix(vec3(luminance(lamps)), lamps, 0.95) * mix(0.35, 1.0, fold) * 1.7 / (1.0 + 2.0 * luminance(lamps)); // or white silk beside a fire is one flat patch, the colour of her skin
     tone *= 1.0 - 0.45 * smoothstep(0.02, 0.35, lamp_lit);
+    colour = mix(colour, vec3(1.25 * luminance(colour)), (vStuff == HAT ? 0.8 : 0.35) * by_bolt()); // the eye has no time for more colour
+    if (vStuff == BLADE) { // a fire near by lies on its edge, and one bright spot of it runs along as the blade turns
+        vec3 to_fire = vec3(0.0);
+        for (int i = 0; i < lamp_count.x; i++) { vec3 way = lamp_now[i].xyz - vPos; to_fire += way * lamp_now[i].w / (dot(way, way) + 0.35); }
+        vec3 along = normalize(dFdx(vPos) * dFdx(vPlace.y) + dFdy(vPos) * dFdy(vPlace.y) + 1e-7);
+        float off = 0.71 * (vPlace.y - 0.5) - 0.40 * dot(along, normalize(normalize(to_fire + 1e-5) + to_eye)); // metres
+        lamps_in_it += WARM * min(length(to_fire), 1.5) * fresh.w * (0.9 * smoothstep(1.5, 0.7, 6.0 * min(vPlace.x, 1.0 - vPlace.x)) + 3.5 * exp(-off * off / 0.006));
+    }
     vec3 seen = (colour + 0.07) * of_eyes + colour * tint * tone + colour * (lamps + 0.6 * fly_lit(vPos)) + tint * gleam + lamps_in_it;
     float hatless = vStuff == HAT ? 1.0 : hat_leaves(vPos, vec3(0.0));
     if (vStuff == FACE || vStuff == EYE) hatless *= hatless * hatless * mix(0.01, 1.0, hat_leaves(vPos, key)); // nobody sees a face under it

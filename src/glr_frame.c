@@ -39,16 +39,22 @@ typedef struct { /* common.glsl: Frame; vec4s and mat4s only, so C lays it out a
     Vec4 yards;
     Vec4 flash_from, flash_to;
     Vec4 wetness;
+    Vec4 strike;
     Mat4 to_last;
+    Vec4 horse;
+    Vec4 burns;
 } FrameBlock;
 
 static GLuint buffer;
-static struct { /* the far shadow map as it was drawn last */
-    Mat4 to;
+/* the maps are drawn into: the last one changes places with the far one when it is whole */
+enum { MAP_NEAR, MAP_FAR, MAP_FAR_NEXT, MAPS };
+static GLuint map_fbo[MAPS];
+static struct { /* the far shadow map as it was begun last */
+    Mat4 to, to_read; /* of the one that is read, which is the one before in the first half */
     Vec3 origin, her, to_light;
     float half_m;
     void (*dressed_by)(LookSet *set);
-    bool is_due;
+    FarShadowPart part;
 } far;
 static Mat4 near_shadow; /* of the block that was sent last */
 static struct {          /* and so are these */
@@ -66,17 +72,20 @@ static void add_snow(FrameBlock *block, const LookScene *look);
 static Mat4 shadow_matrix(const LookScene *look, float half_m, float texels);
 static float far_half_m(const OrbitView *camera);
 static Mat4 far_shadow_of(const LookScene *look);
+static bool is_far_shadow_wrong(const LookScene *look, float half_m);
+static void send_shadow_matrix(int32_t map, const Mat4 *to);
 
 void glr_frame_init(void) {
     glGenBuffers(1, &buffer);
 }
 
-bool glr_frame_shadow_targets(GLuint out_fbo[2]) {
-    glGenFramebuffers(2, out_fbo);
-    for (int32_t i = 0; i < 2; i++) {
-        glBindFramebuffer(GL_FRAMEBUFFER, out_fbo[i]);
-        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D,
-                               glr_texture_of(UNIT_SHADOW_NEAR + i), 0);
+bool glr_frame_shadows_init(void) {
+    const GLuint maps[MAPS] = { glr_texture_of(UNIT_SHADOW_NEAR), glr_texture_of(UNIT_SHADOW_FAR),
+                                glr_far_shadow_spare() };
+    glGenFramebuffers(MAPS, map_fbo);
+    for (int32_t i = 0; i < MAPS; i++) {
+        glBindFramebuffer(GL_FRAMEBUFFER, map_fbo[i]);
+        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, maps[i], 0);
         glDrawBuffer(GL_NONE);
         glReadBuffer(GL_NONE);
         if (!glr_fbo_is_whole("shadow")) {
@@ -88,6 +97,7 @@ bool glr_frame_shadow_targets(GLuint out_fbo[2]) {
 
 void glr_frame_shutdown(void) {
     glDeleteBuffers(1, &buffer);
+    glDeleteFramebuffers(MAPS, map_fbo);
     memset(&far, 0, sizeof far);
     buffer = 0;
 }
@@ -149,7 +159,7 @@ void glr_frame_upload(const LookScene *look, int32_t width, int32_t height) {
         .sky_box = glr_sky_shade_follow(look),
         .on_rings = glr_rings_place(look),
         .dims = vec4_of_light(light->dims, light->colourful),
-        .brights = vec4_of_light(light->brights, look->lamp_eye.blind),
+        .brights = vec4_of_light(light->brights, look->lamp_eye.blind + look->storm.blind),
         .moon = { look->moon_hangs.x, look->moon_hangs.y, look->rings.centre.x - o.x,
                   look->rings.centre.y - o.y },
         .yards = { look->yards.low_m.x - o.x, look->yards.low_m.y - o.y,
@@ -157,6 +167,9 @@ void glr_frame_upload(const LookScene *look, int32_t width, int32_t height) {
         .to_last = to_last_picture(look),
         .wetness = { look->wetness.hers.soft, look->wetness.hers.hard, look->wetness.open.soft,
                      look->wetness.open.hard },
+        .horse = vec4_of(look->horse.at, look->horse.shows_legs),
+        .strike = vec4_of(look->storm.cloud, look->storm.in_cloud),
+        .burns = { look->is_burnt, 0, 0, 0 },
     };
     add_snow(&block, look);
     memcpy(block.spheres, look->spheres, sizeof block.spheres);
@@ -183,9 +196,40 @@ static Mat4 to_last_picture(const LookScene *look) {
 }
 
 void glr_frame_lend_shadow(const Mat4 *other) {
+    send_shadow_matrix(0, other ? other : &near_shadow);
+}
+
+void glr_frame_begin_near_shadow(void) {
+    glBindFramebuffer(GL_FRAMEBUFFER, map_fbo[MAP_NEAR]);
+    glViewport(0, 0, SHADOW_NEAR_TEXELS, SHADOW_NEAR_TEXELS);
+    glClear(GL_DEPTH_BUFFER_BIT);
+}
+
+FarShadowPart glr_frame_begin_far_shadow(void) {
+    send_shadow_matrix(1, &far.to);
+    glBindFramebuffer(GL_FRAMEBUFFER, map_fbo[MAP_FAR_NEXT]);
+    glViewport(0, 0, SHADOW_FAR_TEXELS, SHADOW_FAR_TEXELS);
+    if (far.part != FAR_SECOND_HALF) {
+        glClear(GL_DEPTH_BUFFER_BIT);
+    }
+    return far.part;
+}
+
+void glr_frame_end_far_shadow(void) {
+    send_shadow_matrix(1, &far.to_read);
+    if (far.part != FAR_FIRST_HALF) {
+        const GLuint whole = map_fbo[MAP_FAR_NEXT];
+        map_fbo[MAP_FAR_NEXT] = map_fbo[MAP_FAR];
+        map_fbo[MAP_FAR] = whole;
+        glr_textures_swap_far_shadow();
+    }
+}
+
+static void send_shadow_matrix(int32_t map, const Mat4 *to) {
     glBindBuffer(GL_UNIFORM_BUFFER, buffer);
-    glBufferSubData(GL_UNIFORM_BUFFER, offsetof(FrameBlock, to_shadow), sizeof near_shadow,
-                    other ? other : &near_shadow);
+    glBufferSubData(GL_UNIFORM_BUFFER,
+                    (GLintptr)(offsetof(FrameBlock, to_shadow) + (size_t)map * sizeof *to),
+                    sizeof *to, to);
 }
 
 static Vec4 vec4_of(Vec3 v, float w) {
@@ -245,15 +289,14 @@ static void add_snow(FrameBlock *block, const LookScene *look) {
 
 /* The far map is no wider than what can be seen of the ground, so its shadows are sharper. It goes
  * by doubling, or every edge would crawl while the camera moves in. */
-/* PERF: only crowns that sway move in the far map, so it is drawn in every other picture, and at
- * once when it would lie elsewhere. In between the places are asked for as it was drawn. */
+/* The matrix that the shaders read the far map by; also settles what of it is drawn now. */
 static Mat4 far_shadow_of(const LookScene *look) {
     const float half_m = far_half_m(&look->camera);
-    far.is_due = !far.is_due || half_m != far.half_m || look->dressed_by != far.dressed_by ||
-                 vec3_len(vec3_sub(look->origin, far.origin)) > 0 ||
-                 vec3_len(vec3_sub(look->her, far.her)) > FAR_JUMP_M ||
-                 vec3_len(vec3_sub(look->light.to_light, far.to_light)) > FAR_TURN;
-    if (far.is_due) {
+    const bool is_wrong = is_far_shadow_wrong(look, half_m);
+    far.part = is_wrong                      ? FAR_WHOLE
+               : far.part == FAR_FIRST_HALF ? FAR_SECOND_HALF
+                                             : FAR_FIRST_HALF;
+    if (far.part != FAR_SECOND_HALF) {
         far.to = shadow_matrix(look, half_m, SHADOW_FAR_TEXELS);
         far.half_m = half_m;
         far.origin = look->origin;
@@ -261,11 +304,17 @@ static Mat4 far_shadow_of(const LookScene *look) {
         far.to_light = look->light.to_light;
         far.dressed_by = look->dressed_by;
     }
-    return far.to;
+    if (far.part != FAR_FIRST_HALF) {
+        far.to_read = far.to;
+    }
+    return far.to_read;
 }
 
-bool glr_frame_draws_far_shadow(void) {
-    return far.is_due;
+static bool is_far_shadow_wrong(const LookScene *look, float half_m) {
+    return half_m != far.half_m || look->dressed_by != far.dressed_by ||
+           vec3_len(vec3_sub(look->origin, far.origin)) > 0 ||
+           vec3_len(vec3_sub(look->her, far.her)) > FAR_JUMP_M ||
+           vec3_len(vec3_sub(look->light.to_light, far.to_light)) > FAR_TURN;
 }
 
 static float far_half_m(const OrbitView *camera) {

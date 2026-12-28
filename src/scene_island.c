@@ -36,7 +36,7 @@ void scene_island_setup(Sim *sim) {
     settle(sim);
 }
 
-/* a brazier on each side of the torii; the village keeps them burning */
+/* a brazier on each side of the torii; the village lights them at dusk */
 static void light_gate(Sim *sim) {
     const Plot *torii = &sim->village.torii;
     for (int32_t side = -1; side <= 1 && sim->village.has_torii; side += 2) {
@@ -47,7 +47,7 @@ static void light_gate(Sim *sim) {
             fires_add(&sim->fires, (Vec3){ at.x, at.y, foot.z + GATE_FIRE_UP_M }, GATE_FIRE_WIDE_M);
         if (fire) {
             fire->up_m = GATE_FIRE_UP_M;
-            fire->is_kept = true;
+            fire->is_kept = fire->is_for_night = true;
         }
         const Shape bowl = shape_post(foot, GATE_FIRE_WIDE_M, GATE_FIRE_UP_M);
         colliders_add(&sim->colliders, &bowl, &SURFACE_STONE);
@@ -57,6 +57,7 @@ static void light_gate(Sim *sim) {
 void scene_island_land(Sim *sim) {
     grass_sow(&sim->grass, sim_land(sim)); /* on the island that sim_init has made */
     village_make(&sim->village, sim_land(sim), sim->seed);
+    village_hang_cloth(&sim->village, sim_land(sim));
     village_add_colliders(&sim->village, &sim->terrain, &sim->colliders);
     village_clear_grass(&sim->village, &sim->grass);
     const TreesPlan plan = { rng_stream_seed(sim->seed, RNG_STREAM_TREES),

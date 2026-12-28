@@ -88,6 +88,8 @@ void snow_settle(Snow *snow);
 /* her feet press and plough the snow wherever they are below its surface, and she shakes off what
  * lies on her the sooner the faster she is */
 void snow_tread(Snow *snow, const Terrain *terrain, const HeroGait *gait, float goes_mps);
+/* a hoof has come down there: a round hole, down to the ground */
+void snow_tread_hoof(Snow *snow, const Terrain *terrain, Vec2 at_m, float heading_rad);
 uint32_t snow_hash(const Snow *snow);
 
 static inline bool snow_lies(const Snow *snow) {

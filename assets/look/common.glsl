@@ -45,8 +45,12 @@ layout(std140) uniform Frame {
     vec4 flash_from;    // where her last flash step began, on the ground, from the origin; w: its light, 1 .. 0
     vec4 flash_to;      // and ended; w: seconds since then
     vec4 wetness;       // by the rain, 0..1: her cloth; her hat and steel; in the open: cloth, wood and thatch; steel, stone and tile
+    vec4 strike;        // lightning: where it comes out of the clouds, from the origin; w: how much they shine there, 0..1
     mat4 to_last;       // to the screen as it was in the picture before
+    vec4 horse;         // the middle of its trunk over the ground, from the origin; w: 0..1, how far the grass before its legs gives way
+    vec4 burns;         // x: 1 when fire has blackened some of the ground near her
 };
+float by_bolt() { return smoothstep(0.35, 1.0, strike.w); } // 0..1: a bolt is the light, not only a glow in the clouds
 uniform sampler2D uClouds;  // look_clouds.h
 layout(std140) uniform Bones { vec4 bones[2 * 4 * (FORMS_MAX + 1)]; }; // FormBones in hero_form.h: for each part x, y, z and where from, twice
 vec3 turned(vec3 v, uint part, float share) {
@@ -129,7 +133,7 @@ float nearer_z(float by_m, float w) { return 2.0 * ORBIT_NEAR_M * by_m / max(w, 
 const float SKY_LEAST = 0.06;
 // what the clouds leave of the light of sun or moon: 1 between their shadows
 float cloud_light(vec2 xy) {
-    if (!has(CLOUDS) || clouds.z <= 0.0) return 1.0;
+    if (!has(CLOUDS) || clouds.z <= 0.0 || strike.w > 0.05) return 1.0; // a bolt shines from below them
     float level = mix(-CLOUD_SOFT, 1.0 + CLOUD_SOFT, clouds.z), here = textureLod(uClouds, (xy + clouds.xy) / CLOUD_ROUND_M, 0.0).r;
     return 1.0 - CLOUD_SHADE * (1.0 - smoothstep(level - CLOUD_SOFT, level + CLOUD_SOFT, here));
 }
@@ -166,7 +170,11 @@ vec3 light_on(vec3 pos, vec3 normal, float open) {
 }
 
 vec3 lamp_light(vec3 pos, vec3 normal); // lamps.glsl
-vec3 flat_sky(), bounced(vec3 pos), sky_as_flat(vec3 normal, float from_sky); // seen.glsl
+vec3 lamp_through(vec3 pos);
+// seen.glsl; one a line, for Mesa takes no list of them
+vec3 flat_sky();
+vec3 bounced(vec3 pos);
+vec3 sky_as_flat(vec3 normal, float from_sky);
 // 1 on the shore of the pond, less in the water
 float pond_at(vec2 xy) {
     if (pond.z <= 0.0) return 9.0;
@@ -176,6 +184,7 @@ float pond_at(vec2 xy) {
 }
 // In still water one sees what an eye below it would see: the same picture is drawn a second time
 // from there, and the land has a hole where the pond or a puddle is.
+bool is_canal() { return pond.z > 20.0; } // so long that one looks along it and not down on it
 const float WATER_M = 0.05; // so deep under the land the pond lies
 const float PUDDLE_MM = 4.0; // less than this is wet ground
 uniform float uMirror;      // 1: this is that second picture
@@ -297,10 +306,36 @@ float lit_there(vec3 pos) {
     if (any(lessThan(at, vec3(0.01))) || any(greaterThan(at, vec3(0.99)))) return 1.0;
     return mix(1.0, textureLod(uShadowFar, vec3(at.xy, at.z - 0.0012), 0.0), to_light.w);
 }
-vec3 stage_there(vec3 pos, vec3 normal, float open) {
+vec3 unlit_there(vec3 pos, vec3 normal, float open) { // without the lamps
     float faces = clamp(0.45 + 0.75 * dot(normal, to_light.xyz), 0.0, 1.0);
     float lit = lit_there(pos + normal * 0.30) * mix(lit_rgb.w, faces, to_light.w);
-    return mix(shade_rgb.rgb * mix(0.6, 1.0, open), lit_rgb.rgb, max(lit, 0.6 * sky.w)) + lamp_light(pos, normal);
+    return mix(shade_rgb.rgb * mix(0.6, 1.0, open), lit_rgb.rgb, max(lit, 0.6 * sky.w));
+}
+vec3 stage_there(vec3 pos, vec3 normal, float open) { return unlit_there(pos, normal, open) + lamp_light(pos, normal); }
+// 0..1: how nearly one looks past that place into the sun; what stands between is not asked
+float sun_behind(vec3 pos) {
+    float along = max(dot(normalize(pos - eye.xyz), to_light.xyz), 0.0);
+    return along * along * along * to_light.w * lit_rgb.w;
+}
+// Petals are thin and white: light goes from one through the next, so their shade is pale and hardly blue.
+vec3 among_petals(vec3 stage) {
+    float bright = luminance(stage), full = luminance(lit_rgb.rgb), is_high = smoothstep(0.1, 0.5, to_sun.z);
+    vec3 hue = stage / max(bright, 1e-4);
+    float warm = smoothstep(0.0, 0.5, hue.r - hue.b); // of a warm light they keep more than of a blue one, most when the sun is low
+    return mix(vec3(1.12, 0.93, 0.97), hue, mix(0.12, mix(0.36, 0.25, is_high), warm)) * mix(bright, full, 0.30);
+}
+const float LAMPS_IN_BLOOM = 0.38; // by eye: each petal hands the light on
+// what a low sun behind a crown sends through its petals to the eye; edge: 0..1, how thin the cloud is there
+vec3 glows_through(vec3 pos, float edge) {
+    return vec3(1.0, 0.60, 0.42) * 1.1 * sun_behind(pos) * smoothstep(0.45, 0.20, to_light.z) * mix(0.30, 1.0, edge);
+}
+// the light on a crown in bloom; the lamps shine through it
+vec3 bloom_there(vec3 pos, vec3 normal, float open) {
+    vec3 stage = among_petals(unlit_there(pos, normal, open)) * mix(vec3(0.18, 0.15, 0.35), vec3(1.0), smoothstep(0.6, 0.95, lit_rgb.w)); // blue by night
+    if (shade_rgb.w <= 0.0) return stage;
+    vec3 lamps = lamp_through(pos);
+    float bright = luminance(lamps); // its square: a glow over each lamp and dark between them
+    return stage + LAMPS_IN_BLOOM * (1.0 - 0.8 * lit_rgb.w) * bright * mix(vec3(bright), lamps, 0.80);
 }
 // The top of each cloud of a crown has the sky, its lower rim hardly any light: `up` goes from -1 to 1 over it.
 float crown_light(float faces, float open) { return mix(0.38, 1.35, smoothstep(0.18, 0.88, faces)) * mix(0.80, 1.15, open); }

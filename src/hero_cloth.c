@@ -382,13 +382,16 @@ static void feel_wind(HeroCloth *outfit, const Skeleton *body, const WindField *
     Cloth *cloth = &outfit->cloth;
     const Vec3 pelvis = body->joint[JOINT_PELVIS];
     const Vec2 open_wind = wind_at_ref(wind, pelvis.x, pelvis.y);
+    const Vec3 rides_mps = vec3_scale(vec3_sub(pelvis, body->prev[JOINT_PELVIS]), SIM_HZ * outfit->astride);
     Vec2 eddies[CLOTH_NODES_MAX];
     find_eddies(eddies, outfit, wind);
     for (int32_t i = 0; i < cloth->node_count; i++) {
         const float share =
             wind_height_factor(cloth->pos[i].z - ground_m[i], WIND_ROUGHNESS_SHORT_GRASS_M);
         const Vec2 mean = vec2_scale(open_wind, share);
-        const Vec2 eddy = vec2_scale(eddies[i], vec2_len(mean));
+        /* on the horse she runs through the air so fast that it is torn round her */
+        const float past_mps = vec2_len(vec2_sub(mean, (Vec2){ rides_mps.x, rides_mps.y }));
+        const Vec2 eddy = vec2_scale(eddies[i], past_mps);
         const Vec2 at = { outfit->origin.x + cloth->pos[i].x, outfit->origin.y + cloth->pos[i].y };
         const bool is_ribbon = i >= cloth->pieces[OUTFIT_RIBBON_LEFT].first &&
                                i < cloth->pieces[OUTFIT_SLEEVE_LEFT].first;

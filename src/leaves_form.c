@@ -6,6 +6,12 @@
 
 #define SHRINKS 10.0f /* a leaf that is left out is smaller over a tenth of the share */
 #define OUT_OF_SIGHT 1.04f
+#define TO_LENS_FROM_M 4.5f
+#define TO_LENS_LAST_M 0.27f
+#define TO_LENS_FROM_MM 40
+#define TO_LENS_LONG_MM 110 /* a giant, or it would have to come nearer than the camera sees */
+#define TO_LENS_SWINGS_RAD 9.0f
+#define TO_LENS_TIPS_RAD 6.0f
 
 /* Measures of real ones; how they fall: maple keys and plates of paper of that size, by eye from
  * films. A swing goes like a pendulum on the arc it draws: its time follows from its breadth. */
@@ -17,7 +23,7 @@ Leaf leaf_new(LeafKind kind, Vec3 at, int32_t day_of_year, uint32_t own) {
         [LEAF_MAPLE] = { 0.045f, 0.075f, 0.35f, 9, 0.95f, "*YXwyvkW" },
         [LEAF_CHERRY] = { 0.055f, 0.080f, 0.45f, 10, 0.95f, "%Q&9e*6x" },
         [LEAF_BAMBOO] = { 0.080f, 0.120f, 0.75f, 13, 1.0f, "l|/l)(!l" },
-        [LEAF_PETAL] = { 0.022f, 0.030f, 0.45f, 11, 0.55f, "oc'v,ouc" },
+        [LEAF_PETAL] = { 0.022f, 0.030f, 0.45f, 11, 0.55f, "*c&v%0*8" },
     };
 #define ANY(n) hash_unit((n), 0, own)
     const float swing_m = lerpf(0.05f, 0.14f, ANY(0)), tilt = lerpf(0.55f, 0.95f, ANY(1));
@@ -65,8 +71,35 @@ void leaves_show(Leaves *leaves, const LeafSight *sight) {
         }
         LeafMark *mark = &leaves->shown[leaves->shown_count++];
         *mark = leaf_mark_at(leaf, sight->back_s);
+        mark->at.z -= leaf->state == LEAF_ON_HER ? sight->her_lower_m : 0;
         mark->normal[3] = (int8_t)((float)mark->normal[3] * fminf(left, 1));
     }
+    if (leaves->to_lens.along[3] != 0 && leaves->shown_count < LEAVES_FLYING_MAX) {
+        leaves->shown[leaves->shown_count++] = leaves->to_lens;
+    }
+}
+
+void leaves_petal_to_lens(Leaves *leaves, Vec3 eye, Vec3 to, float share) {
+    const Vec3 ahead = vec3_norm(vec3_sub(to, eye));
+    const Vec3 right = vec3_norm(vec3_cross(ahead, (Vec3){ 0, 0, 1 }));
+    const Vec3 up = vec3_cross(right, ahead);
+    const float far = 1 - share, off_m = TO_LENS_FROM_M * far * lerpf(0.12f, 1, far) + TO_LENS_LAST_M;
+    /* it swings from side to side and turns over, and faces the lens just as it fills it */
+    const float swings = sinf(TO_LENS_SWINGS_RAD * far), aside_m = 0.10f * off_m * swings;
+    const float turn = 0.9f * swings, tips = 1.1f * sinf(TO_LENS_TIPS_RAD * far);
+    const Vec3 tall = vec3_add(vec3_scale(up, cosf(turn)), vec3_scale(right, sinf(turn)));
+    const Vec3 along = vec3_add(vec3_scale(tall, cosf(tips)), vec3_scale(ahead, sinf(tips)));
+    const Vec3 normal = vec3_sub(vec3_scale(tall, sinf(tips)), vec3_scale(ahead, cosf(tips)));
+    const Vec3 at = vec3_add(eye, vec3_scale(ahead, off_m));
+    leaves->to_lens = (LeafMark){
+        .at = vec3_add(at, vec3_add(vec3_scale(right, aside_m),
+                                    vec3_scale(up, 0.22f * off_m * far))),
+        .along = { (int8_t)(127 * along.x), (int8_t)(127 * along.y), (int8_t)(127 * along.z),
+                   LEAF_TO_LENS },
+        .normal = { (int8_t)(127 * normal.x), (int8_t)(127 * normal.y), (int8_t)(127 * normal.z),
+                    (int8_t)lerpf(TO_LENS_LONG_MM, TO_LENS_FROM_MM, far) },
+        .look = { 255, 172, 196, '@' - ' ' }
+    };
 }
 
 /* A swing runs on an arc: at both ends the leaf is highest and stands steepest, its outer edge up;
@@ -99,7 +132,11 @@ LeafMark leaf_mark_at(const Leaf *leaf, float back_s) {
     mark.along[0] = (int8_t)(127 * along.x);
     mark.along[1] = (int8_t)(127 * along.y);
     mark.along[2] = (int8_t)(127 * along.z);
-    mark.along[3] = (int8_t)(mark.along[3] + (int32_t)(LEAF_FREE * free));
+    float flies = (leaf->is_fresh ? LEAF_FREE : LEAF_STIRRED) * free;
+    if (leaf->state == LEAF_FLOATS) {
+        flies = lerpf(LEAF_FREE, LEAF_AFLOAT, fminf(leaf->age_s / LEAF_GATHERS_S, 1));
+    }
+    mark.along[3] = (int8_t)(mark.along[3] + (int32_t)flies);
     mark.normal[0] = (int8_t)(127 * normal.x);
     mark.normal[1] = (int8_t)(127 * normal.y);
     mark.normal[2] = (int8_t)(127 * normal.z);

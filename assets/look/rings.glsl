@@ -1,6 +1,7 @@
 // The waves on the water round her: a field on the world, RINGS_TEXEL_M a texel, that the card steps (glr_rings.c).
 // x: how high the water stands, metres; y: how much that changes in a step; z: 1 water, -1 land, 0 not asked yet.
 // DROP: what touches the water is added to it, each as a small square.
+// not dimmed: it steps the field of waves, no picture
 #ifdef DROP
 #ifdef VERTEX
 layout(location = 0) in vec4 aDrop; // place from the origin, how broad, how hard

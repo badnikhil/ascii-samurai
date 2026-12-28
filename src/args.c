@@ -28,6 +28,7 @@ static bool parse_dump(Args *a, const char *spec);
 static bool parse_orbit(Args *a, const char *spec);
 static bool parse_turn(Args *a, const char *text);
 static bool parse_tricks(Args *a, const char *names);
+static bool parse_showcase(Args *a, const char *text);
 static bool parse_quality(Args *a, const char *text);
 static bool parse_budget(Args *a, const char *text);
 static bool parse_between(const char *text, float least, float most, float *out);
@@ -42,7 +43,7 @@ static const struct {
     { "--start", parse_start },     { "--place", parse_place },     { "--rain", parse_rain },
     { "--dump", parse_dump },       { "--orbit", parse_orbit },     { "--turn", parse_turn },
     { "--look-off", parse_tricks }, { "--quality", parse_quality }, { "--budget", parse_budget },
-    { "--snow", parse_snow },
+    { "--snow", parse_snow },       { "--showcase", parse_showcase },
 };
 
 bool args_parse(Args *a, Ui *ui, int argc, char **argv) {
@@ -55,6 +56,8 @@ bool args_parse(Args *a, Ui *ui, int argc, char **argv) {
             a->headless = true;
         } else if (!strcmp(key, "--costs")) {
             a->costs = true;
+        } else if (!strcmp(key, "--storm")) {
+            a->has_storm = true;
         } else if (!strcmp(key, "--rate")) {
             a->rate = true;
         } else if (!strcmp(key, "--debug")) {
@@ -87,6 +90,7 @@ void args_usage(FILE *out) {
         "                          waterfall (from its shore)\n"
         "            [--rain MM]   it rains so many mm an hour: 1 light, 4 steady, 20 a downpour\n"
         "                          (in frost none is seen)\n"
+        "            [--storm]     a thunderstorm\n"
         "            [--snow MM[:DEGREES]]   snow lies, and so many mm of water fall an hour as\n"
         "                          snow: 0 none, 1 light, 4 thick; at -1.5 C, or as cold as said\n"
         "            [--night dark|readable]\n"
@@ -94,6 +98,7 @@ void args_usage(FILE *out) {
         "            [--turn DEG]   and it goes round her, degrees a second\n"
         "            [--detail auto|full|light]   work for the graphics card in the world view\n"
         "            [--look-off NAME,...]   leave out layers of the world view\n"
+        "            [--showcase N]   the graphics one by one (key N), from step N on: 1 is plain\n"
         "            [--quality 0..1]   hold the work for effects there: 1 all, 0 the least\n"
         "            [--budget MS]   or let them save until a picture takes no longer than that\n"
         "            [--costs]   with --headless and --dump: ms for each layer of the world view\n"
@@ -181,6 +186,10 @@ static bool parse_almanac(Args *a, const char *text) {
     long day = strtol(text, &end, 10);
     a->almanac_day = (int32_t)day;
     return *end == '\0' && day >= 1 && day <= ALMANAC_LAST_DAY;
+}
+
+static bool parse_showcase(Args *a, const char *text) {
+    return showcase_begin(&a->showcase, atoi(text));
 }
 
 static bool parse_quality(Args *a, const char *text) {
@@ -336,5 +345,8 @@ static bool parse_take(Args *a, Ui *ui, const char *name) {
     ui->settings.seed = (uint32_t)take->seed;
     ui->settings.fb_w = take->picture_w;
     ui->settings.fb_h = take->picture_h;
+    if (take->is_sharp) {
+        ui->settings.depth_of_field = ui->settings.motion_blur = false;
+    }
     return a->frames > 0;
 }

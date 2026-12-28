@@ -4,7 +4,9 @@
 #include "hero_hat.h"
 #include "leaves_parts.h"
 
-#define ON_HEAD_MAX 3
+#define ON_HAT_MAX 14
+#define ON_HAIR_MAX 3
+#define ON_SHOULDER_MAX 3
 #define HAIR_M 0.115f      /* over the middle of the skull */
 #define HAIR_WIDE_M 0.09f
 #define SHOULDER_M 0.075f  /* cloth over the joint */
@@ -14,7 +16,8 @@
 #define DRAWS_FROM_M 0.9f  /* above her, while she stands: her own lee, where the air is slow and */
 #define DRAWS_MPS 1.8f     /* what falls comes down on her. By eye: hardly any would */
 #define REACH_M 1.5f
-#define LOSES_PER_MPS 0.012f
+#define SLIDES_PER_MPS 0.22f /* so fast down the slope, for each m/s that she goes or the wind is too fast */
+#define LIES_OVER_M 0.008f
 #define BLOWN_OFF_MPS 8.0f
 
 static float seat_down_m(const LeafSeats *seats, int32_t nth, float out_m);
@@ -25,27 +28,27 @@ LeafSeats leaf_seats_on_her(const Sim *sim) {
     LeafSeats seats = { .has_hat = sim->hero_has_hat };
     const FormFrame head = seats.has_hat ? hero_hat_frame(&skull, &sim->sit, 0) : skull;
     const float high_m = seats.has_hat ? HAT_APEX_M : HAIR_M;
-    seats.all[SEAT_HEAD] = (LeafSeat){ head, form_frame_point(&head, (Vec3){ 0, 0, high_m }),
+    seats.all[SEAT_HEAD] = (LeafSeat){ head, form_frame_point(&head, (Vec3){ 0, 0, high_m }), high_m,
                                        seats.has_hat ? 0.9f * HAT_RADIUS_M : HAIR_WIDE_M, 0,
-                                       ON_HEAD_MAX };
+                                       seats.has_hat ? ON_HAT_MAX : ON_HAIR_MAX };
     for (int32_t side = 0; side < SIDE_COUNT; side++) {
         const FormFrame frame = { pose.joint[joint_of(JOINT_SHOULDER, (Side)side)],
                                   pose.axes[TURNS_WITH_CHEST],
                                   { 0, 0, 0 } };
         seats.all[SEAT_SHOULDERS + side] =
             (LeafSeat){ frame, form_frame_point(&frame, (Vec3){ 0, 0, SHOULDER_M }),
-                        SHOULDER_WIDE_M, 0, 1 };
+                        SHOULDER_M, SHOULDER_WIDE_M, 0, ON_SHOULDER_MAX };
     }
     const float mps = vec3_len(sim->world.ents[sim->hero_entity].vel);
     const Vec2 wind = wind_at_ref(&sim->wind, skull.at.x, skull.at.y);
-    seats.loses = LOSES_PER_MPS * (fmaxf(mps - STILL_MPS, 0) +
-                                   fmaxf(vec2_len(wind) - BLOWN_OFF_MPS, 0) +
-                                   0.5f * fmaxf(sim->sword.sweep.tip_mps - 2, 0));
+    seats.slides_mps = SLIDES_PER_MPS * (fmaxf(mps - STILL_MPS, 0) +
+                                         fmaxf(vec2_len(wind) - BLOWN_OFF_MPS, 0) +
+                                         0.5f * fmaxf(sim->sword.sweep.tip_mps - 2, 0));
     return seats;
 }
 
 void leaf_takes_seat(Leaf *leaf, LeafSeats *seats) {
-    if (seats->loses > 0 || leaf->mark.along[3] != 0) {
+    if (seats->slides_mps > 0 || leaf->mark.along[3] != 0) {
         return;
     }
     const Vec3 head = vec3_sub(leaf->at, seats->all[SEAT_HEAD].top);
@@ -70,7 +73,7 @@ void leaf_takes_seat(Leaf *leaf, LeafSeats *seats) {
             continue;
         }
         const BodyAxes *axes = &seat->frame.axes;
-        const Vec3 on = vec3_add(leaf->at, vec3_scale(up, into_m + 0.008f));
+        const Vec3 on = vec3_add(leaf->at, vec3_scale(up, into_m + LIES_OVER_M));
         const Vec3 from = vec3_sub(on, seat->frame.at);
         leaf->on_seat_m =
             (Vec3){ vec3_dot(from, axes->fwd), vec3_dot(from, axes->left), vec3_dot(from, up) };
@@ -84,10 +87,16 @@ void leaf_takes_seat(Leaf *leaf, LeafSeats *seats) {
     }
 }
 
-void leaf_rides(Leaves *leaves, Leaf *leaf, LeafSeats *seats) {
+/* it stays where it lies while she is still, else it slides outward and over the edge */
+void leaf_rides(Leaf *leaf, LeafSeats *seats) {
     LeafSeat *seat = &seats->all[leaf->seat];
     seat->taken++;
-    if (seats->loses > 0 && leaf_chance(leaves) < seats->loses) {
+    Vec3 *on = &leaf->on_seat_m;
+    const float out_m = fmaxf(hypotf(on->x, on->y), 1e-3f);
+    const float slid_m = out_m + seats->slides_mps * SIM_DT_S;
+    *on = (Vec3){ on->x * slid_m / out_m, on->y * slid_m / out_m,
+                  seat->high_m - seat_down_m(seats, leaf->seat, slid_m) + LIES_OVER_M };
+    if (slid_m > seat->wide_m && seats->slides_mps > 0) {
         leaf->state = LEAF_FALLS;
         leaf->is_fresh = false;
         leaf->rests_m = -INFINITY;

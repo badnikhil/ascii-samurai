@@ -5,6 +5,7 @@
 
 #include "crew.h"
 #include "look_blow.h"
+#include "look_swim.h"
 #include "platform.h"
 #include "scene_panel.h"
 #include "stopwatch.h"
@@ -22,6 +23,11 @@
 #define MICROPHONE_TO_HER 0.65f
 #define MICROPHONE_LEAVES_M 1.5f /* she is no farther before the camera: it lets go of her, */
 #define MICROPHONE_BEHIND (-3.0f) /* and is so many times as far off on the other side */
+/* what each adds to a picture of the RTX 2050 as it begins */
+#define STRIKE_MS 0.5f
+#define CALLED_RAIN_MS 1.0f /* other rain comes so slowly that quality_watch keeps up */
+#define GRASS_FIRE_MS 0.7f
+#define BURNING_THINGS_MS 0.3f /* wood, or cloth: more flames; by guess */
 #define HANDS 3 /* threads that help with a picture: with ours one for each core */
 
 static void use_baked_cell_size(Settings *s);
@@ -34,9 +40,13 @@ static bool go_to_wanted_place(App *app);
 static void app_hear(App *app);
 static void run_take_up(App *app);
 static Vec3 microphone_at(const App *app);
-static void leave_out_water(SoundStep *heard);
+static void leave_out_water(SoundStep *heard, int32_t first_of_nature);
 static float loudness_of(const App *app);
 static void keep_to_budget(App *app, HudSample sample);
+static bool is_governed(const App *app);
+static float budget_ms(const App *app);
+static void save_for_what_begins(App *app);
+static uint64_t rows_left_out(const App *app);
 
 bool app_init(App *app) {
     use_baked_cell_size(&app->ui.settings);
@@ -113,9 +123,7 @@ static bool open_hud(App *app) {
 static bool start_world(App *app) {
     const Args *a = &app->args;
     const Settings *s = &app->ui.settings;
-    /* the camera of a take stands where she is seen */
-    const bool hides_her = a->has_take && !a->take.shows_through;
-    app->look.tricks_off = a->tricks_off | (hides_her ? LOOK_THROUGH : 0);
+    app->showcase = a->showcase;
     if (a->quality >= 0) {
         quality_hold(&app->look.quality, a->quality);
     }
@@ -145,6 +153,9 @@ static bool start_world(App *app) {
     }
     if (a->has_rain) {
         scene_hold_rain(&app->scene, a->rain_mm_h);
+    }
+    if (a->has_storm) {
+        scene_hold_storm(&app->scene);
     }
     if (a->has_snow) {
         scene_hold_snow(&app->scene, a->snow_mm_h, a->snow_c);
@@ -256,6 +267,7 @@ void app_step_take(App *app) {
         scene_script(&app->scene, &in);
     }
     scene_step(&app->scene, &in);
+    take_hold_air(take, &app->scene.sim.atmosphere);
     app_hear(app);
 }
 
@@ -279,9 +291,10 @@ static void app_hear(App *app) {
                                app->args.has_take ? &microphone : NULL };
     hearing_step(&app->hearing, &from, &app->heard);
     app->heard.loudness = loudness_of(app);
+    const int32_t first_of_nature = app->heard.strike_count;
     nature_hear(&app->nature, &from, &app->heard);
     if (app->args.has_take && app->args.take.is_dry) {
-        leave_out_water(&app->heard);
+        leave_out_water(&app->heard, first_of_nature);
     }
     house_sounds_hear(&app->house_sounds, &from, &app->heard);
     sound_post(&app->sound, &app->heard); /* lost where nobody listens */
@@ -298,7 +311,7 @@ static Vec3 microphone_at(const App *app) {
                     vec3_scale(way, lerpf(MICROPHONE_TO_HER, MICROPHONE_BEHIND, 0.5f * past)));
 }
 
-static void leave_out_water(SoundStep *heard) {
+static void leave_out_water(SoundStep *heard, int32_t first_of_nature) {
     static const SoundBedKind WATER[] = { SOUND_BED_SEA,       SOUND_BED_BREAKER_1,
                                           SOUND_BED_BREAKER_2, SOUND_BED_RIVER_LOW,
                                           SOUND_BED_RIVER_HIGH, SOUND_BED_FALL_ROAR,
@@ -306,7 +319,7 @@ static void leave_out_water(SoundStep *heard) {
     for (size_t i = 0; i < sizeof WATER / sizeof WATER[0]; i++) {
         heard->bed[WATER[i]].pa = (SoundSides){ 0, 0 };
     }
-    for (int32_t i = heard->strike_count - 1; i >= 0; i--) {
+    for (int32_t i = heard->strike_count - 1; i >= first_of_nature; i--) {
         if (heard->strikes[i].is_choir) { /* its drops */
             heard->strikes[i] = heard->strikes[--heard->strike_count];
         }
@@ -340,6 +353,9 @@ void app_draw(App *app, float alpha) {
                                 app->scene.def->dress };
         app->scene.sim.hero_has_hat = s->hat; /* no step of the simulation reads it */
         app->look.leaves = app->scene.leaves;
+        app->look.has_soft_lightning = s->soft_lightning;
+        app->look.tricks_off = rows_left_out(app);
+        save_for_what_begins(app);
         look_scene_collect(&app->look, &from);
         app->look.has_lens = s->depth_of_field;
         app->look.has_motion_blur = s->motion_blur;
@@ -349,12 +365,22 @@ void app_draw(App *app, float alpha) {
         }
         look_blow_collect(&app->look, &app->scene.blow, &app->scene.sim, s->blow_dim);
         const LeafSight sight = { &app->look.to_screen, app->look.origin, (1 - alpha) * SIM_DT_S,
-                                  lerpf(0.4f, 1, app->look.quality.of[QUALITY_SMALL]) };
+                                  lerpf(0.4f, 1, app->look.quality.of[QUALITY_SMALL]),
+                                  look_swim_in_pond_m(&app->scene.sim, app->look.her) };
         leaves_show(app->scene.leaves, &sight);
     }
     app_draw_hud(app);
     menu_draw(&app->ui.menu, &app->ui.settings, &app->hud);
     app->ms_draw = (platform_seconds() - t0) * MS_PER_S;
+}
+
+/* the rows of look_tricks.h that are not in this picture */
+static uint64_t rows_left_out(const App *app) {
+    const Args *a = &app->args;
+    /* the camera of a take stands where she is seen */
+    const bool hides_her = a->has_take && !a->take.shows_through;
+    return a->tricks_off | app->take.tricks_off | app->costs_off |
+           showcase_left_out(&app->showcase) | (hides_her ? LOOK_THROUGH : 0);
 }
 
 void app_draw_hud(App *app) {
@@ -368,7 +394,13 @@ void app_draw_hud(App *app) {
             scene_panel_keys(app->scene.def, &info);
         }
     }
-    hud_draw(&app->hud, app->ui.hud, &app->stats, &info);
+    const bool is_shown = app->showcase.step > 0 && scene_is_world_view(&app->scene);
+    /* with the pictures a second, for all effects are at their most */
+    hud_draw(&app->hud, is_shown && app->ui.hud == HUD_OFF ? HUD_COMPACT : app->ui.hud, &app->stats,
+             &info);
+    if (is_shown) {
+        showcase_draw(&app->showcase, &app->look, &app->hud);
+    }
     if (app->scene.def->debug_layers & DEBUG_LAYER_WIND) {
         scene_panel_wind_line(&app->scene, &app->hud);
     }
@@ -403,10 +435,44 @@ void app_record_frame_stats(App *app) {
  * pictures. */
 static void keep_to_budget(App *app, HudSample sample) {
     const Args *a = &app->args;
-    const float budget_ms =
-        a->budget_ms > 0 ? a->budget_ms : (float)MS_PER_S / (float)platform_display_hz();
-    if (a->quality < 0 && (a->budget_ms > 0 || !a->headless) && glr_has_look()) {
+    if (app->showcase.step > 0) { /* or a step would show less than it is */
+        quality_hold(&app->look.quality, 1);
+    } else if (a->quality >= 0) {
+        quality_hold(&app->look.quality, a->quality);
+    } else if (is_governed(app)) {
         quality_watch(&app->look.quality, fmaxf(sample.gpu_ms, sample.step_ms + sample.draw_ms),
-                      budget_ms, sample.frame_ms / (float)MS_PER_S);
+                      budget_ms(app), sample.frame_ms / (float)MS_PER_S);
+    }
+}
+
+static bool is_governed(const App *app) {
+    const Args *a = &app->args;
+    return app->showcase.step == 0 && a->quality < 0 && (a->budget_ms > 0 || !a->headless) &&
+           glr_has_look();
+}
+
+static float budget_ms(const App *app) {
+    const float asked_ms = app->args.budget_ms;
+    return asked_ms > 0 ? asked_ms : (float)MS_PER_S / (float)platform_display_hz();
+}
+
+/* The simulation knows of a bolt before the card has drawn the first picture of it. */
+static void save_for_what_begins(App *app) {
+    const Sim *sim = &app->scene.sim;
+    const Atmosphere *air = &sim->atmosphere;
+    const DearThings was = app->dear;
+    const DearThings now = { .strikes = sim->storm.count,
+                             .has_called_rain = air->held_lag_s > 0 && air->rain_rate_mm_h > 0,
+                             .has_grass_fire = sim->grass_fire.burning > 0,
+                             .has_burning_wood = sim->wood.burning > 0,
+                             .has_burning_cloth = look_hangings_burn(&app->look.hangings) };
+    app->dear = now;
+    const float more_ms = (now.strikes != was.strikes ? STRIKE_MS : 0) +
+                          (now.has_called_rain && !was.has_called_rain ? CALLED_RAIN_MS : 0) +
+                          (now.has_grass_fire && !was.has_grass_fire ? GRASS_FIRE_MS : 0) +
+                          (now.has_burning_wood && !was.has_burning_wood ? BURNING_THINGS_MS : 0) +
+                          (now.has_burning_cloth && !was.has_burning_cloth ? BURNING_THINGS_MS : 0);
+    if (more_ms > 0 && is_governed(app)) {
+        quality_expect(&app->look.quality, more_ms, budget_ms(app));
     }
 }

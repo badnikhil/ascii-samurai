@@ -33,11 +33,16 @@
 #include "stars.h"
 /*  3 atmosphere, clouds */
 #include "atmosphere.h"
+#include "storm.h"
 /*  4 wind field */
 #include "wind.h"
 /*  5 agents decide */
 #include "deer.h"
 #include "hero.h"
+#include "horse.h"
+#include "horse_tracks.h"
+#include "ride.h"
+#include "sim_rain_call.h"
 #include "villagers.h"
 /*  6 bodies */
 #include "bodies.h"
@@ -54,6 +59,7 @@
 #include "hero_gait.h"
 #include "hero_kneel.h"
 #include "hero_seiza.h"
+#include "hero_shy.h"
 #include "hero_sit.h"
 #include "hero_swim.h"
 #include "hero_sword.h"
@@ -80,7 +86,9 @@
 #include "bamboo_snow.h"
 #include "snow.h"
 /* 12 fire */
+#include "banner_fire.h"
 #include "fire.h"
+#include "grass_fire.h"
 /* 13 objects */
 #include "house.h"
 #include "shock.h"
@@ -88,6 +96,7 @@
 #include "thrown_katana.h"
 #include "village.h"
 #include "village_ways.h"
+#include "wood.h"
 /* 14 particles */
 #include "clippings.h"
 #include "fireflies.h"
@@ -152,12 +161,18 @@ typedef struct Sim {
     Stars stars;  /* fixed by the seed; the clock turns them */
     /*  3 atmosphere, clouds */
     Atmosphere atmosphere;
+    Storm storm; /* its lightning */
+    RainCall rain_call; /* hers */
     /*  4 wind field */
     WindField wind;
     /*  5 agents decide */
     int32_t hero_entity; /* index in world.ents of the body the input drives, or SIM_NO_HERO */
     Hero hero;           /* what moves that body */
     DeerHerd deer;       /* none until a scene settles them */
+    Horse horse;         /* none until a scene settles it */
+    HorseTracks tracks;  /* of its hooves */
+    Ride ride;           /* she on it; zeroed: on her feet */
+    HeroShy shy;         /* of heat and rain */
     Villagers villagers; /* none until a scene adds some: sim_add_villager */
     /*  6 bodies */
     Colliders colliders; /* the solid things that do not move, added by whoever owns them */
@@ -208,6 +223,8 @@ typedef struct Sim {
     BambooSnow bamboo_snow;
     /* 12 fire */
     Fires fires; /* in the open; none until a scene lights one (fires_add) */
+    GrassFire grass_fire; /* that has got away from one: sim_light_grass */
+    BannerFires banner_fires; /* and what it has set on fire of the village's banners */
     /* 13 objects */
     ThrownKatana thrown;
     Dwelling house; /* one she can go into; none until a scene builds it */
@@ -215,6 +232,7 @@ typedef struct Sim {
     VillageWays ways; /* of the village: how its people get about in it */
     Skim skim;       /* the flat stone she skips over the water */
     Village village; /* none until a scene lays one out; its solid things are in `colliders` */
+    Wood wood;       /* what her blade has made of its wooden things */
     /* 14 particles */
     Clippings clippings; /* of the grass */
     Fireflies fireflies;

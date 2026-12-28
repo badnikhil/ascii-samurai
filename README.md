@@ -56,11 +56,13 @@ screen, and S is towards you. In the 3D view W is away from the camera, which al
 | X | left stick click | at the door and the fire of the house: the same | `sit` |
 | B | | bow, standing and with the sword away; people near her and the tame deer bow back | `bow` |
 | G | | flash step: at once some three metres on, the way she is turned; again after 0.6 s; not in the air or in deep water | `flash` |
+| U (hold) | | she holds her sword straight up to the sky and calls the rain: a gust, the clouds close, a bolt comes down to her blade and it pours; it rains on for 15 s after she lowers it. Let go before the bolt and the clouds go again | `call_rain` |
 | V | Back | switch view: top-down / side / 3D | `view` |
 | Mouse wheel | | 3D view: nearer, farther; Z changes between the usual distance and a close one | |
 | Z | right stick click | zoom, cycling the zoom from the settings (20 m across by default) -> twice as wide -> twice as close -> back | `zoom` |
 | Q (hold) | left trigger (hold) | 3D view: the camera sinks behind her and looks up to the sky; let go and it comes back | `look_up` |
 | M | | map: the whole island from above, and back; what grows where, the paths and nine numbered places, with a legend; a height line every 10 m; a red mark with a blinking frame shows where she is; always in the light of noon | `map` |
+| N | | 3D view: showcase. The graphics go off, and each press brings one back with its name; after the last one all is as before. With Shift: one step back. Pictures a second stand in the corner | `showcase` |
 | F1 | | debug HUD, cycles off / compact (fps + frame ms, top right) / full panel (frame, CPU, GPU, view, world, key legend) | `debug_hud` |
 | F11 | | toggle fullscreen | `fullscreen` |
 | Esc | Start | pause menu | `pause` |
@@ -92,7 +94,7 @@ A game key that you bind to a debug action (`key_debug_pause=w`) does nothing in
 | [ ] | an hour back / forward | `debug_hour_back` `debug_hour_forward` |
 | - = | a day back / forward | `debug_day_back` `debug_day_forward` |
 | T | time scale of the calendar: 60 (default) -> 600 -> 1 -> 60 | `debug_time_scale` |
-| R | rain: light (1 mm an hour), steady (4), a downpour (20), none; each comes within 20 seconds | `debug_rain` |
+| R | rain: light (1 mm an hour), steady (4), a downpour (20), none; each comes within 20 seconds, the clouds first | `debug_rain` |
 | F5 to F8 | go to the scene's places, as many as it has | `debug_place_1` to `debug_place_4` |
 | 1 to 4 | the scene's own keys, if it has any | `debug_scene_1` to `debug_scene_4` |
 
@@ -144,6 +146,7 @@ On still, mild June evenings fireflies come out over the grass, most of them nea
 | `--place NAME[:EAST:NORTH]` | on the island: she starts at the village, pond, ford, beach, bamboo, shrine hill, forest, pass or north shore, so many metres from its middle, or on the shore of the waterfall (`waterfall`; a few seeds have none). `./play beach 17 rain` does this in plain words |
 | `--orbit YAW:PITCH:DISTANCE` | hold the camera there: degrees and metres |
 | `--turn DEGREES` | with `--orbit`: go round her, degrees a second |
+| `--showcase N` | begin at step N of the showcase (key N): 1 is the plain picture; its name stays, for stills |
 | `--look-off NAME[,NAME...]` | leave out parts of the picture, to see what each does; a wrong name lists them |
 | `--film FILE` | with `--headless`: write every frame to FILE as PPM pictures, for example a pipe to ffmpeg; slow time after a hard blow is in it |
 | `--depth_of_field 0` | everything in the 3D view is sharp; else what is much nearer or farther than she is goes out of focus, as through a lens at f/1.4; also in the settings screen |
@@ -253,6 +256,12 @@ seed: eight to twelve houses with thatched roofs, two of them large, storehouses
 racks for fish and a torii on the way to the shrine. `src/village_ground.c` makes all of it solid and says what stands
 round a house, `src/village_look.c`, `village_house.c` and `village_yard.c` build it out of flat faces for the 3D view,
 and `assets/look/village.glsl` writes the letters on them. The flat views show it as plain posts.
+
+A small still thing (the bench, the cart, a bucket) is one row of the table in `src/village_props.c` and one function for
+its shape beside it. From the row it is placed, drawn, solid and kept free of trees; nothing else has to be edited.
+With `wood` in its row her blade cuts it (`src/wood.h`): the signboard beside the torii and the bench. `src/wood_split.c`
+parts its boards and beams by the plane the edge went through, `src/wood_fall.c` lets the pieces fall, tumble and lie.
+To see it: `./play village`, walk up to the signboard with W, J; or `./game --take signboard`.
 
 ### What the ground looks like
 

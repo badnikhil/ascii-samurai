@@ -55,10 +55,14 @@ typedef enum {
     MOVE_SHEATHE,
     MOVE_LOW_CUT,    /* level, below her knees, from her right */
     MOVE_LOW_RETURN, /* and back, as one mows */
-    /* only when she learnt them (hero_sword_learn.h): SWORD_MOVES has nothing for them */
+    /* the next three only when she learnt them (hero_sword_learn.h): SWORD_MOVES has nothing */
     MOVE_LEFT_CUT,     /* aslant as the falling cut, from her left shoulder */
     MOVE_OVERHEAD_CUT, /* straight down */
     MOVE_HIGH_PARRY,   /* the blade high and across before her */
+    MOVE_SADDLE_CUT,   /* riding: one hand, level, out to the right of the horse */
+    MOVE_LOW_FINISH,   /* the blade low at her right, the left hand at the sheath: while what she
+                          cut still falls */
+    MOVE_RAISED,       /* one hand, straight up to the sky: as long as the key is held */
     MOVE_COUNT
 } SwordMoveId;
 
@@ -87,6 +91,7 @@ typedef struct {
     float gather_s; /* what she did before goes over into this in so long */
     float over_s;   /* so long after it began `then` comes by itself; itself: she stays */
     SwordMoveId then;
+    SwordMoveId waits_in; /* before `then`, while what she cut falls; 0: she stays as she is */
     SwordMoveId next; /* what the attack key gives after it */
     float lands_s;    /* above 0: then her right foot comes down ahead, unless a key carries her */
     float step_m;     /* she steps so far forward as it begins, if she stands */

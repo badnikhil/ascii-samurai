@@ -33,6 +33,22 @@ const SurfaceProps SURFACE_STONE = { .friction = 0.65f,
                                      .restitution = 0.83f,
                                      .rolling_resistance = 0.02f };
 
+/* Tearing pine of 500 kg/m^3 apart takes 1.1 kJ/m^2, and heavier wood more: taken as in proportion
+ * to its density. A blade is a wedge as well: both sides of the cut press on it, all the way in.
+ * So much of it that 5 cm of wood double the energy is CHOSEN, so that one good blow (150 J at the
+ * most) parts a signboard for 74 J. */
+#define PINE_TEARS_J_PER_M2 1.1e3f
+#define PINE_KG_PER_M3 500.0f
+#define WEDGE_DOUBLES_M 0.05f
+
+SurfaceProps surface_of_timber(const Timber *timber) {
+    SurfaceProps wood = SURFACE_WOOD;
+    wood.cut_j_per_m2 = timber->share * PINE_TEARS_J_PER_M2 *
+                        (timber->kg_per_m3 / PINE_KG_PER_M3) *
+                        (1 + timber->thick_m / WEDGE_DOUBLES_M);
+    return wood;
+}
+
 static const uint8_t UNIFORM_MATERIAL_ID = 0;
 
 SurfaceQuery surface_uniform(const SurfaceProps *props) {

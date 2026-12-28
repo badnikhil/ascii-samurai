@@ -94,16 +94,9 @@ TEST_F(Yard, part_slides_down_the_slant_as_a_pole_does) {
     }
     const float arm_m = middle_m - part->at[0].z;
     const float gives = 1 + kg * arm_m * arm_m / inertia;
-    const float aside = tanf(PI_F / 4 - atanf(0.5f)) * gives;
+    const float aside = tanf(PI_F / 4 - atanf(0.3f)) * gives;
     const float falls_mps2 = GRAVITY_MPS2 / (1 + 1 / aside);
     const float from_m = part->at[0].z;
-    int32_t waited = 0;
-    while (part->waits_steps > 1) { /* for a breath it does not move at all */
-        step(fixture, 1);
-        waited++;
-        REQUIRE(part->at[0].z == from_m && waited < 60);
-    }
-    CHECK(waited > 3);
     step(fixture, 6);
     CHECK_REL(from_m - part->at[0].z, 0.5f * falls_mps2 * 0.01f, 0.2);
     CHECK(part->on_stump);

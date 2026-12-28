@@ -7,8 +7,9 @@ layout(location = 2) in vec3 aOver;
 layout(location = 3) in vec3 aLook; // how much of it is left, how white, the glyph
 out vec2 vAt;
 flat out vec3 vColour;
-flat out float vGlyph, vLeft;
+flat out float vGlyph, vLeft, vKind;
 void main() {
+    vKind = aLook.y;
     const vec2 CORNER[6] = vec2[](vec2(-1, -1), vec2(1, -1), vec2(1, 1), vec2(-1, -1), vec2(1, 1), vec2(-1, 1));
     vec2 corner = CORNER[gl_VertexID % 6];
     // whichever way she cuts, the letters are never seen from behind
@@ -18,7 +19,27 @@ void main() {
     vLeft = min(1.0, 2.0 * aLook.x);
     vColour = mix(vec3(1.05, 1.40, 1.90), vec3(2.8, 3.4, 4.1), min(aLook.y, 1.0)) * mix(0.6, 1.0, aLook.x);
     if (aLook.y > 1.5) vColour = aLook.y > 2.5 ? vec3(0.95, 0.66, 0.36) : mix(vec3(1.6, 0.45, 0.10), vec3(3.0, 2.2, 1.2), aLook.x); // a splinter; a spark cools
-    if (aLook.y > 5.5) { // the light of her eyes
+    if (aLook.y > 13.95) { // dark crumbs of earth, some of them torn grass
+        vColour = mix(vec3(0.125, 0.082, 0.050), vec3(0.230, 0.290, 0.085), fract(aLook.y + 0.001)) * (lit_rgb.rgb + sky.rgb) * world_left();
+        vLeft = min(1.0, 2.0 * aLook.x);
+    } else if (aLook.y > 12.5) { // earth and chips of wood that a landing throws up
+        vColour = mix(vec3(0.17, 0.11, 0.06), vec3(0.40, 0.28, 0.15), fract(aLook.y)) * (lit_rgb.rgb + sky.rgb) * world_left();
+        vLeft = min(1.0, 2.0 * aLook.x);
+    } else if (aLook.y > 11.5) { // wood that is being cut
+        vColour = vec3(2.1, 1.65, 1.0);
+    } else if (aLook.y > 10.5) { // the print of a hoof: hardly any light comes into it
+        vColour = vec3(0.045, 0.034, 0.028) * (lit_rgb.rgb + sky.rgb) * world_left();
+        vLeft = aLook.x;
+    } else if (aLook.y > 9.5) { // where a bolt has torn the bark off
+        vColour = mix(vec3(0.62, 0.50, 0.34) * (lit_rgb.rgb + sky.rgb), vec3(3.0, 0.85, 0.16), aLook.x) * world_left();
+        vLeft = 0.9;
+    } else if (aLook.y > 8.5) { // the air round a bolt
+        vColour = vec3(0.75, 1.15, 2.60);
+        vLeft = aLook.x;
+    } else if (aLook.y > 7.5) { // the bolt
+        vColour = mix(vec3(1.6, 1.3, 3.2), vec3(2.6, 3.0, 3.9), aLook.x);
+        vLeft = min(1.0, 1.6 * aLook.x);
+    } else if (aLook.y > 5.5) { // the light of her eyes
         float edge = aLook.y - 6.0;
         vColour = vGlyph < 0.0 ? mix(vec3(0.004, 0.05, 0.16), vec3(0.10, 0.75, 1.50), edge * edge * edge) : mix(vec3(0.10, 0.60, 1.10), vec3(0.75, 2.10, 2.90), edge);
         vLeft = aLook.x;
@@ -39,7 +60,14 @@ void main() {
 #else
 in vec2 vAt;
 flat in vec3 vColour;
-flat in float vGlyph, vLeft;
+flat in float vGlyph, vLeft, vKind;
+#ifdef STILL
+out vec4 outWay; // as in her_speed.glsl
+void main() {
+    if (vKind < 12.95 || ink_at(vGlyph, vAt) * vLeft < 0.2) discard;
+    outWay = vec4(0.0, 0.0, gl_FragCoord.w, 1.0);
+}
+#else
 out vec4 outColour;
 void main() {
     if (vGlyph < -1.5) {
@@ -56,4 +84,5 @@ void main() {
     if (ink < 0.02) discard;
     outColour = vec4(vColour, ink);
 }
+#endif
 #endif

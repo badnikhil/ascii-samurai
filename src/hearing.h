@@ -16,6 +16,7 @@
 #include "bamboo_sounds.h"
 #include "bandit_sounds.h"
 #include "deer_sounds.h"
+#include "horse_sounds.h"
 #include "fight_sounds.h"
 #include "footsteps.h"
 #include "koi_sounds.h"
@@ -25,20 +26,25 @@
 #include "sound.h"
 #include "stone_sounds.h"
 #include "sword_sounds.h"
+#include "thunder.h"
 #include "whet_sounds.h"
+#include "wood_sounds.h"
 
 typedef struct {
     Footsteps steps;
     SwordSounds sword;
     StoneSounds stones;
     BambooSounds bamboo;
+    WoodSounds wood;
     SkimSounds skim;
     BanditSounds bandits;
     DeerSounds deer;
+    HorseSounds horse;
     FightSounds fight;
     KoiSounds koi;
     WhetSounds whet;
     LampSounds lamps;
+    Thunder thunder;
 } Hearing;
 
 typedef struct { /* borrowed for a call */

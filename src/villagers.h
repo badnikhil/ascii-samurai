@@ -1,7 +1,7 @@
 /* villagers: the people of the island. An old man with a stick, a woman with a basket on her back
  * and a farmer with a carrying pole stand, look about, work a little and walk along the paths. They
  * walk as she does (hero_gait) on bodies of their own, make room, turn their heads to her, bow when
- * she bows and step back when the sword is out.
+ * she bows, step back when the sword is out and keep away from fire (villager_fire.h).
  *
  * In the pool of bodies each is a capsule that is carried, as she is: whoever runs into one gives
  * and gets the push that their masses ask for, and he stumbles until his feet have caught it.
@@ -14,6 +14,7 @@
 #include <stdint.h>
 
 #include "bodies.h"
+#include "flames.h"
 #include "hero_bow.h"
 #include "hero_gait.h"
 #include "lamp_orders.h"
@@ -34,6 +35,7 @@ typedef enum {
     VILLAGER_WORKS,
     VILLAGER_WALKS,
     VILLAGER_BACKS_OFF, /* from the drawn sword */
+    VILLAGER_FEARS_FIRE,
     VILLAGER_STUMBLES
 } VillagerDoes;
 
@@ -81,6 +83,8 @@ typedef struct { /* villager_day.c */
     float cover;              /* 0 on her back .. 1 over her head: the basket, in the rain */
     float speaks;             /* 0 .. 1: he has the word, and his hand is in it */
     float greet_s;            /* until he bows again to her when she passes */
+    float gone_s;             /* so long he has looked at what he came for and found cut down */
+    int32_t found_gone;       /* as VillageSpot.needs_prop: he does not go there again */
     float stuck_s, gap_m;     /* so long no nearer than that to where he goes */
     bool shelters, runs;
     bool cape; /* of straw: he works on in the rain */
@@ -109,6 +113,19 @@ typedef struct {                           /* what he has in his hands; see vill
     Vec3 basket[VILLAGER_BASKETS], prev_basket[VILLAGER_BASKETS]; /* the knot over each */
 } VillagerLoad;
 
+typedef struct { /* villager_fire.c */
+    float minds_s;    /* so long he still minds a fire; 0: he knows of none */
+    float startles_s; /* so long he flinches, before he runs */
+    float shields;    /* 0..1: his arms are up before his face, */
+    float points;     /* or one is stretched out at the fire */
+    float watches_s;  /* since he stopped to look */
+    float runs_s;     /* since he ran off */
+    bool sees, runs;  /* flames, now; from them */
+    Vec2 fire_m;      /* the nearest */
+    Vec2 way;         /* a unit vector away from it; 0: he is far enough */
+    int32_t steps;
+} VillagerFright;
+
 typedef struct { /* never copy one: the gait points to the build */
     VillagerKind kind;
     VillagerTool tool;
@@ -126,6 +143,7 @@ typedef struct { /* never copy one: the gait points to the build */
     float look_rad;    /* from straight ahead */
     Vec2 vel_mps, accel_mps2;
     float heading_rad, facing_rad, turn_radps;
+    VillagerFright fright;
     HeroBow bow;
     float answer_s; /* until he bows back; below 0 he does not */
     float nod_s, nodded_s; /* left of a nod to somebody he passes; until he nods again */
@@ -146,7 +164,7 @@ typedef struct {
 
 typedef struct { /* what they see of her */
     Vec3 pos;
-    bool is_there, armed;
+    bool is_there, armed, stands;
     bool bows; /* is on her way down */
 } HerSigns;
 
@@ -156,6 +174,8 @@ typedef struct { /* borrowed for a step */
     HerSigns her;
     const VillageWays *ways;
     const Village *village;
+    Flames flames;         /* .grass NULL: nothing can burn */
+    const bool *props_cut; /* for each of Village.props: a blade has cut it down; NULL: none */
     double calendar_day;
     const HeroWalk *walk; /* recorded, or NULL: they walk by formulas */
     float rain_mm_h;
@@ -164,6 +184,10 @@ typedef struct { /* borrowed for a step */
     double now_s;      /* on their clock */
     float dt_s;
 } VillagersAround;
+
+static inline bool villagers_miss(const VillagersAround *around, int32_t needs_prop) {
+    return needs_prop > 0 && around->props_cut && around->props_cut[needs_prop - 1];
+}
 
 void villagers_init(Villagers *v, uint32_t seed);
 /* False when there are VILLAGERS_MAX already or the pool is full. He walks his path; whoever is to

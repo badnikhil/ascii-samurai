@@ -1,5 +1,6 @@
 // How much of her is hidden: a net of points over her, one pixel each, of which only those are drawn that lie on her
 // (uWhole 1) or on what is hidden of her (0). The card counts them (glr_through.c); nothing is seen of it.
+// not dimmed: it is about her, who stays bright
 #ifdef VERTEX
 uniform sampler2D uHerForm;
 uniform sampler2DMS uDepth;

@@ -187,7 +187,7 @@ TEST(a_bamboo_bows_under_snow_and_springs_up) {
     bamboo.rate_x = &rate_x, bamboo.rate_y = &rate_y;
     bamboo.spring = springs;
     BambooSnow on;
-    CHECK(bamboo_snow_init(&on, &bamboo));
+    CHECK(bamboo_snow_init(&on));
     const Snow snow = { .rate_mm_h = 40, .lying_mm = { 0.1f, 0.1f, 0.1f, 0.1f } };
     float most = 0;
     for (int32_t i = 0; i < 6000 && on.dumped == 0; i++) {

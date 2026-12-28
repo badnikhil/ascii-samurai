@@ -28,3 +28,16 @@ TEST(rain_brings_a_fire_down_and_a_log_lets_it_flare) {
     burn(&fires, 0, 7200);
     CHECK(fire->burns < 0.05f); /* no wood is left */
 }
+
+TEST(a_fire_for_the_night_is_out_by_day) {
+    Fires fires = { 0 };
+    Fire *fire = fires_add(&fires, (Vec3){ 0, 0, 0 }, 0.4f);
+    REQUIRE(fire);
+    fire->is_kept = fire->is_for_night = true;
+    fires_tend(&fires, 0.9f, true);
+    burn(&fires, 0, 5);
+    CHECK(fire->burns <= 0);
+    fires_tend(&fires, -0.1f, false);
+    burn(&fires, 0, 10);
+    CHECK(fire->burns > 0.9f);
+}

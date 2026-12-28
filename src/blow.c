@@ -21,9 +21,9 @@
 #define SLOWEST 0.4f
 #define SLOW_HOLDS_STEPS 4.0f /* with the ease 0.3 s for who plays */
 #define SLOW_EASES_STEPS 6.0f
-/* until what was cut has slid off its stump: some 0.8 s for who plays */
-#define SEVERED_HOLDS_STEPS 18.0f
-#define SEVERED_EASES_STEPS 10.0f
+/* until what was cut has slid off its stump, which takes it five steps: some 0.3 s for who plays */
+#define SEVERED_HOLDS_STEPS 5.0f
+#define SEVERED_EASES_STEPS 6.0f
 #define SAME_CUT_STEPS 8 /* the edge on its way through one thing is one mark */
 
 static void note_way(Blow *blow, const HeroSword *sword);
@@ -57,18 +57,22 @@ void blow_step(Blow *blow, const Sim *sim) {
         const bool lands = strike->energy_j >= BREATH_FROM_J || severs(strike);
         if (blow->breath_steps == 0 && lands) {
             blow->severed = false;
+            blow->dims = !sim->wood.is_struck;
             blow->breath_steps = 1;
         }
-        blow->severed = blow->severed || severs(strike);
+        /* not for boards: in the longer slow time they seemed to wait before they fell */
+        blow->severed = blow->severed || (severs(strike) && !sim->wood.is_struck);
     }
 }
 
 float blow_dim(const Blow *blow, float alpha) {
     const float s = ((float)blow->breath_steps - 2 + alpha) * SIM_DT_S;
     const float back_s = DIM_FALLS_S + DIM_HOLDS_S;
-    return blow->breath_steps == 0 ? 0
-                                   : DIM_MOST * (shape_smooth(0, DIM_FALLS_S, s) -
-                                                 shape_smooth(back_s, back_s + DIM_RISES_S, s));
+    if (blow->breath_steps == 0 || !blow->dims) {
+        return 0;
+    }
+    return DIM_MOST *
+           (shape_smooth(0, DIM_FALLS_S, s) - shape_smooth(back_s, back_s + DIM_RISES_S, s));
 }
 
 float blow_pace(const Blow *blow) {
@@ -144,6 +148,7 @@ static BlowMark mark_of(const Blow *blow, const BladeStrike *strike, const HeroS
     mark.away = vec3_norm(vec3_add(strike->normal, vec3_scale(sweep->edge, 0.6f)));
     mark.is_wood = strike->collider != COLLIDER_NONE &&
                    colliders_get(&sim->colliders, strike->collider)->surface.cut_j_per_m2 > 0;
+    mark.is_board = mark.is_wood && sim->wood.is_struck;
     mark.flies = strike->body != BODY_NONE;
     mark.seed = hash2_u32(blow->next_mark, (int32_t)(sim_step_count(sim) & INT32_MAX), SPARK_SALT);
     if (shape.half_m.x > 0 || shape.half_m.y > 0) {

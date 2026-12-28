@@ -1,13 +1,19 @@
 #include "scene.h"
+#include "sim_grass_fire.h"
 #include "whet_view.h"
 
 #define FALL_SEEN_FROM_M 31.0f
 #define FALL_UP_SHARE \
     0.42f /* of the height of the picture, straight up: she stands in its lower third */
+#define RIDES_FAST_MPS 9.0f
+#define RIDE_SEEN_FROM_M 29.0f
+#define RIDE_AHEAD_S 0.42f
 #define THROW_SEEN_FROM_M 42.0f
 #define THROW_PAST_HER 0.34f /* metres for each that it steps back */
 #define TIME_SCALE_COUNT 3
 #define PACE_OF_SKY_WATCHING 0.06f /* of the usual one */
+
+#define LIGHTS_BEFORE_HER_M 1.2f
 
 static const float ZOOM_FACTOR[ZOOM_STEPS] = { 1.0f, 0.5f, 2.0f }; /* default, wide, close */
 /* what the time scale key cycles through: real time, the default, a game day in 2.4 minutes */
@@ -39,6 +45,7 @@ static void stand_her_at(Scene *s, Vec2 at_m);
 static ViewKind shown_view(const Scene *s, ViewKind view);
 static void apply_view_keys(Scene *s, const Input *in);
 static void apply_debug_keys(Scene *s, const Input *in);
+static void light_before_her(Scene *s);
 static Input seen_from_camera(const Scene *s, const Input *in);
 static Vec3 look_at_the_fall(Scene *s);
 static Vec3 look_along_the_throw(Scene *s, Vec3 seen);
@@ -182,6 +189,11 @@ void scene_hold_snow(Scene *s, float rate_mm_h, float temp_c) {
 
 void scene_hold_rain(Scene *s, float rate_mm_h) {
     sim_hold_rain(&s->sim, rate_mm_h);
+    s->eye = eye_used_to(sim_sky(&s->sim));
+}
+
+void scene_hold_storm(Scene *s) {
+    sim_hold_weather(&s->sim, REGIME_STORM);
     s->eye = eye_used_to(sim_sky(&s->sim));
 }
 
@@ -346,6 +358,19 @@ static Vec3 look_along_the_throw(Scene *s, Vec3 seen) {
     return (Vec3){ seen.x + past_m * way.x, seen.y + past_m * way.y, seen.z };
 }
 
+/* When she rides fast the camera steps back and looks ahead of her, where she will be. */
+static Vec3 look_ahead_of_the_ride(Scene *s, Vec3 seen) {
+    const Vec3 goes = s->sim.horse.body.vel;
+    const float fast = clampf(hypotf(goes.x, goes.y) / RIDES_FAST_MPS, 0, 1);
+    if (!ride_carries(&s->sim.ride)) {
+        return seen;
+    }
+    s->orbit.least_m = s->chose_distance
+                           ? 0
+                           : lerpf(s->orbit.wanted_m, fmaxf(s->orbit.wanted_m, RIDE_SEEN_FROM_M), fast);
+    return (Vec3){ seen.x + RIDE_AHEAD_S * goes.x, seen.y + RIDE_AHEAD_S * goes.y, seen.z };
+}
+
 static void orbit_her(Scene *s, const Input *in) {
     if (whet_view_step(s)) {
         return;
@@ -370,7 +395,8 @@ static void orbit_her(Scene *s, const Input *in) {
     s->orbit.kick = camera_breath_kick(&s->breath, s->blow.breath_steps);
     s->orbit.looks_up = in->held[ACT_LOOK_UP] && scene_is_world_view(s);
     orbit_keep_clear(&s->orbit, &s->sim.terrain, &s->sim.colliders);
-    orbit_step(&s->orbit, look_along_the_throw(s, look_at_the_fall(s)), SIM_DT_S);
+    orbit_step(&s->orbit, look_ahead_of_the_ride(s, look_along_the_throw(s, look_at_the_fall(s))),
+               SIM_DT_S);
 }
 
 /* Our days last 24 minutes: the sun would set in seconds before the eyes of whoever looks up at it.
@@ -409,6 +435,9 @@ static void apply_debug_keys(Scene *s, const Input *in) {
     if (in->pressed[ACT_DEBUG_RAIN]) {
         next_rain(s);
     }
+    if (in->pressed[ACT_DEBUG_FIRE]) {
+        light_before_her(s);
+    }
     for (int32_t place = 0; place < SCENE_PLACES; place++) {
         if (in->pressed[ACT_DEBUG_PLACE_1 + place] && s->def->places[place].name) {
             go_to_place(s, place);
@@ -435,6 +464,12 @@ static void apply_clock_keys(Scene *s, const Input *in) {
     if (in->pressed[ACT_DEBUG_TIME_SCALE]) {
         clock_set_time_scale(clock, next_time_scale(clock->time_scale));
     }
+}
+
+static void light_before_her(Scene *s) {
+    const Vec3 her = s->sim.world.ents[s->marker].pos;
+    const Vec2 ahead = vec2_rot((Vec2){ LIGHTS_BEFORE_HER_M, 0 }, s->sim.hero.facing_rad);
+    (void)sim_light_grass(&s->sim, vec2_add((Vec2){ her.x, her.y }, ahead), false);
 }
 
 /* It comes in 20 s, as every weather that is held. After the hardest the scene has its own again.

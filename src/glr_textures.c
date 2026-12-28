@@ -19,6 +19,7 @@ typedef char each_ground_has_two_layers[COMBED_LAYER == 2 * GROUND_MATERIALS ? 1
 
 static struct {
     GLuint texture[UNIT_COUNT];
+    GLuint far_shadow_spare;
     GLuint plain; /* reads a shadow map as heights */
     int32_t text_cols, text_rows;
     uint32_t fallen_hash;     /* of the bamboo whose leaves uFallen holds */
@@ -34,6 +35,7 @@ static void grain_init(void);
 static void clouds_init(void);
 static void land_textures_init(void);
 static void target_textures_init(const GlrTextureSizes *sizes);
+static void shadow_map_init(LookUnit unit, int32_t texels);
 static bool glyphs_init(void);
 static void flat_texture(int32_t unit, GLint filter);
 static void upload_land(const LookScene *look);
@@ -87,12 +89,27 @@ bool glr_textures_strew(GLuint empty_vao) {
 
 void glr_textures_shutdown(void) {
     glDeleteTextures(UNIT_COUNT, T.texture);
+    glDeleteTextures(1, &T.far_shadow_spare);
     glDeleteSamplers(1, &T.plain);
     memset(&T, 0, sizeof T);
 }
 
 GLuint glr_texture_of(LookUnit unit) {
     return T.texture[unit];
+}
+
+GLuint glr_far_shadow_spare(void) {
+    return T.far_shadow_spare;
+}
+
+void glr_textures_swap_far_shadow(void) {
+    const GLuint read = T.far_shadow_spare;
+    T.far_shadow_spare = T.texture[UNIT_SHADOW_FAR];
+    T.texture[UNIT_SHADOW_FAR] = read;
+    glr_unit_activate(UNIT_SHADOW_FAR);
+    glBindTexture(GL_TEXTURE_2D, read);
+    glr_unit_activate(UNIT_FAR_DEEP);
+    glBindTexture(GL_TEXTURE_2D, read);
 }
 
 void glr_textures_bind(void) {
@@ -119,9 +136,9 @@ void glr_textures_upload(const LookScene *look) {
     glr_unit_activate(UNIT_LEAN);
     glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, GROUND_ACTIVE_COLS, GROUND_ACTIVE_ROWS, GL_RG, GL_SHORT,
                     look->grass.lean);
-    if (look->is_wet) { /* in dry weather no shader asks for it */
+    if (look->is_wet || look->is_burnt) { /* else no shader asks for it */
         glr_unit_activate(UNIT_RAIN_ON_LAND);
-        glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, GROUND_ACTIVE_COLS, GROUND_ACTIVE_ROWS, GL_RG,
+        glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, GROUND_ACTIVE_COLS, GROUND_ACTIVE_ROWS, GL_RGBA,
                         GL_UNSIGNED_BYTE, look->wet);
     }
     glr_unit_activate(UNIT_WIND);
@@ -184,7 +201,7 @@ static void land_textures_init(void) {
     glTexImage2D(GL_TEXTURE_2D, 0, GL_RG16_SNORM, GROUND_ACTIVE_COLS, GROUND_ACTIVE_ROWS, 0, GL_RG,
                  GL_SHORT, NULL);
     flat_texture(UNIT_RAIN_ON_LAND, GL_LINEAR);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_RG8, GROUND_ACTIVE_COLS, GROUND_ACTIVE_ROWS, 0, GL_RG,
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, GROUND_ACTIVE_COLS, GROUND_ACTIVE_ROWS, 0, GL_RGBA,
                  GL_UNSIGNED_BYTE, NULL);
     static const uint8_t NOTHING = 0; /* no bamboo: no leaves lie anywhere */
     flat_texture(UNIT_FALLEN, GL_LINEAR);
@@ -201,14 +218,11 @@ static void target_textures_init(const GlrTextureSizes *sizes) {
     glSamplerParameteri(T.plain, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
     glSamplerParameteri(T.plain, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
     glSamplerParameteri(T.plain, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-    for (int32_t i = 0; i < 2; i++) {
-        flat_texture(UNIT_SHADOW_NEAR + i, GL_LINEAR);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_COMPARE_MODE, GL_COMPARE_REF_TO_TEXTURE);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_COMPARE_FUNC, GL_LEQUAL);
-        const int32_t texels = i == 0 ? SHADOW_NEAR_TEXELS : SHADOW_FAR_TEXELS;
-        glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH_COMPONENT32F, texels, texels, 0,
-                     GL_DEPTH_COMPONENT, GL_FLOAT, NULL);
-    }
+    shadow_map_init(UNIT_SHADOW_NEAR, SHADOW_NEAR_TEXELS);
+    shadow_map_init(UNIT_SHADOW_FAR, SHADOW_FAR_TEXELS);
+    T.far_shadow_spare = T.texture[UNIT_SHADOW_FAR];
+    glGenTextures(1, &T.texture[UNIT_SHADOW_FAR]);
+    shadow_map_init(UNIT_SHADOW_FAR, SHADOW_FAR_TEXELS);
     flat_texture(UNIT_PICTURE, GL_LINEAR);
     glTexImage2D(GL_TEXTURE_2D, 0, GL_R11F_G11F_B10F, width, height, 0, GL_RGB, GL_FLOAT, NULL);
     flat_texture(UNIT_SKY, GL_LINEAR);
@@ -222,6 +236,14 @@ static void target_textures_init(const GlrTextureSizes *sizes) {
         flat_texture(unit, GL_NEAREST);
         glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA16F, width, height, 0, GL_RGBA, GL_FLOAT, NULL);
     }
+}
+
+static void shadow_map_init(LookUnit unit, int32_t texels) {
+    flat_texture((int32_t)unit, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_COMPARE_MODE, GL_COMPARE_REF_TO_TEXTURE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_COMPARE_FUNC, GL_LEQUAL);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH_COMPONENT32F, texels, texels, 0, GL_DEPTH_COMPONENT,
+                 GL_FLOAT, NULL);
 }
 
 /* the glyphs as a stack of pictures with their smaller versions, so that a far letter is grey and

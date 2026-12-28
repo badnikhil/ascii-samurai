@@ -10,7 +10,7 @@
 
 #define FRAME_BINDING 0 /* of the uniform blocks */
 #define BONES_BINDING 2
-#define BONES_BEFORE_BINDING 4 /* 3 belongs to glr_deer.c */
+#define BONES_BEFORE_BINDING 4 /* 3 belongs to glr_deer.c, 5 to glr_horse.c */
 #define TILE_PX 32 /* a square of the picture: lens.glsl, motion.glsl */
 #define FIRST_UNIT 24 /* the flat views keep theirs, below */
 
@@ -71,7 +71,9 @@ typedef enum {
     PROGRAM_BANK_LAND,
     PROGRAM_CRACKED_LAND, /* in any weather */
     PROGRAM_OPEN_WATER,   /* so is this */
-    PROGRAM_LAND_IN_RAIN, /* all squares but the cracked ones, when the ground is wet */
+    PROGRAM_PLAIN_LAND_IN_RAIN,
+    PROGRAM_BANK_LAND_IN_RAIN,
+    PROGRAM_LAND_IN_RAIN, /* these three: when the ground is wet */
     PROGRAM_LAND_IN_SNOW, /* all of them, when snow lies */
     PROGRAM_SNOWFALL,
     PROGRAM_FOOTPRINTS,
@@ -84,6 +86,7 @@ typedef enum {
     PROGRAM_KOI,
     PROGRAM_FIREFLIES,
     PROGRAM_BLOW,
+    PROGRAM_BLOW_STILL, /* for the motion blur: earth and grass that fly draw no streak */
     PROGRAM_BAMBOO,
     PROGRAM_TREE_BODY, /* near ones, with ragged rims */
     PROGRAM_TREE_FAR,
@@ -138,6 +141,10 @@ typedef enum {
     PROGRAM_SKIM,
     PROGRAM_FIRE_STEP, /* these two: glr_fire.c */
     PROGRAM_FIRE,
+    PROGRAM_HANGING,
+    PROGRAM_HORSE,
+    PROGRAM_HORSE_SHADOW,
+    PROGRAM_HORSE_STILL, /* for the motion blur: where it is seen */
     PROGRAM_COUNT
 } ProgramId;
 

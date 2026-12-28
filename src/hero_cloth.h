@@ -38,6 +38,7 @@ typedef struct {
     float floor_m;  /* on what she sits, metres in the world */
     float bed_lower_m; /* so much lower than the ground is the bed she swims over */
     Shock shock;    /* a gust of its own */
+    float astride;  /* 0..1: she sits on a horse: it lies over both sides of it */
     bool tail_low;  /* her tail flies up no higher than the brim of her hat */
 } HeroCloth;
 

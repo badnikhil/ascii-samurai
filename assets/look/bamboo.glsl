@@ -36,6 +36,7 @@ flat out vec3 vColour, vSide;
 flat out float vRadius, vTall, vAge, vSigns, vWide; // vSigns: round half a stem, or along a leaf
 flat out uint vSeed;
 const int STEM_JOINTS = 14;
+const vec2 CORNER[4] = vec2[](vec2(-1, -1), vec2(1, -1), vec2(1, 1), vec2(-1, 1)); // of a leaf, a piece of a twig, a cut
 // A culm bends as the simulation says and no further: it is far too slow to bow to the front of a
 // gust that runs through the grass (wave_at). Its leaves are not: they turn up their pale sides.
 // crest: 0 between the fronts, 1 where it blows hardest.
@@ -43,7 +44,7 @@ vec2 lean_;
 float snowy() { return max(aLeafy - 1.0, 0.0); } // how much snow is in its crown, 0..1
 float crest;
 void lean_now() {
-    crest = aLeafy > 0.5 ? wave_at(aFoot.xy) : 0.0;
+    crest = aLeafy > 0.5 && uPass == 0 && uPart == LEAVES ? wave_at(aFoot.xy) : 0.0; // only their colour asks for it
     lean_ = aLean.xy;
 }
 
@@ -118,12 +119,11 @@ void cut_faces() {
 }
 // The two ends, each an oval where the slant goes through the tube.
 void face() {
-    const vec2 CORNER[6] = vec2[](vec2(-1, -1), vec2(1, -1), vec2(1, 1), vec2(-1, -1), vec2(1, 1), vec2(-1, 1));
-    bool is_high = gl_VertexID >= 6;
+    bool is_high = gl_VertexID >= 4;
     float s = is_high ? aLean.w : aLean.z;
     if (is_high ? s >= 1.0 : s <= 0.0) return;
     cut_faces();
-    vec2 corner = CORNER[gl_VertexID % 6];
+    vec2 corner = CORNER[gl_VertexID % 4];
     vec3 at = on_culm(s), way = culm_way(s), normal = is_high ? vHighFace : -vLowFace, look = to_viewer(at);
     if (dot(normal, look) <= 0.0) return;
     float half_m = mix(aForm.x, TIP_M, s) * before_lens(at), px = length(eye.xyz - at) / screen.z;
@@ -217,12 +217,11 @@ float roof_at(float s, float along) {
 
 void twig() {
     const int PARTS = 2;
-    const vec2 CORNER[6] = vec2[](vec2(-1, 0), vec2(1, 0), vec2(1, 1), vec2(-1, 0), vec2(1, 1), vec2(-1, 1));
     if (aLeafy < 0.5) return;
-    Twig it = twig_of(gl_VertexID / (6 * PARTS));
+    Twig it = twig_of(gl_VertexID / (4 * PARTS));
     if (is_cut_off(it.s)) return;
-    vec2 corner = CORNER[gl_VertexID % 6];
-    float along = (float(gl_VertexID / 6 % PARTS) + corner.y) / float(PARTS);
+    vec2 corner = CORNER[gl_VertexID % 4];
+    float along = (float(gl_VertexID / 4 % PARTS) + 0.5 + 0.5 * corner.y) / float(PARTS);
     vec3 pos = on_twig(it, along), look = to_viewer(pos);
     vec3 way = on_twig(it, along + 0.05) - on_twig(it, along - 0.05), across = normalize(cross(way, look));
     float half_m = mix(0.0055, 0.0025, along), px = length(eye.xyz - pos) / screen.z;
@@ -233,11 +232,13 @@ void twig() {
     gl_Position = to_picture(pos + across * corner.x * max(half_m, 0.6 * px) * before_lens(pos));
 }
 
+// PERF: what is flat in a square comes from the last corner of each of its two triangles alone
+bool gives_colour() { return gl_VertexID % 4 > 1; }
+
 void leaf() {
-    const vec2 CORNER[6] = vec2[](vec2(-1, -1), vec2(1, -1), vec2(1, 1), vec2(-1, -1), vec2(1, 1), vec2(-1, 1));
     const int FANS = 2; // on a twig, the outer one at its end; three to seven leaves in each
-    vec2 corner = CORNER[gl_VertexID % 6];
-    int nth = gl_VertexID / 6, fan = nth % (TWIG_COUNT * FANS), in_fan = nth / (TWIG_COUNT * FANS);
+    vec2 corner = CORNER[gl_VertexID % 4];
+    int nth = gl_VertexID / 4, fan = nth % (TWIG_COUNT * FANS), in_fan = nth / (TWIG_COUNT * FANS);
     float grown = clamp(uLeaves.x - float(nth), 0.0, 1.0); // nearer or farther: the last ones grow, none pops
     uint fan_own = hash_u(aSeed ^ uint(fan + 1) * 0x85ebca77u);
     float luck_ = unit(fan_own);
@@ -269,7 +270,7 @@ void leaf() {
     vSeed = two;
     vSigns = clamp(signs_on(2.0 * size * long_, at, 14.0, unit(one)), 1.0, 5.0);
     gl_Position = to_picture(pos);
-    if (uPass != 0) return;
+    if (uPass != 0 || !gives_colour()) return;
     // The light is worked out from its place in the crown, not from the shadow map: the swaying shadow of one
     // leaf on another would only flicker.
     float roof = roof_at(s, along);
@@ -293,13 +294,12 @@ void leaf() {
 
 // Leaves that have fallen lie on the carpet of the land (land.glsl), a few sheaths of new culms among them.
 void on_ground() {
-    const vec2 CORNER[6] = vec2[](vec2(-1, -1), vec2(1, -1), vec2(1, 1), vec2(-1, -1), vec2(1, 1), vec2(-1, 1));
-    vec2 corner = CORNER[gl_VertexID % 6];
-    uint one = hash_u(aSeed ^ uint(gl_VertexID / 6 + 1) * 0x9e3779b1u), two = hash_u(one), three = hash_u(two);
-    float turn = 6.2831853 * unit(one), far = (gl_VertexID / 6 % 5 == 0 ? 3.7 : 2.1) * sqrt(unit(two)), spin = 6.2831853 * unit(three);
-    if (gl_VertexID / 6 < 16) far = aForm.x + 0.16 * unit(two); // blown up against its foot
+    vec2 corner = CORNER[gl_VertexID % 4];
+    uint one = hash_u(aSeed ^ uint(gl_VertexID / 4 + 1) * 0x9e3779b1u), two = hash_u(one), three = hash_u(two);
+    float turn = 6.2831853 * unit(one), far = (gl_VertexID / 4 % 5 == 0 ? 3.7 : 2.1) * sqrt(unit(two)), spin = 6.2831853 * unit(three);
+    if (gl_VertexID / 4 < 16) far = aForm.x + 0.16 * unit(two); // blown up against its foot
     vec2 xy = aFoot.xy + vec2(cos(turn), sin(turn)) * far;
-    if (float(gl_VertexID / 6) >= uLeaves.x) return;
+    if (float(gl_VertexID / 4) >= uLeaves.x) return;
     bool is_sheath = (three & 63u) == 0u;
     float size = (is_sheath ? 0.110 : 0.068) * (0.7 + 0.6 * unit(hash_u(three ^ 9u))) * uLeaves.y;
     vWide = is_sheath ? 0.30 : 0.17;

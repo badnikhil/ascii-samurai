@@ -13,13 +13,17 @@
 #include "physics_constants.h"
 #include "rng.h"
 #include "sim_deer.h"
+#include "sim_horse.h"
+#include "sim_storm.h"
 #include "sim_flash.h"
 #include "sim_folk.h"
 #include "sim_grass.h"
+#include "sim_grass_fire.h"
 #include "sim_hero.h"
 #include "sim_lantern.h"
 #include "sim_koi.h"
 #include "sim_whet.h"
+#include "sim_wood.h"
 #include "sim_house.h"
 
 #define STILL_MPS 0.05f     /* of a stone in a pond */
@@ -72,12 +76,14 @@ bool sim_init_with_terrain(Sim *sim, const SimConfig *config, int32_t posts_x, i
                                          (float)config->rain_pct / PERCENT },
                     clock_calendar_day(&sim->clock));
     sky_of_moment(sim);
+    storm_init(&sim->storm, rng_stream_seed(config->seed, RNG_STREAM_STORM));
     /*  4 wind field */
     wind_init(&sim->wind, rng_stream_seed(config->seed, RNG_STREAM_WIND), activity_centre(sim),
               sim->atmosphere.wind_mean_mps);
     /*  5 agents decide */
     hero_init(&sim->hero);
     deer_init(&sim->deer, rng_stream_seed(config->seed, RNG_STREAM_DEER));
+    horse_init(&sim->horse, rng_stream_seed(config->seed, RNG_STREAM_DEER) + 1);
     villagers_init(&sim->villagers, rng_stream_seed(config->seed, RNG_STREAM_VILLAGERS));
     /*  6 bodies */
     world_init(&sim->world, config->seed);
@@ -113,10 +119,13 @@ bool sim_init_with_terrain(Sim *sim, const SimConfig *config, int32_t posts_x, i
     koi_init(&sim->koi, rng_stream_seed(config->seed, RNG_STREAM_KOI));
     koi_catch_init(&sim->koi_catch, rng_stream_seed(config->seed, RNG_STREAM_KOI) + 1);
     /* 11 ground */
-    if (!snow_init(&sim->snow) || !bamboo_snow_init(&sim->bamboo_snow, &sim->bamboo)) {
+    if (!snow_init(&sim->snow) || !bamboo_snow_init(&sim->bamboo_snow)) {
         goto fail;
     }
     /* 12 fire */
+    if (!grass_fire_init(&sim->grass_fire, &sim->ground)) {
+        goto fail;
+    }
     /* 13 objects */
     /* 14 particles */
     if (!clippings_init(&sim->clippings)) {
@@ -137,6 +146,7 @@ void sim_shutdown(Sim *sim) {
     clippings_shutdown(&sim->clippings);
     /* 13 objects */
     /* 12 fire */
+    grass_fire_shutdown(&sim->grass_fire);
     /* 11 ground */
     bamboo_snow_shutdown(&sim->bamboo_snow);
     snow_shutdown(&sim->snow);
@@ -166,12 +176,19 @@ void sim_shutdown(Sim *sim) {
     memset(sim, 0, sizeof *sim);
 }
 
+/* On the calendar. When that is held still, as in a take, she gets as wet as at the usual pace. */
+static float rains_for_s(const Sim *sim) {
+    const float step_s = clock_calendar_dt_s(&sim->clock);
+    return step_s > 0 ? step_s : SIM_DT_S * CLOCK_TIME_SCALE_DEFAULT;
+}
+
 /* The order is the contract between systems: a system reads what ran earlier in the same step,
  * or the previous step's values of what runs later. The terrain (0) has no step. Camera follow
  * (16) is view state: the caller steps it after sim_step. */
 void sim_step(Sim *sim, const Input *in) {
     const Input none = input_neutral();
-    const Input after_house = sim_house_step(sim, in);
+    const Input after_ride = sim_ride_input(sim, in);
+    const Input after_house = sim_house_step(sim, &after_ride);
     in = sim->sit.sits || sim->duel.runs || sim->exchange.runs ? &none : &after_house;
     const bool is_out = sim->sword.move == MOVE_GUARD || sim->sword.move == MOVE_CARRY;
     const Input hers = hero_swim_input(&sim->swim, in, is_out);
@@ -193,18 +210,21 @@ void sim_step(Sim *sim, const Input *in) {
     sky_of_moment(sim);
     /*  4 wind field */
     wind_step(&sim->wind, activity_centre(sim), sim->atmosphere.wind_mean_mps, SIM_DT_S);
+    sim_storm_step(sim);
     /*  5 agents decide */
     const SurfaceQuery surface = surface_uniform(&SURFACE_SHORT_GRASS);
     const Input rest = sim_koi_input(sim, in); /* what her hand does not take */
     in = &rest;
     sim_hero_apply_throw(sim, in); /* before the new step: with the speed she really has */
     if (!sim->whetstone.has_blade) {
-        hero_sword_step(&sim->sword, in, sim->gait.running, SIM_DT_S);
+        hero_sword_step(&sim->sword, in, sim->gait.running || ride_carries(&sim->ride), SIM_DT_S);
     }
+    sim_rain_call_step(sim);
     sim_flash_step(sim, in);
     const Entity hero_before = sim_hero_apply_input(sim, in, &surface);
     sim_hero_step_bow(sim, in);
     sim_deer_step(sim);
+    sim_horse_step(sim);
     const VillagersAround folk_around = sim_folk_around(sim);
     villagers_walk(&sim->villagers, &folk_around);
     /*  6 bodies */
@@ -212,6 +232,7 @@ void sim_step(Sim *sim, const Input *in) {
     if (sim->hero_entity != SIM_NO_HERO) {
         deer_keep_out(&sim->deer, &sim->world.ents[sim->hero_entity]);
     }
+    sim_ride_carry(sim);
     sim_hero_carry_body(sim);
     SurfaceProps lawns[GRASS_LENGTHS];
     const SurfaceQuery ground = sim_surface_by_grass(&sim->grass, lawns);
@@ -219,7 +240,9 @@ void sim_step(Sim *sim, const Input *in) {
                 SIM_DT_S);
     const FallWater water = sim_fall_water(sim);
     fall_carry_bodies(&water, &sim->bodies, SIM_DT_S);
-    sim_hero_end_step(sim, &hero_before);
+    if (!ride_carries(&sim->ride)) { /* nothing on the ground pushes her in the saddle */
+        sim_hero_end_step(sim, &hero_before);
+    }
     villagers_feel(&sim->villagers, &folk_around);
     /*  7 hero body */
     knocker_hand_wish(&sim->knocker_hand, &sim->knocker, &sim->gait.body,
@@ -247,7 +270,7 @@ void sim_step(Sim *sim, const Input *in) {
                              activity_centre(sim), sim->clock.step },
               SIM_DT_S);
     wetness_step(&sim->wetness, &sim->atmosphere, rain_rate_at(&sim->rain, activity_centre(sim)),
-                 clock_calendar_dt_s(&sim->clock) / (float)CLOCK_HOUR_S, SIM_DT_S);
+                 rains_for_s(sim) / (float)CLOCK_HOUR_S, SIM_DT_S);
     /* 10 water */
     puddles_step(&sim->puddles,
                  &(PuddlesAround){ &sim->atmosphere, &sim->sky, &sim->terrain, &sim->colliders,
@@ -272,12 +295,16 @@ void sim_step(Sim *sim, const Input *in) {
         const Vec3 goes = sim->world.ents[sim->hero_entity].vel;
         snow_tread(&sim->snow, &sim->terrain, &sim->gait, hypotf(goes.x, goes.y));
     }
+    sim_horse_treads(sim);
     bamboo_snow_step(&sim->bamboo_snow, &sim->bamboo, &sim->snow,
                      clock_calendar_dt_s(&sim->clock) / (float)CLOCK_HOUR_S, SIM_DT_S);
     /* 12 fire */
+    fires_tend(&sim->fires, sim->sky.sun_dir.z, false);
     fires_step(&sim->fires, sim->rain.rate_mm_h, SIM_DT_S);
+    sim_grass_fire_step(sim);
     /* 13 objects */
     sim_skim_step(sim);
+    sim_wood_step(sim);
     /* 14 particles */
     clippings_step(&sim->clippings, &sim->wind, &sim->terrain, SIM_DT_S);
     fireflies_live(sim);
@@ -287,6 +314,7 @@ void sim_step(Sim *sim, const Input *in) {
 void sim_set_calendar(Sim *sim, int32_t day_of_year, double day_s) {
     clock_set_calendar(&sim->clock, day_of_year, day_s);
     settle_weather(sim);
+    fires_tend(&sim->fires, sim->sky.sun_dir.z, true);
 }
 
 void sim_set_rain_pct(Sim *sim, int32_t rain_pct) {
@@ -379,9 +407,12 @@ uint32_t sim_hash(const Sim *sim) {
         /* 15 light sources */
     };
     /* clang-format on */
-    /* 12 fire and 15 light sources: only when there are any, so that older hashes stand */
-    const uint32_t hash = fnv1a_bytes(FNV1A_OFFSET_BASIS, parts, sizeof parts);
-    return lamp_orders_hash(fires_hash(hash, &sim->fires), &sim->lamp_orders);
+    /* 3 lightning, 12 fire, 13 wood, 15 lamps, the horse: only when there are any, so that older
+     * hashes stand */
+    const uint32_t base = sim_horse_hash(sim, fnv1a_bytes(FNV1A_OFFSET_BASIS, parts, sizeof parts));
+    const uint32_t hash = wood_hash(&sim->wood, storm_hash(base, &sim->storm));
+    const uint32_t fires = grass_fire_hash(fires_hash(hash, &sim->fires), &sim->grass_fire);
+    return rain_call_hash(lamp_orders_hash(fires, &sim->lamp_orders), &sim->rain_call);
 }
 
 uint32_t sim_seed(const Sim *sim) {
@@ -486,6 +517,7 @@ static void fireflies_live(Sim *sim) {
         .land = sim_land(sim),
         .grass = &sim->grass,
         .pond = &sim->koi.pond,
+        .fire = &sim->grass_fire,
         .colliders = &sim->colliders,
     };
     fireflies_step(&sim->fireflies, &around, SIM_DT_S);

@@ -66,7 +66,7 @@ Vec4 glr_sky_shade_follow(const LookScene *look) {
     now.corner_x = floorf(look->her.x / SQUARE_M) * SQUARE_M - SIDE_M / 2;
     now.corner_y = floorf(look->her.y / SQUARE_M) * SQUARE_M - SIDE_M / 2;
     now.dressed_by = look->dressed_by;
-    now.village = look->village.made;
+    now.village = look->village.changes;
     now.bamboo = look->bamboo.planted_hash;
     now.things = look->things.index_count;
     if (memcmp(&now, &K.drawn, sizeof now) != 0) {

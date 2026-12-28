@@ -1,5 +1,6 @@
 #include "sim_folk.h"
 
+#include "sim_grass_fire.h"
 #include "village_posts.h"
 
 VillagersAround sim_folk_around(Sim *sim) {
@@ -9,11 +10,15 @@ VillagersAround sim_folk_around(Sim *sim) {
         .bodies = &sim->bodies,
         .her = { .pos = is_there ? sim->world.ents[sim->hero_entity].pos : (Vec3){ 0, 0, 0 },
                  .is_there = is_there,
-                 .armed = is_there && sim->sword.move != MOVE_SHEATHED,
+                 .stands = is_there && sim->gait.vigour < 0.1f,
+                 .armed = is_there && (sim->sword.move != MOVE_SHEATHED || /* from a horse that comes fast too */
+                                       (ride_carries(&sim->ride) && sim->horse.pace > HORSE_WALK)),
                  .bows = sim->bow.hold_s > 0 && sim->bow.depth > 0.3f },
         .walk = sim->walk,
         .ways = &sim->ways,
         .village = &sim->village,
+        .flames = sim_flames(sim),
+        .props_cut = sim->wood.props_cut,
         .calendar_day = clock_calendar_day(&sim->clock),
         .rain_mm_h = sim->rain.rate_mm_h,
         .sun_z = sim->sky.sun_dir.z,

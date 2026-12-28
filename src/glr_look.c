@@ -8,11 +8,13 @@
 #include "glr_clippings.h"
 #include "glr_corners.h"
 #include "glr_deer.h"
+#include "glr_horse.h"
 #include "glr_fall.h"
 #include "glr_fire.h"
 #include "glr_frame.h"
 #include "glr_glow.h"
 #include "glr_grass.h"
+#include "glr_hanging.h"
 #include "glr_lamps.h"
 #include "glr_land.h"
 #include "glr_leaves.h"
@@ -57,8 +59,7 @@ static struct {
     bool is_on;
     int32_t width, height;
     const LookWork *work;
-    GLuint shadow_fbo[2], samples_fbo, samples_colour, picture_fbo;
-    GLuint her_fbo, her_depth, empty_vao;
+    GLuint samples_fbo, samples_colour, picture_fbo, her_fbo, her_depth, empty_vao;
     MeshBuffers hero, folk, things, shore, set; /* shore: loose stones */
     void (*set_from)(LookSet *set);             /* whose set the card has */
 } L;
@@ -68,8 +69,10 @@ static bool samples_target_init(void);
 static bool picture_target_init(void);
 static void buffers_init(void);
 static void upload(const LookScene *look);
+static void make_picture(const LookScene *look, const GlrLayer *text, GlrTarget target);
 static void draw_sky_shade(const LookScene *look);
 static void draw_shadows(const LookScene *look);
+static void draw_what_stands(const LookScene *look, LookPass pass);
 static void draw_tree_shadows(const LookScene *look, LookPass pass, int32_t map);
 static void draw_lamp_shadows(const LookScene *look);
 static void draw_picture(const LookScene *look);
@@ -78,7 +81,6 @@ static void draw_blended(const LookScene *look);
 static void draw_bodies(const LookScene *look, LookPass pass);
 static void draw_other_bodies(const LookScene *look, LookPass pass);
 static void draw_all_letters(const LookScene *look);
-static void draw_village(const LookScene *look, LookPass pass);
 static void draw_her_under(const LookScene *look);
 static GlrPeople people_of(const LookScene *look);
 static void draw_people(const LookScene *look, ProgramId id, LookPass pass);
@@ -98,7 +100,13 @@ bool glr_look_init(const GlrLookConfig *config) {
     if (!has_textures || !targets_init() ||
         !glr_lamps_init(FIRST_UNIT + UNIT_LAMPS, L.work->lamp_texels) ||
         !glr_programs_init(L.work->defined, glr_frame_bytes()) ||
-        !glr_textures_strew(L.empty_vao) || !glr_trees_init() || !glr_gl_ok("the 3D picture")) {
+        !glr_textures_strew(L.empty_vao) || !glr_trees_init()) {
+        glr_look_shutdown();
+        return false;
+    }
+    glBindFramebuffer(GL_FRAMEBUFFER, L.samples_fbo);
+    glr_land_warm_up();
+    if (!glr_gl_ok("the 3D picture")) {
         glr_look_shutdown();
         return false;
     }
@@ -110,6 +118,18 @@ void glr_look_draw(const LookScene *look, const GlrLayer *text, GlrTarget target
     upload(look);
     glr_rings_step(look);
     glr_fire_step(look);
+    /* The light of the sky is made out of the picture before. The very first one has none before
+     * it, and its ground would be brown: it is drawn again until that light is there. */
+    while (glr_bounce_waits(look)) {
+        make_picture(look, text, target);
+        glr_textures_bind();
+        upload(look); /* now this picture is the one before */
+    }
+    make_picture(look, text, target);
+    glClearColor(0, 0, 0, 1); /* what is beside the flat views */
+}
+
+static void make_picture(const LookScene *look, const GlrLayer *text, GlrTarget target) {
     glBindVertexArray(L.empty_vao);
     glEnable(GL_DEPTH_TEST);
     glDepthFunc(GL_LEQUAL);
@@ -120,7 +140,6 @@ void glr_look_draw(const LookScene *look, const GlrLayer *text, GlrTarget target
     draw_picture(look);
     glDisable(GL_DEPTH_TEST);
     develop(look, text, target);
-    glClearColor(0, 0, 0, 1); /* what is beside the flat views */
 }
 
 void glr_look_shutdown(void) {
@@ -132,8 +151,7 @@ void glr_look_shutdown(void) {
     glr_textures_shutdown();
     glr_frame_shutdown();
     glr_bones_shutdown();
-    const GLuint fbos[] = { L.shadow_fbo[0], L.shadow_fbo[1], L.samples_fbo, L.picture_fbo,
-                            L.her_fbo };
+    const GLuint fbos[] = { L.samples_fbo, L.picture_fbo, L.her_fbo };
     glDeleteFramebuffers(sizeof fbos / sizeof fbos[0], fbos);
     glDeleteTextures(1, &L.samples_colour);
     glDeleteRenderbuffers(1, &L.her_depth);
@@ -147,9 +165,9 @@ void glr_look_shutdown(void) {
         glr_rain_shutdown, glr_snow_shutdown, glr_village_shutdown, glr_life_shutdown,
         glr_blow_shutdown, glr_bamboo_shutdown, glr_trees_shutdown, glr_reeds_shutdown,
         glr_glow_shutdown, glr_rays_shutdown, glr_sky_shade_shutdown, glr_rings_shutdown,
-        glr_sky_shutdown, glr_through_shutdown, glr_fall_shutdown, glr_deer_shutdown,
+        glr_sky_shutdown, glr_through_shutdown, glr_fall_shutdown, glr_deer_shutdown, glr_horse_shutdown,
         glr_corners_shutdown, glr_lens_shutdown, glr_motion_shutdown, glr_mist_shutdown,
-        glr_fire_shutdown,    glr_bounce_shutdown,
+        glr_fire_shutdown,    glr_bounce_shutdown, glr_hanging_shutdown,
     };
     for (size_t i = 0; i < sizeof ENDS / sizeof ENDS[0]; i++) {
         ENDS[i]();
@@ -159,7 +177,7 @@ void glr_look_shutdown(void) {
 
 static bool targets_init(void) {
     const int32_t w = L.width, h = L.height;
-    return glr_frame_shadow_targets(L.shadow_fbo) && samples_target_init() &&
+    return glr_frame_shadows_init() && samples_target_init() &&
            picture_target_init() && glr_glow_init(FIRST_UNIT + UNIT_GLOW, w, h) &&
            glr_corners_init(w, h) && glr_rays_init(w, h) && glr_mist_init(w, h) &&
            glr_motion_init(w, h) && glr_lens_init(w, h) && glr_rings_init() &&
@@ -202,20 +220,14 @@ static void buffers_init(void) {
     glr_mesh_init(&L.things);
     glr_mesh_init(&L.shore);
     glr_mesh_init(&L.set);
-    glr_grass_init();
-    glr_land_init();
-    glr_clippings_init();
-    glr_leaves_init();
-    glr_rain_init();
-    glr_snow_init();
-    glr_village_init();
-    glr_life_init();
-    glr_blow_init();
-    glr_bamboo_init();
-    glr_reeds_init();
-    glr_fall_init();
-    glr_deer_init();
-    glr_fire_init();
+    static void (*const BEGINS[])(void) = {
+        glr_grass_init, glr_land_init,    glr_clippings_init, glr_leaves_init, glr_rain_init,
+        glr_snow_init,  glr_village_init, glr_hanging_init,   glr_life_init,   glr_blow_init,
+        glr_bamboo_init, glr_reeds_init,  glr_fall_init,      glr_deer_init,   glr_fire_init, glr_horse_init,
+    };
+    for (size_t i = 0; i < sizeof BEGINS / sizeof BEGINS[0]; i++) {
+        BEGINS[i]();
+    }
     glBindVertexArray(L.empty_vao);
 }
 
@@ -239,9 +251,11 @@ static void upload(const LookScene *look) {
         L.set_from = look->dressed_by;
     }
     glr_deer_upload(look);
+    glr_horse_upload(look);
     glr_bamboo_upload(&look->bamboo);
     glr_trees_upload(&look->trees);
     glr_grass_upload(look);
+    glr_hanging_upload(&look->hangings);
 }
 
 /* What stands there for years; she and the men do not. */
@@ -252,7 +266,7 @@ static void draw_sky_shade(const LookScene *look) {
     }
     glr_frame_lend_shadow(&from_above);
     draw_other_bodies(look, PASS_SHADOW_NEAR);
-    draw_village(look, PASS_SHADOW_NEAR);
+    glr_village_draw(&look->village, look->origin, PASS_SHADOW_NEAR);
     glr_bamboo_draw(look, PASS_SHADOW_NEAR, L.work->blades);
     draw_tree_shadows(look, PASS_SHADOW_NEAR, 1);
     glBindVertexArray(L.empty_vao);
@@ -263,25 +277,30 @@ static void draw_sky_shade(const LookScene *look) {
 static void draw_shadows(const LookScene *look) {
     glEnable(GL_POLYGON_OFFSET_FILL);
     glPolygonOffset(1.5f, 2);
-    for (int32_t i = 0; i < 2; i++) {
-        const LookPass pass = i == 0 ? PASS_SHADOW_NEAR : PASS_SHADOW_FAR;
-        if (pass == PASS_SHADOW_FAR && !glr_frame_draws_far_shadow()) {
-            continue;
-        }
-        const int32_t texels = i == 0 ? SHADOW_NEAR_TEXELS : SHADOW_FAR_TEXELS;
-        glViewport(0, 0, texels, texels);
-        glBindFramebuffer(GL_FRAMEBUFFER, L.shadow_fbo[i]);
-        glClear(GL_DEPTH_BUFFER_BIT);
-        glr_land_draw(look, pass);
-        draw_bodies(look, pass);
-        draw_village(look, pass);
-        glr_bamboo_draw(look, pass, L.work->blades);
-        draw_tree_shadows(look, pass, i);
-        if (pass == PASS_SHADOW_NEAR) { /* the other one is too coarse for them */
-            glr_leaves_draw_shadows(look, pass);
-        }
+    glr_frame_begin_near_shadow();
+    draw_what_stands(look, PASS_SHADOW_NEAR);
+    glr_bamboo_draw(look, PASS_SHADOW_NEAR, L.work->blades);
+    draw_tree_shadows(look, PASS_SHADOW_NEAR, 0);
+    glr_leaves_draw_shadows(look, PASS_SHADOW_NEAR); /* the other map is too coarse for them */
+    const FarShadowPart part = glr_frame_begin_far_shadow();
+    if (part != FAR_SECOND_HALF) {
+        draw_what_stands(look, PASS_SHADOW_FAR);
+        glr_bamboo_draw_half(look, PASS_SHADOW_FAR, L.work->blades, 0);
     }
+    if (part != FAR_FIRST_HALF) {
+        glr_bamboo_draw_half(look, PASS_SHADOW_FAR, L.work->blades, 1);
+        draw_tree_shadows(look, PASS_SHADOW_FAR, 1);
+    }
+    glr_frame_end_far_shadow();
     glDisable(GL_POLYGON_OFFSET_FILL);
+}
+
+/* land, houses and all bodies: what has no leaves */
+static void draw_what_stands(const LookScene *look, LookPass pass) {
+    glr_land_draw(look, pass);
+    draw_bodies(look, pass);
+    glr_village_draw(&look->village, look->origin, pass);
+    glr_hanging_draw(&look->hangings, pass);
 }
 
 /* map: whose trees, 0 those near her, 1 those of the far map */
@@ -332,7 +351,9 @@ static void draw_picture(const LookScene *look) {
     draw_people(look, PROGRAM_HER, PASS_PICTURE);
     draw_other_bodies(look, PASS_PICTURE);
     glr_deer_draw(look, PASS_PICTURE);
-    draw_village(look, PASS_PICTURE);
+    glr_horse_draw(look, PASS_PICTURE);
+    glr_village_draw(&look->village, look->origin, PASS_PICTURE);
+    glr_hanging_draw(&look->hangings, PASS_PICTURE);
     glr_bamboo_draw(look, PASS_PICTURE, L.work->blades);
     if (!is_off(look, LOOK_TREES)) {
         glr_trees_draw(&look->trees);
@@ -348,6 +369,7 @@ static void draw_picture(const LookScene *look) {
         glCullFace(GL_FRONT);
         draw_people(look, PROGRAM_MESH, PASS_OUTLINE);
         glr_deer_draw(look, PASS_OUTLINE);
+        glr_horse_draw(look, PASS_OUTLINE);
         glDisable(GL_CULL_FACE);
     }
     glr_snow_draw_holes(glr_program(PROGRAM_FOOTPRINTS), look);
@@ -373,7 +395,12 @@ static void draw_picture(const LookScene *look) {
 
 static void draw_mirrored(const LookScene *look) {
     glr_programs_mirror(true);
-    if (is_off(look, LOOK_RAYS)) {
+    /* trees stand all along a canal: with none of them in the water it is not in the picture */
+    const bool sees_canal = look->trees.mirrored_clouds.count > 0;
+    if (sees_canal && !is_off(look, LOOK_TREES)) {
+        glr_trees_draw_mirrored(&look->trees);
+    }
+    if (is_off(look, LOOK_RAYS) || sees_canal) {
         draw_bodies(look, PASS_PICTURE);
         glEnable(GL_BLEND);
         draw_all_letters(look);
@@ -416,17 +443,13 @@ static void draw_blended(const LookScene *look) {
     glDisable(GL_BLEND);
 }
 
-static void draw_village(const LookScene *look, LookPass pass) {
-    glr_program_use(PROGRAM_VILLAGE, pass);
-    glr_village_draw(&look->village, look->origin, glr_program_place(PROGRAM_VILLAGE, "uFrom"));
-}
-
 static void draw_bodies(const LookScene *look, LookPass pass) {
     if (pass != PASS_SHADOW_FAR) { /* too coarse for her: she would shade herself */
         draw_people(look, pass == PASS_PICTURE ? PROGRAM_MESH : PROGRAM_MESH_SHADOW, pass);
     }
     draw_other_bodies(look, pass);
     glr_deer_draw(look, pass);
+    glr_horse_draw(look, pass);
 }
 
 static void draw_other_bodies(const LookScene *look, LookPass pass) {

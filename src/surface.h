@@ -30,6 +30,13 @@ extern const SurfaceProps SURFACE_WOOD;
 extern const SurfaceProps SURFACE_BAMBOO; /* a hollow culm */
 extern const SurfaceProps SURFACE_STONE;
 
+typedef struct { /* what a wooden thing is to a blade */
+    float share;   /* of a cut straight through all that is solid of it, so much is wood, 0..1 */
+    float kg_per_m3;
+    float thick_m; /* of the boards and beams, through which most of the way of a cut goes */
+} Timber;
+SurfaceProps surface_of_timber(const Timber *timber);
+
 /* every point of the world is `props`, which must outlive the query */
 SurfaceQuery surface_uniform(const SurfaceProps *props);
 

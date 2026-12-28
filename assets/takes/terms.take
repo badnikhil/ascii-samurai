@@ -1,0 +1,73 @@
+# One graphics term after another comes on while she walks up the stones, then her eyes as letters.
+scene firelane
+picture 1080 1920
+seed 7
+time 200 21
+wind 0.3 1.1
+rain 0
+mist 2.1
+lens 22
+lead 14
+length 14.950
+pace 1.2
+start 1.75 1.1
+stop 0.85 0.98 18.70
+pace 0.46
+stop -1.35 0.6865 99
+eye 0.000 0.421 0.945 1.622 1.730 1.176 1.575
+eye 0.800 0.411 0.943 1.622 1.730 1.176 1.575
+eye 1.900 -9.410 -0.800 1.270 -0.050 0.850 1.010
+eye 6.400 -9.410 -0.800 1.270 -0.050 0.850 1.010
+eye 6.900 -3.144 0.299 1.472 1.288 1.081 1.472
+eye 8.100 -3.593 0.244 1.482 0.740 1.008 1.482
+eye 8.650 -9.410 -0.800 1.270 -0.050 0.850 1.010
+eye 10.900 -9.410 -0.800 1.270 -0.050 0.850 1.010
+eye 11.400 -4.304 0.166 1.519 -0.365 0.860 1.519
+eye 13.200 -4.206 0.183 1.529 -0.365 0.860 1.529
+eye 13.800 -1.946 0.622 1.627 -0.470 0.882 1.575
+eye 14.950 -1.789 0.649 1.622 -0.470 0.882 1.575
+focus 0.800 0.25
+focus 1.600 10.3
+focus 11.380 9
+focus 11.400 2.7
+focus 13.200 2.6
+focus 13.800 0.56
+focus 14.100 0.5
+focus 14.500 0.25
+hour 3.7 12.3
+without 3.7 rim,lights,shadow,contact,soft,backlit,grade,toe,sky,clouds,seeds,wet,rays,rings,fill,outline,corners,skyshade,bounce,skylight,grass,fire,glow,air,lens,mist,motion
+out 3.7 14.5 2.93
+out 3.7 10.6 1.37
+out 3.7 6.9 2.53
+out 3.7 5.6 -0.13
+out 3.7 9.4 -1.13
+out 3.7 13.0 -0.33
+out 3.7 0.0 2.16
+out 3.7 -4.0 2.16
+out 3.7 -0.8 2.25
+out 3.7 0.8 2.25
+out 3.7 -4.0 2.25
+out 3.7 -1.72 3.92
+out 3.7 2.55 0.15
+out 3.7 3.05 1.95
+hour 5.500 21
+without 5.500 fill,outline,corners,skyshade,bounce,skylight,grass,fire,glow,air,lens,mist,motion
+light 5.500 14.5 2.93
+light 5.570 10.6 1.37
+light 5.640 6.9 2.53
+light 5.710 5.6 -0.13
+light 5.780 9.4 -1.13
+light 5.850 13.0 -0.33
+light 5.500 0.0 2.16
+light 5.500 -4.0 2.16
+light 5.500 -0.8 2.25
+light 5.500 0.8 2.25
+light 5.500 -4.0 2.25
+light 5.500 -1.72 3.92
+without 6.900 grass,fire,glow,air,lens,mist,motion
+without 8.100 fire,glow,air,lens,mist,motion
+without 9.100 glow,air,lens,mist,motion
+light 9.100 3.05 1.95
+without 10.200 lens,mist,motion
+light 10.200 2.55 0.15
+without 11.400 mist,motion

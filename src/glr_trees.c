@@ -24,7 +24,9 @@ typedef enum {
     LIST_WOOD,
     LIST_CAST_CLOUDS, /* one for each shadow map */
     LIST_CAST_WOOD = LIST_CAST_CLOUDS + TREE_SHADOW_MAPS,
-    LIST_SIGNED = LIST_CAST_WOOD + TREE_SHADOW_MAPS,
+    LIST_MIRRORED_CLOUDS = LIST_CAST_WOOD + TREE_SHADOW_MAPS,
+    LIST_MIRRORED_WOOD,
+    LIST_SIGNED,
     LIST_SIGNED_WOOD, /* one for each range */
     LISTS = LIST_SIGNED_WOOD + SIGN_RANGES
 } PartList;
@@ -158,6 +160,8 @@ static const TreeParts *list_of(const LookTrees *look, PartList list) {
                                             &look->cast_clouds[1],
                                             &look->cast_wood[0],
                                             &look->cast_wood[1],
+                                            &look->mirrored_clouds,
+                                            &look->mirrored_wood,
                                             &look->signed_clouds,
                                             &look->signed_wood[SIGNS_NEAR],
                                             &look->signed_wood[SIGNS_FAR],
@@ -193,6 +197,13 @@ void glr_trees_draw(const LookTrees *look) {
     draw_wood(glr_program(PROGRAM_TREE_FAR), look, LIST_WOOD);
     glr_program_use(PROGRAM_TREE_SIGNS, PASS_PICTURE);
     draw_signs(glr_program(PROGRAM_TREE_SIGNS), look);
+}
+
+void glr_trees_draw_mirrored(const LookTrees *look) {
+    glBindVertexArray(T.body_vao);
+    glr_program_use(PROGRAM_TREE_FAR, PASS_PICTURE);
+    draw_balls(glr_program(PROGRAM_TREE_FAR), look, LIST_MIRRORED_CLOUDS);
+    draw_wood(glr_program(PROGRAM_TREE_FAR), look, LIST_MIRRORED_WOOD);
 }
 
 void glr_trees_draw_shadows(uint32_t program, const LookTrees *look, int32_t map) {

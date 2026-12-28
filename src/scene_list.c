@@ -19,12 +19,14 @@
     SCENE(shadows) \
     /*  3 atmosphere, clouds */ \
     SCENE(weather) \
+    SCENE(storm) \
     /*  4 wind field */ \
     SCENE(windtunnel) \
     /*  5 agents decide */ \
     SCENE(slope) \
     SCENE(deer) \
     SCENE(villagers) \
+    SCENE(horse) \
     /*  6 bodies */ \
     SCENE(pins) \
     /*  7 hero body */ \
@@ -41,6 +43,7 @@
     SCENE(trees) \
     SCENE(forest) \
     SCENE(bamboocut) \
+    SCENE(sakura) \
     /*  9 precipitation */ \
     /* 10 water */ \
     SCENE(waterfall) \
@@ -59,7 +62,9 @@
     SCENE(leaves) \
     /* 15 light sources */ \
     SCENE(lane) \
+    SCENE(cloth) \
     SCENE(lanterns) \
+    SCENE(firelane) \
     SCENE(snowlane) \
     SCENE(whetstone) \
     SCENE(house) \

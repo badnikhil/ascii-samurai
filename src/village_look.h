@@ -36,33 +36,56 @@ typedef enum {
     FACE_WHITE,
     FACE_LOGS, /* firewood, seen from its ends */
     FACE_STEP, /* a round flat stone to walk on, cut out of its face */
-    FACE_LANTERN /* paper on ribs, with a crest, light behind it as in FACE_PAPER */
+    FACE_LANTERN, /* paper on ribs, with a crest, light behind it as in FACE_PAPER */
+    FACE_FRESH,   /* where a blade went through wood */
+    FACE_TORN     /* FACE_LANTERN with a hole along its lower edge */
 } FaceStuff;
 
 typedef struct {         /* as the shader reads it */
     Vec3 corner[4];      /* above left and right, below left and right from outside; from `at` */
     uint16_t cols, rows; /* of letters at the usual distance of the camera */
-    uint8_t stuff, glow; /* a FaceStuff; paper: how much light is behind it */
+    uint8_t stuff, glow; /* a FaceStuff; paper: how much light is behind it; boards: above 0 they
+                            lay flat as they were built, and keep those letters when they fall */
     uint8_t lamp; /* 1 + the lamp behind the paper, which goes dark with it; 0: none */
-    uint8_t spare;
+    uint8_t solid; /* the faces of one board or beam have one number; 0: a mere sheet, or
+                      SOLID_CORD; in the picture of FACE_TORN: how far it is open */
     uint32_t seed;
 } VillageFace;
+
+#define SOLID_CORD UINT8_MAX /* it tears when what it hangs on is cut */
+
+typedef struct { /* what a blade has left of a face; its letters stay where they were */
+    VillageFace face;
+    Vec2 part[4]; /* corners in the order of the face's, 0..1 across and down it */
+    Vec2 charred; /* for the picture: how black it is from fire, 0..1, and up to which height */
+} FacePart;
+#define VILLAGE_PARTS_MAX 8192
 
 typedef struct {
     VillageFace *faces; /* owned */
     int32_t face_count, left_out;
+    int32_t room; /* for so many */
     int32_t cut_count; /* the last of the faces: only a letter or a round stone, with holes */
     Vec3 at;           /* the middle of the village, metres in the world */
     Vec4 lamps[VILLAGE_LAMPS_MAX]; /* from `at`; w: how strong */
     int32_t lamp_count;
+    bool is_on_post[VILLAGE_LAMPS_MAX];    /* a lantern in the open; false: behind a window */
+    Vec3 lamps_moved_m[VILLAGE_LAMPS_MAX]; /* so far it has fallen with a post that was cut */
     Vec4 smokes[VILLAGE_SMOKES_MAX]; /* where it leaves a roof, from `at`; w: a number of its own */
     int32_t smoke_count;
-    uint32_t made; /* how many villages so far: a new number when the card has to load it again */
+    int32_t prop_faces[VILLAGE_PROPS_MAX + 1]; /* prop i: from [i] up to [i + 1] */
+    bool props_gone[VILLAGE_PROPS_MAX];        /* they are drawn as parts */
+    FacePart *parts;                           /* owned: of what is cut, where it is now */
+    int32_t part_count;
+    uint32_t made;    /* how many villages so far */
+    uint32_t changes; /* of the faces: a new number when the card has to load them again */
     const Village *made_from; /* only to know it again */
     Vec2 middle_m;
 } VillageLook;
 
 /* does nothing when it knows this village; without memory (with a message) nothing is drawn */
 void village_look_collect(VillageLook *look, const Village *village, const Terrain *terrain);
+/* takes the faces of those props out */
+void village_look_hide_props(VillageLook *look, const bool gone[VILLAGE_PROPS_MAX]);
 void village_look_free(VillageLook *look); /* safe on a zeroed one */
 #endif

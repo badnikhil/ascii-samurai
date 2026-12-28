@@ -1,22 +1,26 @@
 // The village: flat faces of wood, thatch, paper and stone. A letter belongs to its place on its face; on every
 // face they are counted so that whole ones fit. Farther away one letter stands where four stood.
 const int DARK = 0, TIMBER = 1, BOARDS = 2, THATCH = 3, THATCH_END = 4, BUNDLE = 5, PLASTER = 6, PAPER = 7, DOOR = 8;
-const int TILE = 9, BLOCK = 10, SOIL = 11, LEAF = 12, FISH = 13, RED = 14, CANE = 15, WHITE = 16, LOGS = 17, STEP = 18, ON_RIBS = 19; // as FaceStuff
+const int TILE = 9, BLOCK = 10, SOIL = 11, LEAF = 12, FISH = 13, RED = 14, CANE = 15, WHITE = 16, LOGS = 17, STEP = 18, ON_RIBS = 19, FRESH = 20, TORN = 21; // as FaceStuff
 #ifdef VERTEX
 layout(location = 0) in vec3 aAboveLeft;
 layout(location = 1) in vec3 aAboveRight;
 layout(location = 2) in vec3 aBelowLeft;
 layout(location = 3) in vec3 aBelowRight;
 layout(location = 4) in uvec2 aCount; // letters across and down at the usual distance
-layout(location = 5) in uvec3 aKind;  // stuff, glow, 1 + the lamp behind it
+layout(location = 5) in uvec4 aKind;  // stuff, glow, 1 + the lamp behind it; w: how far a tear is open
 layout(location = 6) in uint aSeed;
+layout(location = 7) in vec4 aAbovePart; // of a face that was cut: where its corners are now, two each,
+layout(location = 8) in vec4 aBelowPart; // 0..1 across and down; the letters stay where they were
+layout(location = 9) in vec2 aCharred; // how black from fire, 0..1, and up to which height
 uniform vec3 uFrom; // the middle of the village
 uniform int uPass;  // 0 the picture, 1 + n shadow map n
 out vec3 vPos;
 out vec2 vAt; // metres across and down
 flat out vec3 vAcross, vDown, vNormal;
 flat out vec2 vSize, vCount;
-flat out float vGlow;
+flat out float vGlow, vTorn;
+flat out vec2 vCharred;
 flat out int vStuff;
 flat out uint vSeed;
 out vec2 vSides; // how far in from its left and its right end, metres
@@ -34,12 +38,15 @@ void main() {
     vDown = normalize(down);
     vNormal = normalize(cross(vDown, vAcross));
     vec3 left = dot(above, above) > dot(below, below) ? corner[0] : corner[2]; // the end of the longer edge
-    vec3 at = corner[WHICH[gl_VertexID % 6]];
+    vec2 part[4] = vec2[](aAbovePart.xy, aAbovePart.zw, aBelowPart.xy, aBelowPart.zw), share = part[WHICH[gl_VertexID % 6]];
+    vec3 at = mix(mix(corner[0], corner[1], share.x), mix(corner[2], corner[3], share.x), share.y);
     vAt = vec2(dot(at - left, vAcross), dot(at - corner[0], vDown));
     vSize = vec2(max(length(above), length(below)), length(down));
     vCount = vec2(aCount);
     vStuff = int(aKind.x);
     vGlow = float(aKind.y) / 255.0 * (aKind.z == 0u ? 1.0 : lamp_state[aKind.z - 1u].w);
+    vTorn = float(aKind.w) / 255.0;
+    vCharred = vec2(aCharred.x, aCharred.y + uFrom.z);
     vSeed = aSeed;
     vSides = vec2(in_from(at, corner[0], corner[2], vAcross), in_from(at, corner[1], corner[3], -vAcross));
     vPos = at + uFrom;
@@ -59,16 +66,20 @@ in vec3 vPos;
 in vec2 vAt;
 flat in vec3 vAcross, vDown, vNormal;
 flat in vec2 vSize, vCount;
-flat in float vGlow;
+flat in float vGlow, vTorn;
+flat in vec2 vCharred;
 flat in int vStuff;
 flat in uint vSeed;
 in vec2 vSides;
 uniform int uPass;
 out vec4 outColour;
+float charred = 0.0; // here: how black fire has made it, 0..1; set first in main
 // the materials of the house in the lane (MADE_OF in things.glsl), so that all houses are of one country
 const vec3 WOOD_IS = vec3(0.50, 0.33, 0.20), BEAM_IS = vec3(0.24, 0.17, 0.14), PLASTER_IS = vec3(0.86, 0.82, 0.74), TILE_IS = vec3(0.24, 0.30, 0.46);
+const vec3 FRESH_IS = vec3(0.62, 0.45, 0.28); // wood that was cut just now: paler, and it read as a flame on the post
 const vec3 STRAW_IS = vec3(0.78, 0.54, 0.19), STONE_IS = vec3(0.42, 0.43, 0.48), RED_IS = vec3(0.62, 0.07, 0.05), BAMBOO_IS = vec3(0.42, 0.53, 0.14);
 const vec3 SHOJI_IS = vec3(0.92, 0.88, 0.76), SHOJI_DARK = vec3(0.95, 0.27, 0.045), SHOJI_HOT = vec3(1.60, 0.92, 0.38); // by day; lit from behind
+const float SOOT_FROM_M = 0.7, SOOT_MOST = 0.65;
 const vec3 NIGHT_BODY = vec3(0.0009, 0.0010, 0.0018);
 
 // code - 32, four in a number (see FOUR); none of these can spell a word
@@ -102,7 +113,7 @@ Letter letter_of(vec2 cell, vec2 count, vec2 at_m, uint seed) {
     bool is_long = vSize.x > vSize.y * 2.0, is_edge = cell.y < 0.5 || cell.y > count.y - 1.5;
     float uneven = mix(0.80, 1.20, other);
     if (vStuff == TIMBER) return Letter(is_long ? eight_of(BEAMS, seed) : (seed & 3u) == 0u ? 40.0 : eight_of(OLD, seed), mix(BEAM_IS, WOOD_IS, 0.35), 1.35 * uneven);
-    if (vStuff == BOARDS && abs(vNormal.z) > 0.7) return Letter(eight_of(PLANED, seed), WOOD_IS, 1.25 * mix(0.85, 1.15, unit(hash_at(ivec2(cell.y, 3), vSeed)))); // each row a board
+    if (vStuff == BOARDS && vGlow > 0.5) return Letter(eight_of(PLANED, seed), WOOD_IS, 1.25 * mix(0.85, 1.15, unit(hash_at(ivec2(cell.y, 3), vSeed)))); // each row a board
     if (vStuff == BOARDS && is_long && vSize.y < 0.2) return Letter(29.0, WOOD_IS, 1.4 * uneven);
     if (vStuff == BOARDS) return Letter(eight_of(OLD, seed), mix(BEAM_IS, WOOD_IS, 0.5 * unit(hash_at(ivec2(cell.x, 3), vSeed))), 1.1 * uneven);
     if (vStuff == DOOR) return is_line(cell.y, vSize.y / count.y, 0.47) || is_edge ? Letter(29.0, WOOD_IS, 1.5) : Letter(eight_of(OLD, seed), mix(BEAM_IS, WOOD_IS, 0.5), 0.9 * uneven);
@@ -112,6 +123,7 @@ Letter letter_of(vec2 cell, vec2 count, vec2 at_m, uint seed) {
     if (vStuff == PLASTER) return Letter(eight_of(LIME, seed), PLASTER_IS, 0.75 * uneven);
     if (vStuff == TILE) return vSize.y - at_m.y < 0.17 ? Letter(16.0, TILE_IS, 1.5) : Letter(53.0, TILE_IS, uneven); // 0 at the eaves, U
     if (vStuff == BLOCK) return is_edge && abs(vNormal.z) > 0.7 ? Letter(29.0, STONE_IS, 1.5) : Letter(eight_of(WORN, seed), STONE_IS, mix(0.45, 1.0, other * other));
+    if (vStuff == FRESH) return Letter(eight_of(BEAMS, seed), FRESH_IS, 1.6 * uneven);
     if (vStuff == SOIL) return Letter(eight_of(CLODS, seed), vec3(0.46, 0.27, 0.14), mix(0.45, 1.0, other));
     if (vStuff == LOGS) return Letter(one_of(LOG_ENDS, seed), WOOD_IS, 1.2 * uneven);
     if (vStuff == RED) return Letter(is_long ? 29.0 : (seed & 3u) == 0u ? 40.0 : 92.0, RED_IS, 1.35 * uneven);
@@ -151,13 +163,21 @@ vec3 paper_on_ribs(vec2 dx_m, vec2 dy_m, vec3 stage) {
     bool is_rib = mod(cell.y, 3.0) < 0.5;
     float tone = 0.45 + 0.75 * exp(-14.0 * dot(at, at)); // the flame is behind the middle
     vec3 hot = mix(SHOJI_DARK, SHOJI_HOT, clamp(tone - 0.2, 0.0, 1.0)) * tone * 1.10 * vGlow;
-    vec3 fill = mix(max(hot * 0.42, NIGHT_BODY), vec3(0.20, 0.18, 0.14) * 0.8, day);
-    vec3 plain = mix(max(hot, SHOJI_IS * stage * 0.20), SHOJI_IS * 0.40, day) * (is_rib ? 0.55 : 1.0);
+    vec3 fill = mix(max(max(hot * 0.42, NIGHT_BODY), SHOJI_IS * stage * 0.16), vec3(0.20, 0.18, 0.14) * 0.8, day); // out, it is still pale paper
+    vec3 plain = mix(max(hot, SHOJI_IS * stage * 0.55), SHOJI_IS * 0.40, day) * (is_rib ? 0.55 : 1.0);
     vec3 paint = mix(max(vec3(0.30, 0.035, 0.012) * vGlow, RED_IS * stage * 0.16), RED_IS * 0.25, day);
     bool is_crest = is_ring || is_leaf;
     float sign = is_crest ? (is_ring ? 79.0 : 10.0) : is_rib ? 29.0 : 13.0; // o * = -
     float ink = glyph_ink(sign, q - cell, dx_m / vSize * cells, dy_m / vSize * cells, 0.5);
-    return mix(is_crest ? paint * 0.35 : fill, is_crest ? paint : plain, ink);
+    vec3 seen = mix(is_crest ? paint * 0.35 : fill, is_crest ? paint : plain, ink);
+    if (vStuff != TORN) return seen;
+    // a tear runs up from the lower edge, in rags; a few ribs still cross it
+    float along = floor(q.x / 2.0), beside = abs((q.x / cells.x) - mix(0.25, 0.75, unit(vSeed)));
+    float rag = 1.1 * vTorn - 0.15 - 3.2 * beside + 0.25 * (unit(hash_at(ivec2(along, 7), vSeed)) - 0.5);
+    rag += 4.0 * charred * charred; // fire eats on from the tear, black and glowing along its rim, until only the ribs are left
+    float over_hole = 1.0 - (cell.y + 0.5) / cells.y - rag;
+    if (over_hole < 0.0) return NIGHT_BODY + (is_rib ? BEAM_IS * stage * 0.6 * ink : vec3(0.0));
+    return charred <= 0.0 ? seen : over_hole < 0.06 ? GLOWING * max(ink, 0.2) : seen * smoothstep(0.0, 0.5, over_hole);
 }
 
 // a flat stone, worn: a line of signs along its rim, a few thrown inside
@@ -219,7 +239,12 @@ void main() {
     vec3 normal = dot(vNormal, eye.xyz - vPos) < 0.0 ? -vNormal : vNormal;
     vec3 stage = stage_of(middle + normal * 0.03, normal);
     stage += mix(vec3(0.10, 0.12, 0.16), vec3(0.62, 0.60, 0.57) * horizon.w, lit_rgb.w) * (0.35 + 0.65 * abs(dot(normal, fwd.xyz))); // the side to the eye is never quite black
-    if (vStuff == ON_RIBS) { outColour = vec4(paper_on_ribs(dx_m, dy_m, stage) * world_left(true), 1.0); return; }
+    charred = vCharred.x * (1.0 - smoothstep(-0.15, 0.10, middle.z - vCharred.y + 0.15 * (unit(hash_at(ivec2(cell), vSeed ^ 9u)) - 0.5)));
+    if (abs(vNormal.z) < 0.7) { // what stands beside ground that burnt is black with soot below
+        float up_m = middle.z - height_at(middle.xy);
+        charred = max(charred, burnt_at(middle.xy + SOOT_FROM_M * normal.xy).x * (1.0 - smoothstep(0.1, 1.2, up_m + 0.5 * unit(hash_at(ivec2(cell), vSeed ^ 11u)))) * step(vCharred.x, 0.0) * SOOT_MOST);
+    }
+    if (vStuff == ON_RIBS || vStuff == TORN) { outColour = vec4(paper_on_ribs(dx_m, dy_m, stage) * world_left(true), 1.0); return; }
     if (vStuff == PAPER) { outColour = vec4(paper(dx_m, dy_m, stage) * world_left(true), 1.0); return; }
     if (vStuff == STEP) {
         outColour = flat_stone(dx_m, dy_m, stage) * vec4(vec3(world_left()), 1.0);
@@ -261,7 +286,11 @@ void main() {
     }
     // closed: the thing itself, dark, light above and darker at its sides
     vec3 body = letter.colour * stage * mix(0.042, 0.022, lit_rgb.w) * mix(0.55, 1.0, abs(normal.z));
+    if (vStuff == FRESH) body = letter.colour * stage * 0.14;
     if (vStuff == FISH) body = letter.colour * stage * 0.10; // pale: it is told from the grass by its form
+    float black = 1.0 - 0.93 * smoothstep(0.0, 0.7, charred), still_glows = vCharred.x > 0.0 ? 4.0 * charred * (1.0 - charred) : 0.0;
+    seen = seen * black + GLOWING * 0.8 * step(1.0 - 0.3 * still_glows, unit(flake));
+    body *= black;
     outColour = vec4(mix(max(body, NIGHT_BODY), seen, ink) * world_left(), 1.0);
 }
 #endif

@@ -1,0 +1,19 @@
+# The signboard beside the torii: her sword is up as the picture begins, and she cuts it in two.
+scene island
+place village 0 0
+picture 1080 1080
+seed 7
+time 172 14.5
+wind 1.5 0.5
+lens 50
+lead 4
+length 3.8
+
+start 9.0 21.7
+pace 1.35
+stop 9.92 23.30 30
+
+eye 0  11.95 20.9 1.4  10.58 23.9 1.13
+
+key -3.5 attack 0.1 0.1 -0.99
+key -0.05 attack 0.1 0.5 0.865

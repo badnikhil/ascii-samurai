@@ -49,3 +49,6 @@ deer_draw_2 6bd38488
 villagers_seed 31854600
 villagers_draw_1 d3a07c08
 villagers_draw_2 58035118
+storm_seed 81801a1d
+storm_draw_1 56ee85af
+storm_draw_2 4d3ff6c2

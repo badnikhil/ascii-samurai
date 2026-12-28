@@ -71,9 +71,10 @@ void main() {
     if (lit_rgb.w < 0.5) seen += direct.rgb * pow(max(dot(sent, to_light.xyz), 0.0), 60.0) * 1.2 * smoothstep(0.55, 0.85, ruffle); // the moon
     vec2 froth = signs_on(drift, px_m, vec2(0.050, 0.060) * coarse, along, 6.28, 1.0, 43u, FOUR(79, 10, 67, 6));
     vec2 bubble = signs_on(drift + 0.6, px_m, vec2(0.062, 0.074) * coarse, along, 6.28, 0.35, 44u, FOUR(79, 16, 8, 14));
-    vec3 colour = seen * mix(0.22, 0.35 + 1.5 * smoothstep(0.35, 0.80, ruffle) * (0.5 + 0.8 * over.y), over.x);
+    vec3 colour = seen * mix(0.16, max(0.35 + 1.5 * smoothstep(0.35, 0.80, ruffle) * (0.5 + 0.8 * over.y), 0.75 + 0.30 * exp(-depth / 0.9)), over.x);
     float share = max(sun_share(way, 0.045), 0.6 * sky_.road);
     colour += sun_on_water() * share * (0.03 + 0.08 * over.x + 1.3 * over.x * sun_spark(share, over.y, smoothstep(0.25, 0.75, ruffle + 0.8 * wave.z)));
+    // the pale water behind the surf is the brightest: there the signs stand out most (max above)
     // where there is less foam there are fewer signs of it, none paler
     float shown = froth.x * smoothstep(froth.y - 0.12, froth.y + 0.12, foam * 1.15 - 0.10), ring = bubble.x * step(bubble.y, foam);
     float white = max(max(shown * (0.42 + 0.35 * froth.y), 0.95 * ring), 0.05 * smoothstep(0.3, 0.9, foam));

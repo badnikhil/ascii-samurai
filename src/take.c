@@ -5,15 +5,20 @@
 #include <string.h>
 
 #include "clock.h"
+#include "sim_grass_fire.h"
+#include "sim_storm.h"
+#include "spring.h"
 
 /* Who walks looks a pace ahead and so rounds a corner. */
 #define STEERS_AHEAD_M 0.7f
+#define RIDES_AHEAD_S 1.1f /* on the horse: so far ahead of it lies what it is turned to */
 #define THROUGH_M 0.05f
 /* Coming to rest: v^2 = 2 a s, as gently as people slow down before a door. */
 #define ARRIVES_MPS2 0.55f
 #define ARRIVES_LEAST_MPS 0.45f /* below it no stride would carry her on */
 #define FELT_M 2.6f /* so far before it is lit a lamp begins to glow: two seconds of her way */
 #define ARRIVED_M 0.10f
+#define GROUND_GLIDES_PER_S 3.0f /* a camera beside her goes softly over bumps */
 
 static void walk(const Take *take, TakeRun *run, const Scene *scene, Input *out_in);
 static void press_keys(const Take *take, const TakeRun *run, const Scene *scene, float at_s,
@@ -28,7 +33,7 @@ static void turn_her_head(const TakeRun *run, Sim *sim);
 static void begin_to_fill(TakeRun *run, const Snow *snow, float in_s);
 static void fill_prints(TakeRun *run, Snow *snow);
 static OrbitTripod tripod_at(const Take *take, const TakeRun *run, const Sim *sim, float at_s);
-static float focus_at(const Take *take, float at_s);
+static float setting_at(const TakeSetting *settings, int32_t count, float at_s, float without);
 static Vec2 her_place(const TakeRun *run, const Sim *sim);
 
 /* ---- the shot ---- */
@@ -57,6 +62,10 @@ void take_begin(const Take *take, TakeRun *run, Scene *scene) {
         scene_hold_rain(scene, take->rain_mm_h);
     }
     clock_set_time_scale(&sim->clock, 0);
+    scene->leaves->keeps_water_clear = take->is_clear;
+    sim->storm.waits_for_orders = true;
+    const Vec2 her = vec2_add(run->from_m, take->start_m);
+    run->ground_m.at = terrain_height(&sim->terrain, her.x, her.y);
     scene->orbit.tripod = scene->orbit.tripod_prev = tripod_at(take, run, sim, -take->lead_s);
 }
 
@@ -67,11 +76,26 @@ void take_step(const Take *take, TakeRun *run, Scene *scene, float at_s, Input *
     if (run->goes_s > 0) {
         scene->sim.hero_gone = fminf(scene->sim.hero_gone + SIM_DT_S / run->goes_s, 1);
     }
+    const Vec2 her = vec2_add(run->from_m, her_place(run, &scene->sim));
+    spring_step(&run->ground_m.at, &run->ground_m.rate,
+                terrain_height(&scene->sim.terrain, her.x, her.y), GROUND_GLIDES_PER_S, SIM_DT_S);
     scene->orbit.tripod_prev = scene->orbit.tripod;
     scene->orbit.tripod = tripod_at(take, run, &scene->sim, at_s);
+    if (run->petal_s > 0) {
+        const OrbitTripod *camera = &scene->orbit.tripod;
+        leaves_petal_to_lens(scene->leaves, camera->eye, camera->to,
+                             fminf((at_s - run->petal_from_s) / run->petal_s, 1));
+    }
     *out_in = input_neutral();
     walk(take, run, scene, out_in);
     press_keys(take, run, scene, at_s, out_in);
+}
+
+void take_hold_air(const Take *take, Atmosphere *air) {
+    if (take->has_mist) {
+        air->dew_point_c = air->temp_c - take->over_dew_c;
+        air->wind_mean_mps = take->wind_mps;
+    }
 }
 
 static Vec2 her_place(const TakeRun *run, const Sim *sim) {
@@ -82,7 +106,7 @@ static Vec2 her_place(const TakeRun *run, const Sim *sim) {
 bool take_leads_her(const Take *take) {
     bool leads = take->way_count > 0;
     for (int32_t i = 0; i < take->cue_count; i++) {
-        leads |= take->cues[i].what == TAKE_KEY;
+        leads |= take->cues[i].what == TAKE_KEY || take->cues[i].what == TAKE_STRIKE;
     }
     return leads;
 }
@@ -109,7 +133,10 @@ static void walk(const Take *take, TakeRun *run, const Scene *scene, Input *out_
         walk(take, run, scene, out_in);
         return;
     }
-    const Vec2 to = vec2_sub(point_ahead(take, run->way, along_m + STEERS_AHEAD_M), her);
+    const float ahead_m = ride_carries(&scene->sim.ride)
+                              ? fmaxf(2, RIDES_AHEAD_S * scene->sim.horse.walker.speed_mps)
+                              : STEERS_AHEAD_M;
+    const Vec2 to = vec2_sub(point_ahead(take, run->way, along_m + ahead_m), her);
     const float share = speed_on(way, left_m) / scene->sim.hero.pace.walk_mps;
     const Vec2 move = vec2_scale(vec2_norm(to), fminf(share, 1));
     out_in->held[ACT_RUN] = share > 1;
@@ -185,8 +212,19 @@ static void give_cues(const Take *take, TakeRun *run, Scene *scene, float at_s) 
                 at.x, at.y, cue->at_m.z + terrain_height(&scene->sim.terrain, at.x, at.y)
             };
             break;
+        case TAKE_STRIKE: sim_storm_strike(&scene->sim, at); break;
+        case TAKE_GLOW: storm_glow(&scene->sim.storm, at); break;
+        case TAKE_BURN: (void)sim_light_grass(&scene->sim, at, false); break;
         case TAKE_AHEAD: run->looks = false; break;
         case TAKE_GONE: run->goes_s = fmaxf(cue->at_m.x, SIM_DT_S); break;
+        case TAKE_HOUR: scene_start_at(scene, take->day, (double)cue->at_m.x * CLOCK_HOUR_S); break;
+        case TAKE_WITHOUT: run->tricks_off = cue->tricks_off; break;
+        case TAKE_GUST: wind_send_front(&scene->sim.wind, cue->at_m.x, WIND_HARD_GUST); break;
+        case TAKE_POUR: atmosphere_hold_rain(&scene->sim.atmosphere, cue->at_m.x); break;
+        case TAKE_PETAL:
+            run->petal_from_s = at_s;
+            run->petal_s = fmaxf(cue->at_m.x, SIM_DT_S);
+            break;
         case TAKE_FILL: begin_to_fill(run, &scene->sim.snow, cue->at_m.x); break;
         case TAKE_KEY: break; /* press_keys */
         }
@@ -207,7 +245,7 @@ static bool is_due(const TakeCue *cue, Vec2 her_m, float at_s) {
 
 static void turn_her_head(const TakeRun *run, Sim *sim) {
     HeroGaze *gaze = &sim->gait.gaze;
-    *gaze = (HeroGaze){ .is_led = true };
+    *gaze = (HeroGaze){ .is_led = true, .is_cued = run->looks };
     if (run->looks) {
         const Vec3 way = vec3_sub(run->looks_at_m, sim->gait.body.joint[JOINT_HEAD]);
         gaze->left_rad = remainderf(atan2f(way.y, way.x) - sim->gait.heading_rad, TAU_F);
@@ -244,26 +282,27 @@ static OrbitTripod tripod_at(const Take *take, const TakeRun *run, const Sim *si
     const TakeEye *to = &take->eyes[next < take->eye_count ? next : take->eye_count - 1];
     const TakeEye *from = &take->eyes[next > 0 ? next - 1 : 0];
     const float share = to == from ? 0 : smoothf(from->at_s, to->at_s, at_s);
-    const float ground_m = terrain_height(&sim->terrain, run->from_m.x, run->from_m.y);
-    const Vec3 origin = { run->from_m.x, run->from_m.y, ground_m };
+    const Vec2 her = her_place(run, sim);
+    const Vec2 from_m = take->goes_beside ? vec2_add(run->from_m, her) : run->from_m;
+    const float ground_m = take->goes_beside ? run->ground_m.at
+                                             : terrain_height(&sim->terrain, from_m.x, from_m.y);
+    const Vec3 origin = { from_m.x, from_m.y, ground_m };
+    const float lens_deg = setting_at(take->zoom_deg, take->zoom_count, at_s, take->lens_deg);
     return (OrbitTripod){ .stands = true,
-                          .half_view = tanf(take->lens_deg * PI_F / 360),
-                          .focus_m = focus_at(take, at_s),
+                          .half_view = tanf(lens_deg * PI_F / 360),
+                          .focus_m = setting_at(take->focus_m, take->focus_count, at_s, 0),
                           .eye = vec3_add(origin, vec3_lerp(from->eye_m, to->eye_m, share)),
                           .to = vec3_add(origin, vec3_lerp(from->to_m, to->to_m, share)) };
 }
 
-/* 0: on her */
-static float focus_at(const Take *take, float at_s) {
-    if (take->focus_count == 0) {
-        return 0;
-    }
-    float far_m = take->focus[0].far_m;
-    for (int32_t i = 1; i < take->focus_count; i++) {
-        const TakeFocus *from = &take->focus[i - 1], *to = &take->focus[i];
+/* it goes softly from one to the next, and rests before and after */
+static float setting_at(const TakeSetting *settings, int32_t count, float at_s, float without) {
+    float is = count > 0 ? settings[0].is : without;
+    for (int32_t i = 1; i < count; i++) {
+        const TakeSetting *from = &settings[i - 1], *to = &settings[i];
         if (at_s > from->at_s) {
-            far_m = lerpf(from->far_m, to->far_m, smoothf(from->at_s, to->at_s, at_s));
+            is = lerpf(from->is, to->is, smoothf(from->at_s, to->at_s, at_s));
         }
     }
-    return far_m;
+    return is;
 }

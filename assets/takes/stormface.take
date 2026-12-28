@@ -1,0 +1,19 @@
+# She, near, from the side, in the rain; the herd is behind her. A bolt comes down behind whoever
+# looks: for an instant she is white, and her shadow with its hat lies before her on the grass.
+scene deer
+picture 1080 1920
+seed 7
+time 200 20.6
+rain 12
+wind -3 1.0
+lens 23
+lead 5
+length 6
+
+eye 0  -2.90 -4.65 2.55   -0.87 -1.23 1.20
+
+pace 1.0
+start 0.45 -1.99
+stop -0.70 -1.30 9
+strike 1.6  -66 -190
+glow 4.4  500 800

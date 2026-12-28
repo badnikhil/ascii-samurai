@@ -1,22 +1,25 @@
 #!/bin/bash
 # Starts the game in the 3D view at a place, in plain words:
-# ./play [village|flash|sun|sunset|lake|beach|river|waterfall|house|door|meadow|bamboo|grove|forest|dusk|knocker|lantern|deer|koi|stone|swim|leaves|whetstone|people|duel|take|crossing|onestone|hearth|fire|fog|beams|flashfilm|SCENE] [hour] [rain|storm|snow|mm/h] [more options of ./game]
+# ./play [village|flash|firelane|sun|sunset|lake|beach|river|waterfall|house|door|meadow|bamboo|grove|forest|dusk|knocker|lantern|deer|horse|koi|stone|swim|leaves|sakura|whetstone|cloth|people|duel|take|crossing|onestone|hearth|fire|grassfire|villagefire|fog|beams|flashfilm|SCENE] [hour] [rain|storm|snow|mm/h] [more options of ./game]
 # without anything: on the island, near the village. Best picture: HIGH=1 ./play ...
 cd "$(dirname "$0")" || exit 1
-s=island at= o= h=18 day=172 place=village
-r= hour= snow=
+s=island at= o= h=18 day=172 place=
+r= hour= snow= storm=
 while [ $# -gt 0 ]; do # words and numbers in any order, up to the first option
   case "$1" in
     -*) break ;;
     rain)  r=4 ;;
-    storm) r=20 ;;
+    storm) storm=1 ;;
     snow)  snow=2 day=25 h=17.2 ;;
     [0-9]*) if [ -z "$hour" ]; then hour=$1; else r=$1; fi ;;
     *) place=$1 ;;
   esac
   shift
 done
+[ -z "$place" ] && place=${storm:+storm} # the word alone is the scene
+place=${place:-village}
 case "$place" in
+  storm)   s=storm day=200 h=20.6 ;; # a thunderstorm by night at the lake; with --debug: 1 a bolt far off, 2 into the pine
   take)    ;; # a short scene that plays by itself: snow, the last lantern
   hearth)  ;; # another: by the fire, the rain behind her
   beams)   ;; # another: morning mist between bamboo, the low sun behind her
@@ -44,13 +47,19 @@ case "$place" in
   stone)   s=skim day=186 h=20 o=60:17:14 ;; # E: a stone; hold F and let go: it skips and breaks the moon
   swim)    s=lake day=186 h=11 ;; # walk in: she swims, Shift swims harder
   flash)   s=lanterns h=19.3 ;; # walk and press G: she is three metres on
+  firelane) s=firelane h=21 ;; # the garden with lanterns and a bowl of fire
+  horse)   s=horse h=16.6 ;; # H whistles for it, E: up and down again; ride with the walking keys, Shift: faster, back: slower
   leaves)  s=leaves day=328 h=15.1 ;; # an autumn garden
+  sakura)  s=sakura day=97 h=8.6 ;; # cherries in bloom along a canal; also at 17.3 and 20.5
   whetstone) s=whetstone h=21 ;; # E at the water: she sharpens her sword
+  cloth)   s=cloth h=17.4 ;; # walk in through the door curtain; J cuts a banner
   fire)    s=fire day=262 h=21 ;; # a campfire in the meadow by night
+  grassfire) s=horse h=19.6 o=60:30:26; set -- --debug "$@" ;; # dry grass by a stream: L lights it before her, R brings rain
+  villagefire) at=village:2.5:7.0 h=18.9 o=60:26:22 ;; # J: the lantern falls, it lights the grass, the fence and the banner; hold U: rain
   fog)     at=pond:-15:14 day=188 h=5.6 ;; # mist over the river at sunrise; it is gone two hours later
   koi)     s=koi h=7.6 ;; # X at the edge: she kneels, the keys move her hand, E puts it in
   bandits|bones|core|exchange|fight|fireflies|flat|hero|island|lane|lanterns|meadow|pins|shadows|sky|slash|slope|trees|weather|windtunnel) s=$place ;;
-  *) echo "./play knows no \"$place\". Places: village flash sun sunset lake beach river waterfall house door meadow bamboo grove forest dusk knocker lantern deer koi stone swim leaves whetstone people duel take crossing onestone hearth fire fog beams flashfilm"
+  *) echo "./play knows no \"$place\". Places: village flash firelane sun sunset lake beach river waterfall house door meadow bamboo grove forest dusk knocker lantern deer horse koi stone swim leaves sakura whetstone cloth people duel take crossing onestone hearth fire grassfire villagefire fog beams flashfilm"
      echo "then, if you like: the hour (0 to 24), and rain, storm or snow. Example: ./play beach 17 rain"; exit 1 ;;
 esac
 h=${hour:-$h}
@@ -59,6 +68,7 @@ a=(--view world --scene "$s" --start "$day:$h")
 [ -n "$o" ] && a+=(--orbit "$o")
 [ -z "$HIGH" ] && a+=(--detail light)
 [ -n "$r" ] && a+=(--rain "$r")
+[ -n "$storm" ] && a+=(--storm)
 [ -n "$snow" ] && a+=(--snow "$snow")
 [ "$place" = take ] && a=(--take snowlane)
 [ "$place" = crossing ] || [ "$place" = onestone ] || [ "$place" = hearth ] && a=(--take "$place")

@@ -6,9 +6,11 @@
 #include <math.h>
 #include <stdbool.h>
 
+#include "hanging.h"
 #include "mat4.h"
 #include "solid_mesh.h"
 
+#define LOOK_SET_HANGINGS 8
 #define LOOK_LAMPS 96 /* those near her shine: look_lamps.h */
 
 /* what things are made of: the numbers after hero_mesh's, as in things.glsl */
@@ -52,6 +54,7 @@ typedef enum {
 
 typedef enum {
     LAMP_PLAIN,   /* shines as long as it is dark, and nothing stops its light */
+    LAMP_ON_POST, /* the same, but she throws a shadow in it */
     LAMP_FLAME,   /* stands; what is round it throws shadows */
     LAMP_IN_ROOM, /* the same, and its halo ends at the walls */
     LAMP_HANGS,   /* a flame that swings in the wind */
@@ -64,6 +67,7 @@ typedef enum {
 /* what a lamp is, beside its place in LookSet.lamps; look_lamps.h fills it in */
 typedef struct {
     uint8_t kind, house; /* LampKind; the lamps of one house are lit and go out together */
+    Vec3 moved_m;        /* LAMP_ON_POST: so far it has fallen from its place */
     float cord_m;        /* LAMP_HANGS: from its flame up to its hook */
     Vec3 left_up, right_up, left_low; /* LAMP_DOOR: the paper, seen from outside, from `at` */
     Vec2 squares;                     /* LAMP_DOOR: of the lattice, across and down */
@@ -75,6 +79,8 @@ typedef struct LookSet {
     Vec4 lamps[LOOK_LAMPS]; /* also from `at`; w: how strong, 1 lights a yard */
     LookLamp lamp[LOOK_LAMPS];
     int32_t lamp_count;
+    Hanging hanging[LOOK_SET_HANGINGS]; /* cloth in the wind, also from `at` */
+    int32_t hanging_count;
     bool is_in_the_wild; /* it stands on the island, whose ground and water go on round it */
     Vec4 pond;           /* its middle from `at` and half its size; 0: none */
 } LookSet;

@@ -31,6 +31,10 @@ const float TILE_M = 2.0;
 const uint TUFTS = 49u; // on a tile; fewer blades make all of them thinner, and none is lost
 const float FAR_READ_M = 16.0, READ_M = 8.0; // from the eye: on this way the signs come out one by one
 const float MOON_ON_TIPS = 13.0; // by night the light is on the tips and the ground stays black
+// Seen flat and far one sees nothing but tips, and the field was a pale blue band: there they shine less, and at the end
+// of what is drawn the grass sinks into the dark land behind it.
+const float TIPS_MERGE_M = 12.0;
+const float LOW_BY_HORSE_M = 0.09; // so high the hooves are
 const uint NET = 7u;    // squares along a side of the tile
 const float UP_TO_RAD = 0.95; // off upright: a storm lays it no flatter, or nothing would stand
 
@@ -63,8 +67,9 @@ void main() {
 
     // when time is short, far blades go one after the other, from every tuft, or the field would be bald; those that
     // stay are larger. Each shrinks into the ground, none is there and then not
-    float kept = 1.0 - 0.72 * (1.0 - quality[QUALITY_FAR]) * smoothstep(9.0, 20.0, there.w);
-    float left = clamp((kept * 1.15 - unit(hash_u(seed ^ 0x71u))) / 0.15, 0.0, 1.0);
+    float kept = 1.0 - GRASS_FAR_SAVES * (1.0 - quality[QUALITY_FAR]) * smoothstep(9.0, GRASS_FAR_M, there.w);
+    // the last ones of a tile go first: so of a far one glr_grass.c need not send them
+    float left = clamp((kept * (1.0 + GRASS_FADES) - min(float(nth) / float(uUpright), 1.0)) / GRASS_FADES, 0.0, 1.0);
     if (left <= 0.0) return;
     // how high: the tuft by its place, the blade in one of four storeys, the outer ones lower
     float tall = max(tuft.g * 2.55, 0.09) * mix(0.50, 1.15, unit(hash_u(clump ^ 5u))) * mix(0.75, 1.05, ground.w) * mix(1.0, 1.25, arching) * left;
@@ -78,6 +83,16 @@ void main() {
         long_ = min(whole, tuft.g * 2.55 * (0.92 + 0.16 * unit(hash_u(seed ^ 0x96u))));
         is_cut = long_ < whole;
         if (is_cut) vRise = 1.0; // pale up to its end
+    }
+
+    if (horse.w > 0.0) { // tall blades between its running legs and the eye would hide them: none reaches up to that line
+        vec2 off = xy - horse.xy, to_eye = eye.xy - horse.xy;
+        float far = max(length(to_eye), 1.0);
+        to_eye /= far;
+        float ahead = dot(off, to_eye), before = smoothstep(-1.0, -0.4, ahead);
+        float under_line = LOW_BY_HORSE_M + max(ahead - 0.3, 0.0) * max(eye.z - horse.z, 0.0) / far;
+        float beside = smoothstep(2.6, 1.7, abs(dot(off, vec2(-to_eye.y, to_eye.x))));
+        long_ = mix(long_, min(long_, under_line * (0.5 + 0.6 * vRise)), before * beside * horse.w);
     }
 
     // which way: the wind of the simulation, the wave that runs through it, and its own
@@ -167,6 +182,7 @@ void main() {
     gl_Position = corner.y > 0.5 ? tip : foot;
     gl_Position.xy += side * vAt.x * 2.0 / screen.xy * gl_Position.w;
 
+    if (gl_VertexID % 4 < 2) return; // PERF: what is flat comes from the last corner of each of the two triangles
     vec3 colour = mix(ground.rgb, luminance(ground.rgb) * GOLDEN, GOLD);
     colour *= mix(0.80, 1.20, unit(hash_u(clump ^ 9u)));
     // few in the light, most in the shade of the others
@@ -187,7 +203,8 @@ void main() {
     float wave_light = gust_light(crest);
     vColour = colour * (on_grass(light, 0.80) * 1.25 + 0.12 * horizon.w) * wave_light * mix(1.0, counts.w != 0 ? 0.90 : 1.0, lit_rgb.w); // in the lane a step back by day
     vColour += luminance(colour) * lamps * 2.2; // green gives little of so red a light back, its wax and dry tips do
-    vTips = mix(colour, luminance(colour) * GOLDEN, max(GOLD, 0.30 * mix(1.0, 0.1 + 0.9 * smoothstep(0.60, 0.90, horizon.w), lit_rgb.w) + 0.50 * smoothstep(0.05, 0.45, (light.r - light.b) / max(light.r, 1e-3)))) * (light * mix(MOON_ON_TIPS, 2.5, lit_rgb.w) + 0.10 * horizon.w) * wave_light * mix(0.6, 1.0, unit(hash_u(seed ^ 0x62u)));
+    float merges = smoothstep(TIPS_MERGE_M, 2.5 * TIPS_MERGE_M, foot.w) * smoothstep(0.5, 0.15, -fwd.z), ends = smoothstep(GRASS_ENDS_M, 0.4 * GRASS_ENDS_M, foot.w);
+    vTips = mix(colour, luminance(colour) * GOLDEN, max(GOLD, 0.30 * mix(1.0, 0.1 + 0.9 * smoothstep(0.60, 0.90, horizon.w), lit_rgb.w) + 0.50 * smoothstep(0.05, 0.45, (light.r - light.b) / max(light.r, 1e-3)))) * (light * mix(MOON_ON_TIPS * mix(1.0, 0.25, merges), 2.5, lit_rgb.w) + 0.10 * horizon.w) * wave_light * mix(0.6, 1.0, unit(hash_u(seed ^ 0x62u)));
     vTips += luminance(colour) * 7.0 * west_on_tips() * open; // dry tips take the red of the west
     vec3 through = through_leaf(3.0 * colour, top, luminance(light), vec3(0.0)); // a meadow is all edges: against a low sun it burns
     vColour += 0.7 * through;
@@ -197,6 +214,14 @@ void main() {
         vTips = unit(hash_u(seed ^ 0x59u)) < 0.35 + 0.5 * load ? snow_light(light, open, vec3(0.0, 0.0, 1.0)) * 1.3 : luminance(vTips) * vec3(1.40, 1.05, 0.62);
     }
     if (is_cut) vTips = vec3(0.52, 0.62, 0.31) * (light + 0.05) * mix(0.35, 1.0, luck); // the inside of a stem, as the stubs of low_grass
+    vec2 burnt = burnt_at(root.xy);
+    if (burnt.x + burnt.y > 0.0) { // charred from below, its tip still alight
+        vColour *= 1.0 - 0.92 * smoothstep(0.0, 0.35, burnt.x + burnt.y);
+        vTips = mix(vTips * (1.0 - smoothstep(0.0, 0.5, burnt.x)), GLOWING * mix(0.3, 1.0, luck), smoothstep(0.1, 0.6, burnt.y));
+    }
+    float night_edge = mix(mix(0.15, 1.0, ends), 1.0, lit_rgb.w);
+    vColour *= night_edge;
+    vTips *= night_edge;
 }
 #else
 in vec2 vAt;

@@ -58,10 +58,10 @@ TEST_F(Studio, light_comes_through_the_paper_by_night_only) {
         for (int32_t f = 0; f < village->face_count; f++) {
             village->faces[f].glow = 0;
         }
-        village->made++; /* the card loads them again */
+        village->changes++; /* the card loads them again */
         REQUIRE(take(fixture, &without));
         memcpy(village->faces, lit, (size_t)village->face_count * sizeof *lit);
-        village->made++;
+        village->changes++;
         glowing[i] = with.warm - without.warm;
     }
     CHECK(glowing[1] > 500); /* 1998 by night, 63 by day */

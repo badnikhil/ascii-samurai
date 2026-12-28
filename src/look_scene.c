@@ -17,6 +17,7 @@
 #include "look_swim.h"
 #include "look_taper.h"
 #include "look_things.h"
+#include "look_wood.h"
 #include "look_whet.h"
 #include "sim.h"
 #include "villager_day.h"
@@ -69,7 +70,7 @@ static void collect_part(void *about, int32_t part);
 static float her_eyes_open(const Sim *sim, float time_s);
 static float eyes_open_at(float time_s);
 static void collect_set(LookScene *look, const LookFrom *from);
-static void collect_village(LookScene *look, const Village *village);
+static void collect_village(LookScene *look, const LookFrom *from);
 static void collect_bamboo(LookScene *look, const LookFrom *from);
 static void collect_trees(LookScene *look, const LookFrom *from);
 static void collect_lamps(LookScene *look, const LookFrom *from);
@@ -86,7 +87,7 @@ bool look_scene_init(LookScene *look) {
     if (!look->hero_motion || !look->folk_motion || !look->tiles || !look->grass.near ||
         !look->grass.lean || !look->wet || !look_clippings_init(&look->clippings) ||
         !look_bamboo_init(&look->bamboo) || !look_trees_init(&look->trees) ||
-        !look_deer_init(&look->deer) ||
+        !look_deer_init(&look->deer) || !horse_form_init(&look->horse.form) || !look_hangings_init(&look->hangings) ||
         !mesh_init(&look->hero, HERO_VERTICES, HERO_INDICES, HERO_LETTERS) ||
         !mesh_init(&look->flash.body, HERO_VERTICES, HERO_INDICES, HERO_LETTERS) ||
         !hero_shown_init(&look->shown, HERO_VERTICES) ||
@@ -109,6 +110,7 @@ void look_scene_shutdown(LookScene *look) {
     look_land_free(&look->land);
     look_yards_free(&look->yards);
     village_look_free(&look->village);
+    look_hangings_free(&look->hangings);
     look_fall_free(&look->fall);
     free(look->tiles);
     free(look->hero_motion);
@@ -121,6 +123,7 @@ void look_scene_shutdown(LookScene *look) {
     look_bamboo_shutdown(&look->bamboo);
     look_trees_shutdown(&look->trees);
     look_deer_shutdown(&look->deer);
+    mesh_shutdown(&look->horse.form);
     look_reeds_free(&look->reeds);
     mesh_shutdown(&look->hero);
     mesh_shutdown(&look->flash.body);
@@ -150,9 +153,11 @@ void look_scene_collect(LookScene *look, const LookFrom *from) {
     look->origin = (Vec3){ floorf(about.x), floorf(about.y), floorf(about.z) };
     look->aspect = from->aspect;
     look->to_screen = orbit_matrix(&look->camera, look->origin, from->aspect);
-    look->light = look_light(sim_sky(sim), from->eye, from->night);
+    look->light = look->tricks_off & LOOK_HOUR ? look_light_at_noon()
+                                               : look_light(sim_sky(sim), from->eye, from->night);
     look->time_s = (float)fmod(picture_time_s(from), TIME_AGAIN_S);
     look->back_s = (1 - from->alpha) * SIM_DT_S;
+    look_storm_light(look, sim, about);
     look->sphere_count = 0;
     mesh_clear(&look->folk);
     mesh_clear(&look->things);
@@ -160,7 +165,8 @@ void look_scene_collect(LookScene *look, const LookFrom *from) {
     collect_living(look, from);
     look->is_filmed = from->orbit->tripod.stands;
     look->about = look->is_filmed ? from->orbit->tripod.to : look->her;
-    collect_village(look, &sim->village);
+    collect_village(look, from);
+    look_hangings_collect(look, from);
     look_yards_collect(&look->yards, &sim->village, &sim->ways);
     look_knocker_collect(look, &sim->knocker, from->alpha);
     look_tapers_collect(look, &sim->villagers, from->alpha);
@@ -188,6 +194,7 @@ void look_scene_collect(LookScene *look, const LookFrom *from) {
     look->puddles = &sim->puddles;
     look->snow = &sim->snow;
     look_deer_collect(look, from);
+    look_horse_collect(look, from);
     look->bamboo_snow = &sim->bamboo_snow;
     look->her_mps = sim_hero_motion(sim).vel;
     look->air_c = sim_atmosphere(sim)->temp_c;
@@ -331,6 +338,7 @@ static void collect_part(void *about, int32_t part) {
     } else if (part == PART_GROUND) {
         look_grass_collect(&look->grass, &sim->grass, living->from->alpha);
         look_wet_collect(look, &sim->puddles, &sim->grass);
+        look_wet_add_burnt(look, &sim->grass_fire, &sim->grass);
     } else if (man < men) {
         folk_work_do(&living->folk, man);
     } else if (man == men) {
@@ -398,6 +406,7 @@ static void collect_set(LookScene *look, const LookFrom *from) {
     LookSet *set = &look->set;
     mesh_clear(&set->mesh);
     set->lamp_count = 0;
+    set->hanging_count = 0;
     set->is_in_the_wild = false;
     memset(set->lamp, 0, sizeof set->lamp);
     set->pond = (Vec4){ 0, 0, 0, 0 };
@@ -410,8 +419,10 @@ static void collect_set(LookScene *look, const LookFrom *from) {
 }
 
 /* its lamps take the place of those of a set: a scene has one or the other */
-static void collect_village(LookScene *look, const Village *village) {
+static void collect_village(LookScene *look, const LookFrom *from) {
+    const Village *village = &from->sim->village;
     village_look_collect(&look->village, village, look->terrain);
+    look_wood_collect(&look->village, &from->sim->wood, from->alpha);
     if (village->is_there) {
         look->set.at = (Vec3){ 0, 0, 0 };
         look->set.lamp_count = look->village.lamp_count;
@@ -419,6 +430,9 @@ static void collect_village(LookScene *look, const Village *village) {
             const Vec4 lamp = look->village.lamps[i];
             look->set.lamps[i] = (Vec4){ look->village.at.x + lamp.x, look->village.at.y + lamp.y,
                                          look->village.at.z + lamp.z, lamp.w };
+            look->set.lamp[i] = (LookLamp){ .kind = look->village.is_on_post[i] ? LAMP_ON_POST
+                                                                                : LAMP_PLAIN,
+                                            .moved_m = look->village.lamps_moved_m[i] };
         }
     }
 }
@@ -434,8 +448,9 @@ static float seen_within(const LookScene *look, const LookFrom *from) {
 static void collect_lamps(LookScene *look, const LookFrom *from) {
     const Sim *sim = from->sim;
     const float alpha = from->alpha;
-    const int32_t fixed = look_fires_collect(
+    const int32_t of_wood = look_fires_collect(
         look, from, sim->village.is_there ? look->set.lamp_count : look->lamps_of_set);
+    const int32_t fixed = look_grass_fire_collect(look, sim, of_wood);
     look_river_lanterns_collect(look, &sim->lanterns, fixed, alpha);
     const LampMoment moment = { .sky = sim_sky(sim),
                                 .wind = &sim->wind,
@@ -486,6 +501,7 @@ static void collect_trees(LookScene *look, const LookFrom *from) {
                                          .alpha = from->alpha,
                                          .time_s = look->time_s,
                                          .far_quality = look->quality.of[QUALITY_FAR],
+                                         .canal = look_canal(look),
                                          .day_of_year = sim->clock.day_of_year,
                                      });
     look_reeds_collect(&look->reeds,

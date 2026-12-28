@@ -19,6 +19,15 @@ void glr_land_init(void) {
     L.corners = glr_corners_make(RING_SQUARES * RING_SQUARES);
 }
 
+void glr_land_warm_up(void) {
+    glBindVertexArray(L.vao);
+    glViewport(0, 0, 0, 0);
+    for (ProgramId id = PROGRAM_WILD_LAND; id <= PROGRAM_LAND_IN_SNOW; id++) {
+        glr_program_use(id, PASS_PICTURE);
+        glDrawElements(GL_TRIANGLES, CORNER_INDICES, GL_UNSIGNED_SHORT, NULL);
+    }
+}
+
 void glr_land_shutdown(void) {
     glDeleteBuffers(1, &L.corners);
     glDeleteVertexArrays(1, &L.vao);
@@ -38,12 +47,12 @@ void glr_land_draw(const LookScene *look, LookPass pass) {
         draw_rings(look, PROGRAM_LAND_IN_SNOW, pass);
         return;
     }
-    if (look->is_wet) {
-        draw_rings(look, PROGRAM_LAND_IN_RAIN, pass);
-    } else { /* PERF: every square by the shortest program that can */
-        draw_rings(look, PROGRAM_PLAIN_LAND, pass);
-        draw_rings(look, PROGRAM_BANK_LAND, pass);
-        draw_rings(look, PROGRAM_WILD_LAND, pass);
+    /* PERF: every square by the shortest program that can */
+    static const ProgramId DRY[] = { PROGRAM_PLAIN_LAND, PROGRAM_BANK_LAND, PROGRAM_WILD_LAND };
+    static const ProgramId IN_RAIN[] = { PROGRAM_PLAIN_LAND_IN_RAIN, PROGRAM_BANK_LAND_IN_RAIN,
+                                         PROGRAM_LAND_IN_RAIN };
+    for (size_t i = 0; i < sizeof DRY / sizeof DRY[0]; i++) {
+        draw_rings(look, look->is_wet ? IN_RAIN[i] : DRY[i], pass);
     }
     if (has_cracks(look)) {
         draw_rings(look, PROGRAM_CRACKED_LAND, pass);

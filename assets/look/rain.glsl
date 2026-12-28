@@ -3,9 +3,11 @@
 // end on the same things: uTops says for each spot round her how high the topmost one is, and what it is.
 #ifdef VERTEX
 uniform int uKind;       // which of the parts in main()
+uniform float uAll;      // so many drops a square has where all of them are shown
 uniform vec4 uTile;      // the south-west corner of a square of rain, from the origin; its side; which one it is
 uniform vec4 uRain;      // mm/h; east and north for each metre down; the ground at her feet, from the origin
 uniform vec4 uEdge;      // the lower edge of a roof, or a crown of leaves: from x, to x, y, z
+uniform float uHangs;    // seconds: a flash is so short that the drops stand still in it
 uniform float uDeep;     // 0 for a roof; the crown reaches so far to both sides of y
 uniform vec4 uFeet[4];   // where her foot came down in water, from the origin, and how long ago
 uniform sampler2D uTops; // height in the world and RainSurface, for cells of the world, over and over
@@ -20,6 +22,7 @@ const float GROUND = 0.0, SOLID = 1.0, ROOF = 2.0, LEAVES = 3.0, WATER = 4.0; //
 const float HIGH_M = 9.0, FADES_M = 1.5, GRAVITY = 9.81;
 const vec2 CORNER[4] = vec2[](vec2(-1, -1), vec2(1, -1), vec2(1, 1), vec2(-1, 1));
 
+float rain_s() { return screen.w - uHangs; }
 uint lottery;
 float draw() { lottery = hash_u(lottery + 0x9e3779b9u); return unit(lottery); }
 
@@ -33,7 +36,8 @@ vec4 water_light(vec3 pos) {
     }
     sum = min(sum * 1.6, 1.0);
     vec3 hour = mix(vec3(0.50, 0.62, 0.85), vec3(0.93, 0.98, 1.05), lit_rgb.w);
-    return vec4(mix(hour, vec3(1.25, 0.86, 0.50), sum), mix(0.44, 0.66, lit_rgb.w) + sum);
+    vec4 seen = vec4(mix(hour, vec3(1.25, 0.86, 0.50), sum), mix(0.44, 0.66, lit_rgb.w) + sum);
+    return mix(seen, vec4(1.1, 1.35, 1.9, 0.8), strike.w); // each drop throws the light of a bolt
 }
 vec2 top_at(vec2 xy) { // its height from the origin, and what it is
     vec2 at = xy - uTopsAt.xy;
@@ -57,6 +61,9 @@ void put_letter(float glyph, vec3 pos, float tall_px, float wide, float turn, fl
     gl_Position.xy += at / (0.5 * screen.xy) * gl_Position.w;
     gl_Position.z -= nearer_z(nearer_m, gl_Position.w);
 }
+// Seen level, what falls far off lies one before the other: all of it would be a white wall.
+float shown_far_off(vec3 pos) { return pow(min(1.15 * max(eye.w, 1.0) / max(dot(pos - eye.xyz, fwd.xyz), 0.1), 1.0), 4.0); }
+bool is_left_out(vec3 pos) { return float(gl_InstanceID) >= uAll * shown_far_off(pos); }
 // a column of signs on the way it came, the lowest the brightest
 void put_streak(vec3 pos, vec3 speed, int letters, float tall_px, float wide, float strong) {
     int nth = gl_VertexID / 4;
@@ -79,7 +86,7 @@ void falling(bool is_streak, bool is_far) {
     lottery = hash_u(uint(gl_InstanceID) ^ hash_u(uint(uTile.w) + (is_far ? 11u : is_streak ? 1u : 0u)));
     float bright = draw();
     float fast = is_streak ? mix(5.5, 8.5, bright) : mix(3.0, 5.0, bright);
-    float turns = draw() + screen.w * fast / HIGH_M, part = fract(turns);
+    float turns = draw() + rain_s() * fast / HIGH_M, part = fract(turns);
     lottery ^= hash_u(uint(int(floor(turns)))); // each time somewhere else
     vec2 start = vec2(draw(), draw());
     float down = part * HIGH_M;
@@ -89,6 +96,7 @@ void falling(bool is_streak, bool is_far) {
     vec2 under = top_at(pos.xy);
     if (pos.z < under.x || is_before_room(pos)) return;
     if (is_far && draw() > smoothstep(1.0, 1.4, dot(pos - eye.xyz, fwd.xyz) / dot(her.xyz - eye.xyz, fwd.xyz))) return;
+    if (is_left_out(pos)) return;
     float begins = clamp(down / FADES_M, 0.0, 1.0);
     bright = mix(0.30, 1.0, bright * bright) * begins;
     // Blades by day are as light as a streak, as large, and in a wind they lean as it does: it is lost before them
@@ -104,7 +112,7 @@ void passing() {
     float fast = mix(7.0, 9.0, draw());
     vec3 middle = eye.xyz + fwd.xyz * 9.0, speed = vec3(uRain.yz * 0.8, -1.0) * fast;
     vec3 pos = vec3(draw(), draw(), draw()) * BOX;
-    float gone = screen.w * fast;
+    float gone = rain_s() * fast;
     pos = mod(pos + vec3(0.0, 0.0, -gone) - mod(origin.xyz, BOX) - middle, BOX) - 0.5 * BOX;
     float edge = min(min(0.5 * BOX.x - abs(pos.x), 0.5 * BOX.y - abs(pos.y)), 0.5 * BOX.z - abs(pos.z));
     pos.xy += uRain.yz * 0.8 * -pos.z;
@@ -116,10 +124,11 @@ void passing() {
 void landing() {
     lottery = hash_u(uint(gl_InstanceID) ^ hash_u(uint(uTile.w) + 5u));
     int nth = gl_VertexID / 4;
-    float lives = 1.1, turns = draw() + screen.w / lives, age = fract(turns) * lives;
+    float lives = 1.1, turns = draw() + rain_s() / lives, age = fract(turns) * lives;
     lottery ^= hash_u(uint(int(floor(turns))));
     vec2 xy = uTile.xy + vec2(draw(), draw()) * uTile.z, top = top_at(xy);
     float strong = draw(), other = draw();
+    if (is_left_out(vec3(xy, top.x))) return;
     uint each = hash_u(lottery + uint(nth) * 101u);
     vec3 pos = vec3(xy, top.x);
     if (is_before_room(pos)) return;
@@ -164,7 +173,7 @@ void drip() {
         float turn = 6.2831853 * draw(), out_ = sqrt(draw());
         pos.xy = vec2(0.5 * (uEdge.x + uEdge.y) + 0.5 * (uEdge.y - uEdge.x) * out_ * cos(turn), uEdge.z + uDeep * out_ * sin(turn));
     }
-    float every = mix(0.9, 2.6, draw()) * clamp(sqrt(6.0 / max(uRain.x, 0.1)), 0.7, 3.0), turns = draw() + screen.w / every;
+    float every = mix(0.9, 2.6, draw()) * clamp(sqrt(6.0 / max(uRain.x, 0.1)), 0.7, 3.0), turns = draw() + rain_s() / every;
     float age = fract(turns) * every, filled = min(age / (every * 0.5), 1.0), strong = mix(0.6, 1.0, draw());
     vec4 light = water_light(pos);
     if (nth == 0) { // the one that hangs
@@ -185,7 +194,7 @@ void on_her() {
     lottery = hash_u(uint(gl_InstanceID) + 313u);
     int nth = gl_VertexID / 4;
     if (nth > 2) return;
-    float lives = mix(0.25, 0.5, draw()), turns = draw() + screen.w / lives, part = fract(turns) * 2.0;
+    float lives = mix(0.25, 0.5, draw()), turns = draw() + rain_s() / lives, part = fract(turns) * 2.0;
     if (part >= 1.0) return;
     lottery ^= hash_u(uint(int(floor(turns))));
     float where = draw(), turn = 6.2831853 * draw(), high = where < 0.35 ? 1.60 : where < 0.8 ? 1.33 : 0.95;

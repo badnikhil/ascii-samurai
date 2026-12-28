@@ -58,7 +58,7 @@ void look_tiles_collect(LookScene *look) {
      * was a sixth longer the other way round. */
     const bool goes_by_x = fabsf(fwd.x) > fabsf(fwd.y);
     const int32_t to_x = fwd.x < 0 ? -1 : 1, to_y = fwd.y < 0 ? -1 : 1;
-    look->tile_count = 0;
+    look->tile_count = look->near_tiles = 0;
     for (int32_t far = -reach; far <= reach; far++) {
         const int32_t half = (int32_t)sqrtf((float)(reach * reach - far * far));
         for (int32_t aside = -half; aside <= half; aside++) {
@@ -91,6 +91,9 @@ static void add_tile(LookScene *look, const Sight *sight, Vec2 middle) {
     }
     look->tiles[look->tile_count++] =
         (LookTile){ middle.x - LOOK_TILE_M / 2.0f, middle.y - LOOK_TILE_M / 2.0f };
+    if (ahead_m - TILE_TALL_M < (float)GRASS_FAR_M) {
+        look->near_tiles = look->tile_count;
+    }
 }
 
 uint8_t look_grass_share_cut(const Grass *grass, int32_t cell) {

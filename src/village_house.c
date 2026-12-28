@@ -46,7 +46,11 @@ static void add_ridge_timbers(Site3 *site, float half, float top_m);
 static void add_gable_window(Site3 *site, const House *house, float side);
 
 void house_add_faces(VillageLook *look, const House *house, const Terrain *terrain) {
-    Site3 site = { look, terrain, house->walls, house->floor_m, house->seed };
+    Site3 site = { .look = look,
+                   .terrain = terrain,
+                   .plot = house->walls,
+                   .base_m = house->floor_m,
+                   .seed = house->seed };
     add_roof(&site, house); /* first: what it hides is not painted */
     for (int32_t wall = 0; wall < WALL_COUNT; wall++) {
         add_wall(&site, house, (HouseWall)wall);

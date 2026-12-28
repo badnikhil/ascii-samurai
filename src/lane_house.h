@@ -39,4 +39,6 @@ static inline float lane_house_post_x(int32_t i) {
 }
 /* a paper lantern, its middle at `at`, on a cord from a hook at that height */
 void lane_hang_lantern(LookSet *set, Vec3 at, float hook_m);
+/* a paper lantern on a post of its own; its arm reaches north, below 0 south (scene_lanterns.c) */
+void lane_lantern_on_post(LookSet *set, Vec2 foot, float arm_m);
 #endif

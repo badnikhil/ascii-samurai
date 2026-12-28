@@ -266,7 +266,7 @@ static char glyph_of(float magnitude) {
     if (magnitude < 1.5f) {
         return '*';
     }
-    return magnitude < 3.0f ? '+' : '.';
+    return '.';
 }
 
 static Rgb star_colour(float magnitude, float decile) {

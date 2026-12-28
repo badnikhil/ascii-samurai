@@ -6,8 +6,9 @@
 #include "rain_map.h"
 #include "sim.h"
 
-#define LEAVES_REACH_M 20.0f /* farther from her than this none lie ... */
-#define LEAVES_FLY_M 14.0f   /* ... and none fly: out of the picture, also from far off */
+#define LEAVES_REACH_M 27.0f /* farther from her than this none lie ... */
+#define LEAF_GATHERS_S 3.0f  /* after so long afloat it is drawn with others round it */
+#define LEAVES_FLY_M 23.0f   /* ... and none fly: out of the picture, also from far off */
 
 /* leaves_tops.c: what a leaf comes down on or is stopped by */
 struct LeafTops {
@@ -37,6 +38,10 @@ Vec3 leaf_wind_mps(const Sim *sim, Vec3 at, float ground_m);
 /* all that moves in the wind: what is added to it there */
 Vec3 leaf_stirred_mps(const Leaves *leaves, const Sim *sim, Vec3 at);
 
+/* leaves_afloat.c */
+/* how the surface of a pond carries the leaf `own` that floats at `at`, m/s */
+Vec2 leaf_pond_drift_mps(const Sim *sim, Vec2 at, uint32_t own);
+
 /* leaves_trees.c: where they come from, and how many by the day of the year */
 typedef struct {
     float per_s;    /* that a tree in full leaf loses in a gust of 7.5 m/s */
@@ -56,18 +61,18 @@ LeafMark leaf_mark_at(const Leaf *leaf, float back_s); /* before the end of the 
 typedef struct {
     FormFrame frame;
     Vec3 top;
-    float wide_m;
+    float high_m, wide_m; /* its top over the middle of the frame */
     int32_t taken, most;
 } LeafSeat;
 enum { SEAT_HEAD, SEAT_SHOULDERS, LEAF_SEATS = SEAT_SHOULDERS + SIDE_COUNT };
 typedef struct {
     LeafSeat all[LEAF_SEATS];
     bool has_hat;
-    float loses; /* the chance in this step that one falls off: she moves, or the wind takes it */
+    float slides_mps; /* what lies on her, down the slope: she moves, or the wind takes it */
 } LeafSeats;
 LeafSeats leaf_seats_on_her(const Sim *sim);
 void leaf_takes_seat(Leaf *leaf, LeafSeats *seats);
-void leaf_rides(Leaves *leaves, Leaf *leaf, LeafSeats *seats);
+void leaf_rides(Leaf *leaf, LeafSeats *seats);
 
 /* leaves.c */
 /* false: there is no room */

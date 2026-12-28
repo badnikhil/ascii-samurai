@@ -134,7 +134,8 @@ OrbitView orbit_view(const Orbit *orbit, const Terrain *terrain, float alpha) {
     if (orbit->tripod.stands) {
         const OrbitTripod *prev = &orbit->tripod_prev, *now = &orbit->tripod;
         OrbitView view = look_from(vec3_lerp(prev->eye, now->eye, alpha),
-                                   vec3_lerp(prev->to, now->to, alpha), now->half_view);
+                                   vec3_lerp(prev->to, now->to, alpha),
+                                   lerpf(prev->half_view, now->half_view, alpha));
         view.focus_m = lerpf(prev->focus_m, now->focus_m, alpha);
         return view;
     }

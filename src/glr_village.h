@@ -3,15 +3,17 @@
 #ifndef GLR_VILLAGE_H
 #define GLR_VILLAGE_H
 #include "glr_gl.h"
+#include "glr_programs.h"
 #include "village_look.h"
 
 #define GLR_VILLAGE_FAR_M 130.0f /* its middle from her: then nothing of it is in the picture */
 
 void glr_village_init(void);
 void glr_village_shutdown(void);
-/* with the program in use, whose uFrom is at `from_at`; origin: what the picture counts from */
-void glr_village_draw(const VillageLook *village, Vec3 origin, GLint from_at);
-/* what of it stands round the lamp number `light` at `at`, from the origin: throws its shadows */
+/* origin: what the picture counts from */
+void glr_village_draw(const VillageLook *village, Vec3 origin, LookPass pass);
+/* What of it stands round the lamp number `light` at `at`, from the origin: throws its shadows.
+ * With the program in use, whose uFrom is at `from_at`. */
 void glr_village_draw_round(const VillageLook *village, Vec3 origin, int32_t light, Vec3 at,
                             GLint from_at);
 /* the same as the first, blended over the picture; uSmoke[] is at `smoke_at` */

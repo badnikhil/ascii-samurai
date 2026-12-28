@@ -34,9 +34,10 @@ void hero_sword_put_hands(const HeroSword *sword, Skeleton *body) {
     move_arm(body, SIDE_RIGHT, (Grasp){ right, sword->channel[SWORD_RIGHT], 0 });
     if (on_hilt + on_mouth > 0) {
         const float share = on_mouth / (on_hilt + on_mouth);
-        /* as she draws it goes up to the mouth, where the thumb pushes the guard */
+        /* as she draws it goes up to the mouth, where the thumb pushes the guard, and stays there
+         * while the sword is out */
         const float rests =
-            sword->moves ? clampf(1 - sword->channel[SWORD_SHEATH_TURN], 0, 1) * share : 0;
+            sword->moves ? clampf(1 - sword->channel[SWORD_RIGHT], 0, 1) * share : 0;
         const Vec3 on_sheath =
             vec3_add(sword->sheath.mouth, vec3_scale(sword->sheath.to_tip, rests * RESTS_DOWN_M));
         const Vec3 palm = round_her(&body->chest, left, on_sheath, share);

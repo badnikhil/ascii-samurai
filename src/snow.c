@@ -235,6 +235,16 @@ void snow_tread(Snow *snow, const Terrain *terrain, const HeroGait *gait, float 
     }
 }
 
+void snow_tread_hoof(Snow *snow, const Terrain *terrain, Vec2 at_m, float heading_rad) {
+    snow->prints[snow->trodden++ % SNOW_PRINTS] =
+        (SnowPrint){ .at = { at_m.x, at_m.y, terrain_height(terrain, at_m.x, at_m.y) },
+                     .heading_rad = heading_rad,
+                     .deep_m = snow_depth_m(snow, terrain, at_m),
+                     .filled_m = snow->filled_m,
+                     .came = snow->treads,
+                     .left = snow->treads };
+}
+
 /* A print begins where the foot breaks the surface, lies where the foot stands, and is drawn out
  * ahead until the foot has left it: in deep snow one runs into the next, a furrow. */
 static void tread_foot(Snow *snow, const Terrain *terrain, const HeroGait *gait, int32_t side) {

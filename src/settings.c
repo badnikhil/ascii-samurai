@@ -70,6 +70,8 @@ static const SettingRow ROWS[] = {
       .label = "3D: depth of field", .menu = SETTING_LIVE },
     { "motion_blur",     SETTING_BOOL,  offsetof(Settings, motion_blur),     "1",
       .label = "3D: motion blur", .menu = SETTING_LIVE },
+    { "soft_lightning",  SETTING_BOOL,  offsetof(Settings, soft_lightning),  "0",
+      .label = "3D: soft lightning, no flash", .menu = SETTING_LIVE },
     { "blow_dim",        SETTING_BOOL,  offsetof(Settings, blow_dim),        "1",
       .label = "3D: hard blow darkens", .menu = SETTING_LIVE },
     { "blow_slow",       SETTING_BOOL,  offsetof(Settings, blow_slow),       "1",

@@ -18,6 +18,7 @@ void main() {} // its depth is all: for the shadow maps
 in vec3 vPos;
 in float vUnder, vSnow;
 out vec4 outColour;
+const float FAR_BY_NIGHT = 0.45; // by eye: as dim as the last blades before it
 vec3 snow_over(vec3 seen, vec2 at, vec3 stage, float open, float mark, uint seed) { // at: a place of the world
     return vSnow <= 0.0 ? seen : mix(seen, snow_seen(snow_light(stage, open, vec3(0.0, 0.0, 1.0)), vec2(mark, unit(hash_u(seed)))), snow_white(vSnow, at));
 }
@@ -42,9 +43,10 @@ vec3 ground_albedo(vec2 xy, float height, vec3 normal, vec2 aside, out float gra
 }
 
 void main() {
-    if (vUnder > 0.0 && flood.y > 0.0) { // seen through a puddle of the ring above, where the water belongs
+    if (vUnder > 0.0 && (flood.y > 0.0 || pond.z > 0.0)) { // seen through a hole of the ring above, where the water belongs
         vec3 up_ = eye.xyz - vPos;
-        if (puddle_at(vPos.xy + up_.xy * (vUnder / up_.z)) > 0.0) discard;
+        vec2 over = vPos.xy + up_.xy * (vUnder / up_.z);
+        if (pond_at(over) < 1.0 || puddle_at(over) > 0.0) discard;
     }
     vec2 water = rain_on(vPos.xy), along = vPos.xy + mod(origin.xy, 1024.0);
     float puddle = water.y, px_m = length(vPos - eye.xyz) / screen.z;
@@ -124,6 +126,13 @@ void main() {
         vec3 fall = (stage + lamps) * by_day + 0.16 * horizon.w;
         float dark = mix(1.0, 0.55, water.x) * (1.0 - band);
         vec3 seen = (soil + what * mark * (0.45 + 0.55 * unit(hash_u(kind)))) * fall * dark + gleam * (0.02 + 0.5 * mark);
+        if (burns.x > 0.0) seen = burnt_over(seen, vPos.xy, px_m, fall);
+        float far_m = length(vPos - eye.xyz), by_grass = smoothstep(0.4 * GRASS_ENDS_M, GRASS_ENDS_M, far_m);
+        if (by_grass > 0.0) { // where no blades are drawn any more the meadow goes on as signs of the screen, up to the sky
+            vec2 cell = letter_cell(7.0);
+            vec3 meadow = meadow_at(patch_at).rgb * mix(FAR_BY_NIGHT, 1.0, lit_rgb.w) * (on_grass(stage, 0.80) + 0.12 * horizon.w);
+            seen = mix(seen, in_letters(meadow, LETTERS_MIST, gl_FragCoord.xy, cell), by_grass);
+        }
         outColour = vec4((BLACK + snow_over(seen, along, stage_unlit(vPos, normal, open_) + lamps, open_, snow_mark, seed)) * world_left(), 1.0);
         return;
     }

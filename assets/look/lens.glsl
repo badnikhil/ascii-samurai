@@ -1,6 +1,7 @@
 // Depth of field, over the finished picture. A thin lens spreads a point that is out of focus over a disc, whose radius goes
 // by the difference between 1 / its distance and 1 / the distance in focus. Three steps: MEASURE finds the radius of every
 // pixel, NEAREST how far discs reach over what is behind them, SPREAD makes the discs; the last lays them over the picture.
+// not dimmed: it works on the finished picture
 #ifdef VERTEX
 out vec2 vUv;
 void main() {
@@ -14,6 +15,9 @@ uniform sampler2D uSharp, uMeasured, uNearest, uFar, uNear;
 uniform sampler2DMS uDepth;
 uniform vec4 uLens; // what is sharp begins and ends there, 1 / m; pixels of radius for each 1 / m beyond; the largest radius
 const float LEAST_PX = 0.5; // a smaller radius is sharp
+const vec2 LETTERS_FROM = vec2(3.0, 4.5); // pixels of radius in a picture 1080 high: with less the letters of the things can still be read
+// PERF: whether such a disc changes the picture at all; at the game's own distance hardly one does
+bool is_seen(float radius) { return radius * 1080.0 > LETTERS_FROM.x * screen.y; }
 
 // The radius of the disc in pixels: above 0 behind the focus, below 0 before it.
 float radius_px(ivec2 at, int samp) {
@@ -43,9 +47,9 @@ void main() {
     int reach = int(ceil(uLens.w));
     ivec2 first = ivec2(gl_FragCoord.xy) * TILE_PX, last = ivec2(screen.xy) - 1;
     float nearest = 0.0;
-    // PERF: one pixel of 16, each row begins elsewhere: a thin thing is met by one of them
-    for (int y = 0; y < TILE_PX + 2 * reach; y += 4)
-        for (int x = (y / 4 * 3) % 4; x < TILE_PX + 2 * reach; x += 4)
+    // PERF: one pixel of 32, each row begins elsewhere: a thin thing is met by one of them
+    for (int y = 0; y < TILE_PX + 2 * reach; y += 8)
+        for (int x = y / 8 % 4; x < TILE_PX + 2 * reach; x += 4)
             nearest = min(nearest, texelFetch(uMeasured, clamp(first + ivec2(x, y) - reach, ivec2(0), last), 0).a);
     outRadius = -nearest;
 }
@@ -93,14 +97,13 @@ void main() {
     vec4 four = vec4(tap_at(vec2(-1.0)).a, tap_at(vec2(0.0, -1.0)).a, tap_at(vec2(-1.0, 0.0)).a, tap_at(vec2(0.0)).a);
     float radius = max(max(four.x, four.y), max(four.z, four.w)), nearest = min(min(four.x, four.y), min(four.z, four.w));
     float reach = textureLod(uNearest, vUv, 0.0).r;
-    outFar = radius > LEAST_PX ? far_discs(radius) : vec4(0.0);
-    outNear = reach > LEAST_PX ? near_discs(reach, nearest < -LEAST_PX) : vec4(0.0);
+    outFar = is_seen(1.2 * radius) ? far_discs(radius) : vec4(0.0); // 1.2: the last one is read between these too
+    outNear = is_seen(reach) ? near_discs(reach, nearest < -LEAST_PX) : vec4(0.0);
 }
 
 #else
 out vec4 outColour;
 const float WIDE[3] = float[](6.0, 8.0, 11.0); // of the letters: the larger the discs, the larger they are
-const vec2 LETTERS_FROM = vec2(3.0, 4.5); // pixels of radius in a picture 1080 high: with less the letters of the things can still be read
 // Between the taps of a disc of that radius there are gaps: four looks half a gap away close them.
 vec4 closed(sampler2D discs, vec2 px, float radius) {
     vec2 uv = px / screen.xy, off = max(0.5 * radius * sqrt(3.14 / taps_for(radius)), 1.0) / screen.xy;
@@ -123,26 +126,33 @@ vec3 out_of_focus(sampler2D discs, vec4 disc, vec3 sharp, vec2 px, float radius,
     return mix(sharp, letters, smoothstep(LETTERS_FROM.x, LETTERS_FROM.y, radius_1080));
 }
 // The clear sky of the day is the same out of focus and keeps its own signs, but not where the discs of leaves lie over it.
-float things_near(ivec2 at, float radius) {
+// Only what is behind the focus counts: a sharp thing has no disc, and what is before the focus has its own layer. Either
+// one counted here would stand in a rim of large bright letters. 1: half of the disc or more is such things.
+float far_things_near(ivec2 at, float radius) {
     float met = 0.0;
     for (int i = 0; i < 12; i++) {
         vec2 off = radius * sqrt((float(i) + 0.5) / 12.0) * vec2(cos(2.4 * float(i)), sin(2.4 * float(i)));
-        met += step(1e-3, nearness(uDepth, clamp(at + ivec2(off), ivec2(0), ivec2(screen.xy) - 1), 0));
+        ivec2 there = clamp(at + ivec2(off), ivec2(0), ivec2(screen.xy) - 1);
+        if (nearness(uDepth, there, 0) > 1e-3 && radius_px(there, 0) > LEAST_PX) met++;
     }
-    return min(met, 1.0);
+    return min(met / 6.0, 1.0);
 }
 void main() {
     vec2 px = vUv * screen.xy;
     ivec2 at = ivec2(px);
     const int SAMPLES = IS_LIGHT ? 2 : 4; // as in glr_look.c
-    float blurred = 0.0; // the share of the pixel that lies behind the focus: her edge covers only a part of one
-    for (int i = 0; i < SAMPLES; i++) blurred += smoothstep(LEAST_PX, 1.5, radius_px(at, i)) / float(SAMPLES);
     vec4 measured = texelFetch(uMeasured, at, 0);
     float reach = textureLod(uNearest, vUv, 0.0).r;
+    if (!is_seen(max(abs(measured.a), reach))) {
+        outColour = on_screen(developed(measured.rgb), gl_FragCoord.xy);
+        return;
+    }
+    float blurred = 0.0; // the share of the pixel that lies behind the focus: her edge covers only a part of one
+    for (int i = 0; i < SAMPLES; i++) blurred += smoothstep(LEAST_PX, 1.5, radius_px(at, i)) / float(SAMPLES);
     vec4 far = closed(uFar, px, abs(measured.a)), near = closed(uNear, px, reach);
     vec3 light = developed(measured.rgb);
     float size = clamp(log2(abs(measured.a) * 270.0 / screen.y), 0.0, 1.99); // the larger the discs, the larger the letters
-    if (nearness(uDepth, at, 0) < 1e-3) blurred *= max(things_near(at, abs(measured.a)), smoothstep(0.25, 0.10, luminance(light)));
+    if (nearness(uDepth, at, 0) < 1e-3) blurred *= max(far_things_near(at, abs(measured.a)), smoothstep(0.25, 0.10, luminance(light)));
     if (far.a > 0.01 && blurred > 0.0) light = mix(light, out_of_focus(uFar, far, light, px, abs(measured.a), size), blurred);
     if (near.a > 0.01) light = mix(light, out_of_focus(uNear, near, light, px, measured.a < 0.0 ? -measured.a : reach, 1.0), near.a);
     outColour = on_screen(light, gl_FragCoord.xy);

@@ -11,6 +11,8 @@
 #define STRIKE_LOUD_M 75.0f /* steel on wood or stone */
 #define BLOW_LOUD_M_PER_ROOT_J 7.0f
 #define BLOW_LASTS_S 0.5f /* a sudden noise counts as if it went on so long */
+#define FEARS_FIRE_M 12.0f
+#define SMOKE_SMELLS 40.0f /* times as strong as a person, for one cell in full flames */
 #define SEES_OTHERS_M 35.0f
 #define CATCHES_FOR_S 1.6f  /* only as it begins: else they would keep each other afraid */
 #define FLIGHT_CATCHES 4.5f /* 1/s: what the sight of one that flees does to the others */
@@ -30,6 +32,7 @@
 static void notice(const Moment *now, Deer *deer, int32_t self);
 static void notice_her(const Moment *now, Deer *deer, const Watcher *who, Vec2 wind_mps);
 static void notice_blows(const Moment *now, Deer *deer, const Watcher *who, Vec2 wind_mps);
+static void notice_fire(const Moment *now, Deer *deer, const Watcher *who, Vec2 wind_mps);
 static void notice_others(const Moment *now, Deer *deer, int32_t self);
 static void live_on(DeerHerd *herd, const Moment *now);
 static void decide(const Moment *now, Deer *deer, int32_t self);
@@ -76,6 +79,9 @@ static void notice(const Moment *now, Deer *deer, int32_t self) {
         notice_her(now, deer, &who, wind_mps);
     }
     notice_blows(now, deer, &who, wind_mps);
+    if (around->flames.grass && flames_any(&around->flames)) {
+        notice_fire(now, deer, &who, wind_mps);
+    }
     notice_others(now, deer, self);
     deer->alarm = fminf(deer->alarm, DEER_ALARM_MOST);
 }
@@ -120,6 +126,25 @@ static void notice_blows(const Moment *now, Deer *deer, const Watcher *who, Vec2
         if (noticed > SENSE_CLEAR) {
             deer->feared_m = (Vec2){ blow->pos.x, blow->pos.y };
         }
+    }
+}
+
+/* Flames that are near put it to flight at once, smoke in the wind soon. */
+static void notice_fire(const Moment *now, Deer *deer, const Watcher *who, Vec2 wind_mps) {
+    const Flames *flames = &now->around->flames;
+    const Vec2 off = flames_way_off(flames, at_of(deer), FEARS_FIRE_M);
+    if (vec2_len(off) > 0) {
+        deer->alarm = DEER_ALARM_MOST;
+        deer->feared_m = vec2_sub(at_of(deer), off);
+        return;
+    }
+    const Vec2 fire = flames->grass->middle_m;
+    const Stimulus smoke = { .at_m = { fire.x, fire.y, who->eye_m.z }, .smells = true };
+    const float smelt =
+        SMOKE_SMELLS * sqrtf(flames->grass->flames) * sense_smell(who, &smoke, wind_mps);
+    if (smelt > SENSE_CLEAR) {
+        deer->alarm += ALARM_PER_NOTICED * deer->shy * smelt * now->around->dt_s;
+        deer->feared_m = fire;
     }
 }
 
@@ -180,7 +205,8 @@ static void live_on(DeerHerd *herd, const Moment *now) {
     if (herd->is_away ? herd->calm_s < CALM_AGAIN_S : herd->pasture_s > 0) {
         return;
     }
-    const WayAhead way = { now->around->land.terrain, now->around->colliders, 0.6f, 0.4f, 0, 0.2f };
+    const WayAhead way = { now->around->land.terrain, now->around->colliders, 0.6f, 0.4f, 0, 0.2f,
+                           false, 0 };
     for (int32_t i = 0; i < 8; i++) {
         const Vec2 out = vec2_rot((Vec2){ PASTURE_M * sqrtf(rng_unit(&herd->rng)), 0 },
                                   rng_range(&herd->rng, -PI_F, PI_F));
@@ -309,7 +335,7 @@ static Vec2 middle_of(const DeerHerd *herd) {
  */
 static Vec2 choose_refuge(const Moment *now, Vec2 from_m, Vec2 feared_m) {
     const DeerSurroundings *around = now->around;
-    const WayAhead way = { around->land.terrain, NULL, 3, STEEPEST, 0, 0 };
+    const WayAhead way = { around->land.terrain, NULL, 3, STEEPEST, 0, 0, false, 0 };
     const Vec2 away = vec2_norm(vec2_sub(from_m, feared_m));
     Vec2 best_m = from_m;
     float best = -1e9f;

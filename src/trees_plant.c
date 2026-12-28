@@ -303,13 +303,13 @@ static TreeKind kind_at(MappedLand land, const TreesPlan *plan, Vec2 at, float w
         all += share[kind];
     }
     float left = unit_from_u32(bits) * all;
-    for (int32_t kind = 0; kind < TREE_KINDS - 1; kind++) {
+    for (int32_t kind = 0; kind < TREE_CHERRY; kind++) {
         left -= share[kind];
         if (left < 0) {
             return (TreeKind)kind;
         }
     }
-    return TREE_KINDS - 1;
+    return TREE_CHERRY; /* no weeping one grows wild */
 }
 
 static float ramp(float v, float from, float to) {

@@ -51,6 +51,7 @@ static struct {
     GLuint air, coarse, fbo[2], mirror_fbo, stars_vao, stars;
     bool has_stars, has_mirror; /* all parts of the mirror were drawn once */
     int32_t mirror_part;        /* the next one */
+    bool was_lit;               /* by lightning, in the picture before: all of it is due */
     uint32_t seed;              /* of the stars that the card has */
 } Y;
 
@@ -135,12 +136,14 @@ void glr_sky_make(GLuint program, const LookScene *look) {
     glBindFramebuffer(GL_FRAMEBUFFER, Y.mirror_fbo);
     glViewport(0, 0, MIRROR_W, MIRROR_H);
     glUniform1i(step, STEP_MIRROR);
-    if (Y.has_mirror && !look->rings.is_new) { /* it is new when the time has jumped */
+    const bool is_lit = look->storm.in_cloud > 0;
+    if (Y.has_mirror && !look->rings.is_new && !is_lit && !Y.was_lit) { /* it is new when the time has jumped */
         glEnable(GL_SCISSOR_TEST);
         glScissor(Y.mirror_part * MIRROR_W / MIRROR_PARTS, 0, MIRROR_W / MIRROR_PARTS, MIRROR_H);
         Y.mirror_part = (Y.mirror_part + 1) % MIRROR_PARTS;
     }
     Y.has_mirror = true;
+    Y.was_lit = is_lit;
     glDrawArrays(GL_TRIANGLES, 0, 3);
     glDisable(GL_SCISSOR_TEST);
 }

@@ -8,6 +8,7 @@
 
 #define LEG_M 0.13f
 #define LEG_PUSH 0.30f  /* in one step, for each m/s it goes through the water */
+#define STEP_PUSH 5.0f    /* as she sets it down: a ring that is seen across the canal */
 #define RAIN_LEAST_MM_SEEN 1.5f /* a smaller drop leaves no ring that is seen */
 #define RAIN_PUSH 0.20f /* for the square of its mm */
 #define KOI_PUSH 1.0f
@@ -54,6 +55,9 @@ void look_rings_collect(LookRings *rings, const RingsFrom *from) {
     if (rings->is_new) {
         rings->landed = sim->rain.landed;
         rings->rung = sim->koi.rung;
+        for (int32_t side = 0; side < SIDE_COUNT; side++) {
+            rings->stood[side] = sim->gait.foot[side].planted;
+        }
     }
     const uint32_t step = (uint32_t)(from->time_s * SIM_HZ);
     if (step != rings->step) { /* there are more pictures than steps */
@@ -91,6 +95,10 @@ static void drop_her_legs(LookRings *rings, const Sim *sim) {
             look_rings_wake(rings, (Vec2){ foot->ankle.x, foot->ankle.y },
                             vec2_scale(goes, 1 / mps), LEG_M, LEG_PUSH * fminf(mps, 4));
         }
+        if (foot->planted && !rings->stood[side]) {
+            look_rings_drop(rings, (Vec2){ foot->sole.x, foot->sole.y }, 0.16f, STEP_PUSH);
+        }
+        rings->stood[side] = foot->planted;
     }
 }
 

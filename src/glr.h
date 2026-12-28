@@ -79,7 +79,7 @@ void glr_draw(const GlrFrame *frame);
 MUST_CHECK bool glr_read_ppm(const char *path); /* the last offscreen frame */
 const char *glr_renderer_short(void);           /* for the HUD: name only */
 const char *glr_gl_version(void);               /* "4.6" */
-float glr_gpu_ms(void);                         /* last available draw time */
+float glr_gpu_ms(void);                         /* of the last picture that is done */
 void glr_finish(void);                          /* wait for the GPU (bench only) */
 /* instead of it: waits as a window does, until the card has done the picture before the last */
 void glr_stay_two_ahead(void);

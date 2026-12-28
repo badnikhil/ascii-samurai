@@ -13,6 +13,7 @@
 #define WETS_PER_MM 0.014f
 #define DRIES_PER_S 0.055f
 #define HISSES_AT_MM_H 8.0f
+#define DUSK_SUN_Z 0.20f /* the sine of the height of the sun, about an hour before it sets */
 
 Fire *fires_add(Fires *fires, Vec3 at, float wide_m) {
     if (fires->count >= FIRES_MAX) {
@@ -34,6 +35,16 @@ void fire_feed(Fire *fire) {
     fire->fed_steps = 0;
 }
 
+void fires_tend(Fires *fires, float sun_z, bool at_once) {
+    for (int32_t i = 0; i < fires->count; i++) {
+        Fire *fire = &fires->all[i];
+        fire->is_out = fire->is_for_night && sun_z > DUSK_SUN_Z;
+        if (fire->is_for_night && at_once) {
+            fire->burns = fire->is_out ? 0 : 1;
+        }
+    }
+}
+
 void fires_step(Fires *fires, float rain_mm_h, float dt_s) {
     for (int32_t i = 0; i < fires->count; i++) {
         Fire *fire = &fires->all[i];
@@ -41,7 +52,8 @@ void fires_step(Fires *fires, float rain_mm_h, float dt_s) {
         fire->wet = clampf(fire->wet + (wets - DRIES_PER_S * fire->wet) * dt_s, 0, 1);
         const float fed = fminf(sqrtf(fire->wood_kg / fire->full_kg), FLARES);
         const float coals = fminf(fire->wood_kg, 1) * EMBERS_LEFT;
-        const float heat = fmaxf(fed * (1 - fire->wet) * (1 - fire->wet), coals);
+        const float heat =
+            fire->is_out ? 0 : fmaxf(fed * (1 - fire->wet) * (1 - fire->wet), coals);
         fire->burns += (heat - fire->burns) * fminf(dt_s / CATCHES_S, 1);
         if (!fire->is_kept) {
             fire->wood_kg = fmaxf(fire->wood_kg - BURNS_KG_PER_S * fire->burns * dt_s, 0);

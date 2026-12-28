@@ -13,6 +13,8 @@ float frayed(vec2 place, float deep) { // no bank is straight
 // picture turns round to the sun, and holds the whole sky: at its far end what lies on the horizon, before whoever looks
 // what stands overhead. There the mirror is weakest, as true water is, and one sees into it.
 struct Heaven { vec3 light; float low, near, road; }; // low: 1 in the evening; near: 0 far end .. 1 before the eye; road: of the sun
+// Seen level the cells of water are longer away from the eye, by doubling, so that a sign on it can still be read.
+float cell_stretch(vec3 pos) { return exp2(clamp(floor(log2(0.75 * length(pos - eye.xyz) / max(eye.z - pos.z, 0.01))), 0.0, 5.0)); }
 Heaven sky_shown(vec3 from, vec2 slope) {
     float steep = smoothstep(0.15, 0.60, from.z), low = steep * smoothstep(0.34, 0.10, to_sun.z) * smoothstep(-0.24, -0.08, to_sun.z);
     float near = clamp(0.5 + (from.z + fwd.z) / 0.24, 0.0, 1.0), wide = length(from.xy);
@@ -111,7 +113,7 @@ vec3 still_water(vec2 top, float z, float deep, vec3 bed, float px_m) {
     float ripple = 0.5 + 0.25 * sin(dot(from_her_way, vec2(3.1, 9.7)) - screen.w * 2.1 + 5.0 * wave) + 0.25 * sin(dot(from_her_way, vec2(-7.9, 6.3)) - screen.w * 1.7);
     float sun_on = sun_spark(share, unit(hash_u(seed ^ 11u)), ripple);
     float disc = sign_ink(one_of(FOUR(94, 29, 94, 10), seed >> 7), at, cell_px); // ~ = ~ *
-    sign_ = max(sign_, 2.2 * body); // it can be read on any water
+    sign_ = max(sign_, 2.2 * body + 0.22 * heaven); // it can be read on any water, also on the dark side of a slow wave
     vec3 seen = mix(body, sign_, max(ink, 0.30 * between));
     seen += sun_on_water() * (0.045 * share + share * 0.10 * disc + 1.5 * sun_on * disc);
     return seen + vec3(0.50, 0.58, 0.72) * shine;

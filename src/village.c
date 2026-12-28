@@ -20,7 +20,6 @@
 #define TURNED_RAD 0.16f /* a house is that much askew at most */
 #define FLOOR_UP_M 0.38f /* over the highest ground under it */
 #define STEPS_MAX 6      /* more, and a ladder leads to the door */
-#define BENCH_FREE_M 1.0f
 #define PLOT_DROP_M 1.3f
 #define TORII_AT_M 27.0f /* from the middle, along the path */
 #define TORII_HALF_M 1.75f
@@ -56,7 +55,9 @@ static bool parts_are_bad(const Site *site, House *house);
 static void set_heights(House *house, const Terrain *t);
 static void set_bays(House *house);
 static void add_well(Site *site);
-static void add_bench_and_cart(Site *site);
+static void add_props(Site *site);
+static bool find_prop_place(const Site *site, const VillageProp *what, Plot *plot);
+static bool find_near_well(const Site *site, Vec2 *out_at);
 static float free_place(const Site *site, float out_m, Vec2 *out_at);
 static void add_torii(Site *site);
 static void add_racks(Site *site, Keep keep);
@@ -84,7 +85,7 @@ void village_make(Village *village, MappedLand land, uint32_t seed) {
     collect_ways(&site);
     add_torii(&site);
     add_well(&site);
-    add_bench_and_cart(&site);
+    add_props(&site);
     const int32_t houses =
         VILLAGE_HOUSES_MIN + 2 + (int32_t)rng_range(&site.rng, 0, VILLAGE_HOUSES_MAX - 9);
     for (int32_t round = 0; round < ROUNDS && village->house_count < houses; round++) {
@@ -103,6 +104,18 @@ void village_make(Village *village, MappedLand land, uint32_t seed) {
         add_racks(&site, (Keep){ 0.4f, 0.9f, 1.6f });
     }
     add_plots(&site);
+    for (int32_t i = 0; i < village->fence_count; i++) {
+        village_stand_fence(village, village->fences[i].from_m, village->fences[i].to_m);
+    }
+}
+
+PlacedProp *village_add_prop(Village *village, const VillageProp *what, const Plot *plot) {
+    if (village->prop_count == VILLAGE_PROPS_MAX) {
+        return NULL;
+    }
+    PlacedProp *prop = &village->props[village->prop_count++];
+    *prop = (PlacedProp){ .what = what, .plot = *plot };
+    return prop;
 }
 
 /* the paths near the middle, each once for every place that it leads to */
@@ -288,30 +301,60 @@ static void add_well(Site *site) {
     village->has_well = free_place(site, VILLAGE_SQUARE_M - 1.9f, &village->well.at_m) > 1.6f;
 }
 
-/* on the screen, whose right is (0.87, -0.5): left and right of the well, then a little farther
- * back */
-static const Vec2 BESIDE_WELL_M[4] = {
-    { -1.9f, 1.1f }, { 1.9f, -1.1f }, { 2.0f, 0.5f }, { -0.7f, 2.1f }
-};
-
-/* a bench beside the well, a handcart at another side: people live here */
-static void add_bench_and_cart(Site *site) {
+static void add_props(Site *site) {
     Village *village = site->village;
+    for (int32_t i = 0; i < VILLAGE_PROP_COUNT; i++) {
+        const VillageProp *what = &VILLAGE_PROPS[i];
+        Plot plot = { .half_m = what->half_m, .turn_rad = what->turn_rad };
+        if (find_prop_place(site, what, &plot)) {
+            village_add_prop(village, what, &plot);
+        }
+    }
+}
+
+static bool find_prop_place(const Site *site, const VillageProp *what, Plot *plot) {
+    const Village *village = site->village;
     Vec2 way_at, along;
-    float free_m = 1.4f; /* from the middle of the bench to that of a path, at least */
-    for (int32_t i = 0; i < 4 && village->has_well; i++) {
-        const Vec2 at = vec2_add(village->well.at_m, BESIDE_WELL_M[i]);
+    switch (what->place) {
+    case BY_THE_WELL:
+        plot->at_m = plot_to_world(&village->well, what->at_m);
+        plot->turn_rad += village->well.turn_rad;
+        return village->has_well;
+    case BY_THE_GATE:
+        plot->at_m = plot_to_world(&village->torii, what->at_m);
+        plot->turn_rad += village->torii.turn_rad;
+        /* on some islands another path runs close by */
+        return village->has_torii && !is_on_a_way(site, plot, WAY_FREE_M);
+    case NEAR_THE_WELL: return village->has_well && find_near_well(site, &plot->at_m);
+    case ON_THE_SQUARE:
+        if (free_place(site, VILLAGE_SQUARE_M - 2.0f, &plot->at_m) <= 1.7f) {
+            return false;
+        }
+        way_near(site, plot->at_m, &way_at, &along);
+        plot->turn_rad += atan2f(along.y, along.x);
+        return true;
+    }
+    return false;
+}
+
+static bool find_near_well(const Site *site, Vec2 *out_at) {
+    /* on the screen, whose right is (0.87, -0.5): left and right of the well, then a little
+     * farther back */
+    static const Vec2 BESIDE_WELL_M[4] = {
+        { -1.9f, 1.1f }, { 1.9f, -1.1f }, { 2.0f, 0.5f }, { -0.7f, 2.1f }
+    };
+    const float least_m = 1.4f; /* from its middle to that of a path */
+    float free_m = least_m;
+    for (int32_t i = 0; i < 4; i++) {
+        const Vec2 at = vec2_add(site->village->well.at_m, BESIDE_WELL_M[i]);
+        Vec2 way_at, along;
         const float from_way_m = way_near(site, at, &way_at, &along);
         if (from_way_m > free_m) {
             free_m = from_way_m;
-            village->bench = (Plot){ at, { 0.85f, 0.19f }, 0 };
-            village->has_bench = true;
+            *out_at = at;
         }
     }
-    village->cart = (Plot){ { 0, 0 }, { 1.25f, 0.48f }, 0 };
-    village->has_cart = free_place(site, VILLAGE_SQUARE_M - 2.0f, &village->cart.at_m) > 1.7f;
-    way_near(site, village->cart.at_m, &way_at, &along);
-    village->cart.turn_rad = atan2f(along.y, along.x) + 0.25f;
+    return free_m > least_m;
 }
 
 /* Of 32 places so far from the middle the one farthest from the paths and the well; returns how far
@@ -405,6 +448,20 @@ static void add_plots(Site *site) {
     }
 }
 
+/* A fence stands in pieces of about a metre, each with a post of its own: that is how much of it a
+ * blow can take away. */
+void village_stand_fence(Village *village, Vec2 from_m, Vec2 to_m) {
+    const VillageProp *what = &VILLAGE_FENCE_PANEL;
+    const Vec2 along = vec2_sub(to_m, from_m);
+    const int32_t count = (int32_t)ceilf(vec2_len(along) / (2 * what->half_m.x));
+    for (int32_t k = 0; k < count; k++) {
+        const Plot plot = { vec2_lerp(from_m, to_m, ((float)k + 0.5f) / (float)count),
+                            { 0.5f * vec2_len(along) / (float)count, what->half_m.y },
+                            atan2f(along.y, along.x) };
+        village_add_prop(village, what, &plot);
+    }
+}
+
 /* what a house takes of the land: its eaves, and the yard before the front */
 static Plot lot_of(const House *house) {
     const float eave_m = house->eave_out_m, yard_m = yard_deep(house);
@@ -423,9 +480,13 @@ static bool is_free(const Site *site, const Plot *plot, Keep keep) {
     if (!is_dry_and_near(site, plot) ||
         plot_gap(plot, village->middle_m) < VILLAGE_SQUARE_M + 0.3f ||
         (village->has_torii && plots_meet(plot, &village->torii, 2.0f)) ||
-        (village->has_bench && plots_meet(plot, &village->bench, BENCH_FREE_M)) ||
         (keep.drop_m < NOWHERE && plot_drop(site->land.terrain, plot, NULL, NULL) > keep.drop_m)) {
         return false;
+    }
+    for (int32_t i = 0; i < village->prop_count; i++) {
+        if (plots_meet(plot, &village->props[i].plot, village->props[i].what->free_m)) {
+            return false;
+        }
     }
     for (int32_t i = 0; i < village->house_count; i++) {
         const Plot lot = lot_of(&village->houses[i]);

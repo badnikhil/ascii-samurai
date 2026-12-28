@@ -7,7 +7,7 @@
 #define DEER_MESH_H
 #include "deer.h"
 #include "mat4.h"
-#include "solid_mesh.h"
+#include "pipes.h"
 
 /* MeshVertex.stuff, as in deer.glsl */
 typedef enum {
@@ -21,21 +21,14 @@ typedef enum {
 } DeerStuff;
 
 #define DEER_PIPES 18 /* of a stag; the others have no antlers and use fewer */
-#define DEER_PIPE_POINTS 5
-
-typedef struct { /* as deer.glsl reads it: places from the picture's origin */
-    Vec4 points[DEER_PIPE_POINTS]; /* w of the first: how many; of the second: 1 or -1, on which
-                                      side of the ring its upper side is; of the third: by which
-                                      part its middle is wider just now */
-    Vec4 side;                     /* unit: its breadth; w: whose it is */
-} DeerPipe;
+typedef PipeWay DeerPipe;
 
 typedef struct {
     int32_t first, count; /* of the indices */
 } DeerNet;
 
 typedef struct {
-    SolidMesh mesh; /* owned; what its vertices hold: see add_net in deer_mesh.c */
+    SolidMesh mesh; /* owned; what its vertices hold: see add_net in pipes.c */
     DeerNet fine[DEER_KINDS], coarse[DEER_KINDS]; /* the coarse ones have a quarter of the
                                                      triangles: for shadows */
 } DeerForms;

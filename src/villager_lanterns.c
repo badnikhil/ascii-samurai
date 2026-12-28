@@ -30,7 +30,8 @@ bool villager_lanterns_wait(const Villagers *all, const VillagersAround *around)
 }
 
 static bool is_done(const Villagers *all, const VillagersAround *around, int32_t post) {
-    return (bool)(all->lit >> post & 1) == villager_is_evening(around);
+    return villagers_miss(around, around->village->posts[post].prop + 1) ||
+           (bool)(all->lit >> post & 1) == villager_is_evening(around);
 }
 
 int32_t villager_lantern_next(const Villagers *all, const Villager *v,

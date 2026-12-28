@@ -6,9 +6,12 @@
 
 #define GRASS_HIDES 20 /* units of water for each step of cover: thin grass hides a puddle too */
 #define CUT_SHOWS (UINT8_MAX / 8) /* share cut off: mown to the eye, as in low_grass */
+#define CANAL_HALF_M 20.0f        /* is_canal in common.glsl */
 #define POND_UNDER_LAND_M 0.05f   /* WATER_M in common.glsl */
 
+static float pond_level_m(const LookScene *look);
 static LookWet wet_cell(uint32_t water, uint32_t cover);
+static uint32_t grown_back(const Grass *grass, int32_t cell);
 static uint32_t cover_over(const Grass *grass, int32_t ix, int32_t iy);
 static uint32_t cover_of(const Grass *grass, int32_t ix, int32_t iy);
 static void round_off(LookWet *wet, int32_t stride);
@@ -16,10 +19,9 @@ static void round_off(LookWet *wet, int32_t stride);
 void look_wet_collect(LookScene *look, const Puddles *puddles, const Grass *grass) {
     const Vec4 pond = look->set.pond;
     const Vec2 her = { look->her.x, look->her.y };
-    const Vec2 at = pond.z > 0 ? (Vec2){ look->set.at.x + pond.x, look->set.at.y + pond.y } : her;
-    look->mirror_m = look->has_fresh && pond.z <= 0 ? look->fresh_m
-                                                    : terrain_height(look->terrain, at.x, at.y) -
-                                                          (pond.z > 0 ? POND_UNDER_LAND_M : 0);
+    look->mirror_m = pond.z > 0       ? pond_level_m(look)
+                     : look->has_fresh ? look->fresh_m
+                                       : terrain_height(look->terrain, her.x, her.y);
     look->is_wet = look->has_puddles = false;
     memset(look->wet, 0, LOOK_NEAR_CELLS * sizeof *look->wet);
     const GroundRect awake = look->grass.awake, rect = ground_clip(puddles->grid, awake);
@@ -43,13 +45,58 @@ void look_wet_collect(LookScene *look, const Puddles *puddles, const Grass *gras
     look->has_mirror = pond.z > 0 || look->has_puddles || look->has_fresh;
 }
 
+void look_wet_add_burnt(LookScene *look, const GrassFire *fire, const Grass *grass) {
+    enum { SIDE = GRASS_FIRE_GROUND_CELLS };
+    const GroundRect awake = look->grass.awake, scar = fire->scar;
+    const GroundRect rect = ground_rect_intersect(
+        ground_clip(grass->grid, awake),
+        (GroundRect){ scar.ix0 * SIDE, scar.iy0 * SIDE, scar.ix1 * SIDE, scar.iy1 * SIDE });
+    look->is_burnt = rect.ix0 < rect.ix1 && rect.iy0 < rect.iy1;
+    for (int32_t iy = rect.iy0; iy < rect.iy1; iy++) {
+        for (int32_t ix = rect.ix0; ix < rect.ix1; ix++) {
+            const GroundCell cell = { ix / SIDE, iy / SIDE };
+            const int32_t tuft = ground_index(grass->grid, ix, iy);
+            const uint32_t black = fire->burnt[cell.iy * fire->burnt_cols + cell.ix];
+            const GrassFireCell *now = grass_fire_at(fire, cell);
+            if (black == 0) {
+                continue;
+            }
+            LookWet *there =
+                &look->wet[ix - awake.ix0 + (iy - awake.iy0) * GROUND_ACTIVE_COLS];
+            /* blades that are half gone are as black as any, not half golden */
+            const uint32_t gone = 2 * (UINT8_MAX - grown_back(grass, tuft));
+            there->burnt = (uint8_t)(gone < UINT8_MAX ? black * gone / UINT8_MAX : black);
+            there->glows = now ? (uint8_t)(UINT8_MAX * now->glows) : 0;
+        }
+    }
+}
+
+/* 255: the grass is as high as it gets; 0 where none ever grew */
+static uint32_t grown_back(const Grass *grass, int32_t cell) {
+    return grass->cover[cell] > 0 ? UINT8_MAX - (uint32_t)look_grass_share_cut(grass, cell) : 0;
+}
+
+Canal look_canal(const LookScene *look) {
+    const Vec4 pond = look->set.pond;
+    return (Canal){ pond.z > CANAL_HALF_M,
+                    { look->set.at.x + pond.x, look->set.at.y + pond.y },
+                    { pond.z, pond.w },
+                    pond.z > 0 ? pond_level_m(look) : 0 };
+}
+
+static float pond_level_m(const LookScene *look) {
+    const LookSet *set = &look->set;
+    return terrain_height(look->terrain, set->at.x + set->pond.x, set->at.y + set->pond.y) -
+           POND_UNDER_LAND_M;
+}
+
 static LookWet wet_cell(uint32_t water, uint32_t cover) {
     const uint32_t hidden = PUDDLES_SKIN + cover * GRASS_HIDES;
     const uint32_t on = water > hidden ? water - hidden : 0;
     const uint32_t depth = on * 255 / (LOOK_WATER_MM * (uint32_t)PUDDLES_UNITS_PER_MM);
     const uint32_t wetness = water * 255 / PUDDLES_SKIN;
-    return (LookWet){ (uint8_t)(wetness < 255 ? wetness : 255),
-                      (uint8_t)(depth < 255 ? depth : 255) };
+    return (LookWet){ .wetness = (uint8_t)(wetness < 255 ? wetness : 255),
+                      .depth = (uint8_t)(depth < 255 ? depth : 255) };
 }
 
 /* The grass over a cell (of the world); mown grass hides nothing. A gap of one metre, as sowing

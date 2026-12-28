@@ -9,12 +9,23 @@
 #include <stdint.h>
 
 #include "must_check.h"
+#include "trees.h"
 #include "vec.h"
 
-typedef enum { FOLIAGE_PINE, FOLIAGE_CEDAR, FOLIAGE_MAPLE, FOLIAGE_CHERRY, FOLIAGES } Foliage;
+typedef enum {
+    FOLIAGE_PINE,
+    FOLIAGE_CEDAR,
+    FOLIAGE_MAPLE,
+    FOLIAGE_CHERRY,
+    FOLIAGE_WEEPING, /* the leaves of one */
+    FOLIAGE_BLOSSOM, /* from here on flowers, as tree_signs.glsl and tree_body.glsl know */
+    FOLIAGE_WEEPING_BLOSSOM,
+    FOLIAGES
+} Foliage;
+Foliage tree_signs_foliage(TreeKind kind, bool in_bloom);
 /* clouds of the left, the middle and the right of a tree: needles point outwards */
 #define SIGN_SIDES 3
-#define SIGN_SIZES 3
+#define SIGN_SIZES 4                         /* the smallest is for flowers only */
 extern const float SIGN_CLOUD_M[SIGN_SIZES]; /* half the breadth that a pattern is made for */
 /* near: small signs, many; far: larger ones, a third as many; and twice
  * more such a step, so that a sign is about as large in the picture wherever its tree stands */

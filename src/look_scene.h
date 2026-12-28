@@ -19,11 +19,14 @@
 #include "look_clippings.h"
 #include "look_clouds.h"
 #include "look_deer.h"
+#include "look_horse.h"
 #include "look_fall.h"
 #include "look_fires.h"
 #include "look_flash.h"
 #include "look_folk.h"
 #include "look_grass.h"
+#include "look_grass_fire.h"
+#include "look_hanging.h"
 #include "look_house.h"
 #include "look_lamps.h"
 #include "look_land.h"
@@ -32,6 +35,7 @@
 #include "look_set.h"
 #include "look_skim.h"
 #include "look_sky.h"
+#include "look_storm.h"
 #include "look_reeds.h"
 #include "look_trees.h"
 #include "look_tricks.h"
@@ -71,6 +75,7 @@ typedef struct {
     float least;  /* 0..1: the light that ground and grass always get, for a readable night */
 } LookLight;
 LookLight look_light(const SkyLight *sky, const Eye *eye, NightMode night);
+LookLight look_light_at_noon(void); /* clear, the lamps out: whatever the hour is */
 
 #define LOOK_SPHERES 16
 
@@ -109,6 +114,7 @@ typedef struct LookScene {
     VillageLook village;  /* owned */
     LookYards yards;      /* owned: the ground between its houses */
     LookLamps lamps;      /* of the set, at this moment */
+    LookHangings hangings;
     bool is_filmed;       /* by a camera that stands: she may be hidden, the eye stays as it is */
     LampEye lamp_eye;     /* and an eye that gets used to them, from picture to picture */
     LookCut cut;          /* of the house she is in */
@@ -125,9 +131,10 @@ typedef struct LookScene {
     LookWet *wet;   /* owned: the cells of grass.awake */
     float mirror_m; /* the height of the still water that shows what stands round it */
     bool has_mirror, is_wet, has_puddles; /* a pond, a lake or puddles; anything; puddles */
+    bool is_burnt; /* some of the ground near her */
     LookClippings clippings;
     LookTile *tiles; /* owned */
-    int32_t tile_count;
+    int32_t tile_count, near_tiles; /* those after the second all lie beyond GRASS_FAR_M */
     Vec4 spheres[LOOK_SPHERES]; /* what darkens the ground it stands on; w: radius */
     int32_t sphere_count;
     Vec2 wind_first_m;                  /* node 0 */
@@ -141,6 +148,7 @@ typedef struct LookScene {
     Vec2 moon_hangs; /* where in the picture calm water shows the moon: slopes, right and up */
     LookRings rings; /* what touches the water: look_rings_drop */
     LookDeer deer;
+    LookHorse horse;
     LookClouds clouds;
     LookSky heaven;
     Vec2 air_m;       /* how far the wind has blown, modulo 8 LOOK_SEED_BOX_M */
@@ -154,7 +162,10 @@ typedef struct LookScene {
     float mist; /* 0 clear .. 1 as thick as it gets */
     float back_s;  /* so long before the end of the step is the moment of the picture */
     LookFires fires;
+    LookGrassFire grass_fire;
     LookFlash flash;
+    LookStorm storm;
+    bool has_soft_lightning; /* the setting */
     LookBlow blow; /* look_blow_collect fills it, after look_scene_collect */
     Vec4 hat;      /* its apex from the origin; w: its radius, 0 without one */
     Vec3 hat_up;

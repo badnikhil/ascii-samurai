@@ -1,8 +1,9 @@
 /* quality: watches how long a picture takes and says how much work each group of effects may do, so
  * that there is a new picture every time the screen shows one. 1 is all of it. When time gets short
- * the groups go down one after the other, slowly, in the order of the numbers below: what is seen
- * least first. Then they come back in the opposite order. For the picture only: the simulation
- * must never read it.
+ * the groups go down one after the other, what is missed least first (ORDER in quality.c), the
+ * faster the longer pictures take. Then they come back slowly in the opposite order. It goes by the
+ * slow pictures, not by the mean, and is told beforehand of what the game itself begins
+ * (quality_expect). For the picture only: the simulation must never read it.
  *
  * An effect reads its group each picture: look->quality.of[QUALITY_BLUR] in C,
  * quality[QUALITY_BLUR] in a shader. At 0 it does the least that still looks right: it is never
@@ -22,8 +23,12 @@
 typedef struct {
     float of[QUALITY_GROUPS]; /* 0..1: what the effects read */
     float saved;              /* 0: nothing, QUALITY_GROUPS: all groups are at 0 */
-    float work_ms;            /* smoothed */
+    float work_ms;            /* what one of the slow pictures takes: mean_ms and some spread_ms */
+    float mean_ms, spread_ms; /* smoothed; the second: how far each lies from the one before */
+    float last_ms;
     float calm_s;             /* so long there has been room */
+    float patience_s;         /* and so long there must be before a group comes back */
+    float spent;              /* groups, since it saved last */
     float since_s;            /* it began to watch */
 } Quality;
 
@@ -43,4 +48,7 @@ void quality_hold(Quality *q, float level); /* all groups at it: to look at, and
 /* After each picture: how long the slower of card and processor worked on it, and the time since
  * the last one. budget_ms: as long as the screen shows a picture. */
 void quality_watch(Quality *q, float work_ms, float budget_ms, float elapsed_s);
+/* Before a picture that takes about so much longer than the last: what does not fit is saved at
+ * once, not after some slow pictures. */
+void quality_expect(Quality *q, float more_ms, float budget_ms);
 #endif

@@ -13,6 +13,10 @@
 #define FIRE_DB 40.0f
 #define OPEN_FIRE_DB 50.0f /* so wide a one in the open, */
 #define FIRE_DB_WIDE_M 0.40f
+#define GRASS_FIRE_WIDE_M 0.45f
+#define GRASS_FIRE_BURNS 0.6f /* of one cell in full flames */
+#define GRASS_FIRE_MOST 5.0f
+#define WOOD_AS_CELLS 2.0f /* a thing of wood sounds as so many of them */
 #define HISS_DB 12.0f /* and so much more in hard rain */
 #define CRACKS_PER_S 2.2f
 #define CRACKLES_PER_S 26.0f
@@ -31,7 +35,9 @@ static const StruckSound RATTLE = { 0, 0.01f, 0, 0.002f, 0.060f, 54, { 900, 5000
 
 static void dulled(SoundBed *bed, float leaves, float most_hz);
 static void shut_out(const Dwelling *house, SoundStep *out);
-static void hear_open_fire(HouseSounds *sounds, const Fires *fires, const Ears *ears,
+static float loose_flames(const Sim *sim);
+static Fire heard_in_grass(const Sim *sim);
+static void hear_open_fire(HouseSounds *sounds, const Sim *sim, const Ears *ears,
                            SoundStep *out);
 static void hear_fire(HouseSounds *sounds, const Sim *sim, const Ears *ears, bool inside,
                       SoundStep *out);
@@ -49,8 +55,8 @@ void house_sounds_init(HouseSounds *sounds, const Sim *sim) {
 void house_sounds_hear(HouseSounds *sounds, const HearingFrom *from, SoundStep *out) {
     const Dwelling *house = &from->sim->house;
     const Ears ears = hearing_ears(from);
-    if (from->sim->fires.count > 0) {
-        hear_open_fire(sounds, &from->sim->fires, &ears, out);
+    if (from->sim->fires.count > 0 || loose_flames(from->sim) > 0) {
+        hear_open_fire(sounds, from->sim, &ears, out);
     }
     if (!house->is_there) {
         return;
@@ -93,13 +99,30 @@ static void shut_out(const Dwelling *house, SoundStep *out) {
     }
 }
 
+/* in cells of the grass */
+static float loose_flames(const Sim *sim) {
+    return sim->grass_fire.flames + WOOD_AS_CELLS * (float)sim->wood.burning;
+}
+
+/* A fire in the grass, and on wood that it has lit, as one fire of wood in the middle of its flames:
+ * it sounds four times as loud when sixteen times as much burns, and crackles more. */
+static Fire heard_in_grass(const Sim *sim) {
+    const GrassFire *grass = &sim->grass_fire;
+    const Vec2 at = grass->middle_m;
+    return (Fire){ .at = { at.x, at.y, terrain_height(&sim->terrain, at.x, at.y) + FIRE_UP_M },
+                   .wide_m = GRASS_FIRE_WIDE_M,
+                   .burns = fminf(GRASS_FIRE_BURNS * sqrtf(loose_flames(sim)), GRASS_FIRE_MOST),
+                   .hisses = loose_flames(sim) > 0 ? grass->hisses : 0 };
+}
+
 /* the one that is loudest at her ears */
-static void hear_open_fire(HouseSounds *sounds, const Fires *fires, const Ears *ears,
+static void hear_open_fire(HouseSounds *sounds, const Sim *sim, const Ears *ears,
                            SoundStep *out) {
-    const Fire *loudest = &fires->all[0];
+    const Fire grass = heard_in_grass(sim);
+    const Fire *loudest = &grass;
     float most_pa = 0;
-    for (int32_t i = 0; i < fires->count; i++) {
-        const Fire *fire = &fires->all[i];
+    for (int32_t i = 0; i <= sim->fires.count; i++) {
+        const Fire *fire = i < sim->fires.count ? &sim->fires.all[i] : &grass;
         const float far_m = fmaxf(vec3_len(vec3_sub(fire->at, ears->at)), 0.5f);
         const float db = OPEN_FIRE_DB + HISS_DB * fire->hisses;
         const float pa = sound_pascals(db) * fire->wide_m / FIRE_DB_WIDE_M * fire->burns / far_m;

@@ -1,0 +1,26 @@
+# She canters along the stream towards the camera.
+scene horse
+picture 1080 1920
+seed 7
+time 172 16.6
+wind 1.6 0.5
+lens 34
+lead 20.5
+length 5
+dry
+clear
+
+pace 1.2
+start 0.2 6.3
+key -20.4 interact 0.1 0 0
+stop 0.2 6.3 6.0
+go -8 11
+go -9 24
+go 0 32
+go 8 26
+go 8.6 14
+go 8.6 -30
+
+key -12 run 0.1 0 0
+key -11.5 run 0.1 0 0
+eye 0  10.0 -25 1.0   8.5 0 1.35

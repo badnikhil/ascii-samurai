@@ -205,5 +205,7 @@ float look_swim_in_pond_m(const Sim *sim, Vec3 her) {
     if (sim->koi.count == 0) {
         return 0;
     }
-    return WADES_M * (1 - smoothf(0.62f, 1, koi_shore(pond, (Vec2){ her.x, her.y })));
+    const float on_bridge = smoothf(0.1f, 0.3f, her.z - pond->surface_m);
+    return WADES_M * (1 - on_bridge) *
+           (1 - smoothf(0.62f, 1, koi_shore(pond, (Vec2){ her.x, her.y })));
 }

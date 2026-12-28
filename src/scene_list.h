@@ -62,7 +62,7 @@ extern const Vec2 SCENE_START_WIND_MPS;
 void scene_wind_key(Sim *sim, int32_t key);
 #define SCENE_WIND_KEY_NAMES { "stronger wind", "weaker", "turn it", "let it change by itself" }
 
-extern const SceneDef scene_lane; /* scene_lanterns.c builds on it */
+extern const SceneDef scene_lane; /* scene_lanterns.c and scene_firelane.c build on it */
 
 int32_t scene_count(void);
 const SceneDef *

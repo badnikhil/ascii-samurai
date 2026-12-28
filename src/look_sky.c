@@ -23,7 +23,7 @@ enum { LEVEL_COUNT = sizeof LEVELS / sizeof LEVELS[0] };
 /* From broken clouds to one layer. An overcast hour has 0.92 (climate.c). */
 #define CLOSES_AT 0.76f
 #define CLOSED_AT 0.90f
-#define SURELY_FALLS_MM_H 0.2f
+#define SURELY_FALLS_MM_H 2.0f
 /* The sky goes on by itself, so that every day has another one: this far a day, metres. Slow
  * against the wind: 2 m/s and 0.3 m/s of play. */
 #define DECK_ROUND_M 262144.0
