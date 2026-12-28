@@ -67,6 +67,7 @@ void look_rings_collect(LookRings *rings, const RingsFrom *from) {
         } else {
             drop_her_legs(rings, sim);
         }
+        look_swim_rings_of_things(rings, sim);
         drop_her_blade(rings, sim);
         drop_what_falls(rings, sim);
         drop_leaves(rings, from->leaves);

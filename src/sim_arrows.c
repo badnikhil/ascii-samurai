@@ -5,6 +5,7 @@
 #include "physics_constants.h"
 #include "rotation.h"
 #include "sim_grass_fire.h"
+#include "sim_splash.h"
 #include "sim_wood.h"
 #include "village_look.h"
 #include "village_posts.h"
@@ -42,6 +43,7 @@
 #define RAIN_PUTS_OUT 0.6f /* seconds of burning for each second and mm/h */
 #define LIGHTS_EVERY_S 0.15f
 #define OIL_SPLASHES_S 0.4f /* the rag round its tip is full of it */
+#define SMEARS_TWIGS_S 1.3f /* oil stays on dry twigs that it flies through: as so long a touch */
 #define LIGHTS_BELOW_M 0.5f /* over the ground: its fire gets into the grass */
 #define FALLS_SHORT_M 0.15f /* it lights the ground beside it, where the tip is in the soil */
 
@@ -144,6 +146,7 @@ static void go(Sim *sim, Arrow *arrow) {
     if (pass.burns) {
         const BannerFireAround banners = { &sim->village, &sim->terrain, sim_flames(sim) };
         banner_fires_shot(&sim->banner_fires, &banners, pass.from, pass.to);
+        wood_burn_touch_crown(&sim->wood, arrow->tip, SMEARS_TWIGS_S);
     }
     frighten(sim, arrow);
     if (arrow->state == ARROW_FLIES && arrow->state_s > SHOT_AT_MOST_S) {
@@ -235,6 +238,9 @@ static bool meet(Sim *sim, Arrow *arrow, const Meeting *what, Vec3 at) {
         return true;
     }
     case WAY_GROUND:
+        if (sim_splash(sim, &(Splash){ .at = at, .kg = ARROW_KG, .mps = vec3_len(arrow->mps) })) {
+            arrow->burns_s = 0;
+        }
         if (-arrow->way.z < SKIDS_BELOW) {
             tell(sim, (ArrowKnock){ ARROW_IN_SOIL, at, { 0, 0, 1 }, SKID_SHARE * energy_j, 0 });
             glance(arrow, at, (Vec3){ 0, 0, 1 });
@@ -245,6 +251,7 @@ static bool meet(Sim *sim, Arrow *arrow, const Meeting *what, Vec3 at) {
         return true;
     case WAY_WATER:
         tell(sim, (ArrowKnock){ ARROW_IN_WATER, at, { 0, 0, 1 }, energy_j, 0 });
+        (void)sim_splash(sim, &(Splash){ .at = at, .kg = ARROW_KG, .mps = vec3_len(arrow->mps) });
         arrow->tip = at;
         arrow->state = ARROW_SINKS;
         arrow->state_s = arrow->burns_s = 0;
@@ -391,6 +398,7 @@ static void burn(Sim *sim, Arrow *arrow) {
     if (arrow->prop >= 0) {
         wood_burn_touch(&sim->wood, &sim->village, arrow->prop, SIM_DT_S);
     }
+    wood_burn_touch_crown(&sim->wood, arrow->tip, SIM_DT_S);
     const Vec2 at = { arrow->tip.x - FALLS_SHORT_M * arrow->way.x,
                       arrow->tip.y - FALLS_SHORT_M * arrow->way.y };
     const float up_m = arrow->tip.z - terrain_height(&sim->terrain, at.x, at.y);

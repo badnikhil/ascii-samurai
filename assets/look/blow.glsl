@@ -45,6 +45,8 @@ void main() {
         vLeft = aLook.x;
     } else if (aLook.y > 4.5) { // a drop of water has the light of the hour
         vColour = (0.8 * lit_rgb.rgb + 0.8 * sky.rgb + 0.5 * horizon.rgb + vec3(0.03, 0.04, 0.05)) * world_left();
+        vColour = mix(vec3(dot(vColour, vec3(0.3, 0.6, 0.1))) * vec3(0.92, 1.0, 1.08), vColour, 0.3); // clear water: in a red sun it is no ember,
+        vColour *= min(1.0, 0.8 / max(vColour.g, 0.01)); // and it never glows
         vLeft = 0.9;
     } else if (aLook.y > 3.5) { // dust: it has no light of its own
         vColour = vec3(0.52, 0.44, 0.36) * world_left();

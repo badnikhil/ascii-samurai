@@ -26,14 +26,18 @@ static const StruckSound
     TWIGS = {   0, 0.010f,  0, 0.020f, 0.160f, 72, {  700, 5000, 48000 } },
     RUSTLE = {  0, 0.010f,  0, 0.090f, 0.550f, 70, { 1200, 7000, 48000 } },
     FRAME = {  95, 0.090f, 74, 0.001f, 0.070f, 72, {  180, 3200, 48000 } }, /* of a lantern, breaks */
+    WATER = {  210, 0.090f, 60, 0.004f, 0.160f, 74, {  350, 5200, 16000 } }, /* closes over it */
+    SPRAY = {    0, 0.010f,  0, 0.060f, 0.420f, 66, { 1500, 7500, 48000 } }, /* and falls back */
+    HISS  = {    0, 0.010f,  0, 0.050f, 0.900f, 68, { 2600, 9000, 48000 } }, /* of a flame in it */
     FLARE = {   0, 0.010f,  0, 0.060f, 0.350f, 70, {   70,  700,  3000 } }; /* its oil */
 /* clang-format on */
 
+static void hear_water(WoodSounds *sounds, const HeroSwim *swim, const Ears *ears, SoundStep *out);
 static void add(WoodSounds *sounds, const StruckSound *sound, const WoodKnock *knock,
                 float hardness, const Ears *ears, SoundStep *out);
 
 void wood_sounds_init(WoodSounds *sounds, const Sim *sim) {
-    *sounds = (WoodSounds){ .heard = sim->wood.knocked };
+    *sounds = (WoodSounds){ .heard = sim->wood.knocked, .splashed = sim->swim.marked };
     rng_seed(&sounds->rng, hash_u32(sim_seed(sim) + 8));
 }
 
@@ -42,6 +46,7 @@ void wood_sounds_hear(WoodSounds *sounds, const Sim *sim, const Ears *ears, Soun
     if (wood->knocked - sounds->heard > WOOD_KNOCKS) {
         sounds->heard = wood->knocked - WOOD_KNOCKS;
     }
+    hear_water(sounds, &sim->swim, ears, out);
     for (; sounds->heard != wood->knocked; sounds->heard++) {
         const WoodKnock *knock = &wood->knocks[sounds->heard % WOOD_KNOCKS];
         const float hit = HARDEST * powf(knock->hard / THUD_TABLE_NS, SOFTER_POWER);
@@ -60,10 +65,29 @@ void wood_sounds_hear(WoodSounds *sounds, const Sim *sim, const Ears *ears, Soun
             add(sounds, &TWIGS, knock, knock->hard / CROWN_TABLE_NS, ears, out);
             add(sounds, &RUSTLE, knock, knock->hard / CROWN_TABLE_NS, ears, out);
             break;
+        case WOOD_SPLASH:
+        case WOOD_HISS: break; /* hear_water */
         case WOOD_BURST:
             add(sounds, &FRAME, knock, 1, ears, out);
             add(sounds, &FLARE, knock, 1, ears, out);
             break;
+        }
+    }
+}
+
+/* whatever fell in, not only wood */
+static void hear_water(WoodSounds *sounds, const HeroSwim *swim, const Ears *ears, SoundStep *out) {
+    if (swim->marked - sounds->splashed > SWIM_MARKS) {
+        sounds->splashed = swim->marked - SWIM_MARKS;
+    }
+    for (; sounds->splashed < swim->marked; sounds->splashed++) {
+        const SwimMark *mark = &swim->marks[sounds->splashed % SWIM_MARKS];
+        const WoodKnock there = { .at_m = mark->at };
+        if (mark->kind == SWIM_THING) {
+            add(sounds, &WATER, &there, mark->hard, ears, out);
+            add(sounds, &SPRAY, &there, mark->hard, ears, out);
+        } else if (mark->kind == SWIM_HISS) {
+            add(sounds, &HISS, &there, 1, ears, out);
         }
     }
 }

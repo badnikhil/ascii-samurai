@@ -180,6 +180,7 @@ static void place_spots(LookScene *scene, const Sim *sim, const OnThings *things
         const GroundCell at = look->spot[i].cell;
         if (look->spot[i].who > 0) {
             const LookFlame *flame = flame_of(things, look->spot[i].who);
+            look->steams = flame && flame->long_m < 0 ? 1 : look->steams;
             look->spot_is[i] = (Vec2){ flame ? flame->burns : 0, THING_WIDE_M };
             if (flame) { /* else its last flames end where they stood */
                 const Vec3 foot = vec3_sub(flame->foot_m, scene->origin);
@@ -206,7 +207,7 @@ static void place_spots(LookScene *scene, const Sim *sim, const OnThings *things
 static void burst_lanterns(LookScene *scene, const Wood *wood) {
     for (int32_t i = 0; i < wood_count(wood); i++) {
         const WoodPiece *piece = &wood->pieces[i];
-        if (piece->torn_steps == 0 || piece->torn_steps > scene->fires.new_steps) {
+        if (!piece->has_flame || piece->torn_steps == 0 || piece->torn_steps > scene->fires.new_steps) {
             continue;
         }
         const Vec3 at = vec3_sub(vec3_add(wood->origin, piece->at), scene->origin);

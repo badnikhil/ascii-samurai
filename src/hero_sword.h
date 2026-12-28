@@ -87,6 +87,9 @@ typedef struct {
     SwordGround ground;
     float left_busy;  /* 0..1: her left hand is off the sheath, at something else; set outside */
     float raised_rad; /* the point, on guard, above where the table has it */
+    bool stoops;      /* what she cuts at lies on the ground: straight down on it; set outside, */
+    float lower_m;    /* and so much lower than level ground */
+    float stooped;    /* 0..1: so far she has bent down for it */
     float kick;       /* 1/s; see PRESS_KICK */
     /* what the blade met */
     float pace;              /* of the table's 1: how fast the blow goes on after it lost energy */

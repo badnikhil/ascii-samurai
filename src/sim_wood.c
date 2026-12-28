@@ -2,6 +2,7 @@
 
 #include "hash.h"
 #include "sim_grass_fire.h"
+#include "sim_splash.h"
 #include "village_posts.h"
 #include "wood_burn.h"
 #include "wood_lantern.h"
@@ -11,6 +12,10 @@
 #define STEPS_OFF_MPS 1.2f
 
 #define FRIGHTENS_WITHIN_M 40.0f
+#define PUDDLE_PART_M 0.5f
+#define CUTS_TRUNK_AT_M 0.92f
+#define TRUNK_USUALLY_UP_M 0.12f /* its middle, over her feet */
+#define STOOPS_LOWER_M 0.22f
 
 #define LIGHTS_EVERY_STEPS 12
 #define LIGHTS_LUCK 0.35f  /* that a flame then lights the grass under it */
@@ -49,6 +54,52 @@ static void frighten_animals(Sim *sim) {
     }
 }
 
+/* what has just landed: in the river along the whole line, on land in each puddle on that line */
+static void splash(Sim *sim) {
+    for (int32_t i = 0; i < WOOD_KNOCKS; i++) {
+        const WoodKnock *knock = &sim->wood.knocks[i];
+        if (knock->steps != 0 || knock->kg <= 0) { /* a blade, or it was heard before */
+            continue;
+        }
+        const Vec3 by = vec3_sub(knock->to_m, knock->at_m);
+        const int32_t parts =
+            knock->kind == WOOD_SPLASH ? 1 : 1 + (int32_t)(vec3_len(by) / PUDDLE_PART_M);
+        const float half = 0.5f / (float)parts;
+        for (int32_t k = 0; k < parts; k++) {
+            (void)sim_splash(sim, &(Splash){
+                .at = vec3_add(knock->at_m, vec3_scale(by, (2 * (float)k + 1) * half)),
+                .half_m = { half * by.x, half * by.y },
+                .kg = knock->kg / (float)parts,
+                .mps = knock->hard / knock->kg });
+        }
+    }
+}
+
+static void hiss(Sim *sim) {
+    for (int32_t i = 0; i < WOOD_KNOCKS; i++) {
+        const WoodKnock *knock = &sim->wood.knocks[i];
+        if (knock->kind == WOOD_HISS && knock->steps == 0) {
+            sim_splash_hiss(sim, knock->at_m);
+        }
+    }
+}
+
+/* Her cuts end over what lies on the ground: with a trunk ahead of her she stoops, and stands so far
+ * from it that the best of the blade meets it. */
+static void stoop_to_trunk(Sim *sim) {
+    HeroSword *sword = &sim->sword;
+    const float facing = sim->hero.facing_rad;
+    const Vec2 ahead = { cosf(facing), sinf(facing) };
+    const Vec2 trunk = wood_log_ahead(&sim->wood, sim->world.ents[sim->hero_entity].pos, ahead);
+    if (sword->stoops && sword->begun) {
+        hero_take_step(&sim->hero, vec2_scale(ahead, trunk.x - CUTS_TRUNK_AT_M), STEPS_OFF_MPS);
+    }
+    if (!hero_sword_in_cut(sword)) {
+        sword->stoops = trunk.x > 0;
+        sword->lower_m = clampf(TRUNK_USUALLY_UP_M - trunk.y, 0, STOOPS_LOWER_M);
+    }
+}
+
 static WoodAround around_of(Sim *sim) {
     const HeroSword *sword = &sim->sword;
     const bool has_her = sim->hero_entity != SIM_NO_HERO;
@@ -63,7 +114,9 @@ static WoodAround around_of(Sim *sim) {
                          .blade_was = { sword->sweep.prev_base, sword->sweep.prev_tip },
                          .blade = { sword->sweep.base, sword->sweep.tip },
                          .blade_mps = vec3_scale(tip_by, 1 / SIM_DT_S),
-                         .her = has_her ? &sim->world.ents[sim->hero_entity].pos : NULL };
+                         .her = has_her ? &sim->world.ents[sim->hero_entity].pos : NULL,
+                         .cut = has_her && !sim->duel.runs ? &sim->sword.cut : NULL,
+                         .sim = sim };
 }
 
 /* the piece that the post is by now, or becomes */
@@ -108,6 +161,9 @@ void sim_wood_step(Sim *sim) {
     wood_step(&sim->wood, &around, SIM_DT_S);
     if (has_her) {
         frighten_animals(sim);
+        splash(sim);
+        hiss(sim);
+        stoop_to_trunk(sim);
     }
     const Flames flames = sim_flames(sim);
     if (flames_any(&flames) || sim->wood.is_hot) {

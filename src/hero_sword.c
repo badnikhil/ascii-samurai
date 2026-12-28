@@ -32,6 +32,13 @@
 #define LUNGE_STRIDES_HZ 2.2f
 #define LAST_LIFT_S 0.17f
 
+/* Bent down over what lies on the ground: the arc of a cut straight down turns with her trunk, so
+ * the blade is level, and at its fastest, a hand over the ground. */
+#define STOOP_LEAN 0.95f /* tangent */
+#define STOOP_SINK_M 0.42f
+#define STOOPS_IN_S 0.09f
+#define STOOPS_UNTIL_S 0.62f /* of the move; the blow lands at 0.42 */
+
 /* From the ground up: in a cut each part of her starts and ends its turn after the one below it, as
  * shares of the cut's time. */
 static const float CUT_FROM[SWORD_CHANNELS] = {
@@ -91,6 +98,9 @@ void hero_sword_step(HeroSword *sword, const Input *in, bool running, float dt_s
     sword->time_s += dt_s * sword->pace;
 
     const SwordMove *move = hero_sword_move(sword, sword->move);
+    const bool is_down = sword->move == MOVE_OVERHEAD_CUT && sword->stoops &&
+                         sword->time_s < STOOPS_UNTIL_S && !sword->blow_is_over;
+    sword->stooped += ((float)is_down - sword->stooped) * fminf(dt_s / STOOPS_IN_S, 1);
     float channel[SWORD_CHANNELS];
     posture(move, sword->time_s, channel);
     for (int32_t i = 0; i < SWORD_CHANNELS; i++) {
@@ -143,8 +153,8 @@ HeroStance hero_sword_stance(const HeroSword *sword) {
     const float blow_s = move->keys[move->cut_key > 0 ? move->cut_key - 1 : 0].at_s;
     return (HeroStance){ .pelvis_rad = channel[SWORD_PELVIS],
                          .chest_rad = channel[SWORD_CHEST],
-                         .lean = channel[SWORD_LEAN],
-                         .sink_m = channel[SWORD_SINK],
+                         .lean = channel[SWORD_LEAN] + STOOP_LEAN * sword->stooped,
+                         .sink_m = channel[SWORD_SINK] + (STOOP_SINK_M + sword->lower_m) * sword->stooped,
                          .split_m = channel[SWORD_SPLIT],
                          .steady = clampf(channel[SWORD_RIGHT], 0, 1),
                          .upright = hero_sword_in_cut(sword),
@@ -248,6 +258,9 @@ static SwordMoveId wished(const HeroSword *sword, bool running) {
         return falling_s <= rising_s ? MOVE_FALLING_CUT : MOVE_RISING_CUT;
     }
     const bool waits = sword->move == MOVE_GUARD || sword->move == MOVE_LOW_FINISH;
+    if (waits && sword->stoops && hero_sword_move(sword, MOVE_OVERHEAD_CUT)->moment) {
+        return MOVE_OVERHEAD_CUT;
+    }
     if (waits && sword->next_learnt != MOVE_SHEATHED) {
         return sword->next_learnt;
     }

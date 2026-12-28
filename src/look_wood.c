@@ -223,7 +223,8 @@ static void add_cut_edge(LookScene *look, const Wood *wood, const WoodPiece *pie
     static const int32_t ROUND[4] = { 0, 1, 3, 2 }; /* the corners of a face, one after the other */
     for (int32_t k = 0; k < piece->face_count * 4; k++) {
         const FacePart *face = &piece->faces[k / 4];
-        if (face->face.stuff != FACE_FRESH) {
+        if (face->face.stuff != FACE_FRESH ||
+            !felled_is_last_cut(&piece->tree, face_part_corner(face, 0))) {
             continue;
         }
         const Vec3 from = corner_of(wood, piece, face, ROUND[k % 4]);

@@ -6,6 +6,7 @@
 
 #define FELLED_CUTS_MAX 6
 #define FELLED_BOUGHS_MAX 48
+#define FELLED_TRUNK_MAX 12 /* a pine has 9 */
 
 typedef struct { /* all p with dot(out, p) = off_m */
     Vec3 out;    /* unit */
@@ -30,6 +31,10 @@ typedef struct { /* all places are along the axes of the piece, from its middle 
     int32_t cut_count;
     FelledBough boughs[FELLED_BOUGHS_MAX];
     int32_t bough_count;
+    TreeWood trunk[FELLED_TRUNK_MAX]; /* what is left of it; measured from the foot, as the cuts */
+    int32_t trunk_count;
+    Vec3 notch_at; /* where a blade stuck in it, from the foot, */
+    float notch_j; /* and what it had paid by then */
     int32_t landed_steps; /* since its crown hit the ground; 0: it has not */
     float hits_mps;       /* of the hardest bough in this step, and where, from Wood.origin */
     Vec3 hits_at;
@@ -45,6 +50,9 @@ void felled_begin(Felled *out, const Tree *tree, int32_t number, const TreeForm 
 void felled_part(Felled *out, const Felled *from, const Plane *cut, float side);
 /* the middle of the piece is there now */
 void felled_move_middle(Felled *felled, Vec3 middle);
+
+/* a place on a cut face, along the axes of the piece: was it the last blow that made this one? */
+bool felled_is_last_cut(const Felled *felled, Vec3 at);
 
 /* For the picture; places from the foot of the tree. Where on the trunk a cloud belongs to. */
 Vec3 felled_root(const Tree *tree, const TreeCloud *cloud);

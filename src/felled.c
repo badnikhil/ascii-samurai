@@ -3,12 +3,18 @@
 #define GREEN_KG_M3 900.0f
 #define LEAVES_KG_M2 0.35f
 #define TWIGS_HOLD_M 0.30f
+#define ON_CUT_M 0.01f
 #define FORKS_FROM 0.6f /* of the height where the crown begins: no bough leaves the trunk lower */
 
 static int32_t nearest_bough(const Felled *felled, Vec3 at);
 
 void felled_begin(Felled *out, const Tree *tree, int32_t number, const TreeForm *form) {
     *out = (Felled){ .is_there = true, .number = number };
+    for (int32_t i = 0; i < form->wood_count && out->trunk_count < FELLED_TRUNK_MAX; i++) {
+        if (tree_wood_is_trunk(&form->wood[i])) {
+            out->trunk[out->trunk_count++] = form->wood[i];
+        }
+    }
     int32_t large = 0;
     for (int32_t i = 0; i < form->cloud_count; i++) {
         large += !form->clouds[i].on_rim;
@@ -62,6 +68,15 @@ void felled_part(Felled *out, const Felled *from, const Plane *cut, float side) 
         const float off_m = cut->off_m - vec3_dot(cut->out, from->foot);
         out->cuts[out->cut_count++] = (Plane){ vec3_scale(cut->out, -side), -side * off_m };
     }
+    out->trunk_count = 0;
+    out->notch_j = 0;
+    for (int32_t i = 0; i < from->trunk_count; i++) {
+        TreeWood left = from->trunk[i];
+        Vec3 slant;
+        if (felled_clip(out, &left, &slant)) {
+            out->trunk[out->trunk_count++] = left;
+        }
+    }
 }
 
 void felled_move_middle(Felled *felled, Vec3 middle) {
@@ -76,6 +91,14 @@ Vec3 felled_root(const Tree *tree, const TreeCloud *cloud) {
     return (Vec3){ cloud->middle.x - cloud->out.x * tree->crown_m,
                    cloud->middle.y - cloud->out.y * tree->crown_m,
                    fmaxf(cloud->middle.z, FORKS_FROM * tree->crown_base_m) };
+}
+
+bool felled_is_last_cut(const Felled *felled, Vec3 at) {
+    if (felled->cut_count == 0) { /* no tree */
+        return true;
+    }
+    const Plane *last = &felled->cuts[felled->cut_count - 1];
+    return fabsf(plane_over(last, vec3_sub(at, felled->foot))) < ON_CUT_M;
 }
 
 bool felled_has(const Felled *felled, Vec3 root) {

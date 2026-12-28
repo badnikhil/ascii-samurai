@@ -8,6 +8,8 @@
 
 #define OF_WOOD 0x10000u /* over all numbers of cloth */
 #define OF_ARROWS 0x20000u
+#define OF_STEAM 0x40000u
+#define STEAMS_S 2.2f
 #define ARROW_FLAME_M 0.26f
 #define ARROW_FLAME_THICK 0.6f
 #define CLOTH_FLAME_M 0.42f
@@ -22,6 +24,7 @@ typedef struct {
 static void add_of_cloth(FlameList *to, const HungCloth *hung, int32_t number);
 static void add_of_wood(FlameList *to, const Wood *wood);
 static void add_of_arrows(FlameList *to, const Sim *sim);
+static void add_steam(FlameList *to, const HeroSwim *swim);
 
 static void add(FlameList *to, LookFlame flame) {
     if (to->count < LOOK_FLAMES_MAX) {
@@ -33,6 +36,7 @@ int32_t look_flames_gather(const LookScene *look, const Sim *sim, LookFlame out[
     FlameList to = { out, 0 };
     add_of_wood(&to, &sim->wood);
     add_of_arrows(&to, sim);
+    add_steam(&to, &sim->swim);
     for (int32_t i = 0; i < HANGINGS_AWAKE_MAX; i++) {
         if (look->hangings.which[i] >= 0 && look->hangings.awake[i].burns) {
             add_of_cloth(&to, &look->hangings.awake[i], i);
@@ -69,6 +73,18 @@ static void add_of_arrows(FlameList *to, const Sim *sim) {
                                  .foot_m = arrow ? arrow->tip : held,
                                  .long_m = ARROW_FLAME_M / ARROW_FLAME_THICK,
                                  .burns = ARROW_FLAME_THICK });
+        }
+    }
+}
+
+/* where water put a flame out: a flame of a length below 0 is steam (look_grass_fire.c) */
+static void add_steam(FlameList *to, const HeroSwim *swim) {
+    for (int32_t i = 0; i < SWIM_MARKS && i < swim->marked; i++) {
+        const SwimMark *mark = &swim->marks[i];
+        if (mark->kind == SWIM_HISS && mark->age_s < STEAMS_S) {
+            add(to, (LookFlame){ .who = OF_STEAM + (uint32_t)i,
+                                 .foot_m = mark->at,
+                                 .long_m = mark->age_s / STEAMS_S - 1 });
         }
     }
 }

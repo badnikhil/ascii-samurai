@@ -15,6 +15,7 @@
 #include "sim_arrows.h"
 #include "sim_deer.h"
 #include "sim_horse.h"
+#include "sim_splash.h"
 #include "sim_storm.h"
 #include "sim_flash.h"
 #include "sim_folk.h"
@@ -283,6 +284,7 @@ void sim_step(Sim *sim, const Input *in) {
     sim_koi_step(sim);
     sim_knocker_step(sim);
     sim_lanterns_step(sim);
+    sim_splash_stones(sim);
     sink_stones(sim);
     if (sim->waterfall.is_there && sim->clock.step % FALL_ASKS_STEPS == 0) {
         const double now = clock_calendar_day(&sim->clock);

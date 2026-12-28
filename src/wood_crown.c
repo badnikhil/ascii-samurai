@@ -10,6 +10,8 @@
 #define HOLDS_WEIGHTS 2.6f /* all boughs together, as they break, hold the tree so many times */
 #define DAMPS_S 0.07f      /* of the speed against that of the bending */
 #define SOIL_GRIP 0.6f
+#define LEANS_ON_M 0.30f   /* so far round a bough its twigs give way to a wall */
+#define WALL_DAMPS_S 0.10f /* as DAMPS_S */
 /* TASTE: twigs that rub on each other take what is left of the swing, or it creeps for seconds */
 #define RUBS_FROM_STEPS 40
 #define RUBS_LEAVES 0.85f /* of the speed, each step */
@@ -21,9 +23,11 @@
 #define WHIPS_MOST 0.16f /* rad */
 
 static Vec3 air_pushes(const FelledBough *bough, Vec3 vel_mps, Vec2 wind_mps);
+static Vec3 wall_pushes(const WoodPiece *piece, const ShapeGap *gap, Vec3 vel_mps);
 static Vec3 ground_pushes(const WoodPiece *piece, float bent_m, Vec3 vel_mps, float dt_s);
 
-void wood_crown_feel(WoodPiece *piece, Vec3 origin, const WoodAround *around, float dt_s) {
+void wood_crown_feel(WoodPiece *piece, Vec3 origin, const WoodAround *around, WoodWalls walls,
+                     float dt_s) {
     Felled *tree = &piece->tree;
     const Vec2 wind = wind_at_ref(around->wind, origin.x + piece->at.x, origin.y + piece->at.y);
     for (int32_t i = 0; i < tree->bough_count; i++) {
@@ -43,6 +47,12 @@ void wood_crown_feel(WoodPiece *piece, Vec3 origin, const WoodAround *around, fl
                 tree->hits_at = at;
             }
         }
+        for (int32_t k = 0; k < walls.count; k++) {
+            const ShapeGap gap = shape_gap(&walls.all[k], at);
+            if (gap.gap_m < LEANS_ON_M && gap.gap_m > -LEANS_ON_M) { /* else it was in it before */
+                force = vec3_add(force, wall_pushes(piece, &gap, vel));
+            }
+        }
         const Vec3 impulse_ns = vec3_scale(force, dt_s);
         wood_push(piece, impulse_ns, vec3_cross(arm, impulse_ns));
     }
@@ -52,6 +62,15 @@ static Vec3 air_pushes(const FelledBough *bough, Vec3 vel_mps, Vec2 wind_mps) {
     const Vec3 past = { wind_mps.x - vel_mps.x, wind_mps.y - vel_mps.y, -vel_mps.z };
     return vec3_scale(past, 0.5f * AIR_DENSITY_KGM3 * TREE_CROWN_DRAG * bough->leaves_m2 *
                                 vec3_len(past));
+}
+
+/* on one bough: a few of them have to hold the whole tree */
+static Vec3 wall_pushes(const WoodPiece *piece, const ShapeGap *gap, Vec3 vel_mps) {
+    const float bent_m = LEANS_ON_M - gap->gap_m;
+    const float stiff_n_m = GRAVITY_MPS2 * piece->mass_kg / LEANS_ON_M;
+    const float comes_mps = -vec3_dot(vel_mps, gap->normal);
+    return vec3_scale(gap->normal,
+                      fmaxf(stiff_n_m * (bent_m + WALL_DAMPS_S * comes_mps), 0));
 }
 
 /* on one bough, N: up as a spring that only pushes, and level by friction */
@@ -82,6 +101,7 @@ void wood_crown_end_step(Wood *wood, WoodPiece *piece, Vec3 spin_before, float d
         wood_tell(wood, &(WoodKnock){ .kind = WOOD_CROWN,
                                       .at_m = vec3_add(wood->origin, tree->hits_at),
                                       .to_m = vec3_add(wood->origin, under),
+                                      .kg = piece->mass_kg,
                                       .hard = piece->mass_kg * tree->hits_mps });
     }
     tree->hits_mps = 0;

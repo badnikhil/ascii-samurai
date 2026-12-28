@@ -31,7 +31,9 @@ typedef enum {
     SWIM_PLUNGE, /* she falls or is put into it */
     SWIM_PULL,   /* of the arms */
     SWIM_KICK,   /* of the legs, close under the surface */
-    SWIM_OUT     /* she stands up, and the water pours out of her clothes */
+    SWIM_OUT,    /* she stands up, and the water pours out of her clothes */
+    SWIM_THING,  /* something falls in (sim_splash.h), or lands in a puddle */
+    SWIM_HISS    /* a flame goes out in water: steam */
 } SwimMarkKind;
 
 /* Where the water was struck. Whoever makes sounds of them keeps the count `marked` that he saw
@@ -40,8 +42,10 @@ typedef struct {
     SwimMarkKind kind;
     Vec3 at; /* on the surface; it drifts with the current */
     Vec2 flow_mps;
-    float hard;  /* 0..1 */
+    float hard;  /* 0..1; of a THING up to SPLASH_HARDEST */
     float age_s; /* SWIM_MARK_LASTS_S and more: it is gone */
+    Vec2 half_m; /* THING: half of the line on which it lies in the water; that flies off to both
+                    sides of it */
 } SwimMark;
 
 typedef struct {

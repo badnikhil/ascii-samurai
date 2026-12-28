@@ -37,7 +37,8 @@ typedef struct {
     /* what her blade does to it (wood_tree.c) */
     ColliderId solid; /* its trunk, from trees_settle on */
     float paid_j;     /* the energy of all cuts into it */
-    bool is_felled;   /* its stump and what fell are pieces of Wood; its place here is empty */
+    float heat;       /* of a fire near by, 0..1: then it catches (wood_tree_burn.c) */
+    bool is_felled;   /* it is pieces of Wood now, cut or burning; its place here is empty */
 } Tree;
 
 /* The top of a tree as a weight on a spring, by its first way of swinging. */
