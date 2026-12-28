@@ -293,17 +293,25 @@ static void add_straw_target(Site3 *site) {
     add_face(site, paper, FACE_RINGS);
 }
 
-/* a felled one on the ground, with the stubs of two boughs */
+/* a felled one on the ground, sawn at both ends, with the stubs of boughs */
 static void add_trunk(Site3 *site) {
-    const float half = TRUNK_HALF_LONG_M, thick = TRUNK_HALF_M;
-    add_round_beam(site, (Vec3){ -half, 0, ground_at(site, -half, 0) + thick - 0.02f },
-                   (Vec3){ half, 0, ground_at(site, half, 0) + 0.88f * thick - 0.02f },
-                   (Vec2){ thick, 0.88f * thick }, FACE_BUNDLE);
-    static const float STUBS_X[] = { -0.55f, 0.95f };
-    for (int32_t i = 0; i < 2; i++) {
-        const float x = STUBS_X[i], side = i ? 1.0f : -1.0f, up = ground_at(site, x, 0) + thick;
-        add_round_beam(site, (Vec3){ x, 0.5f * side * thick, up },
-                       (Vec3){ x + 0.12f, 1.6f * side * thick, up + 0.10f }, (Vec2){ 0.04f, 0.03f },
-                       FACE_BUNDLE);
+    const float half = TRUNK_HALF_LONG_M, thick = TRUNK_HALF_M, low = 0.02f;
+    add_round_beam(site, (Vec3){ -half, 0, ground_at(site, -half, 0) + thick - low },
+                   (Vec3){ half, 0, ground_at(site, half, 0) + thick - low },
+                   (Vec2){ thick, 0.86f * thick }, FACE_WOOD);
+    for (int32_t s = -1; s <= 1; s += 2) { /* the pale wood of each end */
+        const float side = (float)s, x = side * (half + 0.006f), up = ground_at(site, side * half, 0) + thick - low;
+        const float in = 0.66f * (s < 0 ? thick : 0.86f * thick);
+        add_face(site,
+                 (Vec3[4]){ { x, -side * in, up + in }, { x, side * in, up + in },
+                            { x, -side * in, up - in }, { x, side * in, up - in } },
+                 FACE_FRESH);
+    }
+    static const float STUBS_X[] = { -1.3f, -0.45f, 0.75f, 1.35f };
+    for (int32_t i = 0; i < (int32_t)(sizeof STUBS_X / sizeof STUBS_X[0]); i++) {
+        const float x = STUBS_X[i], side = i % 2 ? 1.0f : -1.0f, up = ground_at(site, x, 0) + thick;
+        add_round_beam(site, (Vec3){ x, 0.3f * side * thick, up },
+                       (Vec3){ x + 0.16f, 1.5f * side * thick, up + 0.24f }, (Vec2){ 0.045f, 0.03f },
+                       FACE_WOOD);
     }
 }

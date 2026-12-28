@@ -172,6 +172,7 @@ void village_make_solid(Village *village, int32_t first_prop, const Terrain *t,
     for (int32_t i = first_prop; i < village->prop_count; i++) {
         add_prop(&village->props[i], t, colliders);
     }
+    village->end_collider = colliders->id_end; /* what is its own has a picture of its own */
 }
 
 /* Posts in a row, as thick as it is wide; one post when it is as long as wide. Of wood they stand

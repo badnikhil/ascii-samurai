@@ -17,8 +17,8 @@
 #define TRUNK_TURN_RAD 1.50f /* not quite square to the lane */
 #define FENCE_FROM { -40.0f, LANE_Y - 3.2f }
 #define FENCE_TO { -23.0f, LANE_Y - 3.2f }
-#define TARGET_AT { -3.0f, -1.2f }
-#define TARGET_FACES_RAD (-0.65f)
+#define TARGET_AT { 5.7f, -2.7f }
+#define TARGET_FACES_RAD (-1.90f)
 #define VILLAGE_X_M 541.5f
 #define VILLAGE_Y_M 385.5f
 
