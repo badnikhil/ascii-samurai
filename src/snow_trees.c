@@ -16,7 +16,7 @@
 #define LEAST_THROWN 0.05f
 
 /* a wind shakes the crowns: from here on some let go, there all; by eye */
-#define SHAKEN_MPS 5.5f
+#define SHAKEN_MPS 6.2f
 #define BLOWN_BARE_MPS 14.0f
 #define GUST_THROWS 0.12f
 #define ASKED_STEPS 8
@@ -236,7 +236,8 @@ static void feel_fall(SnowTrees *on, const SnowTreesAround *around, const WoodPi
                                   .mps = lands ? (Vec3){ ALONG * mps.x, ALONG * mps.y, 0 }
                                                : vec3_scale(mps, ALONG),
                                   .ground_m = ground_m,
-                                  .share = (lands ? BURST_SHARE : PUFF_SHARE) * bough->half_m * falls * full,
+                                  .share = (lands ? BURST_SHARE : PUFF_SHARE) * bough->half_m *
+                                           falls * full,
                                   .wide_m = bough->half_m,
                                   .bursts = lands });
     }

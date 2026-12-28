@@ -7,6 +7,7 @@
 #define MORNING_S (9.0 * 3600)
 #define SNOW_MM_H 3.0f
 #define FROST_C -4.0f
+#define CALM_MPS { 0.8f, 0.2f }
 #define FIRE_WIDE_M 0.42f
 #define YARD_M 2.6f /* trodden bare round it */
 
@@ -52,5 +53,6 @@ static void setup(Sim *sim) {
     horse_settle(&sim->horse, &sim->bodies, sim_land(sim), (Vec2){ horse.x, horse.y }, 2.6f);
     sim->hero_has_hat = true;
     sim_set_calendar(sim, WINTER_DAY, MORNING_S);
+    wind_set_mean(&sim->wind, (Vec2)CALM_MPS);
     sim_hold_snow(sim, SNOW_MM_H, FROST_C);
 }

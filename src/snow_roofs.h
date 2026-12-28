@@ -49,7 +49,7 @@ void snow_roofs_step(SnowRoofs *roofs, const SnowRoofsAround *around);
 
 int32_t snow_roof_lots(const House *house); /* of each side */
 RoofLotPlace snow_roof_lot(const House *house, int32_t side, int32_t lot);
-/* 0 it lies whole .. 1 all of the slope is bare: how far a slab is on its way */
+/* from the eaves to the ridge along the straw: so far a slab has to go */
 static inline float snow_slab_slope_m(const RoofSlab *slab) {
     return slab->place.deep_m * sqrtf(1 + slab->place.rise * slab->place.rise);
 }

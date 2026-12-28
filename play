@@ -61,7 +61,7 @@ case "$place" in
   grassfire) s=horse h=19.6 o=60:30:26; set -- --debug "$@" ;; # dry grass by a stream: L lights it before her, R brings rain
   villagefire) at=village:2.5:7.0 h=18.9 o=60:26:22 ;; # J: the lantern falls, it lights the grass, the fence and the banner; hold U: rain, hold it again: the rain ends
   rooffire) at=village:-6.9:2.6 h=20 o=124:9:25 ;; # before a thatched house. Y: the bow, E: she lights an arrow at the lantern, hold F two seconds and let go: the roof burns and falls in; hold U: rain
-  snow-world) s=snowworld at=village:-11.8:2.7 day=25 h=9 o=20:14:15 ;; # the village snowed in, snow still falls; walk up to the young pine and press J: its boughs let their snow go and a slab slides off the roof; Y the bow, F into a trunk shakes it
+  snow-world) s=snowworld at=village:-11.8:2.7 day=25 h=9 o=125:16:20 ;; # the village snowed in, snow still falls; walk up to the young pine and press J: its boughs let their snow go and a slab slides off the roof; Y the bow, F into a trunk shakes it
   fog)     at=pond:-15:14 day=188 h=5.6 ;; # mist over the river at sunrise; it is gone two hours later
   koi)     s=koi h=7.6 ;; # X at the edge: she kneels, the keys move her hand, E puts it in
   bandits|bones|core|exchange|fight|fireflies|flat|hero|island|lane|lanterns|meadow|pins|shadows|sky|slash|slope|trees|weather|windtunnel) s=$place ;;

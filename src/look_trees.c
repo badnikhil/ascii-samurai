@@ -217,13 +217,14 @@ static void collect_tree(LookTrees *look, const TreesSeen *seen, int32_t i) {
     shown.wind = vec2_scale(wind, 1 / fmaxf(vec2_len(wind), 1e-3f));
     shown.blow = fminf(share * share, 1);
     shown.bared_s = LONG_AGO_S;
-    if (snow_lies(seen->snow)) {
+    if (seen->snow && snow_lies(seen->snow)) {
         const TreeSnow *on = &seen->on_trees->all[i];
         shown.full = snow_trees_full(seen->snow);
         shown.bare = snow_trees_bare(on, seen->snow);
         shown.was_bare = on->was_bare;
         if (on->step > 0) {
-            shown.bared_s = ((float)(seen->on_trees->step - on->step) + seen->alpha) * SIM_DT_S;
+            const float steps = (float)(seen->on_trees->step - on->step) + seen->alpha;
+            shown.bared_s = steps * SIM_DT_S;
         }
     }
     if (tree->is_felled) {
@@ -296,7 +297,8 @@ static void collect_clouds(LookTrees *look, const TreesSeen *seen, const Shown *
                                 { shape.deep, shape.high, side,
                                   faces_light(shown, cloud, seen->to_light) },
                                 { rgb.x, rgb.y, rgb.z, cloud->light },
-                                { 1, own, (float)foliage + SNOW_FRACTION * snow_on_cloud(shown, cloud),
+                                { 1, own,
+                                  (float)foliage + SNOW_FRACTION * snow_on_cloud(shown, cloud),
                                   shown->blow } };
         /* PERF: a cherry in bloom has 250 clouds: the large ones will do for its shadow */
         const bool casts = !shown->dress.in_bloom ||

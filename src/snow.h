@@ -101,7 +101,8 @@ void snow_shutdown(Snow *snow);
 void snow_step(Snow *snow, const SnowAround *around);
 /* the weather has been set: the snow of that weather lies there at once */
 void snow_settle(Snow *snow);
-/* hours of the calendar in this step; when that is held still, as in a take, those of the usual pace */
+/* hours of the calendar in this step; while it is held still, as in a take, those of the usual
+ * pace */
 float snow_hours(const SimClock *clock);
 /* her feet press and plough the snow wherever they are below its surface, and she shakes off what
  * lies on her as she sets out, and the sooner the faster she is */
