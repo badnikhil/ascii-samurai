@@ -3,6 +3,8 @@
 #include <math.h>
 #include <stdlib.h>
 
+#include "roof_fire.h"
+
 #define COLLIDERS_NEAR_MAX 512
 
 typedef struct {
@@ -12,6 +14,7 @@ typedef struct {
 static void map_cells(Rain *rain, const RainAround *around, CellRange cells);
 static void map_collider(Rain *rain, const Shape *shape, CellRange cells);
 static void map_cover(Rain *rain, const RainCover *cover, CellRange cells);
+static void map_roofs(Rain *rain, const RainAround *around, CellRange cells);
 static CellRange cells_under(Vec2 at, Vec2 half_m, CellRange within);
 
 void rain_map_follow(Rain *rain, const RainAround *around) {
@@ -24,8 +27,11 @@ void rain_map_follow(Rain *rain, const RainAround *around) {
     rain->base_m = terrain_height(around->terrain, around->centre_m.x, around->centre_m.y);
     rain->first_ix = ix;
     rain->first_iy = iy;
-    if (is_far || !rain->has_map || rain->collider_changes != around->colliders->changes) {
+    const int32_t open = around->roofs ? roof_fires_open(around->roofs) : 0;
+    if (is_far || !rain->has_map || rain->collider_changes != around->colliders->changes ||
+        rain->roofs_open != open) {
         rain->has_map = true;
+        rain->roofs_open = open;
         rain->collider_changes = around->colliders->changes;
         map_cells(rain, around, all);
         return;
@@ -63,6 +69,9 @@ static void map_cells(Rain *rain, const RainAround *around, CellRange cells) {
     }
     for (int32_t i = 0; i < rain->cover_count; i++) {
         map_cover(rain, &rain->covers[i], cells);
+    }
+    if (around->roofs) {
+        map_roofs(rain, around, cells);
     }
     for (int32_t iy = cells.iy0; iy < cells.iy1; iy++) {
         for (int32_t ix = cells.ix0; ix < cells.ix1; ix++) {
@@ -107,6 +116,28 @@ static void map_cover(Rain *rain, const RainCover *cover, CellRange cells) {
                 rain->cover_m[cell] = top_m;
                 rain->cover_under_m[cell] = top_m - cover->thick_m;
                 rain->cover_id[cell] = (uint8_t)(cover - rain->covers);
+            }
+        }
+    }
+}
+
+/* of thatch or tiles, whole or with holes that fire has made */
+static void map_roofs(Rain *rain, const RainAround *around, CellRange cells) {
+    for (int32_t i = 0; i < around->village->house_count; i++) {
+        const House *house = &around->village->houses[i];
+        const float reach_m = vec2_len(house->walls.half_m) + 1.5f * house->eave_out_m;
+        const CellRange under =
+            cells_under(house->walls.at_m, (Vec2){ reach_m, reach_m }, cells);
+        for (int32_t iy = under.iy0; iy < under.iy1; iy++) {
+            for (int32_t ix = under.ix0; ix < under.ix1; ix++) {
+                const Vec2 at = rain_map_middle(ix, iy);
+                const float top_m = house_roof_m(house, at);
+                const int32_t cell = rain_map_index(ix, iy);
+                if (top_m > rain->cover_m[cell] && !roof_fires_is_open(around->roofs, at)) {
+                    rain->cover_m[cell] = top_m;
+                    rain->cover_under_m[cell] = top_m - house->roof_thick_m;
+                    rain->cover_id[cell] = RAIN_COVERS_MAX;
+                }
             }
         }
     }

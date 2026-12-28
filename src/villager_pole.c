@@ -26,6 +26,9 @@ static float pull_at(const Villager *v);
 
 float villager_pail_fill(const Villager *v) {
     const VillagerDay *day = &v->day;
+    if (v->tool == TOOL_PAIL) {
+        return v->pail.fill;
+    }
     if (day->stage == DAY_NONE || day->round & 1) {
         return 1;
     }

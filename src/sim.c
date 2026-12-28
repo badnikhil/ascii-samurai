@@ -270,7 +270,8 @@ void sim_step(Sim *sim, const Input *in) {
     /*  9 precipitation */
     rain_step(&sim->rain,
               &(RainAround){ &sim->atmosphere, &sim->wind, &sim->terrain, &sim->colliders,
-                             activity_centre(sim), sim->clock.step },
+                             activity_centre(sim), sim->clock.step, &sim->village,
+                             &sim->roof_fires },
               SIM_DT_S);
     wetness_step(&sim->wetness, &sim->atmosphere, rain_rate_at(&sim->rain, activity_centre(sim)),
                  rains_for_s(sim) / (float)CLOCK_HOUR_S, SIM_DT_S);
@@ -418,7 +419,9 @@ uint32_t sim_hash(const Sim *sim) {
     const uint32_t base = sim_horse_hash(sim, fnv1a_bytes(FNV1A_OFFSET_BASIS, parts, sizeof parts));
     const uint32_t hash = wood_hash(&sim->wood, storm_hash(base, &sim->storm));
     const uint32_t fires = grass_fire_hash(fires_hash(hash, &sim->fires), &sim->grass_fire);
-    const uint32_t houses = roof_fires_hash(fires, &sim->roof_fires);
+    const uint32_t flying = fire_brands_hash(fires, &sim->fire_brands);
+    const uint32_t houses =
+        thrown_water_hash(roof_fires_hash(flying, &sim->roof_fires), &sim->thrown_water);
     const uint32_t bow = arrows_hash(archery_hash(houses, &sim->archery), &sim->arrows);
     return rain_call_hash(lamp_orders_hash(bow, &sim->lamp_orders), &sim->rain_call);
 }

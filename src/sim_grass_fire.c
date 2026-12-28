@@ -1,6 +1,7 @@
 #include "sim_grass_fire.h"
 
 #include "sim_roof_fire.h"
+#include "sim_village_fire.h"
 
 /* a step off the heat, and a spring back from flames at her feet */
 #define STEP_OFF_M 0.35f
@@ -23,6 +24,7 @@ void sim_grass_fire_step(Sim *sim) {
     const BannerFireAround banners = { &sim->village, &sim->terrain, sim_flames(sim) };
     banner_fires_step(&sim->banner_fires, &banners, SIM_DT_S);
     sim_roof_fire_step(sim);
+    sim_village_fire_step(sim);
     if (sim->hero_entity != SIM_NO_HERO) {
         warm_her(sim);
     }

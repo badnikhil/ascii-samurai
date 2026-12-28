@@ -47,6 +47,7 @@ typedef enum { /* what somebody has in his hands or on his back */
     TOOL_BROOM,
     TOOL_TAPER, /* a pole with a small flame at its end */
     TOOL_SNUFFER, /* the same pole with a small cap */
+    TOOL_PAIL, /* of water, in one hand (villager_pails.h) */
     TOOL_KINDS
 } VillagerTool;
 
@@ -127,6 +128,16 @@ typedef struct { /* villager_fire.c */
     int32_t steps;
 } VillagerFright;
 
+typedef struct { /* villager_pails.c */
+    bool helps;     /* against a fire: his day waits */
+    float fill;     /* 0..1 of TOOL_PAIL */
+    int32_t stand;  /* of VillageWays.node: there he throws; below 0 he goes to the well */
+    Vec3 aim;       /* the place on a roof that he wants to hit */
+    float swings_s; /* since he began to throw; 0: he does not */
+    float rests_s;  /* until he looks again whether there is something to do, */
+    float looks_s;  /* and since he looked whether the way there is free */
+} VillagerPail;
+
 typedef struct { /* never copy one: the gait points to the build */
     VillagerKind kind;
     VillagerTool tool;
@@ -145,6 +156,7 @@ typedef struct { /* never copy one: the gait points to the build */
     Vec2 vel_mps, accel_mps2;
     float heading_rad, facing_rad, turn_radps;
     VillagerFright fright;
+    VillagerPail pail;
     HeroBow bow;
     float answer_s; /* until he bows back; below 0 he does not */
     float nod_s, nodded_s; /* left of a nod to somebody he passes; until he nods again */
@@ -176,6 +188,7 @@ typedef struct { /* borrowed for a step */
     const VillageWays *ways;
     const Village *village;
     Flames flames;         /* .grass NULL: nothing can burn */
+    struct ThrownWater *water; /* out of their pails; NULL: they do not help */
     const bool *props_cut; /* for each of Village.props: a blade has cut it down; NULL: none */
     double calendar_day;
     const HeroWalk *walk; /* recorded, or NULL: they walk by formulas */

@@ -154,6 +154,9 @@ static bool start_world(App *app) {
     if (a->has_rain) {
         scene_hold_rain(&app->scene, a->rain_mm_h);
     }
+    if (a->has_wind) {
+        wind_set_mean(&app->scene.sim.wind, a->wind_mps);
+    }
     if (a->has_storm) {
         scene_hold_storm(&app->scene);
     }

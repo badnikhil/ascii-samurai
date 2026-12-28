@@ -7,6 +7,7 @@
  *
  * roof_fire.c   the cells, the walls, what breaks
  * roof_frame.c  where the rafters are
+ * roof_spread.c how it gets to the next house, and water that is thrown on it
  * sim_roof_fire.h: what sets a roof on fire, and what becomes of that which falls */
 #ifndef ROOF_FIRE_H
 #define ROOF_FIRE_H
@@ -29,6 +30,7 @@ typedef struct {
     float burnt;  /* 0 .. 1 of its straw */
     float flames; /* 0 .. 1 */
     float wall;   /* 0 .. 1: how much of the wall under it is burnt; only where one stands */
+    float wet;    /* 0 .. 1: with water that was thrown there */
     bool burns, wall_burns;
 } RoofCell;
 
@@ -48,6 +50,8 @@ typedef struct {
     RoofTimber timbers[ROOF_TIMBERS_MAX];
     int32_t timber_count;
     int32_t burning; /* cells of the roof and of the walls, now */
+    int32_t open;    /* cells of the roof that are burnt through */
+    uint8_t bays_open[WALL_COUNT]; /* a bit for each bay whose wall is gone */
     float flames;    /* of all of them together, */
     Vec3 middle_m;   /* and where the middle of them is, in the world */
 } RoofFire;
@@ -86,6 +90,18 @@ Vec2 roof_fires_way_off(const RoofFires *fires, Vec2 at_m, float reach_m);
 GrassFireHeat roof_fires_heat_at(const RoofFires *fires, Vec2 at_m);
 /* is the straw over that place burnt through? */
 bool roof_fires_is_open(const RoofFires *fires, Vec2 at_m);
+/* the height of what still keeps the rain off a place; -INFINITY: nothing does */
+float roof_fires_cover_m(const RoofFires *fires, const Village *village, Vec2 at_m);
+int32_t roof_fires_house_at(const Village *village, Vec2 at_m); /* under whose roof; -1: none */
+int32_t roof_fires_open(const RoofFires *fires); /* cells, of all houses: it only grows */
+
+/* what a burning roof sends to a place in the world, kW for each square metre */
+float roof_fire_radiates(const RoofFire *roof, Vec2 wind_mps, Vec3 at);
+/* so much water comes down on the roof there; returns how much of it burnt, 0..1 */
+float roof_fires_douse(RoofFires *fires, const RoofFireAround *around, Vec3 at, float kg);
+float roof_fire_wet_at(const RoofFire *roof, Vec2 at_m);
+/* 0..1 of its straw is alight or gone */
+float roof_fire_lost(const RoofFire *roof);
 
 /* the middle of a cell along the axes of its house */
 Vec2 roof_cell_middle(const RoofFire *roof, int32_t cell);
@@ -96,4 +112,8 @@ float roof_flame_m(const RoofFire *roof, int32_t cell, bool is_wall);
 
 /* for the files of this module */
 void roof_frame_lay(RoofFire *roof);
+RoofFire *roof_fires_known(RoofFires *fires, const Village *village, int32_t house);
+int32_t roof_cell_at(const RoofFire *roof, Vec2 local_m); /* the nearest one */
+void roof_cell_warm(RoofFire *roof, int32_t cell, float heat, float wet);
+void roof_fires_radiate(RoofFires *fires, const RoofFireAround *around, float dt_s);
 #endif

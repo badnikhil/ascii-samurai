@@ -60,6 +60,8 @@ void villager_mesh_add(SolidMesh *mesh, const Villager *v, Vec3 origin, float al
         figure_add_pack(&f);
     } else if (v->tool == TOOL_POLE) {
         figure_add_pole(&f, alpha);
+    } else if (v->tool == TOOL_PAIL) {
+        figure_add_pail(&f, alpha);
     } else if (v->tool == TOOL_BROOM) {
         figure_add_broom(&f, alpha);
     }

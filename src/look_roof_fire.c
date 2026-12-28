@@ -13,6 +13,7 @@
 #define EAVES_HANG_M 1.2f  /* and canes from so far below: the eaves come down lower */
 #define DARK_FROM 0.25f    /* so much of the walls is burnt when no lamp is left behind them */
 #define FRAME_FACES_MAX 700
+#define SKY_COMES_IN_BY 12 /* PERF: cells; then the shade below is drawn anew */
 
 typedef struct {
     VillageLook *look;
@@ -33,6 +34,7 @@ void look_roof_fire_collect(VillageLook *look, const Sim *sim) {
     if (!look->parts || !look->of_houses) {
         return;
     }
+    look->straw_gone = roof_fires_open(&sim->roof_fires) / SKY_COMES_IN_BY;
     for (int32_t i = 0; i < sim->village.house_count; i++) {
         const RoofFire *roof = &sim->roof_fires.all[i];
         if (roof->has_burnt) {

@@ -18,6 +18,7 @@ VillagersAround sim_folk_around(Sim *sim) {
         .ways = &sim->ways,
         .village = &sim->village,
         .flames = sim_flames(sim),
+        .water = &sim->thrown_water,
         .props_cut = sim->wood.props_cut,
         .calendar_day = clock_calendar_day(&sim->clock),
         .rain_mm_h = sim->rain.rate_mm_h,

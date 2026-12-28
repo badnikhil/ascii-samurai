@@ -134,7 +134,7 @@ typedef struct {
     ColliderId first_collider, end_collider;
 } PlacedProp;
 
-typedef struct {
+typedef struct Village {
     bool is_there;
     Vec2 middle_m;
     House houses[VILLAGE_BUILDINGS_MAX]; /* the large ones first, the storehouses last */
@@ -184,6 +184,12 @@ bool village_covers(const Village *village, Vec2 at_m, float margin_m);
 HouseParts house_parts(const House *house, const Terrain *terrain);
 /* where the prop of that name stands; NULL: there was no room for it */
 const Plot *village_prop(const Village *village, const char *name);
+/* a place on a wall, on the axes of the house; along: -1 .. 1 from its left end as seen from
+ * outside */
+Vec2 house_wall_at(const House *house, HouseWall wall, float along);
+/* That bay is gone: what is left of it is solid up to the floor, and the posts beside it. */
+void village_open_bay(const Village *village, const House *house, HouseWall wall, int32_t bay,
+                      Colliders *colliders);
 /* the height of the top of the roof over a place, -INFINITY where there is none */
 float house_roof_m(const House *house, Vec2 at_m);
 /* the same at a place on its axes; past the eaves its slopes go on */

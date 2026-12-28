@@ -83,6 +83,7 @@ typedef struct {
     bool houses_gone[VILLAGE_BUILDINGS_MAX]; /* and drawn as parts */
     FacePart *parts;                           /* owned: of what is cut, where it is now */
     int32_t part_count;
+    int32_t straw_gone; /* so much of all roofs is burnt away, in steps: the sky sees the ground */
     uint32_t made;    /* how many villages so far */
     uint32_t changes; /* of the faces: a new number when the card has to load them again */
     const Village *made_from; /* only to know it again */

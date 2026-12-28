@@ -5,6 +5,7 @@
 #include "hero.h"
 #include "roof_fire.h"
 #include "villager_lanterns.h"
+#include "villager_pails.h"
 #include "villager_plan.h"
 #include "villager_rounds.h"
 
@@ -33,6 +34,7 @@
 #define LIT_AT_S 1.5f        /* before he goes on: until then he reaches up */
 #define CALLS_S 3.0f
 #define HEARS_FIRE_M 18.0f /* from the foot of his steps; nearer than */
+#define HELPS_WITHIN_M 40.0f /* who can help hears of it from farther off */
 #define TOO_NEAR_M 4.5f   /* he does not come out */
 #define SEES_GONE_M 2.2f /* from where he would stand: near enough to see that nothing is left */
 #define LOOKS_AT_GONE_S 3.5f
@@ -89,6 +91,7 @@ void villager_day_place(const Villagers *all, Villager *v, const VillagersAround
     day->stage = spot->kind == SPOT_HOME ? DAY_INSIDE : DAY_THERE;
     day->sit = spot->kind == SPOT_SEAT && day->stage == DAY_THERE ? 1 : 0;
     v->tool = part->tool;
+    v->pail = (VillagerPail){ 0 };
     v->heading_rad = v->facing_rad = spot->heading_rad;
     v->does = VILLAGER_STANDS;
     v->vel_mps = (Vec2){ 0, 0 };
@@ -114,6 +117,11 @@ void villager_day_decide(Villagers *all, Villager *v, const VillagersAround *aro
     if (v->does == VILLAGER_BACKS_OFF || v->does == VILLAGER_FEARS_FIRE ||
         villagers_miss(around, spot_at(around, day->spot)->needs_prop)) {
         day->sit = fmaxf(day->sit - around->dt_s / SIT_S, 0);
+    }
+    const bool only_watches =
+        v->does == VILLAGER_FEARS_FIRE && !v->fright.runs && v->fright.startles_s <= 0;
+    if ((v->does < VILLAGER_BACKS_OFF || only_watches) && villager_pails_decide(all, v, around)) {
+        return;
     }
     if (v->does >= VILLAGER_BACKS_OFF || v->answer_s >= 0 || v->bow.depth > 0) {
         return; /* the sword, his balance and manners come first */
@@ -206,13 +214,14 @@ static void begin_round(const Villagers *all, Villager *v, const VillagersAround
     v->day.left_s = 0;
 }
 
-/* INFINITY: nothing burns within HEARS_FIRE_M */
+/* INFINITY: nothing burns where he hears of it */
 static float fire_from_steps_m(const Villager *v, const VillagersAround *around) {
     if (!around->flames.grass || !flames_any(&around->flames)) {
         return INFINITY;
     }
     const Vec2 steps = spot_at(around, v->day.home)->at_m;
-    const float far_m = vec2_len(flames_way_off(&around->flames, steps, HEARS_FIRE_M));
+    const float hears_m = villager_can_help(v) ? HELPS_WITHIN_M : HEARS_FIRE_M;
+    const float far_m = vec2_len(flames_way_off(&around->flames, steps, hears_m));
     return far_m > 0 ? far_m : INFINITY;
 }
 
@@ -249,7 +258,7 @@ static bool comes_to_look(Villager *v, const VillagersAround *around) {
     const VillageSpot *home = spot_at(around, day->home);
     const int32_t yard = village_spot_of(around->ways, SPOT_YARD, home->of, 1);
     const float far_m = fire_from_steps_m(v, around);
-    const bool is_told = far_m > TOO_NEAR_M && far_m < HEARS_FIRE_M && !day->shelters;
+    const bool is_told = far_m > TOO_NEAR_M && far_m < INFINITY && !day->shelters;
     if ((!is_told && !own_house_burns(v, around)) || yard < 0) {
         return false;
     }
@@ -410,6 +419,9 @@ static void watch_progress(Villager *v, const VillagersAround *around) {
 
 Vec2 villager_day_way(const Villager *v, const VillagersAround *around) {
     const VillagerDay *day = &v->day;
+    if (v->pail.helps) {
+        return villager_pails_way(v, around);
+    }
     if (v->does != VILLAGER_WALKS || day->sit > 0 || v->stoop > 0) {
         return (Vec2){ 0, 0 };
     }
@@ -438,6 +450,10 @@ Vec2 villager_day_way(const Villager *v, const VillagersAround *around) {
 
 bool villager_day_heading(const Villager *v, const VillagersAround *around, float *out_rad) {
     const VillageSpot *spot = spot_at(around, v->day.spot);
+    if (v->pail.helps) {
+        *out_rad = villager_pails_heading(v, around);
+        return true;
+    }
     if (v->day.gone_s > 0) { /* towards what is left of it */
         const Vec2 thing = around->village->props[spot->needs_prop - 1].plot.at_m;
         *out_rad = atan2f(thing.y - v->body.pos.y, thing.x - v->body.pos.x);

@@ -5,6 +5,7 @@
 #include "sim.h"
 
 void sim_roof_fire_step(Sim *sim);
+RoofFireAround sim_roof_around(Sim *sim);
 /* a small flame is held to that place for dt_s: nothing happens where no thatch is */
 void sim_roof_touch(Sim *sim, Vec3 at, float dt_s);
 /* the thatch over that place catches at once, if there is any and it is dry */
