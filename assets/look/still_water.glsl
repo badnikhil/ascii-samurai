@@ -62,15 +62,17 @@ float sign_ink(float glyph, vec2 at, float cell_px) {
     if (any(lessThan(at, vec2(0.0))) || any(greaterThan(at, vec2(1.0)))) return 0.0;
     return smoothstep(0.10, 0.44, textureLod(uGlyphs, vec3(at.x, 1.0 - at.y, glyph), max(log2(24.0 / cell_px), 0.0)).r);
 }
+// the rows of signs on water bend, and each begins elsewhere
+vec2 no_ruled_lines(vec2 grid, vec2 place) {
+    grid.y += 1.1 * sin(dot(place, vec2(1.15, 0.50))) + 0.8 * sin(dot(place, vec2(-1.95, 1.10)) + 1.7) + 0.4 * sin(dot(place, vec2(3.70, 0.90)));
+    return grid + vec2(31.0 * unit(hash_u(uint(int(floor(grid.y))))), 0.0);
+}
 // Water that stands, drawn as pond.glsl draws that of the lane: an even dark body, on it signs that keep their
 // cell and only change their light. top: where the eye meets it; deep: metres of water there
 vec3 still_water(vec2 top, float z, float deep, vec3 bed, float px_m) {
     vec2 CELL_M = vec2(0.066, 0.118) * exp2(max(ceil(log2(px_m / 0.0125)), 0.0)); // from far away larger ones
     vec2 across = right.xy, ahead = normalize(fwd.xy), place = to_world(top);
-    vec2 grid = vec2(dot(place, across), dot(place, ahead)) / CELL_M;
-    // no ruled lines: the rows bend, each begins elsewhere, and a sign lies a little above or below its row
-    grid.y += 1.1 * sin(dot(place, vec2(1.15, 0.50))) + 0.8 * sin(dot(place, vec2(-1.95, 1.10)) + 1.7) + 0.4 * sin(dot(place, vec2(3.70, 0.90)));
-    grid.x += 31.0 * unit(hash_u(uint(int(floor(grid.y)))));
+    vec2 grid = no_ruled_lines(vec2(dot(place, across), dot(place, ahead)) / CELL_M, place);
     vec2 cell = floor(grid), at = grid - cell;
     uint seed = hash_at(ivec2(cell), 91u), more = hash_u(seed);
     vec2 off = (0.5 - at) * CELL_M, centre = top + across * off.x + ahead * off.y;

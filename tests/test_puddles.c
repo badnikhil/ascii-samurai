@@ -1,5 +1,5 @@
-/* puddles: that no water is lost or made, that it lies level in the hollows, that rain fills them
- * and soil, sun and wind empty them, also while nobody is there, and that her steps splash */
+/* puddles: that rain fills the hollows up to their brim and no wide dip of the land, that soil,
+ * sun and wind empty them, also while nobody is there, and that her steps splash */
 #include "check.h"
 
 #include <math.h>
@@ -36,7 +36,6 @@ static uint64_t water_in(const Puddles *p, GroundRect rect);
 static double mean_mm(const Yard *yard);
 static double share_under_water(const Yard *yard);
 static void ground_changes(Yard *yard);
-static float level_m(const Yard *yard, GroundCell cell);
 static uint16_t *water_at(Yard *yard, Vec2 at);
 
 FIXTURE(Yard, yard_setup, yard_teardown)
@@ -47,41 +46,23 @@ TEST_F(Yard, dry_weather_leaves_the_ground_dry) {
     CHECK_NEAR(puddles_wetness_at(&fixture->puddles, (Vec2)MIDDLE), 0, 0);
 }
 
-/* time stands: no rain, no soaking, no drying; only the flow is left */
-TEST_F(Yard, water_that_runs_is_neither_lost_nor_made) {
+/* a take holds the calendar, and it rains on */
+TEST_F(Yard, water_gathers_while_the_calendar_stands) {
     clock_set_time_scale(&fixture->clock, 0);
-    step_n(fixture, TURNS); /* the dry minutes before the start are over */
-    *water_at(fixture, (Vec2){ 30, 31 }) = 60000;
-    *water_at(fixture, (Vec2){ 33, 32 }) = 45000;
-    const uint64_t before = water_in(&fixture->puddles, ground_bounds(&fixture->grid));
-    for (int32_t i = 0; i < 20; i++) {
-        step_n(fixture, TURNS);
-        CHECK_INT(water_in(&fixture->puddles, ground_bounds(&fixture->grid)), before);
-    }
-    CHECK(*water_at(fixture, (Vec2){ 30, 31 }) < 6000);
+    fixture->rain.rate_mm_h = 20;
+    step_n(fixture, HOUR_STEPS / 2);
+    CHECK(share_under_water(fixture) > 0.05);
 }
 
-/* a dip of 30 cm: the water of its rim ends in its middle, with a level surface */
-TEST_F(Yard, water_runs_downhill_and_comes_to_rest_level) {
+/* a dip of 30 cm: hollows fill to their brim, and the rest runs away */
+TEST_F(Yard, wide_dip_of_the_land_becomes_no_pool) {
     terrain_add_hill(&fixture->terrain, (Vec2)MIDDLE, -0.3f, 3);
-    clock_set_time_scale(&fixture->clock, 0);
-    for (int32_t i = 0; i < 10; i++) {
-        *water_at(fixture, (Vec2){ 29.0f + (float)i * 0.5f, 34 }) = 50000;
-    }
-    step_n(fixture, 400 * TURNS);
-    const GroundCell middle = ground_cell_of((Vec2)MIDDLE);
-    const float level = level_m(fixture, middle);
-    CHECK(puddles_depth_mm(&fixture->puddles, (Vec2)MIDDLE) > 10);
-    int32_t standing = 0;
+    ground_changes(fixture);
+    fixture->rain.rate_mm_h = 40;
+    step_n(fixture, HOUR_STEPS);
     for (int32_t i = -12; i <= 12; i++) {
-        const GroundCell cell = { middle.ix + i, middle.iy };
-        if (puddles_depth_mm(&fixture->puddles, ground_cell_centre(cell)) > 0) {
-            CHECK_NEAR(level_m(fixture, cell), level, 0.001);
-            standing++;
-        }
+        CHECK(puddles_depth_mm(&fixture->puddles, (Vec2){ 32 + 0.25f * (float)i, 32 }) < 90);
     }
-    CHECK(standing >= 4);
-    CHECK_INT(*water_at(fixture, (Vec2){ 32, 38 }), 0);
 }
 
 /* 10 mm of rain in an hour: trodden earth lets 6 in and the mud in its hollows 2, sand all of it,
@@ -322,13 +303,6 @@ static double share_under_water(const Yard *yard) {
 
 static void ground_changes(Yard *yard) {
     yard->grass.fields_hash++;
-}
-
-static float level_m(const Yard *yard, GroundCell cell) {
-    const Puddles *p = &yard->puddles;
-    const int32_t near =
-        cell.ix % GROUND_ACTIVE_COLS + cell.iy % GROUND_ACTIVE_ROWS * GROUND_ACTIVE_COLS;
-    return (float)p->bed[near] / UNITS_PER_M + puddles_depth_mm(p, ground_cell_centre(cell)) / 1000;
 }
 
 static uint16_t *water_at(Yard *yard, Vec2 at) {

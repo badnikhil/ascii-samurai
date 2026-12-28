@@ -220,7 +220,7 @@ vec2 at_water() {
 }
 bool is_puddle_at(vec2 at) { return flood.y > 0.0 && pond_at(at) > 1.05 && water_at(at).x <= 0.0; } // no pond, no lake
 float in_water() { return uMirror == 0.0 ? 1.0 : is_puddle_at(at_water()) ? 0.85 : 0.55; }
-vec3 puddle_body() { return mix(vec3(0.0040, 0.0085, 0.0170), vec3(0.0130, 0.0260, 0.0480), direct.w); }
+vec3 puddle_body() { return mix(vec3(0.0030, 0.0050, 0.0085), vec3(0.0130, 0.0165, 0.0200), direct.w); }
 // whether a ripple has turned this row of the water away from what it mirrors, so that one sees the water
 bool is_torn(float more) { // more: 0 as a wall, less: more whole
     if (uMirror == 0.0) return false;
@@ -239,6 +239,13 @@ vec2 rain_on(vec2 xy) {
     vec2 uv = (xy + 0.06 * sin((xy + mod(origin.xy, 1024.0)).yx * 2.9) - awake.xy) / awake.zw;
     if (flood.z == 0.0 || any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0)))) return vec2(0.0, -PUDDLE_MM);
     return textureLod(uRainOnLand, uv, 0.0).rg * vec2(1.0, LOOK_WATER_MM) - vec2(0.0, PUDDLE_MM);
+}
+
+// where a look from the eye meets the water of a puddle: it lies as high as the land round it, not as the pond or a river near by
+vec3 on_puddle(vec3 way) {
+    float to = (water_z() - eye.z) / way.z;
+    for (int i = 0; i < 3; i++) to = (height_at(eye.xy + way.xy * to) - eye.z) / way.z;
+    return eye.xyz + way * to;
 }
 
 // The light on the ground and the grass as a picture on black needs it: its colour is that of sun or moon,
