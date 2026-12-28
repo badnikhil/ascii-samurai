@@ -49,7 +49,7 @@ void rope_sounds_hear(RopeSounds *sounds, const RopeBridge *bridge, const Ears *
             (void)add(sounds, &WHIPS, said, ears, out);
         } else if (said->what == BRIDGE_CLATTERS) {
             (void)add(sounds, &PLANK, said, ears, out);
-        } else if (sounds->quiet_s == 0) {
+        } else if (said->what == BRIDGE_CREAKS && sounds->quiet_s == 0) {
             SoundStrike *creak = add(sounds, &SLIP, said, ears, out);
             if (creak) {
                 creak->repeats = SLIPS_LEAST + (int32_t)(rng_unit(&sounds->rng) * (SLIPS_MOST - SLIPS_LEAST));

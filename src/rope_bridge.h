@@ -4,7 +4,7 @@
  * and comes down follows from that alone (XPBD: Macklin, Mueller and Chentanez 2016).
  *
  * rope_bridge.c       the ropes: one step, what is asked of the deck, how a rope parts
- * rope_bridge_site.c  where it hangs, and how it is built there
+ * rope_bridge_site.c  where it hangs, and how it is hung there
  *
  * It knows no Sim: sim_rope_bridge.c hands it her feet, her blade, arrows, the wind and the water.
  * All places are metres from `origin`; along, aside: along the bridge from its first bank, and to
@@ -41,7 +41,8 @@ typedef enum { ROPE_FOOT_LEFT, ROPE_FOOT_RIGHT, ROPE_HAND_LEFT, ROPE_HAND_RIGHT,
 typedef enum {
     BRIDGE_CREAKS, /* a rope works on its post under a load that changes */
     BRIDGE_TWANGS, /* a rope parts */
-    BRIDGE_CLATTERS /* a plank strikes ground, water or another */
+    BRIDGE_CLATTERS, /* a plank strikes the ground */
+    BRIDGE_SPLASHES  /* one goes into the water: heard as any splash. hard: how fast, m/s */
 } BridgeSound;
 
 typedef struct { /* for the ears */
@@ -124,6 +125,14 @@ void rope_bridge_part(RopeBridge *bridge, int32_t rope, int32_t link);
 void rope_bridge_tear(RopeBridge *bridge, int32_t station); /* that plank comes loose */
 uint32_t rope_bridge_hash(uint32_t hash, const RopeBridge *bridge); /* `hash` itself without one */
 
+/* between the files of the bridge: what each node weighs, with the planks it has; and the ropes for a
+ * step in which their swinging dies away by rubs_per_s, with nothing that parts or is heard */
+void rope_bridge_weigh(RopeBridge *bridge);
+void rope_bridge_move(RopeBridge *bridge, const BridgeAround *around, float rubs_per_s, float dt_s);
+
+static inline bool rope_is_foot(int32_t rope) {
+    return rope == ROPE_FOOT_LEFT || rope == ROPE_FOOT_RIGHT;
+}
 static inline int32_t bridge_node(int32_t rope, int32_t station) {
     return rope * BRIDGE_STATIONS + station;
 }
@@ -132,6 +141,10 @@ static inline Vec3 rope_bridge_node_at(const RopeBridge *bridge, int32_t node, f
 }
 /* from the end of a rope to its post, level; bank: 0, 1; side: 0 the left one */
 Vec3 rope_bridge_to_post(const RopeBridge *bridge, int32_t bank, int32_t side);
+/* a place seen from above */
+static inline Vec2 bridge_on_map(Vec3 at) {
+    return (Vec2){ at.x, at.y };
+}
 /* along, aside and up from the origin, as a place from it */
 static inline Vec3 rope_bridge_axes(const RopeBridge *bridge, Vec3 p) {
     return (Vec3){ bridge->along.x * p.x + bridge->aside.x * p.y,

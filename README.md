@@ -180,7 +180,7 @@ two seconds, also from a burning arrow shot through it. The leaves burn away and
 
 The rope bridge hangs over the gorge below the waterfall, 21.5 m from post to post and 6 m over the water. Two foot
 ropes carry 59 cedar planks, with two hand ropes above them and 58 ties between the hand ropes and the foot ropes.
-It has 240 points of mass and 357 links, worked through with 24 short steps in each step of the simulation. It sags
+It has 244 points of mass and 357 links, worked through with 24 short steps in each step of the simulation. It sags
 where she stands, and every footfall presses on it. A run makes it buck, wind sways it, and planks tilt under a foot
 beside the middle. When it swings hard she lays her left hand on the rope. On planks wet with rain she goes slower.
 A horse stops before it with its head up.

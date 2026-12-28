@@ -53,6 +53,7 @@
 #define KNOCKS_FROM_MPS 1.4f
 #define TEARS_FROM_MPS 3.2f
 #define TEARS_CHANCE 0.15f
+#define SPLASHES_FROM_MPS 1.0f
 #define KNOCK_TABLE_MPS 3.0f
 #define GROUND_GRIP 0.5f
 #define GIVES_BACK 0.15f
@@ -60,10 +61,6 @@
 #define CREAKS_BY_N 420.0f
 #define CREAK_TABLE_N 900.0f
 #define TWANG_TABLE_N 2400.0f
-
-static bool is_foot(int32_t rope) {
-    return rope == ROPE_FOOT_LEFT || rope == ROPE_FOOT_RIGHT;
-}
 
 static void say(RopeBridge *bridge, BridgeSound what, int32_t node, float hard) {
     bridge->says[bridge->said++ % BRIDGE_SAYS] =
@@ -100,7 +97,7 @@ void rope_bridge_part(RopeBridge *bridge, int32_t rope, int32_t link) {
             *vel = vec3_add(*vel, vec3_scale(along, mps));
         }
     }
-    for (int32_t k = 1; is_foot(rope) && k < BRIDGE_STATIONS - 1; k++) {
+    for (int32_t k = 1; rope_is_foot(rope) && k < BRIDGE_STATIONS - 1; k++) {
         const int32_t off = k <= link ? link - k : k - link - 1;
         const float luck = hash_unit(k, rope, 0x5b1du), late = hash_unit(k, rope, 0x1a7eu);
         const bool is_near = off < SPILL_STATIONS;
@@ -162,7 +159,7 @@ static void hold_all(RopeBridge *bridge, float pulls_n[BRIDGE_ROPES][BRIDGE_LINK
             const int32_t a = bridge_node(rope, i);
             if (!bridge->parted[rope][i]) {
                 pulls_n[rope][i] += hold(bridge, a, a + 1, bridge->rest_m[rope][i],
-                                         is_foot(rope) ? FOOT_STIFF_N : HAND_STIFF_N, dt_s);
+                                         rope_is_foot(rope) ? FOOT_STIFF_N : HAND_STIFF_N, dt_s);
             }
         }
     }
@@ -186,7 +183,7 @@ static void hold_all(RopeBridge *bridge, float pulls_n[BRIDGE_ROPES][BRIDGE_LINK
     for (int32_t rope = 0; rope < BRIDGE_ROPES; rope++) {
         for (int32_t i = 0; i < BRIDGE_LINKS; i++) {
             const int32_t a = bridge_node(rope, i);
-            (void)keep_apart(bridge, a, a + 1, is_foot(rope) ? PLANKS_TOUCH_M : HAND_BENDS_M);
+            (void)keep_apart(bridge, a, a + 1, rope_is_foot(rope) ? PLANKS_TOUCH_M : HAND_BENDS_M);
         }
     }
 }
@@ -212,7 +209,7 @@ static void meet_ground(RopeBridge *bridge, const Terrain *terrain, int32_t node
     /* what lies there comes to rest */
     *vel = vec3_scale(*vel, 1 - fminf(3 * dt_s * GROUND_EVERY, 1));
     const int32_t rope = node / BRIDGE_STATIONS, station = node % BRIDGE_STATIONS;
-    if (bridge->is_down && is_foot(rope) && into_mps > KNOCKS_FROM_MPS && !bridge->plank_gone[station]) {
+    if (bridge->is_down && rope_is_foot(rope) && into_mps > KNOCKS_FROM_MPS && !bridge->plank_gone[station]) {
         say(bridge, BRIDGE_CLATTERS, node, into_mps / KNOCK_TABLE_MPS);
         if (into_mps > TEARS_FROM_MPS && hash_unit(node, (int32_t)bridge->steps, 7) < TEARS_CHANCE) {
             rope_bridge_tear(bridge, station);
@@ -238,7 +235,7 @@ static void push_all(const RopeBridge *bridge, const BridgeAround *around, float
     for (int32_t node = 0; node < BRIDGE_NODES; node++) {
         const Vec3 vel = bridge->vel[node];
         const Vec3 wind = { around->wind_mps.x - vel.x, around->wind_mps.y - vel.y, 0 };
-        const bool foot = is_foot(node / BRIDGE_STATIONS);
+        const bool foot = rope_is_foot(node / BRIDGE_STATIONS);
         const float area = foot ? FOOT_WIND_M2 : HAND_WIND_M2;
         const float mps = vec3_len(wind);
         Vec3 force = vec3_add(bridge->push_n[node], vec3_scale(wind, half_rho * area * mps));
@@ -252,9 +249,7 @@ static void push_all(const RopeBridge *bridge, const BridgeAround *around, float
     }
 }
 
-static void weigh(RopeBridge *bridge);
-
-static void move_all(RopeBridge *bridge, const BridgeAround *around, float rubs, float dt_s) {
+void rope_bridge_move(RopeBridge *bridge, const BridgeAround *around, float rubs_per_s, float dt_s) {
     const float sub_s = dt_s / SUBSTEPS;
     float pulls_n[BRIDGE_ROPES][BRIDGE_LINKS] = { { 0 } };
     static Vec3 was[BRIDGE_NODES], gains[BRIDGE_NODES];
@@ -269,7 +264,7 @@ static void move_all(RopeBridge *bridge, const BridgeAround *around, float rubs,
             if (!bridge->is_whole) {
                 swim(bridge, around, i, &vel, sub_s);
             }
-            vel = vec3_scale(vel, 1 / (1 + (rubs + DRAG_PER_M * vec3_len(vel)) * sub_s));
+            vel = vec3_scale(vel, 1 / (1 + (rubs_per_s + DRAG_PER_M * vec3_len(vel)) * sub_s));
             bridge->pos[i] = vec3_add(bridge->pos[i], vec3_scale(vel, sub_s));
         }
         hold_all(bridge, pulls_n, sub_s);
@@ -299,7 +294,7 @@ static void break_overloaded(RopeBridge *bridge) {
     float worst = 1;
     for (int32_t r = 0; r < BRIDGE_ROPES; r++) {
         for (int32_t i = 0; i < BRIDGE_LINKS; i++) {
-            const float holds_n = (is_foot(r) ? FOOT_BREAKS_N : HAND_BREAKS_N) * (1 - bridge->chars[r][i]);
+            const float holds_n = (rope_is_foot(r) ? FOOT_BREAKS_N : HAND_BREAKS_N) * (1 - bridge->chars[r][i]);
             if (!bridge->parted[r][i] && bridge->pulls_n[r][i] > worst * holds_n) {
                 worst = bridge->pulls_n[r][i] / fmaxf(holds_n, 1);
                 rope = r;
@@ -327,6 +322,17 @@ static void creak(RopeBridge *bridge) {
     }
 }
 
+static void splash(RopeBridge *bridge) {
+    for (int32_t i = 1; i < BRIDGE_STATIONS - 1 && bridge->is_down; i++) {
+        const int32_t node = bridge_node(ROPE_FOOT_LEFT, i);
+        const float falls_mps = (bridge->prev[node].z - bridge->pos[node].z) / bridge->step_s;
+        if (bridge->prev[node].z > bridge->water_m && bridge->pos[node].z <= bridge->water_m &&
+            falls_mps > SPLASHES_FROM_MPS) {
+            say(bridge, BRIDGE_SPLASHES, node, falls_mps);
+        }
+    }
+}
+
 void rope_bridge_step(RopeBridge *bridge, const BridgeAround *around, float dt_s) {
     if (!bridge->is_there) {
         return;
@@ -334,7 +340,7 @@ void rope_bridge_step(RopeBridge *bridge, const BridgeAround *around, float dt_s
     bridge->step_s = dt_s;
     memcpy(bridge->prev, bridge->pos, sizeof bridge->prev);
     memset(bridge->tears, 0, sizeof bridge->tears);
-    move_all(bridge, around, bridge->is_whole ? SWINGS_OUT_PER_S : FALLS_RUB_PER_S, dt_s);
+    rope_bridge_move(bridge, around, bridge->is_whole ? SWINGS_OUT_PER_S : FALLS_RUB_PER_S, dt_s);
     for (int32_t i = 0; i < BRIDGE_STATIONS; i++) {
         if (bridge->loosens_s[i] > 0 && (bridge->loosens_s[i] -= dt_s) <= 0) {
             rope_bridge_tear(bridge, i);
@@ -342,7 +348,8 @@ void rope_bridge_step(RopeBridge *bridge, const BridgeAround *around, float dt_s
     }
     break_overloaded(bridge);
     creak(bridge);
-    weigh(bridge);
+    splash(bridge);
+    rope_bridge_weigh(bridge);
     memset(bridge->push_n, 0, sizeof bridge->push_n);
     bridge->steps++;
 }
@@ -459,96 +466,4 @@ uint32_t rope_bridge_hash(uint32_t hash, const RopeBridge *bridge) {
     hash = fnv1a_bytes(hash, bridge->chars, sizeof bridge->chars);
     hash = fnv1a_bytes(hash, bridge->parted, sizeof bridge->parted);
     return fnv1a_bytes(hash, bridge->plank_gone, sizeof bridge->plank_gone);
-}
-
-/* ---- how it is hung ---- */
-
-#define PLANK_KG_PER_M3 380.0f /* cedar */
-#define FOOT_ROPE_KG_PER_M 1.0f
-#define HAND_ROPE_KG_PER_M 0.4f
-#define TIE_KG 0.12f
-#define SAGS 0.055f /* of the span, before anything pulls */
-#define HAND_TAUT 0.985f
-#define SETTLES_STEPS 420
-#define SETTLES_PER_S 2.5f
-#define POST_HIGH_M (BRIDGE_SILL_M + BRIDGE_RAIL_M + 0.15f)
-#define SETTLE_DT_S (1.0f / 60)
-
-static void weigh(RopeBridge *bridge) {
-    const float link_m = bridge->span_m / BRIDGE_LINKS;
-    const float plank_kg = 2 * BRIDGE_HALF_WIDE_M * BRIDGE_PLANK_WIDE_M * BRIDGE_PLANK_THICK_M * PLANK_KG_PER_M3;
-    for (int32_t i = 0; i < BRIDGE_STATIONS; i++) {
-        const bool is_fast = i == 0 || i == BRIDGE_STATIONS - 1;
-        const float plank = bridge->plank_gone[i] ? 0 : 0.5f * plank_kg;
-        const float tie = i % BRIDGE_TIE_EVERY == 0 ? 0.5f * TIE_KG : 0;
-        for (int32_t rope = 0; rope < BRIDGE_ROPES; rope++) {
-            const float kg = is_foot(rope) ? FOOT_ROPE_KG_PER_M * link_m + plank + tie
-                                           : HAND_ROPE_KG_PER_M * link_m + tie;
-            bridge->lightness[bridge_node(rope, i)] = is_fast ? 0 : 1 / kg;
-        }
-    }
-}
-
-static void measure(RopeBridge *bridge) {
-    for (int32_t rope = 0; rope < BRIDGE_ROPES; rope++) {
-        for (int32_t i = 0; i < BRIDGE_LINKS; i++) {
-            const int32_t a = bridge_node(rope, i);
-            bridge->rest_m[rope][i] = vec3_len(vec3_sub(bridge->pos[a + 1], bridge->pos[a]));
-        }
-    }
-    for (int32_t i = 0; i < BRIDGE_STATIONS; i++) {
-        for (int32_t side = 0; side < 2; side++) {
-            bridge->tie_m[side][i] =
-                HAND_TAUT * vec3_len(vec3_sub(bridge->pos[bridge_node(ROPE_HAND_LEFT + side, i)],
-                                              bridge->pos[bridge_node(ROPE_FOOT_LEFT + side, i)]));
-        }
-    }
-}
-
-Vec3 rope_bridge_to_post(const RopeBridge *bridge, int32_t bank, int32_t side) {
-    const float out_m = BRIDGE_POST_ASIDE_M - BRIDGE_HALF_WIDE_M;
-    return rope_bridge_axes(bridge, (Vec3){ bank == 0 ? -BRIDGE_POST_BACK_M : BRIDGE_POST_BACK_M,
-                                            side == 0 ? out_m : -out_m, 0 });
-}
-
-void rope_bridge_hang(RopeBridge *bridge, const Terrain *terrain, Colliders *colliders) {
-    const Vec2 far = { bridge->origin.x + bridge->span_m * bridge->along.x,
-                       bridge->origin.y + bridge->span_m * bridge->along.y };
-    const float rises_m = terrain_height(terrain, far.x, far.y) - bridge->origin.z;
-    bridge->is_there = bridge->is_whole = true;
-    bridge->step_s = SETTLE_DT_S;
-    for (int32_t i = 0; i < BRIDGE_STATIONS; i++) {
-        const float on = (float)i / BRIDGE_LINKS;
-        const float z = rises_m * on - 4 * SAGS * bridge->span_m * on * (1 - on) +
-                        BRIDGE_SILL_M - BRIDGE_DECK_UP_M;
-        for (int32_t rope = 0; rope < BRIDGE_ROPES; rope++) {
-            const float side = rope == ROPE_FOOT_LEFT || rope == ROPE_HAND_LEFT ? 1 : -1;
-            bridge->pos[bridge_node(rope, i)] = rope_bridge_axes(
-                bridge, (Vec3){ on * bridge->span_m, side * BRIDGE_HALF_WIDE_M,
-                                z + (is_foot(rope) ? 0 : BRIDGE_RAIL_M) });
-        }
-    }
-    weigh(bridge);
-    measure(bridge);
-    const BridgeAround calm = { .terrain = terrain };
-    for (int32_t i = 0; i < SETTLES_STEPS; i++) {
-        move_all(bridge, &calm, SETTLES_PER_S, SETTLE_DT_S);
-    }
-    memset(bridge->vel, 0, sizeof bridge->vel);
-    memcpy(bridge->prev, bridge->pos, sizeof bridge->prev);
-    for (int32_t bank = 0; bank < 2; bank++) {
-        const Vec3 foot = vec3_add(
-            bridge->origin,
-            rope_bridge_axes(bridge, (Vec3){ bank == 0 ? -BRIDGE_STEPS_M : bridge->span_m + BRIDGE_STEPS_M, 0, 0 }));
-        bridge->bank_m[bank] = terrain_height(terrain, foot.x, foot.y) - bridge->origin.z;
-        for (int32_t side = 0; side < 2; side++) {
-            const int32_t rope = ROPE_FOOT_LEFT + side;
-            bridge->heard_n[bank][side] = bridge->pulls_n[rope][bank == 0 ? 0 : BRIDGE_LINKS - 1];
-            const int32_t end = bridge_node(rope, bank == 0 ? 0 : BRIDGE_STATIONS - 1);
-            const Vec3 at = vec3_add(rope_bridge_node_at(bridge, end, 1), rope_bridge_to_post(bridge, bank, side));
-            const Shape post = shape_post((Vec3){ at.x, at.y, terrain_height(terrain, at.x, at.y) - 0.3f },
-                                          BRIDGE_POST_M, POST_HIGH_M + 0.3f);
-            (void)colliders_add(colliders, &post, &SURFACE_WOOD);
-        }
-    }
 }
