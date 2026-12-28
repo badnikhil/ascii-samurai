@@ -52,7 +52,7 @@
 
 #define KNOCKS_FROM_MPS 1.4f
 #define TEARS_FROM_MPS 3.2f
-#define TEARS_CHANCE 0.35f
+#define TEARS_CHANCE 0.15f
 #define KNOCK_TABLE_MPS 3.0f
 #define GROUND_GRIP 0.5f
 #define GIVES_BACK 0.15f
@@ -505,6 +505,12 @@ static void measure(RopeBridge *bridge) {
     }
 }
 
+Vec3 rope_bridge_to_post(const RopeBridge *bridge, int32_t bank, int32_t side) {
+    const float out_m = BRIDGE_POST_ASIDE_M - BRIDGE_HALF_WIDE_M;
+    return rope_bridge_axes(bridge, (Vec3){ bank == 0 ? -BRIDGE_POST_BACK_M : BRIDGE_POST_BACK_M,
+                                            side == 0 ? out_m : -out_m, 0 });
+}
+
 void rope_bridge_hang(RopeBridge *bridge, const Terrain *terrain, Colliders *colliders) {
     const Vec2 far = { bridge->origin.x + bridge->span_m * bridge->along.x,
                        bridge->origin.y + bridge->span_m * bridge->along.y };
@@ -538,9 +544,8 @@ void rope_bridge_hang(RopeBridge *bridge, const Terrain *terrain, Colliders *col
         for (int32_t side = 0; side < 2; side++) {
             const int32_t rope = ROPE_FOOT_LEFT + side;
             bridge->heard_n[bank][side] = bridge->pulls_n[rope][bank == 0 ? 0 : BRIDGE_LINKS - 1];
-            const Vec3 at = vec3_add(
-                bridge->origin, rope_bridge_axes(bridge, (Vec3){ bank == 0 ? 0 : bridge->span_m,
-                                                                 side == 0 ? BRIDGE_POST_ASIDE_M : -BRIDGE_POST_ASIDE_M, 0 }));
+            const int32_t end = bridge_node(rope, bank == 0 ? 0 : BRIDGE_STATIONS - 1);
+            const Vec3 at = vec3_add(rope_bridge_node_at(bridge, end, 1), rope_bridge_to_post(bridge, bank, side));
             const Shape post = shape_post((Vec3){ at.x, at.y, terrain_height(terrain, at.x, at.y) - 0.3f },
                                           BRIDGE_POST_M, POST_HIGH_M + 0.3f);
             (void)colliders_add(colliders, &post, &SURFACE_WOOD);

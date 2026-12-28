@@ -55,11 +55,15 @@
 #define CUTS_FROM_M 0.25f
 #define CUTS_HIGH_M 1.4f
 #define CUTS_AT_M 0.90f
+/* The same for a foot rope. Low down the blade has swung to her left: a rope that goes away from her
+ * on that side she has to stand nearer to. */
+#define CUTS_LOW_AT_M 0.79f
+#define CUTS_LOW_SLANT_M 0.11f
 #define CUTS_OFF_M 0.12f
 #define CUTS_STEP_MPS 1.2f
 #define STUB_LINKS 4
-#define ROPE_UP_M 0.16f
-#define STOOPS_LOWER_M 0.22f
+#define ROPE_UP_M 0.28f
+#define STOOPS_LOWER_M 0.34f
 
 #define CEDAR_KG_PER_M3 380.0f
 
@@ -352,6 +356,25 @@ static bool is_stub(const RopeBridge *bridge, int32_t rope, int32_t link) {
     return false;
 }
 
+/* A blade meets a link, or, of the first and the last one, the piece of rope from it to its post. */
+static bool blade_meets_link(const RopeBridge *bridge, const CutSweep *sweep, int32_t rope, int32_t link) {
+    const Vec3 a = rope_bridge_node_at(bridge, bridge_node(rope, link), 1);
+    const Vec3 b = rope_bridge_node_at(bridge, bridge_node(rope, link + 1), 1);
+    if (blade_crosses(sweep, a, b)) {
+        return true;
+    }
+    const int32_t bank = link == 0 ? 0 : 1, side = rope == ROPE_FOOT_LEFT || rope == ROPE_HAND_LEFT ? 0 : 1;
+    const Vec3 to_post = rope_bridge_to_post(bridge, bank, side);
+    return (link == 0 && blade_crosses(sweep, a, vec3_add(a, to_post))) ||
+           (link == BRIDGE_LINKS - 1 && blade_crosses(sweep, b, vec3_add(b, to_post)));
+}
+
+/* A rope gives way before a blade that is too slow for it, and does not hold it. */
+static bool shears(BladeCut *cut, float needs_j) {
+    return cut->energy_j - cut->claimed_j > needs_j * (1 + cut->blunt) &&
+           cut_claim(cut, needs_j) >= needs_j;
+}
+
 static void cut_with_blade(Sim *sim, BladeCut *cut) {
     RopeBridge *bridge = &sim->bridge;
     BridgeWalk *walk = &sim->bridge_walk;
@@ -360,10 +383,9 @@ static void cut_with_blade(Sim *sim, BladeCut *cut) {
         for (int32_t rope = 0; rope < BRIDGE_ROPES; rope++) {
             const float needs_j = rope >= ROPE_HAND_LEFT ? HAND_ROPE_J : FOOT_ROPE_J;
             for (int32_t link = 0; link < BRIDGE_LINKS; link++) {
-                const Vec3 a = rope_bridge_node_at(bridge, bridge_node(rope, link), 1);
-                const Vec3 b = rope_bridge_node_at(bridge, bridge_node(rope, link + 1), 1);
-                if (!walk->has_cut && !is_stub(bridge, rope, link) && blade_crosses(sweep, a, b) &&
-                    cut_claim(cut, needs_j) >= needs_j) {
+                if (!walk->has_cut && !is_stub(bridge, rope, link) &&
+                    blade_meets_link(bridge, sweep, rope, link) &&
+                    shears(cut, needs_j)) {
                     rope_bridge_part(bridge, rope, link);
                     walk->has_cut = true;
                 }
@@ -374,7 +396,7 @@ static void cut_with_blade(Sim *sim, BladeCut *cut) {
                 const Vec3 a = rope_bridge_node_at(bridge, bridge_node(ROPE_FOOT_LEFT + side, k), 1);
                 const Vec3 b = rope_bridge_node_at(bridge, bridge_node(ROPE_HAND_LEFT + side, k), 1);
                 if (!bridge->tie_gone[side][k] && blade_crosses(sweep, a, b) &&
-                    cut_claim(cut, TIE_J) >= TIE_J) {
+                    shears(cut, TIE_J)) {
                     bridge->tie_gone[side][k] = true;
                 }
             }
@@ -439,9 +461,13 @@ static void burn(RopeBridge *bridge, float rain_mm_h) {
     }
 }
 
-/* How far ahead of her a rope crosses the way she looks, and how high over her feet; false: it does
- * not, within reach. */
-static bool crosses_ahead(const Sim *sim, int32_t rope, Vec2 *out) {
+typedef struct { /* where a rope crosses the way she looks */
+    float far_m, up_m; /* from her feet */
+    float slant; /* 1: aslant away from her to the left .. -1: to the right */
+} RopeAhead;
+
+/* false: it does not, within her reach */
+static bool crosses_ahead(const Sim *sim, int32_t rope, RopeAhead *out) {
     const RopeBridge *bridge = &sim->bridge;
     const Vec3 her = sim->world.ents[sim->hero_entity].pos;
     const Vec2 ahead = { cosf(sim->hero.facing_rad), sinf(sim->hero.facing_rad) };
@@ -457,7 +483,8 @@ static bool crosses_ahead(const Sim *sim, int32_t rope, Vec2 *out) {
         const float far_m = vec2_dot(on_ground(at), ahead);
         if (far_m > CUTS_FROM_M && far_m < nearest_m && at.z > -CUTS_HIGH_M && at.z < CUTS_HIGH_M) {
             nearest_m = far_m;
-            *out = (Vec2){ far_m, at.z };
+            const Vec2 by = vec2_norm(on_ground(vec3_sub(to, from)));
+            *out = (RopeAhead){ far_m, at.z, 2 * vec2_dot(by, ahead) * (by.y * ahead.x - by.x * ahead.y) };
         }
     }
     return nearest_m < CUTS_WITHIN_M;
@@ -469,7 +496,7 @@ static void turn_to_rope(Sim *sim) {
     HeroSword *sword = &sim->sword;
     BridgeWalk *walk = &sim->bridge_walk;
     /* on guard before a rope she keeps her distance from it, too */
-    const float off_m = walk->aims_m > 0 ? walk->aims_m - CUTS_AT_M : 0;
+    const float off_m = walk->aims_m > 0 ? walk->aims_m - walk->from_m : 0;
     if (sword->begun || (sword->move == MOVE_GUARD && fabsf(off_m) > CUTS_OFF_M)) {
         const float facing = sim->hero.facing_rad;
         const Vec2 step = vec2_scale((Vec2){ cosf(facing), sinf(facing) }, off_m);
@@ -483,11 +510,13 @@ static void turn_to_rope(Sim *sim) {
     walk->has_cut = false;
     walk->aims_m = 0;
     for (int32_t rope = BRIDGE_ROPES - 1; rope >= 0 && walk->aims_m == 0; rope--) {
-        Vec2 at;
+        RopeAhead at;
         if (!sword->stoops && crosses_ahead(sim, rope, &at)) {
-            walk->aims_m = at.x;
+            walk->aims_m = at.far_m;
+            walk->from_m = rope >= ROPE_HAND_LEFT ? CUTS_AT_M
+                                                    : CUTS_LOW_AT_M - CUTS_LOW_SLANT_M * at.slant;
             sword->stoops = true;
-            sword->lower_m = clampf(ROPE_UP_M - at.y, 0, STOOPS_LOWER_M);
+            sword->lower_m = clampf(ROPE_UP_M - at.up_m, 0, STOOPS_LOWER_M);
         }
     }
 }

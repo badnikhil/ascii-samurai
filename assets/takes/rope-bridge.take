@@ -8,7 +8,7 @@ wind -3.4 -2.6
 sharp
 lens 40
 lead 4
-length 56
+length 46
 
 # places count from before the first posts, which stand at -1.6; the last ones stand at -23.1
 start 0.4 0
@@ -16,16 +16,16 @@ pace 1.35
 stop -12.3 0 1.5
 # past the posts, and back to the ropes on the south side; then to those on the north side
 go -24.0 0.1
-stop -24.35 0.62 0.1
-stop -23.75 0.14 7.4
+stop -24.1 0.6 0.1
+stop -23.45 0.1 8.4
 go -24.1 -0.2
-stop -24.35 -0.62 0.1
-stop -23.75 -0.14 60
+stop -24.1 -0.6 0.1
+stop -23.45 -0.1 60
 
+key 24.6 attack 0.1 -22.7 -0.55
 key 27.0 attack 0.1 -22.7 -0.55
-key 29.4 attack 0.1 -22.7 -0.55
-key 32.4 attack 0.1 -22.7 -0.55
-key 41.2 attack 0.1 -22.7 0.55
-key 44.0 attack 0.1 -22.7 0.55
+key 29.8 attack 0.1 -22.7 -0.55
+key 36.0 attack 0.1 -22.7 0.55
+key 38.6 attack 0.1 -22.7 0.55
 
 eye 0  -8 -17 1.5   -12 0 -1.5

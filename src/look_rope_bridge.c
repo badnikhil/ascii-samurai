@@ -5,10 +5,10 @@
 #include "hash.h"
 
 /* half as thick as they are drawn */
-#define FOOT_ROPE_M 0.027f
-#define HAND_ROPE_M 0.019f
-#define TIE_M 0.011f
-#define STAY_M 0.024f
+#define FOOT_ROPE_M 0.036f
+#define HAND_ROPE_M 0.027f
+#define TIE_M 0.014f
+#define STAY_M 0.030f
 #define TURNS_M 0.030f /* the rope wound round a post: so far out from the wood */
 #define TURNS_HIGH_M 0.16f
 
@@ -150,7 +150,8 @@ static void add_bank(Drawn *drawn, const RopeBridge *bridge, const Terrain *terr
             sill_m);
     add_log(drawn, bridge, (is_far ? bridge->span_m : 0) + before * 3.2f * SILL_M, STEP_LONG_M,
             0.5f * (sill_m + bridge->bank_m[is_far]));
-    const float at_m = is_far ? bridge->span_m : 0, behind = is_far ? STAKE_BEHIND_M : -STAKE_BEHIND_M;
+    const float at_m = is_far ? bridge->span_m + BRIDGE_POST_BACK_M : -BRIDGE_POST_BACK_M;
+    const float behind = is_far ? STAKE_BEHIND_M : -STAKE_BEHIND_M;
     for (int32_t side = 0; side < 2; side++) {
         const float out_m = side == 0 ? BRIDGE_POST_ASIDE_M : -BRIDGE_POST_ASIDE_M;
         Vec3 foot = vec3_add(bridge->origin, rope_bridge_axes(bridge, (Vec3){ at_m, out_m, 0 }));
@@ -162,7 +163,9 @@ static void add_bank(Drawn *drawn, const RopeBridge *bridge, const Terrain *terr
         add_post(drawn, vec3_add(foot, into), BRIDGE_POST_M, POST_UP_M + 0.3f, FACE_WOOD);
         add_post(drawn, vec3_add(stake, into), STAKE_M, STAKE_UP_M + 0.3f, FACE_WOOD);
         const Vec3 head = { stake.x, stake.y, stake.z + 0.6f * STAKE_UP_M };
-        const float ups[2] = { BRIDGE_SILL_M - BRIDGE_DECK_UP_M, BRIDGE_SILL_M + BRIDGE_RAIL_M - BRIDGE_DECK_UP_M };
+        /* level with the ends of the ropes */
+        const float low_m = bridge->origin.z + sill_m - BRIDGE_DECK_UP_M - foot.z;
+        const float ups[2] = { low_m, low_m + BRIDGE_RAIL_M };
         for (int32_t i = 0; i < 2; i++) {
             const Vec3 at = { foot.x, foot.y, foot.z + ups[i] };
             add_post(drawn, vec3_sub(at, (Vec3){ 0, 0, 0.5f * TURNS_HIGH_M }), BRIDGE_POST_M + TURNS_M,
@@ -170,7 +173,7 @@ static void add_bank(Drawn *drawn, const RopeBridge *bridge, const Terrain *terr
             const int32_t node = bridge_node((i == 0 ? ROPE_FOOT_LEFT : ROPE_HAND_LEFT) + side,
                                              is_far ? BRIDGE_STATIONS - 1 : 0);
             add_rope(drawn, at, rope_bridge_node_at(bridge, node, 1), STAY_M,
-                     signs_on(BRIDGE_POST_ASIDE_M - BRIDGE_HALF_WIDE_M, ROPE_SIGN_M));
+                     signs_on(vec3_len(rope_bridge_to_post(bridge, is_far, side)), ROPE_SIGN_M));
         }
         const Vec3 top = { foot.x, foot.y, foot.z + ups[1] };
         const uint16_t signs = signs_on(vec3_len(vec3_sub(top, head)), ROPE_SIGN_M);

@@ -29,7 +29,8 @@
 #define BRIDGE_PLANK_THICK_M 0.035f
 #define BRIDGE_DECK_UP_M 0.05f  /* the top of a plank over the middle of its ropes */
 #define BRIDGE_POST_M 0.08f
-#define BRIDGE_POST_ASIDE_M 0.84f /* from the middle: the ropes spread towards them */
+#define BRIDGE_POST_ASIDE_M 0.84f /* from the middle: the ropes spread towards them, */
+#define BRIDGE_POST_BACK_M 0.55f  /* and they stand so far behind the edge: nobody's blade is in their way */
 #define BRIDGE_SILL_M 0.28f /* the deck begins so high over the bank, on a sill between the posts; */
 #define BRIDGE_STEPS_M 0.50f /* so far before it two steps lead up to it */
 #define BRIDGE_SAYS 16
@@ -83,7 +84,8 @@ typedef struct { /* she on it: sim_rope_bridge.c */
     int32_t side;     /* a Side: which hand, */
     int32_t rope;     /* and on which rope */
     float steadies_s; /* so long she still holds on */
-    float aims_m;     /* so far ahead of her is the rope that her next cut goes for; 0: none */
+    float aims_m;     /* so far ahead of her is the rope that her next cut goes for; 0: none; */
+    float from_m;     /* and from so far she cuts it */
     bool has_cut;     /* one rope for each stroke: it takes the swing out of the blade */
     float lands_n, falls_mps; /* she has come down on it: so hard it still presses; how fast she falls */
 } BridgeWalk;
@@ -128,6 +130,8 @@ static inline int32_t bridge_node(int32_t rope, int32_t station) {
 static inline Vec3 rope_bridge_node_at(const RopeBridge *bridge, int32_t node, float alpha) {
     return vec3_add(bridge->origin, vec3_lerp(bridge->prev[node], bridge->pos[node], alpha));
 }
+/* from the end of a rope to its post, level; bank: 0, 1; side: 0 the left one */
+Vec3 rope_bridge_to_post(const RopeBridge *bridge, int32_t bank, int32_t side);
 /* along, aside and up from the origin, as a place from it */
 static inline Vec3 rope_bridge_axes(const RopeBridge *bridge, Vec3 p) {
     return (Vec3){ bridge->along.x * p.x + bridge->aside.x * p.y,
