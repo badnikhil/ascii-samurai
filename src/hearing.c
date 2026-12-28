@@ -93,6 +93,7 @@ void hearing_init(Hearing *hearing, const Sim *sim) {
     whet_sounds_init(&hearing->whet, sim_seed(sim));
     lamp_sounds_init(&hearing->lamps, sim_seed(sim) + 6, sim_time_s(sim));
     thunder_init(&hearing->thunder, sim_seed(sim) + 7);
+    firework_sounds_init(&hearing->fireworks, sim_seed(sim) + 8);
 }
 
 /* From her leap until they lie, all else is almost silent; what is struck in it is heard as ever.
@@ -150,6 +151,7 @@ void hearing_step(Hearing *hearing, const HearingFrom *from, SoundStep *out) {
     fall_sound_hear(&water, &ears, &out->bed[SOUND_BED_FALL_ROAR], &out->bed[SOUND_BED_FALL_HISS]);
     /* the last ones are left out when a step is full */
     thunder_hear(&hearing->thunder, &from->sim->storm, &ears, out);
+    firework_sounds_hear(&hearing->fireworks, &from->sim->fireworks, &ears, out);
     sword_sounds_hear(&hearing->sword, from->sim, &ears, out);
     bamboo_sounds_hear(&hearing->bamboo, from->sim, &ears, out);
     wood_sounds_hear(&hearing->wood, from->sim, &ears, out);
