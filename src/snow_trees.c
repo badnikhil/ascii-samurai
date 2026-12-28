@@ -27,12 +27,13 @@
 #define NEAR_TRUNK_M 0.25f
 
 /* while it falls: for each metre that its tip goes through the air */
-#define TORN_PER_M 0.03f
-#define CUT_THROWS 0.4f /* of what a blow that sticks in it would: it gives way */
+#define TORN_PER_M 0.018f
+#define CUT_THROWS 0.25f /* of what a blow that sticks in it would: it gives way */
 #define ALONG 0.35f /* with the speed of the bough */
 
 #define PUFFS_MOST 20
 #define PUFF_SHARE 0.55f /* of a cushion of a metre */
+#define BURST_SHARE 1.0f /* the same, as the crown strikes the ground */
 #define LAID_M3_PER_M2 0.012f /* of the crown, on the ground below */
 
 typedef struct {
@@ -235,7 +236,7 @@ static void feel_fall(SnowTrees *on, const SnowTreesAround *around, const WoodPi
                                   .mps = lands ? (Vec3){ ALONG * mps.x, ALONG * mps.y, 0 }
                                                : vec3_scale(mps, ALONG),
                                   .ground_m = ground_m,
-                                  .share = PUFF_SHARE * bough->half_m * falls * full,
+                                  .share = (lands ? BURST_SHARE : PUFF_SHARE) * bough->half_m * falls * full,
                                   .wide_m = bough->half_m,
                                   .bursts = lands });
     }

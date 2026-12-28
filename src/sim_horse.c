@@ -308,6 +308,7 @@ static HorseTrack track_of(const Sim *sim, const HorseHoof *hoof) {
 void sim_horse_treads(Sim *sim) {
     Horse *horse = &sim->horse;
     HorseTracks *tracks = &sim->tracks;
+    snow_on_horse(&sim->snow, horse->walker.speed_mps, &sim->clock);
     for (int32_t i = 0; i < HOOF_COUNT && horse->is_there; i++) {
         const HorseHoof *hoof = &horse->gait.hoof[i];
         const bool lands = hoof->planted && !horse->was_down[i];

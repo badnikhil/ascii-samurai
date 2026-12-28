@@ -16,7 +16,7 @@ static const Tree PINES[] = {
     { { -17.5f, 1.9f, 0 }, 7.4f, 0.090f, 1.70f, 2.20f, 15, TREE_PINE, .leans_m = { 0, 0 } },
     { { -21.0f, 6.0f, 0 }, 6.2f, 0.075f, 1.50f, 1.90f, 31, TREE_PINE, .leans_m = { 0, 0 } },
 };
-static const Vec2 FIRE_M = { -4.8f, 6.0f };
+static const Vec2 FIRE_M = { -4.8f, 6.0f }, HORSE_M = { -0.5f, -2.5f };
 
 static void setup(Sim *sim);
 
@@ -48,6 +48,8 @@ static void setup(Sim *sim) {
                     (Vec2){ at.x + YARD_M, at.y + YARD_M });
         fire->is_kept = true;
     }
+    const Vec3 horse = on_ground(sim, HORSE_M);
+    horse_settle(&sim->horse, &sim->bodies, sim_land(sim), (Vec2){ horse.x, horse.y }, 2.6f);
     sim->hero_has_hat = true;
     sim_set_calendar(sim, WINTER_DAY, MORNING_S);
     sim_hold_snow(sim, SNOW_MM_H, FROST_C);

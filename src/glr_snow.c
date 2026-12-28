@@ -20,7 +20,7 @@
 #define BREATH_SIGNS 170
 #define STEAMS_BELOW_C 9.0f /* breath is seen from about here on, */
 #define STEAMS_WITHIN_C 7.0f /* and so many degrees colder fully */
-#define SHED_SIGNS 90
+#define SHED_SIGNS 320
 #define SHAKES_SEEN_MM_S 0.01f
 
 #define DUMP_SIGNS 900
@@ -168,7 +168,7 @@ void glr_snow_draw_fall(GLuint program, const LookScene *look, float share) {
     draw_part(program, NEAR_FLAKES, NEAR_FLAKES_MOST * much * level * level);
     set_hers(program, look, steams);
     draw_part(program, BREATH, look->has_her && steams > 0 ? BREATH_SIGNS : 0);
-    set_hers(program, look, fminf(snow->shakes_mm_s, 1));
+    set_hers(program, look, fminf(0.6f * snow->shakes_mm_s, 1));
     draw_part(program, SHED, snow->shakes_mm_s > SHAKES_SEEN_MM_S ? SHED_SIGNS : 0);
     draw_dumps(program, look);
     draw_puffs(program, look);
@@ -256,7 +256,7 @@ static void draw_puffs(GLuint program, const LookScene *look) {
                         puff->mps.z, puff->wide_m);
             glUniform1f(glGetUniformLocation(program, "uBursts"), puff->bursts);
             glUniform3f(glGetUniformLocation(program, "uDump"), puff->ground_m - look->origin.z,
-                        puff->share, 0);
+                        puff->share, (float)(1 + i));
             draw_part(program, DUMP, DUMP_SIGNS * puff->share);
         }
     }

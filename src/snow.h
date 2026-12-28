@@ -64,6 +64,7 @@ typedef struct {
     float drifted;             /* 0 as it fell .. 1 blown into drifts */
     double filled_m;           /* so much would have come into a hole since the start */
     float on_her_mm;           /* on her head and shoulders; for the picture alone, as the next: */
+    float on_horse_mm;         /* and on the back of the horse */
     float shakes_mm_s;         /* so much of it falls off her now, in real seconds */
     float stood_s, shaken_s;   /* she stands so long; she still shakes herself so long */
 
@@ -107,6 +108,8 @@ float snow_hours(const SimClock *clock);
 void snow_tread(Snow *snow, const Terrain *terrain, const HeroGait *gait, float goes_mps);
 /* a hoof has come down there: a round hole, down to the ground */
 void snow_tread_hoof(Snow *snow, const Terrain *terrain, Vec2 at_m, float heading_rad);
+/* it lies on the back of the horse, and a trot shakes it off */
+void snow_on_horse(Snow *snow, float goes_mps, const SimClock *clock);
 uint32_t snow_hash(const Snow *snow);
 
 static inline bool snow_lies(const Snow *snow) {

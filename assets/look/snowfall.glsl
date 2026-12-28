@@ -58,10 +58,12 @@ void shed(vec2 corner, uint one, uint two) {
     vec3 pos = her.xyz + vec3(aside * (wide + 0.35 * age), high + 0.25 * age - 4.9 * age * age) - vec3(uHers.xy * 0.75 * age, 0.0);
     if (pos.z < height_at(pos.xy)) return;
     vGlyph = (one & 1u) == 0u ? STAR : PLUS;
-    put(pos, corner * vec2(0.5, 1.0) * mix(4.0, 7.0, unit(two)) * screen.y / 1080.0 * clamp(sqrt(screen.z / length(eye.xyz - pos) / 140.0), 0.8, 2.0), hour_light(), 1.0 - 0.6 * age / LIVES_S);
+    put(pos, corner * vec2(0.5, 1.0) * mix(5.0, 11.0, unit(two)) * screen.y / 1080.0 * clamp(sqrt(screen.z / length(eye.xyz - pos) / 140.0), 0.8, 2.0), hour_light(), 1.0 - 0.6 * age / LIVES_S);
 }
 // A crown lets go: clods fall, the smaller the slower, and break up into a veil of powder that hangs and drifts off
 void dump(vec2 corner, uint one, uint two) {
+    one = hash_u(one ^ hash_u(uint(uDump.z) + 311u)); // no two fall alike
+    two = hash_u(one);
     float age = uHers.w - 0.22 * unit(one) * unit(one), fine = unit(two); // not all in the same moment
     if (age < 0.0) return;
     vec3 own = vec3(unit(hash_u(two)), unit(hash_u(two ^ 3u)), unit(hash_u(two ^ 5u))) * 2.0 - 1.0;
@@ -70,14 +72,16 @@ void dump(vec2 corner, uint one, uint two) {
     vec3 pos = uHers.xyz + own * abs(own) * vec3(uFlies.ww, 0.8 * uFlies.w + 0.35 * (1.0 - uBursts)) + vec3(own.xy * (0.05 + 0.25 * fine) * age + wind.zw * 0.22 * fine * age, -fell) + uFlies.xyz * goes;
     if (uBursts > 0.5) pos += vec3(own.xy * mix(2.2, 4.6, unit(hash_u(one ^ 71u))), abs(own.z) * mix(2.0, 6.0, unit(hash_u(one ^ 73u)))) * goes;
     float left_ = pos.z - uDump.x;
+    float lies = 1.0;
     if (left_ < 0.0) { // it bursts on the ground
+        lies = smoothstep(3.0, 1.2, age);
         if (fine < 0.4) return;
         pos.z = uDump.x + 0.05 + 0.25 * unit(hash_u(two ^ 7u));
         pos.xy += own.xy * 0.5;
     }
     vGlyph = fine > 0.6 ? ((one & 1u) == 0u ? DOT : QUOTE) : (one & 1u) == 0u ? STAR : CROSS;
     float tall = mix(26.0, 8.0, sqrt(fine)) * (uBursts > 0.5 ? 0.75 : 1.0) * screen.y / 1080.0 * clamp(sqrt(screen.z / length(eye.xyz - pos) / 140.0), 0.8, 2.0);
-    put(pos, corner * vec2(0.5, 1.0) * 0.5 * tall, hour_light() * mix(mix(vec3(0.17, 0.24, 0.40), vec3(0.42, 0.50, 0.68), lit_rgb.w), vec3(1.0), step(0.40, unit(hash_u(one)))), mix(1.0, 0.75, fine) * (uBursts > 0.5 ? smoothstep(1.7, 0.5, age) * 0.75 : smoothstep(5.0, 3.0, age)));
+    put(pos, corner * vec2(0.5, 1.0) * 0.5 * tall, hour_light() * mix(mix(vec3(0.17, 0.24, 0.40), vec3(0.42, 0.50, 0.68), lit_rgb.w), vec3(1.0), step(0.40, unit(hash_u(one)))), mix(1.0, 0.75, fine) * (uBursts > 0.5 ? smoothstep(1.7, 0.5, age) * 0.75 : smoothstep(5.0, 3.0, age) * lies));
 }
 // A foot that comes down throws a little out before it, one that is pulled out drops what lies on it. They stay lying.
 void clods(vec2 corner, uint one, uint two) {

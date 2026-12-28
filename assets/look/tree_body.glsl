@@ -17,6 +17,7 @@ flat out float vOwn, vPxPerM;
 flat out float vFilled; // 1: flowers, whose signs are closer and brighter
 flat out uint vFour;  // the signs that close it
 flat out float vLaden; // 0..1: how much snow lies on it
+out float vUp;         // of wood: how much it looks up
 out vec3 vWhite;
 const int COLS = 16, ROWS = 8, SIDES = 8;
 const float INSIDE = 0.74; // of the cloud: the bright signs stand out over its edge
@@ -28,6 +29,7 @@ void main() {
     vOwn = aOwn.y;
     vLaden = uWood < 0.5 && has_snow() ? fract(aOwn.z) : 0.0;
     vWhite = vec3(0.0);
+    vUp = 0.0;
     vColour = aColour.rgb;
     vFilled = uWood < 0.5 && kind >= 5 ? 1.0 : 0.0; // FOLIAGE_BLOSSOM
     vFour = kind == 0 ? FOUR(15, 92, 60, 86) : kind == 1 ? FOUR(86, 57, 92, 62) : kind == 2 ? FOUR(10, 88, 86, 10) : kind < 5 ? FOUR(5, 6, 88, 24) : FOUR(10, 6, 24, 10); // / | \\ v, v Y | ^, * x v *, % & x 8, * & 8 *
@@ -60,7 +62,8 @@ void main() {
     gl_Position = uPass == 0 ? to_screen * vec4(mirrored(pos), 1.0) : to_shadow[uPass - 1] * vec4(pos, 1.0);
     vPxPerM = screen.z / max(length(eye.xyz - aAt.xyz), 0.5);
     vec3 stage = uPass > 0 ? vec3(0.0) : vFilled > 0.0 ? bloom_there(pos, normal, aColour.w) : stage_there(pos, normal, aColour.w);
-    if (uPass == 0 && vLaden > 0.0) vWhite = snow_light(stage_there(pos, vec3(0.0, 0.0, 1.0), 1.0), 1.0, normalize(normal + vec3(0.0, 0.0, 0.5)));
+    if (uPass == 0 && uWood > 0.5 && has_snow()) vUp = normal.z;
+    if (uPass == 0 && (vLaden > 0.0 || vUp > 0.2)) vWhite = snow_light(stage_there(pos, vec3(0.0, 0.0, 1.0), 1.0), 1.0, normalize(normal + vec3(0.0, 0.0, 0.5)));
     if (uPass == 0 && vFilled > 0.0) stage += 0.6 * glows_through(pos, 0.5);
     if (uPass == 0) vLight = stage * mix(0.55, 1.1, aColour.w) * (uWood > 0.5 ? 1.0 : mix(sky_on(vOn.z) * crown_light(aTo.w, aColour.w), 1.0, 0.5 * vFilled)) * mix(vFilled > 0.0 ? 0.75 : 0.16, 1.0, smoothstep(0.50, 0.85, length(eye.xyz - aAt.xyz) / eye.w)); // as in tree_signs.glsl
 }
@@ -74,6 +77,7 @@ flat in float vOwn, vPxPerM;
 flat in float vFilled;
 flat in uint vFour;
 flat in float vLaden;
+in float vUp;
 in vec3 vWhite;
 uniform int uPass;
 uniform float uWood;
@@ -126,6 +130,11 @@ void main() {
             seen = snow_seen(vWhite, vec2(sign_, chance(own, 8u)));
             whole = 1.0;
         }
+    }
+    if (vUp > 0.45) { // a strip along the limb
+        vec2 at = gl_FragCoord.xy / vec2(5.0, 9.0) / (screen.y / 1080.0);
+        uint own = hash_at(ivec2(floor(at)), uint(vOwn * 8191.0));
+        seen = snow_seen(vWhite, vec2(ink_at(snow_sign(own), fract(at)), chance(own, 8u)));
     }
     outColour = vec4(seen * world_left(), whole);
 }

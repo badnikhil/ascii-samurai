@@ -50,6 +50,7 @@
 #define STOOD_LEAST_S 2.0f
 #define SHAKES_FOR_S 0.9f
 #define SHAKES_OFF_PER_S 3.0f
+#define HORSE_SHAKES_PER_M 0.5f
 #define ON_GROUND_M 0.05f /* higher she stands on a step or a stone */
 #define PRINT_LEAST_M 0.006f /* thinner snow keeps no print */
 #define SAME_PLACE_M 0.03f   /* a foot set down so near stands in its old print */
@@ -116,6 +117,7 @@ void snow_step(Snow *snow, const SnowAround *around) {
             }
             snow->kg_per_m3 = new_kg_per_m3(around->air->temp_c);
             snow->on_her_mm = around->air->rain_rate_mm_h > 0 ? ON_HER_HELD_MM : 0;
+            snow->on_horse_mm = snow->on_her_mm;
         } else if (!around->air->is_held) {
             look_back(snow, around, now - LOOK_BACK_DAYS, now);
         }
@@ -263,6 +265,13 @@ void snow_tread(Snow *snow, const Terrain *terrain, const HeroGait *gait, float 
     for (int32_t side = 0; side < SIDE_COUNT; side++) {
         tread_foot(snow, terrain, gait, side);
     }
+}
+
+void snow_on_horse(Snow *snow, float goes_mps, const SimClock *clock) {
+    const float gathers_mm = snow->rate_mm_h * snow_hours(clock);
+    const float shakes_per_s = HORSE_SHAKES_PER_M * fmaxf(goes_mps - SHAKES_FROM_MPS, 0);
+    snow->on_horse_mm = snow_lies(snow) ? fminf(snow->on_horse_mm + gathers_mm, ON_HER_MOST_MM) : 0;
+    snow->on_horse_mm *= expf(-shakes_per_s * SIM_DT_S);
 }
 
 void snow_tread_hoof(Snow *snow, const Terrain *terrain, Vec2 at_m, float heading_rad) {
