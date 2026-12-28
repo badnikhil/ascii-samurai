@@ -3,11 +3,12 @@
 #include "clock.h"
 
 /* TASTE: levels at 100 m, and how they fall: slower than in air, as those of thunder.c, or a true
- * bang would drown all else and a far one could not be heard on a phone */
-#define THUD_PA 0.05f
-#define BANG_PA 0.30f
-#define BOOM_PA 0.16f
-#define CRACKLE_PA 0.035f
+ * bang would drown all else and a far one could not be heard on a phone. So soft that the limiter
+ * bends little of the last five, which are heard at once. */
+#define THUD_PA 0.012f
+#define BANG_PA 0.10f
+#define BOOM_PA 0.034f
+#define CRACKLE_PA 0.025f
 #define LEVEL_AT_M 100.0f
 #define LEVEL_POWER 0.7f
 #define NEAREST_M 6.0f
