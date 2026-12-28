@@ -1,0 +1,19 @@
+# The last night of the year in the snow; this beat: open.
+scene island
+place village 0 0
+picture 1080 1920
+seed 7
+time 365 22.5
+snow 1.2 -3
+wind 0.9 0.3
+sharp
+clear
+start 3 26
+zoom 0 60
+zoom .8 60
+zoom 2.9 13
+eye 0 -9 -6 9.5  -2.7 12 1.5
+eye .8 -9 -6 9.5  -2.7 12 1.5
+eye 2.9 -3.3 13.3 1.65  -2.75 14.9 1.9
+lead 3
+length 4.4
