@@ -1,7 +1,7 @@
 // The village: flat faces of wood, thatch, paper and stone. A letter belongs to its place on its face; on every
 // face they are counted so that whole ones fit. Farther away one letter stands where four stood.
 const int DARK = 0, TIMBER = 1, BOARDS = 2, THATCH = 3, THATCH_END = 4, BUNDLE = 5, PLASTER = 6, PAPER = 7, DOOR = 8;
-const int TILE = 9, BLOCK = 10, SOIL = 11, LEAF = 12, FISH = 13, RED = 14, CANE = 15, WHITE = 16, LOGS = 17, STEP = 18, ON_RIBS = 19, FRESH = 20, TORN = 21; // as FaceStuff
+const int TILE = 9, BLOCK = 10, SOIL = 11, LEAF = 12, FISH = 13, RED = 14, CANE = 15, WHITE = 16, LOGS = 17, STEP = 18, ON_RIBS = 19, FRESH = 20, TORN = 21, TARGET = 22; // as FaceStuff
 #ifdef VERTEX
 layout(location = 0) in vec3 aAboveLeft;
 layout(location = 1) in vec3 aAboveRight;
@@ -124,6 +124,11 @@ Letter letter_of(vec2 cell, vec2 count, vec2 at_m, uint seed) {
     if (vStuff == TILE) return vSize.y - at_m.y < 0.17 ? Letter(16.0, TILE_IS, 1.5) : Letter(53.0, TILE_IS, uneven); // 0 at the eaves, U
     if (vStuff == BLOCK) return is_edge && abs(vNormal.z) > 0.7 ? Letter(29.0, STONE_IS, 1.5) : Letter(eight_of(WORN, seed), STONE_IS, mix(0.45, 1.0, other * other));
     if (vStuff == FRESH) return Letter(eight_of(BEAMS, seed), FRESH_IS, 1.6 * uneven);
+    if (vStuff == TARGET) { // each sign is of one ring; the middle is red
+        float ring = length(at_m - 0.5 * vSize) / (0.5 * vSize.x);
+        if (ring > 1.0) return Letter(eight_of(CLODS, seed), STRAW_IS, 0.5 * uneven);
+        return ring < 0.27 ? Letter(32.0, RED_IS, 2.4) : ring < 0.62 ? Letter(3.0, vec3(0.05, 0.05, 0.08), uneven) : Letter(79.0, SHOJI_IS, uneven); // @ # o
+    }
     if (vStuff == SOIL) return Letter(eight_of(CLODS, seed), vec3(0.46, 0.27, 0.14), mix(0.45, 1.0, other));
     if (vStuff == LOGS) return Letter(one_of(LOG_ENDS, seed), WOOD_IS, 1.2 * uneven);
     if (vStuff == RED) return Letter(is_long ? 29.0 : (seed & 3u) == 0u ? 40.0 : 92.0, RED_IS, 1.35 * uneven);
@@ -231,6 +236,7 @@ vec2 roof_snow(vec2 at_m, float deep) {
 void main() {
     if (uPass != 0) { outColour = vec4(1.0); return; }
     float size = exp2(clamp(0.5 * ceil(2.0 * log2(eye.w * screen.y / screen.z / 9.0)), -1.5, 5.0));
+    if (vStuff == TARGET) size = min(size, 1.5); // larger signs could not write the rings
     vec2 count = max(floor(vCount / size + 0.5), 1.0), step_m = vSize / count;
     vec2 q = vAt / step_m, dx_m = dFdx(vAt), dy_m = dFdy(vAt);
     if (vStuff == THATCH || vStuff == THATCH_END || vStuff == SOIL || vStuff == BLOCK) q.x += unit(hash_at(ivec2(floor(q.y), 5), vSeed)); // no columns
@@ -286,6 +292,7 @@ void main() {
     }
     // closed: the thing itself, dark, light above and darker at its sides
     vec3 body = letter.colour * stage * mix(0.042, 0.022, lit_rgb.w) * mix(0.55, 1.0, abs(normal.z));
+    if (vStuff == TARGET) body = letter.colour * stage * 0.22;
     if (vStuff == FRESH) body = letter.colour * stage * 0.14;
     if (vStuff == FISH) body = letter.colour * stage * 0.10; // pale: it is told from the grass by its form
     float black = 1.0 - 0.93 * smoothstep(0.0, 0.7, charred), still_glows = vCharred.x > 0.0 ? 4.0 * charred * (1.0 - charred) : 0.0;

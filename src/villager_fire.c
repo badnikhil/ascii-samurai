@@ -41,6 +41,8 @@
 #define HANDS_APART_M 0.10f
 #define RECOILS_RAD 0.20f
 #define CROUCHES_M 0.07f
+#define DUCKS_M 0.24f /* from an arrow */
+#define DUCKS_S 0.7f
 
 static void look_for_fire(Villager *v, const VillagersAround *around);
 static Vec2 free_way(const Villager *v, const VillagersAround *around, Vec2 off);
@@ -72,6 +74,7 @@ void villager_mind_fire(Villager *v, const VillagersAround *around) {
                         fright->watches_s < POINTS_AFTER_S + POINTS_FOR_S;
     fright->points = towards(fright->points, points, dt_s / POINTS_IN_S);
     const bool shields = fright->startles_s > 0;
+    fright->ducks = fright->ducks && fright->minds_s > 0;
     fright->shields = towards(fright->shields, shields, dt_s / (shields ? RAISES_S : LOWERS_S));
     if (fright->minds_s > 0) {
         v->does = VILLAGER_FEARS_FIRE;
@@ -79,6 +82,18 @@ void villager_mind_fire(Villager *v, const VillagersAround *around) {
         v->does = VILLAGER_STANDS;
         v->left_s = 2;
     }
+}
+
+void villager_startle(Villager *v, Vec3 at) {
+    VillagerFright *fright = &v->fright;
+    if (fright->minds_s <= 0) {
+        fright->startles_s = DUCKS_S;
+        fright->watches_s = 0;
+        fright->ducks = true;
+    }
+    fright->minds_s = CALMS_S + DUCKS_S;
+    fright->fire_m = (Vec2){ at.x, at.y };
+    v->does = VILLAGER_FEARS_FIRE;
 }
 
 static void look_for_fire(Villager *v, const VillagersAround *around) {
@@ -125,7 +140,7 @@ Vec2 villager_from_fire(const Villager *v) {
 
 void villager_fire_stance(const Villager *v, HeroStance *stance) {
     stance->bow_rad -= RECOILS_RAD * v->fright.shields;
-    stance->sink_m += CROUCHES_M * v->fright.shields;
+    stance->sink_m += (v->fright.ducks ? DUCKS_M : CROUCHES_M) * v->fright.shields;
     if (v->fright.runs) {
         stance->lean += RUNS_LEAN * v->gait.run;
     }

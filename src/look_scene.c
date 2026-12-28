@@ -12,6 +12,7 @@
 #include "hero_head.h"
 #include "hero_katana.h"
 #include "hero_mesh.h"
+#include "look_archery.h"
 #include "look_knocker.h"
 #include "look_river_lantern.h"
 #include "look_swim.h"
@@ -174,6 +175,7 @@ void look_scene_collect(LookScene *look, const LookFrom *from) {
     look_things_collect(look, from);
     look_stones_collect(look, from);
     look_whet_collect(look, from);
+    look_archery_collect(look, from);
     look->steel = blade_edge_shine(&sim->edge);
     look_house_collect(look, from);
     collect_bamboo(look, from);
@@ -451,7 +453,8 @@ static void collect_lamps(LookScene *look, const LookFrom *from) {
     const int32_t of_wood = look_fires_collect(
         look, from, sim->village.is_there ? look->set.lamp_count : look->lamps_of_set);
     const int32_t fixed = look_grass_fire_collect(look, sim, of_wood);
-    look_river_lanterns_collect(look, &sim->lanterns, fixed, alpha);
+    const int32_t with_arrows = look_archery_lamps(look, sim, fixed, alpha);
+    look_river_lanterns_collect(look, &sim->lanterns, with_arrows, alpha);
     const LampMoment moment = { .sky = sim_sky(sim),
                                 .wind = &sim->wind,
                                 .shock = &sim->shock,
@@ -467,7 +470,7 @@ static void collect_lamps(LookScene *look, const LookFrom *from) {
                                                      from->alpha),
                                 .within = seen_within(look, from) };
     look_lamps_collect(&look->lamps, &look->set, &moment);
-    look_river_lanterns_glow(look, &sim->lanterns, fixed, alpha);
+    look_river_lanterns_glow(look, &sim->lanterns, with_arrows, alpha);
     look->lamps.haze = look_lamp_haze(atmosphere_relative_humidity(sim_atmosphere(sim)));
     const Vec3 her = vec3_sub(look->her, look->origin);
     if (!look->is_filmed) {

@@ -1,0 +1,110 @@
+/* archery: she and her longbow. She wears it on her back beside a quiver. One key takes it in her
+ * left hand. The throw key, held: her right hand fetches an arrow over her shoulder, sets it on the
+ * string and draws, side on to where she aims; let go, it flies, the faster the farther it was
+ * drawn. The interact key holds the arrow's tip into a flame near by, or pulls out an arrow that
+ * sticks beside her.
+ *
+ *   sim_archery.c   the keys, what she does next, where she aims
+ *   archery_pose.c  her body: the bow is where her left hand is, the string where her right one is
+ *   yumi.h          the bow itself; arrows.h, sim_arrows.h the arrows once they are off */
+#ifndef ARCHERY_H
+#define ARCHERY_H
+#include <stdbool.h>
+#include <stdint.h>
+
+#include "glide.h"
+#include "hero_gait.h"
+#include "input.h"
+#include "yumi.h"
+
+struct Sim;
+
+typedef enum {
+    ARCHERY_AWAY,    /* the bow is on her back */
+    ARCHERY_TAKES,   /* it from there */
+    ARCHERY_READY,   /* in her left hand, low; she can walk */
+    ARCHERY_FETCHES, /* an arrow out of the quiver */
+    ARCHERY_KINDLES, /* its tip is in a flame */
+    ARCHERY_SETS,    /* it on the string */
+    ARCHERY_DRAWS,   /* and holds it so */
+    ARCHERY_LOOSES,  /* until she lowers the bow */
+    ARCHERY_PULLS,   /* an arrow out of what it sticks in */
+    ARCHERY_PUTS     /* the bow back */
+} ArcheryDoes;
+
+#define ARCHERY_TAKE_S 0.75f
+#define ARCHERY_REACH_S 0.36f /* of that: until her hand is at the bow */
+#define ARCHERY_FETCH_S 0.95f
+#define ARCHERY_GRASP_S 0.38f /* of that: until her hand is at the arrow */
+#define ARCHERY_KINDLE_S 1.3f
+#define ARCHERY_SET_S 0.40f
+#define ARCHERY_DRAW_S 0.95f
+#define ARCHERY_LOOSE_S 1.25f
+#define ARCHERY_PULL_S 1.5f
+#define ARCHERY_PULL_GRASP_S 0.6f
+
+typedef struct {
+    Glide x, y, z;
+} Glide3;
+
+typedef struct { /* all glides are per second */
+    Glide up;        /* 0 the bow hangs in her hand .. 1 it is before her, at the target */
+    Glide side;      /* 0 .. 1: she stands side on */
+    Glide left;      /* 0 her left arm is its own .. 1 it is at the bow */
+    Glide in_hand;   /* 0 the bow lies as on her back .. 1 as her hand holds it */
+    Glide right;     /* 0 .. 1 the same of her right arm */
+    Glide on_string; /* 0 .. 1 */
+    Glide string_m;  /* from the grip back to the string */
+    Glide turned;    /* rad: after the shot the bow turns round in her loose left hand */
+    Glide leans;     /* down to an arrow that sticks low */
+    /* her right hand while it is off the string, against her upright breast: metres ahead, left
+     * and up from the shoulder to the wrist; where the fingers point; where the arrow in it does */
+    Glide3 wrist, fingers, arrow;
+    bool leads_gaze;
+} ArcheryPose;
+
+typedef struct Archery {
+    bool is_worn; /* zeroed: she has none */
+    ArcheryDoes does;
+    float since_s;
+    bool has_arrow;  /* in her right hand or on the string */
+    bool wants_fire; /* the arrow she fetches is for a flame */
+    bool has_let_go; /* of the key, before she was drawn far enough */
+    float burns_s;   /* so long the tip of that arrow still burns */
+    Vec2 aim;        /* unit: where she aimed over the ground as she began */
+    bool keys_are_free; /* the walking keys have been up since */
+    Vec3 mark;       /* what she aims at, in the world */
+    Vec2 off_rad;    /* held to the left of it and over it, by the keys */
+    Vec3 way;        /* unit: of the arrow, as she aims now */
+    Vec3 flame;      /* that she holds the arrow into */
+    int32_t pulls;   /* of Arrows.all */
+    float watch_s;   /* so long the camera still looks that way, over the ground: */
+    Vec2 watched;
+    uint32_t shots;
+    ArcheryPose pose;
+    /* as it is now, and a step ago */
+    YumiPlace bow, was_bow;
+    float string_m, was_string_m;
+    Vec3 nock, was_nock, arrow_way, was_arrow_way; /* of the arrow in her hand */
+} Archery;
+
+/* before anything reads the keys: what is left of them for the rest */
+Input sim_archery_decide(struct Sim *sim, const Input *in);
+/* before the gait's step, */
+void archery_stance(const Archery *archery, HeroStance *stance);
+void archery_look(Archery *archery, HeroGait *gait);
+/* and after it: her arms, and the bow with them. Returns 0..1: her left hand is busy. */
+float archery_arms(Archery *archery, Skeleton *body);
+/* after her body is in its place: an arrow that the string has let go of flies */
+void sim_archery_step(struct Sim *sim);
+/* the way an arrow of that speed has to leave `from` to get to where she aims */
+Vec3 sim_archery_way(const struct Sim *sim, Vec3 from, float mps);
+/* From the first reach for an arrow until it has struck: the way she shoots, for the camera. */
+bool archery_is_watched(const Archery *archery, Vec2 *out_way);
+uint32_t archery_hash(uint32_t hash, const Archery *archery); /* `hash` itself without a bow */
+
+/* for sim_archery.c and archery_pose.c: one step of the pose on its way to what she does */
+void archery_pose_step(Archery *archery, const Skeleton *body, float dt_s);
+/* so long the string takes from her fingers to where the arrow leaves it */
+float archery_string_s(float string_m);
+#endif

@@ -20,5 +20,7 @@ typedef struct { /* borrowed */
     Flames flames;
 } BannerFireAround;
 
+/* an arrow that burns flies by that way: the cloth it goes through catches */
+void banner_fires_shot(BannerFires *fires, const BannerFireAround *around, Vec3 from, Vec3 to);
 void banner_fires_step(BannerFires *fires, const BannerFireAround *around, float dt_s);
 #endif

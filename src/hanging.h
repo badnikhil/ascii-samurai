@@ -44,6 +44,7 @@ typedef struct {
 #define HANGING_POSTS_AT 0.93f /* of half_m: there the posts under a rod stand */
 
 #define HANGING_THREADS_MAX 8
+#define HUNG_HOLES 2
 
 /* One piece of the cloth: a whole breadth, or what a blade left of it. Threads run down the
  * breadth, one for each column of nodes (of a banner: for each row); shares count 0..1 from its
@@ -62,6 +63,8 @@ typedef struct { /* one that moves */
     Vec3 origin; /* whole metres near it: all places are counted from there */
     Cloth cloth;
     HungPart parts[CLOTH_PIECES_MAX]; /* of each piece of the cloth */
+    Vec2 holes[HUNG_HOLES]; /* of arrows, the newest ones; as hanging_cloth_place */
+    int32_t shots;          /* so many went through it */
     float wet;                        /* 0..1 */
     bool burns;                       /* any of it */
     int32_t fire_steps;               /* so long flames have been about */

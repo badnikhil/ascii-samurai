@@ -12,6 +12,7 @@
 #include "grass_wind.h"
 #include "physics_constants.h"
 #include "rng.h"
+#include "sim_arrows.h"
 #include "sim_deer.h"
 #include "sim_horse.h"
 #include "sim_storm.h"
@@ -188,7 +189,8 @@ static float rains_for_s(const Sim *sim) {
 void sim_step(Sim *sim, const Input *in) {
     const Input none = input_neutral();
     const Input after_ride = sim_ride_input(sim, in);
-    const Input after_house = sim_house_step(sim, &after_ride);
+    const Input after_archery = sim_archery_decide(sim, &after_ride);
+    const Input after_house = sim_house_step(sim, &after_archery);
     in = sim->sit.sits || sim->duel.runs || sim->exchange.runs ? &none : &after_house;
     const bool is_out = sim->sword.move == MOVE_GUARD || sim->sword.move == MOVE_CARRY;
     const Input hers = hero_swim_input(&sim->swim, in, is_out);
@@ -304,6 +306,8 @@ void sim_step(Sim *sim, const Input *in) {
     sim_grass_fire_step(sim);
     /* 13 objects */
     sim_skim_step(sim);
+    sim_archery_step(sim);
+    sim_arrows_step(sim);
     sim_wood_step(sim);
     /* 14 particles */
     clippings_step(&sim->clippings, &sim->wind, &sim->terrain, SIM_DT_S);
@@ -412,7 +416,8 @@ uint32_t sim_hash(const Sim *sim) {
     const uint32_t base = sim_horse_hash(sim, fnv1a_bytes(FNV1A_OFFSET_BASIS, parts, sizeof parts));
     const uint32_t hash = wood_hash(&sim->wood, storm_hash(base, &sim->storm));
     const uint32_t fires = grass_fire_hash(fires_hash(hash, &sim->fires), &sim->grass_fire);
-    return rain_call_hash(lamp_orders_hash(fires, &sim->lamp_orders), &sim->rain_call);
+    const uint32_t bow = arrows_hash(archery_hash(fires, &sim->archery), &sim->arrows);
+    return rain_call_hash(lamp_orders_hash(bow, &sim->lamp_orders), &sim->rain_call);
 }
 
 uint32_t sim_seed(const Sim *sim) {

@@ -7,6 +7,8 @@
 
 /* sets `does`; after he has minded her */
 void villager_mind_fire(Villager *v, const VillagersAround *around);
+/* something flies by there, or strikes: he ducks, then stares at the place */
+void villager_startle(Villager *v, Vec3 at);
 /* over the ground, before he makes room for others */
 Vec2 villager_from_fire(const Villager *v);
 bool villager_looks_back(const Villager *v);

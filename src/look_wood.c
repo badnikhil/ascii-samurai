@@ -2,6 +2,7 @@
 
 #include "look_blow_letters.h"
 #include "look_scene.h"
+#include "wood_lantern.h"
 #include "physics_constants.h"
 #include "rotation.h"
 
@@ -9,6 +10,8 @@
 #define CUT_STEPS 36.0f /* so long after the blade the line of the cut is seen */
 #define CUT_LETTER 1.0f /* of the size of the arc's */
 #define CUT_OUT_M 0.075f /* towards the eye: before the face of a post, and the paper on a board */
+#define HANGS_BELOW_M 0.005f /* of the hook of a lantern */
+#define HANGS_WITHIN_M 0.35f
 #define EATEN_MOST 0.55f /* of the thickness of a beam, by the time it has burnt out */
 #define BEAM_LONGER 3.0f /* than it is broad: anything else is only eaten as it crumbles */
 #define SLAT_BROAD_M 0.15f /* both ways together: the canes and rails of a fence */
@@ -31,6 +34,7 @@
 static const char CUT_SIGNS[] = "=#=%", DOT_SIGNS[] = ":;,'";
 
 static void add_piece(VillageLook *look, const WoodPiece *piece, Vec3 from, float alpha);
+static Vec3 swung(const WoodPiece *piece, Vec3 hook, Vec3 at);
 static Vec3 eaten(const WoodPiece *piece, uint8_t solid, Vec3 corner);
 static void add_cut(LookScene *look, const Wood *wood, const WoodBlow *blow, float alpha);
 static void add_cut_edge(LookScene *look, const Wood *wood, const WoodPiece *piece, float light);
@@ -63,6 +67,7 @@ static void add_piece(VillageLook *look, const WoodPiece *piece, Vec3 from, floa
     const float leans_rad =
         2 * LEANS_RAD * burnt_by * (hash_unit(piece->prop, 1, 0) < 0.5f ? -1 : 1);
     const Vec3 tilts = vec3_add(piece->tilts, vec3_scale(axes.fwd, leans_rad));
+    const Vec3 hook = vec3_add(from, wood_lantern_hook(piece));
     const int32_t first_part = look->part_count;
     for (int32_t i = 0; i < piece->face_count && look->part_count < VILLAGE_PARTS_MAX; i++) {
         FacePart *part = &look->parts[look->part_count++];
@@ -75,7 +80,8 @@ static void add_piece(VillageLook *look, const WoodPiece *piece, Vec3 from, floa
         }
         for (int32_t k = 0; k < 4; k++) {
             const Vec3 corner = eaten(piece, part->face.solid, part->face.corner[k]);
-            const Vec3 stands = vec3_add(at, body_axes_vector(&axes, corner));
+            const Vec3 stands =
+                swung(piece, hook, vec3_add(at, body_axes_vector(&axes, corner)));
             const Vec3 off = rotation_apply(tilts, vec3_sub(stands, foot));
             part->face.corner[k] = vec3_add(foot, off);
         }
@@ -83,6 +89,14 @@ static void add_piece(VillageLook *look, const WoodPiece *piece, Vec3 from, floa
     if (piece->has_flame) {
         move_lamp(look, lamp - 1, first_part);
     }
+}
+
+/* what hangs from the arm of a post that stands goes with the lantern */
+static Vec3 swung(const WoodPiece *piece, Vec3 hook, Vec3 at) {
+    const Vec3 from = vec3_sub(at, hook);
+    const bool hangs = piece->is_fast && piece->has_flame && from.z < HANGS_BELOW_M &&
+                       hypotf(from.x, from.y) < HANGS_WITHIN_M;
+    return hangs ? vec3_add(hook, lantern_swing_turned(piece->swing.lean, from)) : at;
 }
 
 /* Where a corner of a board or beam is by now: fire makes it thinner, and what crumbles goes one

@@ -16,6 +16,7 @@
 #ifndef WOOD_H
 #define WOOD_H
 #include "blade_strike.h"
+#include "lantern_swing.h"
 #include "skeleton.h"
 #include "village_look.h"
 
@@ -75,6 +76,7 @@ typedef struct {
     Timber timber;
     bool is_parted; /* the last blow went through it */
     bool has_flame; /* the lantern of a post, */
+    LanternSwing swing; /* of it while it hangs, after an arrow went through its paper */
     bool snaps;         /* the arm of a post, at snaps_at: it hit its stump with it */
     Vec3 snaps_at;      /* along its own axes */
     int32_t torn_steps; /* until it hits the ground: 0, then since when */

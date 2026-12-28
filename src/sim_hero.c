@@ -227,9 +227,11 @@ void sim_hero_body_step(Sim *sim, const FallWater *water) {
         const bool stood[SIDE_COUNT] = { sim->gait.foot[SIDE_LEFT].planted,
                                          sim->gait.foot[SIDE_RIGHT].planted };
         skim_pose_stance(&sim->skim.pose, sim->walk, &sim->gait.stance);
+        archery_stance(&sim->archery, &sim->gait.stance);
         sim_house_lean(sim, &sim->gait.stance);
         lift_feet_from_snow(sim, hero);
         hero_shy_look(&sim->shy, &sim->gait);
+        archery_look(&sim->archery, &sim->gait);
         hero_gait_step(&sim->gait, &motion, &(EntitySurroundings){ &sim->terrain, &sim->colliders },
                        SIM_DT_S);
         feet_splash(sim, stood);
@@ -250,7 +252,8 @@ void sim_hero_body_step(Sim *sim, const FallWater *water) {
         blade_edge_wear(&sim->edge, &sim->sword, &sim->colliders);
         knocker_hand_reach(&sim->knocker_hand, &sim->knocker, &sim->gait.body);
         skim_pose_arms(&sim->skim.pose, sim->walk, &sim->gait.body, sim->skim.wanted.at);
-        const float bows = hero_bow_hands(&sim->bow, &sim->gait.body);
+        const float bows = fmaxf(hero_bow_hands(&sim->bow, &sim->gait.body),
+                                 archery_arms(&sim->archery, &sim->gait.body));
         const bool is_free = sim->sword.left_busy == 0 && bows == 0;
         const float shies = is_free ? hero_shy_reach(&sim->shy, &sim->gait.body) : 0;
         sim->sword.left_busy = fmaxf(fmaxf(sim->sword.left_busy, shies),

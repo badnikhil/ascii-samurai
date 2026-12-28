@@ -54,6 +54,9 @@ void wood_step(Wood *wood, const WoodAround *around, float dt_s) {
         for (int32_t i = 0; i < WOOD_KNOCKS; i++) {
             wood->knocks[i].steps++;
         }
+        for (int32_t i = 0; i < wood_count(wood); i++) {
+            wood_lantern_swing(&wood->pieces[i]);
+        }
         wood_fall_step(wood, around, dt_s);
         wood_lantern_break_arms(wood, around);
     }

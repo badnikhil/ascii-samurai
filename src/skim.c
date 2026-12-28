@@ -30,7 +30,6 @@ static void turn_to_aim(Sim *sim, Vec2 aim);
 static void drop_stone(Sim *sim);
 static void release_stone(Sim *sim);
 static void fly(Sim *sim);
-static float water_at_m(const Sim *sim, Vec2 at_m);
 static bool lands(Sim *sim);
 static void note_touch(Sim *sim, bool sank);
 
@@ -232,7 +231,7 @@ static void fly(Sim *sim) {
     SkimFlight *stone = &skim->flight;
     skim->flight_was = stone->at;
     skim->flown_s += SIM_DT_S;
-    const float water_m = water_at_m(sim, (Vec2){ stone->at.x, stone->at.y });
+    const float water_m = skim_water_at_m(sim, (Vec2){ stone->at.x, stone->at.y });
     const SkimEvent event = skim_step(stone, water_m, SIM_DT_S);
     if (event != SKIM_FLIES) {
         note_touch(sim, event == SKIM_SANK);
@@ -242,7 +241,7 @@ static void fly(Sim *sim) {
 
 /* ponytail: the water is a level mirror, also the sea and a river; waves that trip the stone need a
  * height that moves, which the sim does not have */
-static float water_at_m(const Sim *sim, Vec2 at_m) {
+float skim_water_at_m(const Sim *sim, Vec2 at_m) {
     const KoiPond *pond = &sim->koi.pond;
     if (pond->half_m.x > 0) {
         return koi_shore(pond, at_m) < 1 ? pond->surface_m : SKIM_NO_WATER;
@@ -269,7 +268,7 @@ static bool lands(Sim *sim) {
     if (stone->at.z > ground_m + half_m) {
         return false;
     }
-    if (water_at_m(sim, (Vec2){ stone->at.x, stone->at.y }) > stone->at.z) {
+    if (skim_water_at_m(sim, (Vec2){ stone->at.x, stone->at.y }) > stone->at.z) {
         note_touch(sim, true); /* it lies on the bed of the shallows */
         return true;
     }
@@ -285,7 +284,7 @@ static void note_touch(Sim *sim, bool sank) {
     const float has = sank ? 0 : vec3_dot(stone->vel, stone->vel);
     const Vec2 at = { stone->at.x, stone->at.y };
     skim->touches[skim->touched++ % SKIM_TOUCHES] =
-        (SkimTouch){ .at = { at.x, at.y, water_at_m(sim, at) },
+        (SkimTouch){ .at = { at.x, at.y, skim_water_at_m(sim, at) },
                      .mps = { stone->came_in.x, stone->came_in.y },
                      .energy_j = 0.5f * stone->shape.mass_kg * fmaxf(had - has, 0),
                      .step = sim->clock.step,

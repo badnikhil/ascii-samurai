@@ -44,6 +44,9 @@ typedef struct {
     CameraBreath breath;
     Orbit orbit_before; /* she set to work: from there it came */
     bool is_at_work;
+    Vec2 aim_given, aim_ground; /* on the screen, and what that was over the ground just then */
+    float aims_s;    /* archery_view: so long the camera is still its own */
+    bool was_aiming;
     Blow blow;   /* and what it shows of her cuts */
     Leaves *leaves; /* owned; they move only while the world view is shown */
     bool lacks_world_view;

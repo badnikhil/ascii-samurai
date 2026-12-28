@@ -360,6 +360,9 @@ static int run_window(App *app) {
     }
     platform_open_sound(mix_for_card, &app->sound);
     hold_orbit(app, 0); /* where it starts: he can turn and zoom from there */
+    if (scene_is_world_view(&app->scene)) {
+        input_aim_ahead(app->input);
+    }
     double prev = platform_seconds();
     while (!input_frame_pressed(app->input, ACT_QUIT)) {
         double now = platform_seconds();

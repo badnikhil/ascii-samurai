@@ -25,6 +25,8 @@
 #define SCRAP_GOES_S 0.5f /* it gets smaller at the end */
 #define DROP_HANGS 0.6f /* of its time, before it falls */
 
+static const Vec2 NO_HOLE = { -99, -99 };
+
 typedef struct { /* a piece of cloth, finer than its nodes */
     Vec3 pos[GRID_MAX], normal[GRID_MAX];
     int32_t cols, rows;
@@ -185,6 +187,9 @@ static void add_sheet(const HungMesher *mesher, int32_t piece, const FineSheet *
     }
     HungVertex vertex = vertex_of(mesher, stuff);
     vertex.size_m = breadth.size_m;
+    for (int32_t i = 0; i < HUNG_HOLES; i++) {
+        vertex.holes[i] = i < mesher->hung->shots ? mesher->hung->holes[i] : NO_HOLE;
+    }
     for (int32_t i = 0; i < sheet->cols * sheet->rows; i++) {
         const float u = (float)(i % sheet->cols) / (float)(sheet->cols - 1);
         const float v = (float)(i / sheet->cols) / (float)(sheet->rows - 1);

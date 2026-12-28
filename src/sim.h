@@ -50,6 +50,7 @@
 #include "stones.h"
 #include "world.h"
 /*  7 hero body */
+#include "archery.h"
 #include "blade_edge.h"
 #include "duel.h"
 #include "exchange.h"
@@ -90,6 +91,7 @@
 #include "fire.h"
 #include "grass_fire.h"
 /* 13 objects */
+#include "arrows.h"
 #include "house.h"
 #include "shock.h"
 #include "skim.h"
@@ -187,6 +189,7 @@ typedef struct Sim {
     HeroWalk *walk;         /* owned; NULL: she walks by formulas */
     HeroCloth outfit;       /* her hair and clothes; the same */
     HeroBow bow;            /* the same */
+    Archery archery;        /* her longbow; zeroed: she has none */
     FlashStep flash;
     HeroSit sit;            /* zeroed: she is on her feet */
     HeroKneel kneel;        /* zeroed: the same */
@@ -227,6 +230,7 @@ typedef struct Sim {
     BannerFires banner_fires; /* and what it has set on fire of the village's banners */
     /* 13 objects */
     ThrownKatana thrown;
+    Arrows arrows; /* that she has shot */
     Dwelling house; /* one she can go into; none until a scene builds it */
     Shock shock;     /* of a blade that was stopped */
     VillageWays ways; /* of the village: how its people get about in it */

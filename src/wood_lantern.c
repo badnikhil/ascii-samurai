@@ -61,6 +61,19 @@ void wood_lantern_tear(WoodPiece *piece) {
     }
 }
 
+/* The wind moves only lanterns under eaves (look_lamps.c); here the air is still */
+void wood_lantern_swing(WoodPiece *piece) {
+    const float cord_m = VILLAGE_LANTERN_CORD_M + 0.5f * VILLAGE_LANTERN_TALL_M;
+    if (piece->is_fast && piece->has_flame) {
+        lantern_swing_step(&piece->swing, (Vec2){ 0, 0 }, cord_m);
+    }
+}
+
+Vec3 wood_lantern_hook(const WoodPiece *piece) {
+    const Vec3 from_foot = { VILLAGE_POST_ARM_M, 0, VILLAGE_POST_HOOK_M };
+    return vec3_add(piece->foot, body_axes_vector(&piece->axes, from_foot));
+}
+
 void wood_lantern_break_arms(Wood *wood, const WoodAround *around) {
     for (int32_t i = 0; i < wood_count(wood); i++) {
         WoodPiece *piece = &wood->pieces[i];
