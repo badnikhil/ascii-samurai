@@ -1,0 +1,21 @@
+# A snowed-in dusk three days before the new year: she hauls the beam of the temple bell back and lets it go. It
+# strikes; a ring goes out through the falling snow, the snow slides off the roof of the tower, and an old man on his
+# way home stops, turns to the bell and bows.
+scene templebell
+place village 0 0
+picture 1080 1920
+seed 7
+sharp
+time 362 17.0
+snow 1.6 -3
+wind 0.9 0.3
+lens 48
+lead 6
+length 9
+
+start 5.6 36
+stop 5.2 36 60
+
+eye 0  17.2 40.0 1.75   5 38.0 3.1
+
+key -4.2 interact 4.6 1 36

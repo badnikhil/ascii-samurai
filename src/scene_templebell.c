@@ -2,6 +2,8 @@
  * year, at dusk. She stands a few steps from the rope. */
 #include "bell_tower.h"
 #include "scene_list.h"
+#include "sim_folk.h"
+#include "villager_pose.h"
 
 #define YEAR_ENDS_DAY 362
 #define DUSK_S (17.0 * 3600)
@@ -46,6 +48,8 @@ static void send_elder(Sim *sim) {
     elder->does = VILLAGER_WALKS;
     elder->left_s = WALKS_S;
     elder->heading_rad = elder->facing_rad = atan2f(street[1].y - from.y, street[1].x - from.x);
+    const VillagersAround around = sim_folk_around(sim);
+    villager_pose_at_once(elder, &around);
 }
 
 static void setup(Sim *sim) {
