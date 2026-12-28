@@ -78,9 +78,11 @@ void wood_crown_end_step(Wood *wood, WoodPiece *piece, Vec3 spin_before, float d
         }
     } else if (tree->hits_mps > LANDS_FROM_MPS) {
         tree->landed_steps = 1;
+        const Vec3 under = { piece->at.x, piece->at.y, tree->hits_at.z };
         wood_tell(wood, &(WoodKnock){ .kind = WOOD_CROWN,
                                       .at_m = vec3_add(wood->origin, tree->hits_at),
-                                      .hard = tree->hits_mps });
+                                      .to_m = vec3_add(wood->origin, under),
+                                      .hard = piece->mass_kg * tree->hits_mps });
     }
     tree->hits_mps = 0;
     const Vec3 turned = vec3_sub(wood_spin_of(piece, piece->momentum), spin_before);

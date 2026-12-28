@@ -104,13 +104,13 @@ typedef enum {
     WOOD_CUT,   /* it is through */
     WOOD_THUD,  /* on the ground */
     WOOD_KNOCK, /* on wood */
-    WOOD_CROWN, /* the crown of a tree comes down; hard: m/s */
+    WOOD_CROWN, /* the crown of a tree on the ground */
     WOOD_BURST  /* a burning lantern on the ground: it breaks and its oil goes up */
 } WoodKnockKind;
 
 typedef struct { /* for the sound and the dust */
     WoodKnockKind kind;
-    Vec3 at_m, to_m; /* in the world; THUD: it lies on the ground from here to there */
+    Vec3 at_m, to_m; /* in the world; THUD, CROWN: it lies on the ground from here to there */
     float hard;      /* BITE, CUT: joules; else the momentum that what it hit took, kg m/s */
     int32_t steps;   /* since then */
 } WoodKnock;

@@ -8,7 +8,7 @@
 #define CUT_TABLE_J 50.0f
 #define BITE_TABLE_J 12.0f
 #define THUD_TABLE_NS 45.0f /* half of a signboard that comes down */
-#define CROWN_TABLE_MPS 4.0f
+#define CROWN_TABLE_NS 200.0f
 #define HARDEST 3.75f       /* so hard is that for the table */
 /* as loud as it is hard: struck() lifts what is soft (RANGE_POWER), and a knock that nobody can see
  * would be heard as a blow */
@@ -55,9 +55,10 @@ void wood_sounds_hear(WoodSounds *sounds, const Sim *sim, const Ears *ears, Soun
             add(sounds, &BOARD, knock, hit, ears, out);
             break;
         case WOOD_KNOCK: add(sounds, &KNOCK, knock, hit, ears, out); break;
-        case WOOD_CROWN: /* twigs that snap, and the leaves over them */
-            add(sounds, &TWIGS, knock, knock->hard / CROWN_TABLE_MPS, ears, out);
-            add(sounds, &RUSTLE, knock, knock->hard / CROWN_TABLE_MPS, ears, out);
+        case WOOD_CROWN: /* its weight, twigs that snap, and the leaves over them */
+            add(sounds, &SOIL, knock, hit, ears, out);
+            add(sounds, &TWIGS, knock, knock->hard / CROWN_TABLE_NS, ears, out);
+            add(sounds, &RUSTLE, knock, knock->hard / CROWN_TABLE_NS, ears, out);
             break;
         case WOOD_BURST:
             add(sounds, &FRAME, knock, 1, ears, out);

@@ -172,7 +172,7 @@ void look_wood_add_blow(LookScene *look, const Wood *wood, const Trees *trees, f
     }
     for (int32_t i = 0; i < WOOD_KNOCKS; i++) {
         const WoodKnock *knock = &wood->knocks[i];
-        if (knock->kind == WOOD_THUD || knock->kind == WOOD_CUT) {
+        if (knock->kind == WOOD_THUD || knock->kind == WOOD_CUT || knock->kind == WOOD_CROWN) {
             throw_up(look, knock, (uint32_t)i, alpha);
         }
     }
