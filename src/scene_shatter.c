@@ -21,7 +21,7 @@ const SceneDef scene_shatter = {
     .setup = setup,
     .placed = placed,
     .places = { { "home", { ISLAND_HOME_X_M, ISLAND_HOME_Y_M } } },
-    .seen_from = { 215, 22, 13 },
+    .seen_from = { 35, 22, 13 },
     .on_key = scene_wind_key,
     .key_names = SCENE_WIND_KEY_NAMES,
 };
@@ -66,13 +66,15 @@ static void setup(Sim *sim) {
     }
 }
 
-/* uphill of the row */
+/* before the row, on the open side, and turned to it */
 static void placed(Sim *sim) {
     const PlacedProp *from = first_of(sim, &VILLAGE_WATER_JAR, 0);
     const PlacedProp *to = first_of(sim, &VILLAGE_WATER_JAR, 2);
     if (from && to) {
         const Vec2 row = vec2_norm(vec2_sub(to->plot.at_m, from->plot.at_m));
         const Vec2 middle = vec2_lerp(from->plot.at_m, to->plot.at_m, 0.5f);
-        sim_place_hero(sim, vec2_add(middle, (Vec2){ row.y * FROM_JARS_M, -row.x * FROM_JARS_M }));
+        const Vec2 downhill = { -row.y, row.x };
+        sim_place_hero(sim, vec2_add(middle, vec2_scale(downhill, FROM_JARS_M)));
+        sim->hero.facing_rad = sim->hero.heading_rad = atan2f(-downhill.y, -downhill.x);
     }
 }
