@@ -19,6 +19,7 @@
 #define LOOKS_PAST_M 2.4f /* for something to leap over, farther than for a wall */
 #define LOW_M 0.5f /* so low, a thing is in the way of its legs only */
 #define ROUND_LOW_RAD 0.35f
+#define REFUSES_FROM_COS 0.73f /* ridden it goes round what takes a smaller turn, before the rest it stops */
 #define COMES_TO_M 1.5f
 #define TURNS_THERE_PER_S 0.7f
 #define CHANGES_LEAD_RAD 0.15f
@@ -113,15 +114,15 @@ bool horse_can_go(const Horse *horse, const HorseSurroundings *around, Vec2 to_m
     return way_is_free(&way, horse_at(horse), vec2_norm(off), vec2_len(off));
 }
 
-/* A trunk or a bucket that it is too slow to leap over. The way beside it, nearest first; its own
- * way when there is none, or nothing lies there. */
+/* A trunk or a bucket that it is too slow to leap over, and too fast to step over. The way close
+ * beside it; its own way when there is none, or nothing lies there. */
 static Vec2 round_low_things(const Horse *horse, const HorseSurroundings *around, Vec2 along,
                              bool *out_barred) {
     const WayAhead way = what_bars(horse, around);
+    static const float TURNS[] = { 0, ROUND_LOW_RAD, -ROUND_LOW_RAD };
     *out_barred = false;
-    for (int32_t i = 0; i < 7; i++) { /* 0, then to its left and right in turn */
-        const float turn_rad = ROUND_LOW_RAD * (float)((i + 1) / 2) * (i % 2 ? 1.0f : -1.0f);
-        const Vec2 there = vec2_rot(along, turn_rad);
+    for (int32_t i = 0; i < 3; i++) {
+        const Vec2 there = vec2_rot(along, TURNS[i]);
         HorseHurdle low;
         const bool lies = horse_find_hurdle(horse, around, there, STANDS_OFF_M + 1, &low) &&
                           low.up_m > 0 && low.up_m <= LOW_M && low.to_m - low.from_m < STANDS_OFF_M;
@@ -187,14 +188,17 @@ static HorseWish avoid(Horse *horse, const HorseSurroundings *around, HorseWish 
     }
     Vec2 clear = steer_clear(&way, horse_at(horse), wants, ahead_m);
     bool lies_low = false;
-    if (horse->mood == HORSE_RIDDEN) {
+    const bool is_fast =
+        horse->mood == HORSE_RIDDEN && goes_mps > (slides ? 0.2f : SLIDES_FROM_MPS);
+    if (is_fast) {
         clear = round_low_things(horse, around, clear, &lies_low);
     }
     const Vec2 there = vec2_add(horse_at(horse), vec2_scale(clear, fminf(ahead_m, 5)));
     const bool has_no_way = clear.x == wants.x && clear.y == wants.y &&
                             !way_is_free(&way, horse_at(horse), wants, ahead_m);
     const float slides_m = STANDS_OFF_M + goes_mps * goes_mps / (2 * SLIDES_MPS2);
-    if (horse->mood == HORSE_RIDDEN && goes_mps > (slides ? 0.2f : SLIDES_FROM_MPS) && (has_no_way || lies_low)) {
+    const bool is_across = has_no_way || lies_low || vec2_dot(clear, wants) < REFUSES_FROM_COS;
+    if (is_fast && is_across) {
         /* it goes on until it has to, and then sits down on its haunches */
         horse->jump.refuses = lies_low || !way_is_free(&way, horse_at(horse), wants, slides_m);
         return (HorseWish){ horse->jump.refuses ? 0 : wish.speed_mps, wish.way_rad, wish.turns };
