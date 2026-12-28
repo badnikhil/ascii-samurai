@@ -15,10 +15,11 @@
 #define WHITER 0.16f /* what is lit is never quite as strong in colour as the star itself */
 #define LEAST_LIGHT 0.004f
 #define DIRECT 2.2f
-#define LIT 1.60f
+#define LIT 2.10f
 #define LEAST_SHARE 0.35f /* of these two, where a burst is only just the strongest light */
 #define TAKES_OVER 3.0f   /* and so soon its colour drives out that of the moon */
-#define SHADE 0.045f
+#define SHADE 0.075f
+#define MOON_LEFT 0.35f /* of the blue in what lies in shadow */
 #define OF_NOON 0.55f
 
 #define MUZZLE_SPARKS 220
@@ -34,7 +35,7 @@ typedef struct {
 } Shining;
 
 static void add_light(Shining *sum, Vec3 way, Rgbf colour, float shines) {
-    const float near = fminf(LIGHTS_AT_M / fmaxf(vec3_len(way), 0.1f), 1.5f);
+    const float near = fminf(LIGHTS_AT_M / fmaxf(vec3_len(way), 0.1f), 1.1f);
     const float light = shines * near * near;
     sum->from = vec3_add(sum->from, vec3_scale(vec3_norm(way), light));
     sum->light = rgbf_add(sum->light, rgbf_scaled(colour, light));
@@ -71,7 +72,9 @@ void look_fireworks_light(LookScene *look, const Sim *sim, Vec3 about) {
     of->direct = rgbf_mixed(of->direct, rgbf_scaled(hue, DIRECT * strong), takes);
     of->lit = rgbf_mixed(of->lit, rgbf_scaled(hue, LIT * strong), takes);
     look->fireworks_light = takes;
-    of->shade = rgbf_add(of->shade, rgbf_scaled(hue, SHADE * light));
+    of->shade = rgbf_add(rgbf_scaled(of->shade, lerpf(1, MOON_LEFT, takes)),
+                         rgbf_scaled(hue, SHADE * light));
+    of->sky = rgbf_scaled(of->sky, lerpf(1, MOON_LEFT, takes));
     of->of_noon = fmaxf(of->of_noon, OF_NOON * light);
 }
 
@@ -125,12 +128,14 @@ void look_fireworks_collect(LookScene *look, const Sim *sim) {
     const float new_s = (float)look->fires.new_steps * SIM_DT_S;
     const Firework *last = fireworks_last(all);
     if (last && last->age_s < new_s) {
-        look_fires_burst(&look->fires, (LookBurst){ .at = vec3_sub(last->from, look->origin),
-                                                    .mps = vec3_scale(vec3_norm(last->mps), MUZZLE_MPS),
-                                                    .count = MUZZLE_SPARKS });
+        look_fires_burst(&look->fires,
+                         (LookBurst){ .at = vec3_sub(last->from, look->origin),
+                                      .mps = vec3_scale(vec3_norm(last->mps), MUZZLE_MPS),
+                                      .count = MUZZLE_SPARKS });
     }
     if (all->fuse_s > 0 && new_s > 0) {
-        Vec3 at = vec3_sub(firework_tube(all, (int32_t)(all->count % FIREWORK_TUBES)), look->origin);
+        const int32_t tube = (int32_t)(all->count % FIREWORK_TUBES);
+        Vec3 at = vec3_sub(firework_tube(all, tube), look->origin);
         at.z -= (1 - FUSE_AT) * FIREWORK_TUBE_M;
         look_fires_burst(&look->fires, (LookBurst){ .at = at, .mps = { 0, 0, FUSE_MPS },
                                                     .count = FUSE_SPARKS });

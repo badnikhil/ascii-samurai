@@ -25,7 +25,9 @@
 #define SHOW_LASTS_H 0.2f /* whoever comes later than this has missed its beginning */
 #define PEOPLE_FROM_HOUR 21.0f /* that evening they are out, */
 #define PEOPLE_TO_HOUR 0.6f    /* and until so late in the new year */
-#define WATCHED_S 45.0f     /* after a shell on any other night */
+#define WATCHED_S 120.0f    /* after a shell on any other night: the shore is a minute's walk */
+#define WAITS_S 12.0f       /* so long after a shot they still look up, for the next one */
+#define STILL_SEEN 0.3f /* of its light */
 #define DARK_SUN_Z (-0.05f)
 #define RAINS_MM_H 0.15f
 
@@ -108,6 +110,11 @@ void sim_fireworks_shoot(Sim *sim, FireworkForm form, float up_m, float aside_de
     }
 }
 
+Vec2 sim_fireworks_seen_at(const Sim *sim) {
+    const Fireworks *all = &sim->fireworks;
+    return vec2_add((Vec2){ all->battery.x, all->battery.y }, vec2_scale(all->leans, UP_M));
+}
+
 static Vec3 fuse_at(const Sim *sim) {
     const Fireworks *all = &sim->fireworks;
     const Vec3 top = firework_tube(all, (int32_t)(all->count % FIREWORK_TUBES));
@@ -136,11 +143,12 @@ static void run_show(Sim *sim) {
     Fireworks *all = &sim->fireworks;
     const float late_h = clock_hour(&sim->clock) - SHOW_HOUR;
     const bool begins = all->show_s <= 0 && sim->clock.day_of_year == SHOW_DAY && late_h >= 0 &&
-                        late_h < SHOW_LASTS_H && sim->rain.rate_mm_h < RAINS_MM_H &&
+                        late_h < SHOW_LASTS_H && all->shown_year != sim->clock.year && sim->rain.rate_mm_h < RAINS_MM_H &&
                         sim->clock.time_scale > 0; /* a take has its own */
     if (all->show_s <= 0 && !begins) {
         return;
     }
+    all->shown_year = sim->clock.year;
     const float was_s = all->show_s;
     all->show_s += SIM_DT_S;
     for (int32_t i = 0; i < SHOW_SHELLS; i++) {
@@ -200,16 +208,27 @@ void sim_fireworks_step(Sim *sim, const Input *in) {
     scare_animals(sim);
 }
 
+/* What people look at: the newest burst while its stars burn, else the shell that comes next. */
+static const Firework *watched(const Fireworks *all) {
+    const Firework *last = fireworks_last(all);
+    for (uint32_t back = 1; back <= FIREWORKS_KEPT && back <= all->count; back++) {
+        const Firework *one = &all->all[(all->count - back) % FIREWORKS_KEPT];
+        if (firework_shines(one, one->age_s - one->flies_s) > STILL_SEEN) {
+            return one;
+        }
+    }
+    return last;
+}
+
 Festival sim_festival(const Sim *sim) {
     const Fireworks *all = &sim->fireworks;
+    const Firework *one = watched(all);
     Festival festival = { .is_on = all->has_battery && (all->watched_s > 0 || is_last_night(sim)),
-                          .battery_m = { all->battery.x, all->battery.y } };
-    const Firework *last = fireworks_last(all);
-    festival.is_in_sky = last && all->watched_s > 0;
+                          .is_in_sky = one && all->watched_s > WATCHED_S - WAITS_S };
     if (festival.is_in_sky) {
-        festival.at = last->age_s < last->flies_s
-                          ? firework_shell_at(last, last->age_s)
-                          : firework_middle(last, last->age_s - last->flies_s);
+        const float burst_s = one->age_s - one->flies_s;
+        festival.at = burst_s < 0 ? firework_shell_at(one, one->age_s)
+                                 : firework_middle(one, burst_s);
     }
     return festival;
 }

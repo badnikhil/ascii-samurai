@@ -1,4 +1,5 @@
 #include "scene.h"
+#include "sim_fireworks.h"
 #include "sim_grass_fire.h"
 #include "archery_view.h"
 #include "whet_view.h"
@@ -401,6 +402,11 @@ static void orbit_her(Scene *s, const Input *in) {
     s->orbit.prev_kick = s->orbit.kick;
     s->orbit.kick = camera_breath_kick(&s->breath, s->blow.breath_steps);
     s->orbit.looks_up = in->held[ACT_LOOK_UP] && scene_is_world_view(s);
+    const Vec3 her = s->sim.world.ents[s->marker].pos;
+    const Vec2 to_show = vec2_sub(sim_fireworks_seen_at(&s->sim), (Vec2){ her.x, her.y });
+    s->orbit.sees_show = sim_festival(&s->sim).is_in_sky;
+    s->orbit.show_yaw_rad = atan2f(to_show.y, to_show.x);
+    s->orbit.show_far_m = vec2_len(to_show);
     orbit_keep_clear(&s->orbit, &s->sim.terrain, &s->sim.colliders);
     orbit_step(&s->orbit, look_ahead_of_the_ride(s, look_along_the_throw(s, look_at_the_fall(s))),
                SIM_DT_S);

@@ -75,7 +75,8 @@ void village_ways_make(VillageWays *ways, const Village *village, MappedLand lan
         return;
     }
     const Survey s = {
-        ways, village, land, colliders, { village->middle_m.x - REACH_M, village->middle_m.y - REACH_M }
+        ways, village, land, colliders,
+        { village->middle_m.x - REACH_M, village->middle_m.y - REACH_M }
     };
     memset(is_busy, 0, sizeof is_busy);
     memset(is_on_shore, 0, sizeof is_on_shore);
@@ -367,8 +368,8 @@ static bool is_clear_of_spots(const Survey *s, Vec2 at) {
     return true;
 }
 
-/* In the street round the square, each a step farther out than the last; and in a loose row along the
- * shore. All of them look to the battery. */
+/* In the street round the square, each a step farther out than the last; and in a loose row along
+ * the shore. All of them look to the battery. */
 static void add_watch(const Survey *s, const ShowPlace *show) {
     VillageWays *ways = s->ways;
     const Vec2 middle = s->village->middle_m;

@@ -44,9 +44,9 @@ const FireworkKind FIREWORK_KINDS[FIREWORK_FORMS] = {
                           .heart = SODIUM, .changes_at = 0.48f },
 };
 
-/* In each step it falls for half of the time, then the air brakes it by the exact law for a drag that
- * goes with the square of the speed, then it falls for the other half. The steps are short where it
- * is fast. */
+/* In each step it falls for half of the time, then the air brakes it by the exact law for a drag
+ * that goes with the square of the speed, then it falls for the other half. The steps are short
+ * where it is fast. */
 Vec3 firework_flown(Vec3 mps, float falls_mps, float s, Vec2 wind_mps) {
     const float brakes_m = falls_mps * falls_mps / GRAVITY_MPS2;
     const Vec3 wind = { wind_mps.x, wind_mps.y, 0 };
@@ -68,8 +68,8 @@ Vec3 firework_tube(const Fireworks *all, int32_t tube) {
                    all->battery.z + FIREWORK_TUBE_M };
 }
 
-/* The lifting charge is weighed out for the height: upright, against that drag, v^2 = vt^2 (e^(2 g h
- * / vt^2) - 1). The fuse in the shell is cut for the moment when it rises no more. */
+/* The lifting charge is weighed out for the height: upright, against that drag, v^2 = vt^2 (e^(2
+ * g h / vt^2) - 1). The fuse in the shell is cut for the moment when it rises no more. */
 void fireworks_shoot(Fireworks *all, FireworkForm form, float up_m, float aside_deg,
                      Vec2 wind_mps) {
     const float most = FIREWORK_SHELL_FALLS_MPS;
@@ -103,7 +103,8 @@ const Firework *fireworks_last(const Fireworks *all) {
 
 Vec3 firework_shell_at(const Firework *one, float age_s) {
     const float s = clampf(age_s, 0, one->flies_s);
-    return vec3_add(one->from, firework_flown(one->mps, FIREWORK_SHELL_FALLS_MPS, s, one->wind_mps));
+    return vec3_add(one->from,
+                    firework_flown(one->mps, FIREWORK_SHELL_FALLS_MPS, s, one->wind_mps));
 }
 
 Vec3 firework_middle(const Firework *one, float burst_s) {

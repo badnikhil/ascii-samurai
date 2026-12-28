@@ -15,7 +15,8 @@
 #define CRACKLES_AFTER 0.55f   /* of burns_s */
 #define CRACKLE_VOICES 4
 
-static void add(FireworkSounds *sounds, const Ears *ears, Vec3 at, SoundStrike how, SoundStep *out) {
+static void add(FireworkSounds *sounds, const Ears *ears, Vec3 at, SoundStrike how,
+                SoundStep *out) {
     SoundStrike *strike = sound_step_add(out);
     if (!strike) {
         return;
@@ -30,7 +31,8 @@ static void add(FireworkSounds *sounds, const Ears *ears, Vec3 at, SoundStrike h
     strike->gain = (SoundSides){ sides.left * level, sides.right * level };
 }
 
-static void hear_one(FireworkSounds *sounds, const Firework *one, const Ears *ears, SoundStep *out) {
+static void hear_one(FireworkSounds *sounds, const Firework *one, const Ears *ears,
+                     SoundStep *out) {
     static const SoundStrike THUD = { .rise_s = 0.004f, .tone_pa = 2 * THUD_PA, .tone_hz = 62,
                                       .tone_fade_s = 0.10f, .noise_pa = THUD_PA,
                                       .noise_fade_s = 0.12f, .noise = { 50, 900, SOUND_HZ } };

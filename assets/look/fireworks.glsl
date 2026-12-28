@@ -58,7 +58,7 @@ void show(vec3 at, float half_m, float least_px) { // the sign stands upright an
     at = mirrored(at);
     float size = max(half_m, least_px * screen.y / 1920.0 * dot(at - eye.xyz, fwd.xyz) / screen.z);
     vAt = vec2(corner.x, -corner.y) * 0.5 + 0.5;
-    if (uMirror > 0.0) vColour.rgb *= 0.50; // by eye: what the water gives back
+    if (uMirror > 0.0) vColour.rgb *= 0.80; // by eye: at so flat a look true water gives back less
     gl_Position = laid_in_water(at + (right.xyz * corner.x * 0.6 + up.xyz * corner.y) * size);
 }
 void draw_star(int star, int behind) { // behind: 0 the star itself, 1 .. the letters of its trail
@@ -117,7 +117,7 @@ void draw_muzzle(int nth) { // a cone of fire that is smoke a moment later; the 
     float s = uFrom.w, mine = unit(hash_u(uint(nth) * 389u + uint(uSeed)));
     vec3 aside = any_side(nth, 0.37), way = normalize(uThrown.xyz) + 0.30 * aside;
     vec3 at = uFrom.xyz + flown(way * mix(4.0, 34.0, mine * mine), 3.0, min(s, 1.2)) + vec3(uAir * 0.35, 0.35) * s + aside * 0.45 * sqrt(s);
-    float burns = exp(-s / mix(0.05, 0.16, mine)), thick = smoothstep(3.4, 0.6, s) * smoothstep(0.0, 0.03, s);
+    float burns = exp(-s / mix(0.05, 0.16, mine)), thick = smoothstep(3.4, 0.6, s) * smoothstep(0.0, 0.03, s) * smoothstep(1.2, 2.8, distance(at, eye.xyz)); // before the lens a sign would be a slab
     vec3 grey = 0.16 * lit_rgb.rgb + 0.10 * shade_rgb.rgb;
     vColour = vec4(mix(grey * mix(0.5, 1.3, unit(hash_u(uint(nth)))), vec3(3.4, 1.9, 0.65), burns) * world_left(true), 0.7) * thick;
     vGlyph = burns > 0.35 ? one_of(FOUR(3, 10, 5, 32), uint(nth)) : one_of(FOUR(94, 8, 9, 83), uint(nth)); // # * % @ then ~ ( ) s

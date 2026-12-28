@@ -1,5 +1,6 @@
-/* villager_watch: somebody at his place in the street or on the shore while fireworks go up: his head
- * follows the shell and stays with its stars, he leans back a little, and a child points at them. */
+/* villager_watch: somebody at his place in the street or on the shore while fireworks go up: his
+ * head follows the shell and stays with its stars, he leans back a little, and a child points at
+ * them. */
 #ifndef VILLAGER_WATCH_H
 #define VILLAGER_WATCH_H
 #include "villagers.h"

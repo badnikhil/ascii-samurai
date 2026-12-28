@@ -1,8 +1,9 @@
-/* fireworks: shells shot out of a battery of five tubes, and the stars they burst into. A shell flies
- * as a ball does, against its weight and the air, and bursts where it stands still. Its stars set out
- * alike to all sides and slow down in the air; how far one has come after some seconds follows from
- * how it set out (firework_flown), so nothing is kept of them: the shader works out the same
- * (assets/look/fireworks.glsl). What the world makes of it is in sim_fireworks.h. */
+/* fireworks: shells shot out of a battery of five tubes, and the stars they burst into. A shell
+ * flies as a ball does, against its weight and the air, and bursts where it stands still. Its
+ * stars set out alike to all sides and slow down in the air; how far one has come after some
+ * seconds follows from how it set out (firework_flown), so nothing is kept of them: the shader
+ * works out the same (assets/look/fireworks.glsl). What the world makes of it is in
+ * sim_fireworks.h. */
 #ifndef FIREWORKS_H
 #define FIREWORKS_H
 #include <stdbool.h>
@@ -68,15 +69,16 @@ typedef struct { /* zeroed: no battery */
     float fuse_s;   /* until the lit one is shot; 0: none is lit */
     int32_t lit;    /* so many she has lit: the forms take turns */
     float show_s;   /* since the show of the last night of the year began; 0: it does not run */
+    int32_t shown_year; /* the last one that had its show */
     float watched_s; /* so long the village still looks up */
 } Fireworks;
 
-/* how far something has come `s` after it set out through air that moves with the wind; falls_mps: as
- * fast as it falls in still air. Drag goes with the square of the speed. */
+/* how far something has come `s` after it set out through air that moves with the wind;
+ * falls_mps: as fast as it falls in still air. Drag goes with the square of the speed. */
 Vec3 firework_flown(Vec3 mps, float falls_mps, float s, Vec2 wind_mps);
 Vec3 firework_tube(const Fireworks *all, int32_t tube); /* its muzzle */
-/* up_m: over the muzzle, where one shot straight up would burst; aside: so many degrees off that, along
- * the tubes */
+/* up_m: over the muzzle, where one shot straight up would burst; aside: so many degrees off that,
+ * along the tubes */
 void fireworks_shoot(Fireworks *all, FireworkForm form, float up_m, float aside_deg, Vec2 wind_mps);
 void fireworks_step(Fireworks *all, float dt_s); /* those that fly and burn, and the fuse */
 const Firework *fireworks_last(const Fireworks *all); /* NULL: none yet */

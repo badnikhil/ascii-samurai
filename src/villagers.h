@@ -57,7 +57,7 @@ typedef enum {
     DUTY_TEND,
     DUTY_REST,
     DUTY_LAMPS,
-    DUTY_PLAY,
+    DUTY_PLAY, /* from here on it is no work */
     DUTY_TALK, /* with somebody on the square, and between two talks an errand */
     DUTY_WATCH /* the fireworks, from the street or the shore */
 } VillagerDuty;
@@ -173,9 +173,8 @@ typedef struct { /* what they see of her */
 
 typedef struct { /* what they know of the fireworks */
     bool is_on;     /* everybody is out to see them */
-    bool is_in_sky; /* the newest shell is at `at`, or its stars are */
+    bool is_in_sky; /* what they look at, a shell or its stars, is at `at` */
     Vec3 at;
-    Vec2 battery_m;
 } Festival;
 
 typedef struct { /* borrowed for a step */
