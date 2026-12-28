@@ -351,7 +351,8 @@ void app_draw(App *app, float alpha) {
                                 alpha,
                                 (float)s->fb_w / (float)s->fb_h,
                                 app->scene.def->dress };
-        app->scene.sim.hero_has_hat = s->hat; /* no step of the simulation reads it */
+        const bool is_bareheaded = app->args.has_take && app->args.take.is_bareheaded;
+        app->scene.sim.hero_has_hat = s->hat && !is_bareheaded; /* no step of the simulation reads it */
         app->look.leaves = app->scene.leaves;
         app->look.has_soft_lightning = s->soft_lightning;
         app->look.tricks_off = rows_left_out(app);

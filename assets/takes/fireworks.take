@@ -1,0 +1,31 @@
+# New Year's Eve at the lake: she lights a shell, looks up, and after three bursts of three forms the last five go up.
+scene island
+place pond -20 -14
+picture 1080 1920
+seed 7
+time 365 21.5
+wind 1.2 0.5
+lens 80
+lead 5
+length 21
+dry
+bareheaded
+sharp
+
+start 1.6 3.3
+pace 1.1
+stop -1.75 1.31 60
+
+eye 0  2.46 2.73 0.35  -1.84 0.23 3.72
+
+key 0.3 firework 0.1 -2.46 0.90
+look 1.9 -44 -23 60
+shell 5.0 1 66 -5
+shell 8.0 2 74 4
+
+# the last five
+shell 12.0 2 80 0
+shell 12.9 1 64 -15
+shell 13.3 4 64 15
+shell 13.9 3 74 -6
+shell 14.6 0 72 5
