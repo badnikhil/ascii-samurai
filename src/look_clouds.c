@@ -6,9 +6,6 @@
 #include "hash.h"
 
 #define CLOUD_HEIGHT_M 1000.0f /* the base of fair-weather cumulus: 500 to 1500 m */
-/* the sine of 20 degrees: a lower light would drive the shadows over the land at the pace of our
- * short days, faster than any wind */
-#define LOWEST_THROW 0.35f
 #define COUNT (CLOUD_TEXELS * CLOUD_TEXELS)
 #define SALT 0xc10dU
 
@@ -38,7 +35,7 @@ LookClouds look_clouds_at(const WindField *wind, float cloud_cover, uint32_t see
 }
 
 LookClouds look_clouds_thrown(LookClouds clouds, Vec3 to_light) {
-    const float aside = CLOUD_BASE_M / fmaxf(to_light.z, LOWEST_THROW);
+    const float aside = CLOUD_BASE_M / fmaxf(to_light.z, CLOUD_LOWEST_THROW);
     const Vec2 from = clouds.corner_m;
     clouds.corner_m.x = corner_on_map(-(double)(to_light.x * aside), from.x, CLOUD_ROUND_M);
     clouds.corner_m.y = corner_on_map(-(double)(to_light.y * aside), from.y, CLOUD_ROUND_M);

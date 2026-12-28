@@ -72,6 +72,14 @@ void storm_glow(Storm *storm, Vec2 at_m) {
     add_strike(storm, at_m)->is_in_cloud = true;
 }
 
+void storm_glow_away(Storm *storm, Vec2 at_m, Vec2 way) {
+    Strike *strike = add_strike(storm, at_m);
+    const float long_m = vec3_len(vec3_sub(strike->cloud_end, strike->cloud));
+    strike->is_in_cloud = true;
+    strike->cloud_end =
+        vec3_add(strike->cloud, (Vec3){ long_m * way.x, long_m * way.y, 0 });
+}
+
 const Strike *storm_last(const Storm *storm) {
     return storm->count > 0 ? &storm->strikes[(storm->count - 1) % STRIKES_KEPT] : NULL;
 }

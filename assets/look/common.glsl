@@ -28,7 +28,7 @@ layout(std140) uniform Frame {
     vec4 fresh;         // the level of rivers and ponds of the land beside her, from the origin; y: 1 if there is any; z: the level of the pond; w: her blade, 0 dull and grey .. 1 a clear mirror
     vec4 flood;         // x: the height of the still water that mirrors; from the origin; y: 1 with puddles; z: 1 when anything is wet; w: so high up she is wet from the rain, from the origin
     vec4 fly_light;     // of uFlyLight: its corner from the origin, 1 / its size, 1 when there is a light
-    vec4 clouds;        // where the origin is on the map of the clouds, metres; z: the share of the land under them
+    vec4 clouds;        // where the origin is on the map of the clouds, metres; z: the share of the land under them; w: so far round her they have parted, 0: they have not
     vec4 hat, hat_up;   // the apex of her hat from the origin, its radius or 0; its axis, how deep it is
     vec4 cracks[3];     // in the ground: their middle from the origin; how far they reach, metres, 0: none; a number of their own
     vec4 quality;       // quality[QUALITY_BLUR] and so on, 0..1: how much work an effect of that group may do (quality.h)
@@ -131,10 +131,17 @@ vec3 normal_at(vec2 xy, float step_m) {
 float nearer_z(float by_m, float w) { return 2.0 * ORBIT_NEAR_M * by_m / max(w, ORBIT_NEAR_M); }
 
 const float SKY_LEAST = 0.06;
+// 0..1: she has swept away the clouds over this place (sim_rain_call.h); the rim is as frayed as they are
+float parted(vec2 xy) {
+    if (clouds.w <= 0.0) return 0.0;
+    float frays = 0.65 + 0.7 * textureLod(uClouds, (xy + clouds.xy) / CLOUD_ROUND_M, 0.0).r;
+    return smoothstep(1.0, 0.7, distance(xy, her.xy) * frays / clouds.w);
+}
 // what the clouds leave of the light of sun or moon: 1 between their shadows
 float cloud_light(vec2 xy) {
     if (!has(CLOUDS) || clouds.z <= 0.0 || strike.w > 0.05) return 1.0; // a bolt shines from below them
-    float level = mix(-CLOUD_SOFT, 1.0 + CLOUD_SOFT, clouds.z), here = textureLod(uClouds, (xy + clouds.xy) / CLOUD_ROUND_M, 0.0).r;
+    float share = clouds.z * (1.0 - parted(xy + to_light.xy * CLOUD_BASE_M / max(to_light.z, CLOUD_LOWEST_THROW)));
+    float level = mix(-CLOUD_SOFT, 1.0 + CLOUD_SOFT, share), here = textureLod(uClouds, (xy + clouds.xy) / CLOUD_ROUND_M, 0.0).r;
     return 1.0 - CLOUD_SHADE * (1.0 - smoothstep(level - CLOUD_SOFT, level + CLOUD_SOFT, here));
 }
 float lit_at(vec3 pos, vec3 normal, bool is_soft); // sun_shadow.glsl

@@ -53,6 +53,8 @@ void storm_strike(Storm *storm, const StormAround *around, Vec2 near_m);
 void storm_strike_at(Storm *storm, Vec3 foot);
 /* one stays inside the clouds over there */
 void storm_glow(Storm *storm, Vec2 at_m);
+/* the same, and its channel runs that way (unit): the thunder rolls away */
+void storm_glow_away(Storm *storm, Vec2 at_m, Vec2 way);
 /* the last one; NULL: none so far */
 const Strike *storm_last(const Storm *storm);
 /* the thunder from that place of a strike reaches an ear so far off in this step */

@@ -35,6 +35,7 @@ static float gone_round(double at_m, double round_m);
 LookSky look_sky_at(const Sim *sim, float back_s) {
     const SimClock *clock = sim_clock(sim);
     const SkyLight *light = sim_sky(sim);
+    const float cover = sim_atmosphere(sim)->cloud_cover; /* of the whole sky, not over her */
     const float dull = 1 - DULL * light->cloud_cover * light->cloud_cover * light->cloud_cover;
     const double back_rad =
         (double)(back_s * clock->time_scale) * (CELESTIAL_TAU / CLOCK_DAY_S);
@@ -46,8 +47,8 @@ LookSky look_sky_at(const Sim *sim, float back_s) {
     const float lit = moon_illuminated_fraction(light->moon_phase_rad);
     return (LookSky){
         .clouds = of_this_day(
-            look_clouds_at(&sim->wind, light->cloud_cover, sim_seed(sim), back_s), day),
-        .closed = look_sky_closed(light->cloud_cover, falls_mm_h),
+            look_clouds_at(&sim->wind, cover, sim_seed(sim), back_s), day),
+        .closed = look_sky_closed(cover, falls_mm_h),
         .deck_m = { gone_round(DECK_A_DAY_M[0] * day - 2 * sim->wind.drift_x_m, DECK_ROUND_M),
                     gone_round(DECK_A_DAY_M[1] * day - 2 * sim->wind.drift_y_m, DECK_ROUND_M) },
         .to_moon = light->moon_dir,

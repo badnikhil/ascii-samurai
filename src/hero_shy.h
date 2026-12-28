@@ -22,6 +22,8 @@ typedef struct {
  * blade; her: the ground under her */
 void hero_shy_feel(HeroShy *shy, GrassFireHeat heat, float rain_mm_h, bool may, bool calls,
                    Vec3 her, float dt_s);
+/* to the sky, for a moment: it opens */
+void hero_shy_look_up(HeroShy *shy);
 void hero_shy_look(HeroShy *shy, HeroGait *gait);
 /* returns how far her left hand is busy with it, 0..1 */
 float hero_shy_reach(const HeroShy *shy, Skeleton *body);

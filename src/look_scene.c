@@ -204,6 +204,7 @@ void look_scene_collect(LookScene *look, const LookFrom *from) {
     look_life_collect(&look->life, sim, look->origin, from->alpha);
     look->air_m = look_wind_air_at(&sim->wind, look->back_s);
     look->heaven = look_sky_at(sim, look->back_s);
+    look->heaven.clouds.parted_m = rain_call_parted_m(&sim->rain_call);
     look->heaven.lit_below = lamps_round_about(look);
     look->clouds = look_clouds_thrown(look->heaven.clouds, look->light.to_light);
 }

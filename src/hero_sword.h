@@ -72,7 +72,8 @@ typedef struct {
     bool begun;     /* in this very step */
     bool steps_in;  /* no key carries her: in a learnt cut her front foot lands with the blow */
     float waited_s; /* for room, in vain */
-    bool raises;    /* the key for MOVE_RAISED is held */
+    bool raises;    /* the key for MOVE_RAISED and MOVE_SWEEPS_RAIN is held */
+    bool rain_falls; /* then that key means the second of them; set outside */
     bool holds_end; /* what she cut still falls before her: she stays as the cut ended; set outside */
     SwordWish wish;
     SwordMoveId next_learnt; /* cut, on guard too; MOVE_SHEATHED: none was yet */

@@ -59,7 +59,7 @@ screen, and S is towards you. In the 3D view W is away from the camera, which al
 | X | left stick click | at the door and the fire of the house: the same | `sit` |
 | B | | bow, standing and with the sword away; people near her and the tame deer bow back | `bow` |
 | G | | flash step: at once some three metres on, the way she is turned; again after 0.6 s; not in the air or in deep water | `flash` |
-| U (hold) | | she holds her sword straight up to the sky and calls the rain: a gust, the clouds close, a bolt comes down to her blade and it pours; it rains on for 15 s after she lowers it. Let go before the bolt and the clouds go again | `call_rain` |
+| U (hold) | | no rain: she holds her sword straight up to the sky and calls it: a gust, the clouds close, a bolt comes down to her blade and it pours; it rains on for 15 s after she lowers it. Let go before the bolt and the clouds go again. It rains, hers or not: she sweeps the blade down and aside and ends it: the rain thins out, the clouds open from above her outward, sun or moon come back, thunder rolls away far off. Let go before the sweep is through and it rains on. `./game --take rainend` shows it | `call_rain` |
 | V | Back | switch view: top-down / side / 3D | `view` |
 | Mouse wheel | | 3D view: nearer, farther; Z changes between the usual distance and a close one | |
 | Z | right stick click | zoom, cycling the zoom from the settings (20 m across by default) -> twice as wide -> twice as close -> back | `zoom` |
