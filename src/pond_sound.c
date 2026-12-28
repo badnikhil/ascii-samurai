@@ -8,7 +8,11 @@
 #define LAPS_PER_S_MOST 14.0f
 #define PLOP_DB 62.0f
 #define LAP_DB 46.0f
+/* what runs and laps along the boat, 1 m away at a metre a second; the power goes with v^3 */
+#define HULL_DB 63.0f
+#define HULL_HALF_M 1.5f /* it comes from all along her side: nearer it gets no louder */
 
+static void hear_hull(const Boat *boat, const Ears *ears, SoundBed *out);
 static bool is_pond_somewhere(PondSound *pond, const Sim *sim, const Surroundings *around,
                               Vec3 *out_at);
 static void add_plop(PondSound *pond, const Ears *ears, Vec3 at, SoundStep *out);
@@ -20,6 +24,9 @@ void pond_sound_init(PondSound *pond, uint32_t seed) {
 
 void pond_sound_hear(PondSound *pond, const Sim *sim, const Surroundings *around, const Ears *ears,
                      SoundStep *out) {
+    if (sim->boat.is_there) {
+        hear_hull(&sim->boat, ears, &out->bed[SOUND_BED_HULL]);
+    }
     const float wind_mps = vec2_len(sim->wind.mean_mps);
     const float laps_per_s =
         clampf(LAPS_PER_S_MPS * (wind_mps - LAPS_FROM_MPS), 0, LAPS_PER_S_MOST);
@@ -31,6 +38,18 @@ void pond_sound_hear(PondSound *pond, const Sim *sim, const Surroundings *around
     if (rng_unit(&pond->rng) < laps_per_s * SIM_DT_S && is_pond_somewhere(pond, sim, around, &at)) {
         add_lap(pond, ears, at, out);
     }
+}
+
+/* faster: louder, brighter, and it laps quicker */
+static void hear_hull(const Boat *boat, const Ears *ears, SoundBed *out) {
+    const Vec3 way = vec3_sub(boat->pose.at, ears->at);
+    const SoundSides sides = ears_sides(ears, way);
+    const float mps = boat_speed_mps(boat), far_m = fmaxf(vec3_len(way), HULL_HALF_M);
+    const float pa = sound_pascals(HULL_DB) * powf(mps, 1.5f) / far_m;
+    *out = (SoundBed){ .pa = { pa * sides.left, pa * sides.right },
+                       .noise = { 300, 1200 + 1500 * mps, 5000 },
+                       .unrest = 0.5f,
+                       .unrest_hz = 0.5f + 2 * mps };
 }
 
 static bool is_pond_somewhere(PondSound *pond, const Sim *sim, const Surroundings *around,
