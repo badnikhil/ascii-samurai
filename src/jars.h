@@ -16,7 +16,7 @@
 #define JAR_HEAPS 6
 #define JAR_KNOCKS 16
 #define JAR_POURS 8
-#define JAR_HOLE_M 0.011f /* TASTE: the arrow breaks out so much, half across; its shaft fills 4 mm */
+#define JAR_HOLE_M 0.011f /* TASTE: half of what the arrow breaks out; its shaft fills 4 mm */
 #define JAR_BREAKS_J 5.0f /* less only knocks on it; estimated */
 
 typedef enum { JAR_DRY, JAR_WATER, JAR_SAKE, JAR_RICE } JarFill;

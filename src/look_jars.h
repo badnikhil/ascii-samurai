@@ -1,5 +1,5 @@
-/* look_jars: what is left of broken jars in the 3D picture: shards and heaps of rice as faces of the
- * village with letters on them, and as loose letters the water that bursts out, the jets out of the
+/* look_jars: what is left of broken jars in the 3D picture: shards and heaps of rice as faces
+ * of the village with letters on them, and as loose letters the water that bursts out, the jets out of the
  * holes of arrows, and grains on their way down. */
 #ifndef LOOK_JARS_H
 #define LOOK_JARS_H

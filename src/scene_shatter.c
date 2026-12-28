@@ -16,7 +16,7 @@ static void placed(Sim *sim);
 
 const SceneDef scene_shatter = {
     .name = "shatter",
-    .summary = "jars by the village well: C + J goes through three at once, Y and F shoot at the fourth",
+    .summary = "jars by the village well: C + J goes through three, Y and F shoot at the fourth",
     .ground = SIM_GROUND_ISLAND,
     .setup = setup,
     .placed = placed,

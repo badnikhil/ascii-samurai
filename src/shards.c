@@ -74,7 +74,7 @@ static Web web_of(const ShardsBlow *blow, uint32_t seed) {
     return web;
 }
 
-/* where a spoke and a ring meet, on the wall; rings from 0, the blow, to web->rings, the far side */
+/* where a spoke and a ring meet on the wall; ring 0 is the blow, web->rings the far side */
 static Vec3 knot(const Web *web, int32_t ring, int32_t spoke, bool *out_open) {
     spoke %= web->spokes;
     const bool is_end = ring == 0 || ring == web->rings;
@@ -92,7 +92,8 @@ static Vec3 knot(const Web *web, int32_t ring, int32_t spoke, bool *out_open) {
 
 /* of a thin sheet: two triangles, each as heavy as a third of it in the middle of each edge */
 static void weigh(Shard *shard, float mass_kg) {
-    static const int32_t EDGE[6][2] = { { 0, 1 }, { 1, 2 }, { 2, 0 }, { 1, 3 }, { 3, 2 }, { 2, 1 } };
+    static const int32_t EDGE[6][2] = { { 0, 1 }, { 1, 2 }, { 2, 0 },
+                                        { 1, 3 }, { 3, 2 }, { 2, 1 } };
     float spread[3][3] = { { 0 } };
     for (int32_t i = 0; i < 6; i++) {
         const Vec3 p = vec3_lerp(shard->corner[EDGE[i][0]], shard->corner[EDGE[i][1]], 0.5f);

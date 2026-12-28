@@ -25,6 +25,7 @@
 #define HER_SHOULDER_M 1.18f
 #define SHOULDERS_FROM_MPS 2.6f
 #define SHOULDERS_SHARE 0.75f /* of her weight is behind it; estimated */
+#define CLAY_KG 15.0f /* of a water jar */
 #define HORSE_AHEAD_M 0.62f /* its shoulders, before its middle */
 #define HORSE_RADIUS_M 0.42f
 #define HORSE_UP_M 1.15f
@@ -59,10 +60,11 @@ static void break_jar(Sim *sim, Jar *jar, Vec3 at, Vec3 way, float energy_j) {
     Jars *jars = &sim->jars;
     const PlacedProp *prop = placed_of(sim, jar);
     const Vec3 foot = foot_of(sim, prop);
+    const Vec3 middle = { foot.x, foot.y, foot.z + 0.5f * prop->what->tall_m };
     const bool is_wet = jar->fill == JAR_WATER || jar->fill == JAR_SAKE;
     (void)shards_break(&jars->shards,
                        &(ShardsBlow){ .what = prop->what,
-                                      .middle = { foot.x, foot.y, foot.z + 0.5f * prop->what->tall_m },
+                                      .middle = middle,
                                       .at = at,
                                       .way = way,
                                       .energy_j = energy_j,
@@ -269,7 +271,7 @@ static void feel_wood_and_shoulders(Sim *sim) {
         if (mps > 0) { /* what the jar takes: it weighs far less than the horse */
             const Vec3 at = { foot.x - way.x * shape.radius_m, foot.y - way.y * shape.radius_m,
                               foot.z + 0.7f * prop->what->tall_m };
-            const float kg = 15 + jar->litres;
+            const float kg = CLAY_KG + jar->litres;
             strike(sim, jar, at, (Vec3){ way.x, way.y, 0 }, 0.5f * kg * mps * mps);
         }
     }
@@ -317,7 +319,8 @@ static void run_out(Sim *sim) {
     for (int32_t i = 0; i < JAR_POURS; i++) {
         JarPour *pour = &jars->pours[i];
         if (pour->litres > 0) {
-            const float goes = pour->litres > 0.2f ? pour->litres * SIM_DT_S / POUR_S : pour->litres;
+            const float share = pour->litres > 0.2f ? SIM_DT_S / POUR_S : 1;
+            const float goes = share * pour->litres;
             (void)spill_pour(&jars->spill, &sim->puddles, pour->at, goes);
             pour->litres -= goes;
         }

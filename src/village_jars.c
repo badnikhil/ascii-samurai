@@ -24,7 +24,7 @@
 #define LANTERN_NEAREST_M 4.0f /* to the middle of the village, */
 #define LANTERN_FARTHEST_M 24.0f
 #define LANTERNS_APART_M 9.0f /* and to one another */
-#define PATH_POINTS_MOST 24    /* of a path, from its end in the middle on: farther out no lantern stands */
+#define PATH_POINTS_MOST 24    /* of a path, from the village outwards */
 #define UNDER_TREE_M 5.6f     /* the first one stands so near to a tall tree */
 #define TALL_TREE_M 7.0f
 

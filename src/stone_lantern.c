@@ -37,7 +37,7 @@ void stone_lantern_loosen(Wood *wood, const WoodAround *around, int32_t prop, Ve
             if (part_of(&whole.faces[i].face) == part) {
                 FacePart *face = &piece->faces[piece->face_count++];
                 *face = whole.faces[i];
-                for (int32_t k = 0; k < 4; k++) { /* back from the middle of the whole to its foot */
+                for (int32_t k = 0; k < 4; k++) { /* counted from its foot again */
                     face->face.corner[k] =
                         vec3_add(face->face.corner[k], wood_to_piece(piece, whole.at));
                 }

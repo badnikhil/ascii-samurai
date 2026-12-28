@@ -12,7 +12,7 @@
 #define MANNING 0.025f       /* smooth bare earth, s/m^(1/3); from memory */
 #define STICKS_M 0.0006f     /* a film so thin does not run */
 #define DEEPEST_M 0.6f       /* a cell of the puddles holds no more */
-#define RUNS_OFF_S 9.0f      /* what stands over the brim of a hollow is gone in so long, as rain is */
+#define RUNS_OFF_S 9.0f      /* what stands over the brim of a hollow is gone, as rain is */
 #define STANDS_AFTER_S 14.0f
 #define WALL_M 1.0f          /* no ground rises so much within a step */
 #define EDGE_M 1.0f          /* a pour so near to the edge of a sheet begins a new one */
@@ -36,7 +36,8 @@ static bool begin(Spill *spill, const Puddles *puddles, Vec2 at_m) {
         return false;
     }
     for (int32_t i = 0; i < N * N; i++) {
-        spill->deep_m[i] = 0.001f * puddles_depth_mm(puddles, ground_cell_centre(cell_at(spill, i)));
+        const Vec2 at = ground_cell_centre(cell_at(spill, i));
+        spill->deep_m[i] = 0.001f * puddles_depth_mm(puddles, at);
     }
     spill->runs = true;
     return true;
@@ -150,7 +151,8 @@ void spill_step(Spill *spill, Puddles *puddles, float dt_s) {
         return;
     }
     float bed_m[N * N];
-    const double base_m = puddles_bed_m(puddles, spill->from); /* floats are too coarse for the rest */
+    /* from there on: metres over 0 are too coarse for a float */
+    const double base_m = puddles_bed_m(puddles, spill->from);
     for (int32_t i = 0; i < N * N; i++) {
         bed_m[i] = (float)(puddles_bed_m(puddles, cell_at(spill, i)) - base_m);
     }
