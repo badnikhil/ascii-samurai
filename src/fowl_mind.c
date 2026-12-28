@@ -184,7 +184,7 @@ void fowl_think(Fowls *fowls, FowlFlock *flock, const FowlSurroundings *around) 
         break;
     case FLOCK_COMES_DOWN:
         if (sitting == flock->count) {
-            const float again = lerpf(0.7f, 1.6f, rng_unit(&fowls->rng));
+            const float again = lerpf(0.7f, 1.6f, rng_unit(&flock->rng));
             const float stays_s = flock->kind == FOWL_CROW ? CROW_SITS_S : ROOSTS_S;
             change_to(flock, flock->to_ground ? FLOCK_FEEDS : FLOCK_ROOSTS,
                       again * (flock->to_ground ? FEEDS_S : stays_s));
@@ -205,7 +205,7 @@ static void leaves(Fowls *fowls, FowlFlock *flock, FlockMood mood, float within_
         const float far_m = vec3_len(vec3_sub(bird->now.at, flock->feared)) - nearest_m;
         const float ripples_s = mood == FLOCK_BURSTS ? RIPPLES_S_PER_M * far_m : 0;
         bird->goes = bird->sits;
-        bird->waits_s = fminf(ripples_s, 0.5f) + within_s * rng_unit(&fowls->rng);
+        bird->waits_s = fminf(ripples_s, 0.5f) + within_s * rng_unit(&flock->rng);
     }
     change_to(flock, mood, 0);
 }
@@ -264,7 +264,7 @@ static bool finds_roost(Fowls *fowls, FowlFlock *flock, const FowlSurroundings *
         }
         const float near_ = flock->kind == FOWL_CROW ? 0.3f : 1; /* a crow goes farther */
         const float score =
-            9 * rng_unit(&fowls->rng) - near_ * vec3_len(vec3_sub(at, flock->middle));
+            9 * rng_unit(&flock->rng) - near_ * vec3_len(vec3_sub(at, flock->middle));
         if (score > best_score) {
             best_score = score;
             best = i;
@@ -290,7 +290,7 @@ static bool finds_ground(Fowls *fowls, FowlFlock *flock, const FowlSurroundings 
             (is_heron && far_m < HERON_GOES_M)) {
             continue;
         }
-        const float score = 9 * rng_unit(&fowls->rng) - (is_heron ? 0 : far_m);
+        const float score = 9 * rng_unit(&flock->rng) - (is_heron ? 0 : far_m);
         if (score > best_score) {
             best_score = score;
             best = i;

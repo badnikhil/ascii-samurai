@@ -15,10 +15,10 @@ enum { ITS_FEET_REACH = FOWL_NOWHERE, LOOKS = 0, PECKS, HOPS, CALLS, STALKS, STR
 #define WARY 1.9f /* times its flight distance: from there on it looks and goes aside */
 #define NIGHT_BELOW (-0.07f)
 
-static void next_of_sparrow(Fowls *fowls, const FowlFlock *flock, Fowl *bird, bool feeds);
-static void next_of_crow(Fowls *fowls, const FowlFlock *flock, Fowl *bird,
+static void next_of_sparrow(const Fowls *fowls, FowlFlock *flock, Fowl *bird, bool feeds);
+static void next_of_crow(const Fowls *fowls, FowlFlock *flock, Fowl *bird,
                          const FowlSurroundings *around);
-static void next_of_heron(Fowls *fowls, const FowlFlock *flock, Fowl *bird);
+static void next_of_heron(const Fowls *fowls, FowlFlock *flock, Fowl *bird);
 static void hop_to(Fowl *bird, Vec3 to, float takes_s);
 
 static void does_next(Fowl *bird, int32_t what, float for_s) {
@@ -27,7 +27,7 @@ static void does_next(Fowl *bird, int32_t what, float for_s) {
     bird->until_s = for_s;
 }
 
-void fowl_on_feet(Fowls *fowls, const FowlFlock *flock, Fowl *bird,
+void fowl_on_feet(Fowls *fowls, FowlFlock *flock, Fowl *bird,
                   const FowlSurroundings *around) {
     FowlPose *pose = &bird->now;
     const float dt_s = around->dt_s;
@@ -119,8 +119,8 @@ static bool is_free_of_others(const Fowls *fowls, const FowlFlock *flock, const 
     return true;
 }
 
-static void next_of_sparrow(Fowls *fowls, const FowlFlock *flock, Fowl *bird, bool feeds) {
-    const float dice = rng_unit(&fowls->rng), long_ = rng_unit(&fowls->rng);
+static void next_of_sparrow(const Fowls *fowls, FowlFlock *flock, Fowl *bird, bool feeds) {
+    const float dice = rng_unit(&flock->rng), long_ = rng_unit(&flock->rng);
     if (feeds && dice < 0.45f) {
         does_next(bird, PECKS, 0.45f + 0.35f * long_);
         return;
@@ -131,7 +131,7 @@ static void next_of_sparrow(Fowls *fowls, const FowlFlock *flock, Fowl *bird, bo
         const bool strays = vec2_len(home) > 2.0f;
         const float turn = strays ? atan2f(home.y, home.x)
                                   : bird->now.heading_rad + 2.4f * (long_ - 0.5f);
-        const float far_m = SPARROW_HOP_M * (0.6f + 0.8f * rng_unit(&fowls->rng));
+        const float far_m = SPARROW_HOP_M * (0.6f + 0.8f * rng_unit(&flock->rng));
         const Vec3 to = { bird->seat.x + far_m * cosf(turn), bird->seat.y + far_m * sinf(turn),
                           bird->seat.z + 0 };
         if (is_free_of_others(fowls, flock, bird, to)) {
@@ -159,9 +159,18 @@ static bool goes_aside(const Fowls *fowls, const FowlFlock *flock, Fowl *bird, f
     return true;
 }
 
-static void next_of_crow(Fowls *fowls, const FowlFlock *flock, Fowl *bird,
+/* a post or a bough is no place to walk: it hops up and comes down turned; way: -1 .. 1 */
+static void turns_on_spot(Fowl *bird, float way) {
+    const float turn = way * 1.8f, c = cosf(bird->now.heading_rad + turn);
+    const float s = sinf(bird->now.heading_rad + turn);
+    const Vec3 seat = bird->seat;
+    bird->now.at = vec3_sub(seat, (Vec3){ 0.10f * c, 0.10f * s, 0 });
+    hop_to(bird, seat, 0.24f);
+}
+
+static void next_of_crow(const Fowls *fowls, FowlFlock *flock, Fowl *bird,
                          const FowlSurroundings *around) {
-    const float dice = rng_unit(&fowls->rng), long_ = rng_unit(&fowls->rng);
+    const float dice = rng_unit(&flock->rng), long_ = rng_unit(&flock->rng);
     const FowlRoost *roost = &fowls->roosts[flock->roost];
     const Vec3 off = vec3_sub(bird->seat, around->her);
     const bool is_wary = vec3_len(off) < WARY * FOWL_BUILD[FOWL_CROW].shy_m;
@@ -171,8 +180,10 @@ static void next_of_crow(Fowls *fowls, const FowlFlock *flock, Fowl *bird,
         if (goes_aside(fowls, flock, bird, way * CROW_HOP_M)) {
             return;
         }
+        turns_on_spot(bird, 2 * long_ - 1);
+        return;
     }
-    if (dice > 0.72f) {
+    if (dice > 0.90f) {
         bird->called++;
         does_next(bird, CALLS, 1.65f);
         return;
@@ -180,8 +191,8 @@ static void next_of_crow(Fowls *fowls, const FowlFlock *flock, Fowl *bird,
     does_next(bird, LOOKS, 0.5f + 1.6f * long_);
 }
 
-static void next_of_heron(Fowls *fowls, const FowlFlock *flock, Fowl *bird) {
-    const float dice = rng_unit(&fowls->rng), long_ = rng_unit(&fowls->rng);
+static void next_of_heron(const Fowls *fowls, FowlFlock *flock, Fowl *bird) {
+    const float dice = rng_unit(&flock->rng), long_ = rng_unit(&flock->rng);
     const Vec3 home = fowls->shallows[flock->ground];
     if (bird->does == STALKS && dice < 0.55f) { /* it has seen one */
         does_next(bird, STRIKES, 1.4f);

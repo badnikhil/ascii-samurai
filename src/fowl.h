@@ -102,6 +102,7 @@ typedef enum {
 
 typedef struct {
     FowlKind kind;
+    Rng rng; /* its own: what one flock does changes nothing for another */
     int32_t first, count; /* of Fowls.all */
     FlockMood mood;
     float mood_s, until_s;
@@ -123,7 +124,7 @@ typedef struct {
 } FowlThreat;
 
 typedef struct Fowls { /* zeroed: there are none */
-    Rng rng;
+    Rng rng; /* while they settle */
     Fowl all[FOWL_MAX];
     int32_t count;
     FowlFlock flocks[FOWL_FLOCKS_MAX];
@@ -143,6 +144,7 @@ typedef struct { /* what a step reads of the world; borrowed */
     MappedLand land;
     const Village *village;
     const Trees *trees;
+    const Grass *grass;
     const Colliders *colliders;
     const struct RoofFires *roofs;
     Flames flames;
@@ -171,7 +173,7 @@ Vec3 fowl_seat_on(const FowlRoost *roost, const Fowl *bird, int32_t many,
 void fowl_think(Fowls *fowls, FowlFlock *flock, const FowlSurroundings *around);
 void fowl_fly(Fowls *fowls, const FowlFlock *flock, Fowl *bird, const FowlSurroundings *around);
 void fowl_take_off(Fowl *bird, const FowlFlock *flock);
-void fowl_on_feet(Fowls *fowls, const FowlFlock *flock, Fowl *bird,
+void fowl_on_feet(Fowls *fowls, FowlFlock *flock, Fowl *bird,
                   const FowlSurroundings *around);
 
 static inline float fowl_own(const Fowl *bird, uint32_t salt) { /* 0..1, always the same */

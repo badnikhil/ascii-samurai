@@ -95,6 +95,7 @@ static FowlSurroundings surroundings(const Sim *sim, const Threats *threats) {
         .land = sim_land(sim),
         .village = &sim->village,
         .trees = &sim->trees,
+        .grass = &sim->grass,
         .colliders = &sim->colliders,
         .roofs = &sim->roof_fires,
         .flames = sim_flames(sim),

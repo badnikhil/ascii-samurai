@@ -17,11 +17,13 @@
 #define GROUND_TRIES 400
 #define GROUND_WITHIN_M 15.0f
 #define GROUND_CLEAR_M 1.1f
+#define LOW_GRASS_M 0.05f
 #define GROUNDS_APART_M 7.0f
 #define SHALLOW_M 0.17f /* a heron stands so deep, */
 #define SHORE_M 0.9f    /* or a little deeper, so far from dry land */
 #define RAYS 48
 #define RIDGE_ROLL_M 0.70f /* over and beside the line of the ridge: the roll and its timbers */
+#define ARM_THICK_M 0.07f /* of a lantern post */
 #define TRUNK_ROOM_M 0.25f
 
 static void add_roost(Fowls *fowls, const FowlRoost *roost);
@@ -33,6 +35,7 @@ static bool fence_is_whole(const FowlRoost *roost, const FowlSurroundings *aroun
 static void add_posts(Fowls *fowls, const Village *village, const Terrain *terrain);
 static void add_crown(Fowls *fowls, const Tree *tree, int32_t number);
 static void find_grounds(Fowls *fowls, const FowlSurroundings *around);
+static float grass_round_m(const Grass *grass, Vec2 at);
 static float room_round_m(const Village *village, Vec2 at);
 static void find_shallows(Fowls *fowls, const FowlSurroundings *around);
 
@@ -69,11 +72,15 @@ static Vec3 on_house(const House *house, Vec2 local, float z) {
     return (Vec3){ at.x, at.y, z };
 }
 
+/* what lies along the ridge, and is sat on */
+static float ridge_over_m(const House *house) {
+    return house->kind == HOUSE_STORE ? RIDGE_TILES_M : RIDGE_BEAM_M;
+}
+
 static void add_ridge(Fowls *fowls, const House *house, int32_t number) {
     const float half = house->walls.half_m.x + house->eave_out_m - house->gable_in_m;
-    const float over_m = house->kind == HOUSE_STORE ? RIDGE_TILES_M : RIDGE_BEAM_M;
     const float z = house->wall_top_m + house->roof_thick_m +
-                    house->walls.half_m.y * house->roof_rise + over_m;
+                    house->walls.half_m.y * house->roof_rise + ridge_over_m(house);
     add_roost(fowls, &(FowlRoost){ .kind = ROOST_RIDGE,
                                    .from = on_house(house, (Vec2){ -half, 0 }, z),
                                    .to = on_house(house, (Vec2){ half, 0 }, z),
@@ -143,11 +150,15 @@ static bool fence_is_whole(const FowlRoost *roost, const FowlSurroundings *aroun
 static void add_posts(Fowls *fowls, const Village *village, const Terrain *terrain) {
     for (int32_t i = 0; i < village->post_count; i++) {
         const Vec2 foot = village->posts[i].foot_m;
-        const Vec3 top = { foot.x, foot.y,
-                           terrain_height(terrain, foot.x, foot.y) + VILLAGE_POST_UP_M };
+        const float ground_m = terrain_height(terrain, foot.x, foot.y);
+        const Vec2 arm = vec2_scale(vec2_rot((Vec2){ 1, 0 }, village->posts[i].arm_rad),
+                                    VILLAGE_POST_ARM_M);
+        const Vec3 top = { foot.x, foot.y, ground_m + VILLAGE_POST_UP_M };
+        const Vec3 on_arm = { foot.x + arm.x, foot.y + arm.y,
+                              ground_m + VILLAGE_POST_HOOK_M + ARM_THICK_M };
         add_roost(fowls, &(FowlRoost){ .kind = ROOST_POST,
                                        .from = top,
-                                       .to = top,
+                                       .to = on_arm,
                                        .way_in = { 0, 0, 1 },
                                        .house = FOWL_NOWHERE,
                                        .tree = FOWL_NOWHERE,
@@ -196,6 +207,20 @@ static void add_crown(Fowls *fowls, const Tree *tree, int32_t number) {
     }
 }
 
+/* how long the grass is there, on the mean: in tall grass no sparrow sees who comes */
+static float grass_round_m(const Grass *grass, Vec2 at) {
+    float sum_m = 0;
+    for (int32_t i = 0; i < 9; i++) {
+        const Vec2 off = { 1.2f * (float)(i % 3 - 1), 1.2f * (float)(i / 3 - 1) };
+        const GroundCell cell = ground_cell_of(vec2_add(at, off));
+        if (grass->is_sown && ground_contains(grass->grid, cell.ix, cell.iy)) {
+            const int32_t k = ground_index(grass->grid, cell.ix, cell.iy);
+            sum_m += 0.01f * (float)grass->length_cm[k] * (float)grass->cover[k] / UINT8_MAX;
+        }
+    }
+    return sum_m / 9;
+}
+
 /* the widest free places near the middle of the village, some way from each other */
 static void find_grounds(Fowls *fowls, const FowlSurroundings *around) {
     const Village *village = around->village;
@@ -208,7 +233,8 @@ static void find_grounds(Fowls *fowls, const FowlSurroundings *around) {
             const Vec2 at = { village->middle_m.x + far_m * cosf(turn),
                               village->middle_m.y + far_m * sinf(turn) };
             const Vec3 up = terrain_normal(around->land.terrain, at.x, at.y);
-            float room_m = up.z > 0.97f ? room_round_m(village, at) : 0;
+            const bool is_open = up.z > 0.97f && grass_round_m(around->grass, at) < LOW_GRASS_M;
+            float room_m = is_open ? room_round_m(village, at) : 0;
             for (int32_t k = 0; k < fowls->ground_count; k++) {
                 const Vec3 other = fowls->grounds[k];
                 if (hypotf(other.x - at.x, other.y - at.y) < GROUNDS_APART_M) {
@@ -278,6 +304,9 @@ bool fowl_roost_holds(const FowlRoost *roost, const FowlSurroundings *around) {
 
 Vec3 fowl_seat_on(const FowlRoost *roost, const Fowl *bird, int32_t many,
                   const FowlSurroundings *around) {
+    if (roost->kind == ROOST_POST) { /* one on its top, the other on its arm */
+        return bird->place == 0 ? roost->from : roost->to;
+    }
     const Vec3 along = vec3_sub(roost->to, roost->from);
     const float long_m = vec3_len(along);
     const float apart_m = fminf(FOWL_BUILD[bird->kind].apart_m, long_m / (float)many);
@@ -337,11 +366,11 @@ static void push_out(Vec3 *mps, Vec3 out) {
 static void out_of_house(const House *house, Vec3 *at, Vec3 *mps) {
     const Vec2 p = plot_to_local(&house->walls, (Vec2){ at->x, at->y });
     const float top_m = house_roof_m(house, (Vec2){ at->x, at->y }) +
-                        (fabsf(p.y) < RIDGE_ROLL_M ? RIDGE_BEAM_M : 0);
+                        (fabsf(p.y) < RIDGE_ROLL_M ? ridge_over_m(house) : 0);
     if (at->z >= top_m) { /* over it, or beside it: then the top is nowhere */
         return;
     }
-    const bool in_straw = at->z > top_m - house->roof_thick_m - RIDGE_BEAM_M;
+    const bool in_straw = at->z > top_m - house->roof_thick_m - ridge_over_m(house);
     const float past_m = in_straw || at->z > house->wall_top_m ? house->eave_out_m : 0;
     const float in_x = house->walls.half_m.x + past_m - fabsf(p.x);
     const float in_y = house->walls.half_m.y + past_m - fabsf(p.y);

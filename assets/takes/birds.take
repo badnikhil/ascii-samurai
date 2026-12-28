@@ -1,0 +1,27 @@
+# Morning in the village: sparrows feed on the street. She walks through them: they burst up past the lens, wheel
+# once over the roofs and settle on the ridge of the house behind her; two crows have left it for the pine.
+scene island
+place village 0 0
+picture 1080 1920
+seed 7
+time 172 7.5
+wind 1.2 0.4
+# unseen: long enough for the flock to come down here from its first fright
+lead 31.3
+length 11.5
+# the people are where they are at half past seven; the sun is higher and lights the front of the house
+hour -0.2 11.2
+
+pace 1.35
+start 13.2 -9.0
+stop 13.1 -9.0 33
+go 8.0 -9.5
+go 0.5 -9.0
+
+sharp
+zoom 0    58
+zoom 4.2  58
+zoom 8.2  30
+eye 0    3.7 -10.1 0.5   7.55 -9.6 1.55
+eye 4.2  3.7 -10.1 0.5   7.55 -9.6 1.55
+eye 8.2  3.7 -10.1 0.5   6.84 -8.36 2.25

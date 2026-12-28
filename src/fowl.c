@@ -31,6 +31,7 @@ static void add_flock(Fowls *fowls, FowlKind kind, int32_t count) {
                                                        .count = count,
                                                        .ground = FOWL_NOWHERE,
                                                        .roost = FOWL_NOWHERE };
+    rng_seed(&fowls->flocks[fowls->flock_count - 1].rng, rng_u32(&fowls->rng));
     for (int32_t i = 0; i < count; i++) {
         Fowl *bird = &fowls->all[fowls->count++];
         *bird = (Fowl){ .kind = kind, .flock = fowls->flock_count - 1, .place = i };

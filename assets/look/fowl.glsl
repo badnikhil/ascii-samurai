@@ -212,11 +212,13 @@ void main() {
     vec2 middle, other;
     vec4 sign_ = signs(pow(FINER, -whole), dx, dy, middle), small = signs(pow(FINER, -whole - 1.0), dx, dy, other);
     vec3 feathers = mix(coat(vPlace, 0.5), vec3(luminance(coat(vPlace, 0.5))), 0.2);
-    vec3 seen = mix(feathers * 0.34, sign_.rgb * 1.55, sign_.a), seen_small = mix(feathers * 0.34, small.rgb * 1.55, small.a);
+    float stands_out = vWhat.y == CROW ? 3.4 : 1.55; // or a black bird would show no letter at all
+    vec3 seen = mix(feathers * 0.34, sign_.rgb * stands_out, sign_.a), seen_small = mix(feathers * 0.34, small.rgb * stands_out, small.a);
     seen = mix(seen, seen_small, next) * light;
     float facing = clamp(dot(normal, to_eye), 0.0, 1.0);
     if (dot(vNormal, vNormal) > 0.1) seen *= mix(0.55, 1.0, smoothstep(0.05, 0.50, facing)); // round
     else seen *= 1.0 + 0.7 * sun_behind(vPos) * (vWhat.y == CROW ? 0.3 : 1.0); // the sun comes through a wing
+    seen *= min(1.0, 0.62 / max(luminance(seen), 1e-3)); // white feathers in the sun, not a lamp
     outColour = vec4(seen * world_left(), 1.0);
 }
 #endif
