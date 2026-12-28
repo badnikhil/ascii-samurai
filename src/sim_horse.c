@@ -3,6 +3,7 @@
 #include "footing.h"
 #include "hero_sword_hold.h"
 #include "sim_grass_fire.h"
+#include "sim_splash.h"
 
 #define KEYS_WALK 0.75f /* of her walk, on her way to its side */
 #define COMES_NEAR_M 0.5f
@@ -18,7 +19,9 @@
 #define FEET_UP_M 0.70f /* in the stirrups */
 #define HARDEST_MPS 9.0f
 #define DRY_BELOW 0.3f /* wetness of soil that still throws up dust */
-#define SPLASH_HARD 0.95f
+#define HOOF_KG 1.5f /* with what moves of its leg: what throws up water */
+#define HOOF_SPLASH_HALF_M 0.13f /* along its way: so the water flies to both sides */
+#define LANDS_HARD_S 0.25f
 
 #define LEFT_BEHIND_M 70.0f
 /* A cut from the saddle: on her right, from behind her to before her */
@@ -27,6 +30,7 @@
 #define SWING_UP_M 1.1f /* over the ground, at its lowest */
 #define SWING_S 0.33f
 
+static Input keys_in_the_saddle(Sim *sim, const Input *in);
 static void choose_side(Sim *sim);
 static Input go_to_its_side(Sim *sim);
 static void whistle(Sim *sim, Vec2 her);
@@ -46,7 +50,7 @@ Input sim_ride_input(Sim *sim, const Input *in) {
         return *in;
     }
     if (ride_carries(ride)) {
-        return ride_steer(ride, horse, in, SIM_DT_S);
+        return keys_in_the_saddle(sim, in);
     }
     if (ride->state == RIDE_GOES) {
         if (vec2_len(in->move) > 0 || (ride->goes_s += SIM_DT_S) > GIVES_UP_S) {
@@ -63,6 +67,26 @@ Input sim_ride_input(Sim *sim, const Input *in) {
         return none;
     }
     return *in;
+}
+
+/* What the bow wants of them goes on to sim_archery_decide. E beside a flame is for the arrow, else
+ * she gets down. */
+static Input keys_in_the_saddle(Sim *sim, const Input *in) {
+    Ride *ride = &sim->ride;
+    const Archery *archery = &sim->archery;
+    const bool can_shoot = archery->is_worn && ride_can_shoot(ride);
+    const bool has_bow = can_shoot && archery->does != ARCHERY_AWAY;
+    const bool kindles = has_bow && in->pressed[ACT_INTERACT] && sim_archery_is_by_flame(sim);
+    Input reins = *in;
+    reins.pressed[ACT_INTERACT] = in->pressed[ACT_INTERACT] && !kindles;
+    ride->aims = has_bow && (archery_shoots(archery) || in->pressed[ACT_THROW]);
+    Input left = ride_steer(ride, &sim->horse, &reins, SIM_DT_S);
+    left.pressed[ACT_ARCHERY] = in->pressed[ACT_ARCHERY] && can_shoot;
+    left.pressed[ACT_INTERACT] = kindles;
+    left.pressed[ACT_THROW] = in->pressed[ACT_THROW] && has_bow;
+    left.held[ACT_THROW] = in->held[ACT_THROW] && has_bow;
+    left.released[ACT_THROW] = in->released[ACT_THROW] && has_bow;
+    return left;
 }
 
 /* Her horse hears her anywhere on the island. The first time, or when she has left it far behind,
@@ -279,25 +303,35 @@ void sim_ride_body(Sim *sim) {
     if (sim->sword.move == MOVE_SADDLE_CUT && swing_is_barred(sim)) { /* until she has ridden past */
         hero_sword_wait(&sim->sword, horse->walker.speed_mps);
     }
+    const Archery *archery = &sim->archery;
+    ride->shoots = archery->is_worn ? clampf(archery->pose.side.at, 0, 1) : 0;
+    ride->shoots_rad = atan2f(archery->way.y, archery->way.x);
     ride_pose(ride, horse, &sim->gait.stance, &sim->gait, SIM_DT_S);
     sim->sword.left_busy = ride_holds(ride);
     if (ride->state == RIDE_SITS) {
         const Vec3 *joint = sim->gait.body.joint;
-        for (int32_t i = 0; i < 2; i++) { /* with the sword in her right hand the left one has both */
-            const int32_t side = move == MOVE_SHEATHED ? i : SIDE_LEFT;
-            horse->reins[i] = vec3_lerp(joint[JOINT_WRIST + side], joint[JOINT_HAND + side], 0.55f);
+        const bool has_bow = archery->is_worn && archery->pose.left.at > 0.5f;
+        /* while her right hand is at the string they lie on its neck */
+        const float lets_go = has_bow ? clampf(archery->pose.right.at, 0, 1) : 0;
+        for (int32_t i = 0; i < 2; i++) { /* the hand without sword or bow has both */
+            const int32_t side = has_bow ? SIDE_RIGHT : move == MOVE_SHEATHED ? i : SIDE_LEFT;
+            const Vec3 held = vec3_lerp(joint[JOINT_WRIST + side], joint[JOINT_HAND + side], 0.55f);
+            horse->reins[i] = vec3_lerp(held, horse->reins[i], lets_go);
         }
     }
 }
 
 static HorseTrack track_of(const Sim *sim, const HorseHoof *hoof) {
     const Horse *horse = &sim->horse;
+    const HorseJump *jump = &horse->jump;
+    const bool has_leapt = jump->does == HORSE_JUMP_FLIES ||
+                           (jump->does == HORSE_JUMP_LANDS && jump->since_s < LANDS_HARD_S);
     const Footing ground = footing_of_ground(sim, NULL, hoof->at);
     const bool on_thing =
         hoof->at.z > terrain_height(&sim->terrain, hoof->at.x, hoof->at.y) + 0.03f;
     return (HorseTrack){ .at = hoof->at,
                          .heading_rad = horse->walker.heading_rad,
-                         .hard = clampf(horse->walker.speed_mps / HARDEST_MPS, 0.05f, 1),
+                         .hard = has_leapt ? 1 : clampf(horse->walker.speed_mps / HARDEST_MPS, 0.05f, 1),
                          .grass_m = on_thing ? 0 : ground.grass_m,
                          .step = sim->clock.step,
                          .ground = (uint8_t)(on_thing ? FOOTING_WOOD : ground.kind),
@@ -311,20 +345,23 @@ void sim_horse_treads(Sim *sim) {
     for (int32_t i = 0; i < HOOF_COUNT && horse->is_there; i++) {
         const HorseHoof *hoof = &horse->gait.hoof[i];
         const bool lands = hoof->planted && !horse->was_down[i];
+        /* as it leaves the ground its hind legs push once more, where they stood */
+        const bool pushes_off = horse->jump.does == HORSE_JUMP_FLIES && horse->jump.since_s == 0 &&
+                                !hoof_is_fore(i);
         horse->was_down[i] = hoof->planted;
-        if (!lands) {
+        if (!lands && !pushes_off) {
             continue;
         }
-        const HorseTrack track = track_of(sim, hoof);
-        tracks->all[tracks->count++ % HORSE_TRACKS_MAX] = track;
+        HorseTrack track = track_of(sim, hoof);
         const Vec2 at = { hoof->at.x, hoof->at.y };
-        if (track.ground == FOOTING_WATER) {
-            hero_swim_mark(&sim->swim, SWIM_STEP, at, 0.15f + SPLASH_HARD * track.hard);
-            sim->swim.marks[(sim->swim.marked - 1) % SWIM_MARKS].at.z = /* there, not where she is */
-                biomes_water_level_m(&sim->biomes, &sim->terrain, at);
+        const Vec2 along = vec2_rot((Vec2){ HOOF_SPLASH_HALF_M, 0 }, track.heading_rad);
+        const float falls_mps = fmaxf(horse->walker.speed_mps, track.hard * HARDEST_MPS);
+        if (sim_splash(sim, &(Splash){ hoof->at, along, HOOF_KG, falls_mps })) {
+            track.ground = FOOTING_WATER;
         } else if (track.ground == FOOTING_SNOW) {
             snow_tread_hoof(&sim->snow, &sim->terrain, at, track.heading_rad);
         }
+        tracks->all[tracks->count++ % HORSE_TRACKS_MAX] = track;
     }
 }
 

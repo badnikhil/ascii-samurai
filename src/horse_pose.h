@@ -22,6 +22,10 @@ typedef struct {
     const EntitySurroundings *around;
 } HorseGoing;
 
+static inline bool horse_flies(const HorseMotion *motion) {
+    return motion->jump && motion->jump->does == HORSE_JUMP_FLIES;
+}
+
 void horse_pose_put(HorseGait *gait, const HorseMotion *motion, const HorseBearing *bearing,
                     const HorseGoing *going);
 #endif

@@ -101,6 +101,7 @@ void horse_step(Horse *horse, Bodies *bodies, const HorseSurroundings *around) {
                                  .turn_radps = horse->walker.turn_radps,
                                  .pace = horse->pace,
                                  .leads_left = horse->leads_left,
+                                 .jump = &horse->jump,
                                  .wind_mps = around->wind_mps };
     const HorseBearing bearing = horse_bearing_of(horse);
     const EntitySurroundings among = { around->land.terrain, around->colliders };
@@ -185,5 +186,9 @@ uint32_t horse_hash(uint32_t hash, const Horse *horse) {
     hash = fnv1a_bytes(hash, parts, sizeof parts);
     hash = fnv1a_bytes(hash, &horse->body.pos, sizeof horse->body.pos);
     hash = fnv1a_bytes(hash, &horse->walker, sizeof horse->walker); /* floats only */
+    if (horse->jump.does != HORSE_JUMP_NOT) { /* older hashes stand */
+        const float jump[] = { (float)horse->jump.does, horse->jump.since_s, horse->jump.up_mps };
+        hash = fnv1a_bytes(hash, jump, sizeof jump);
+    }
     return horse_gait_hash(hash, &horse->gait);
 }

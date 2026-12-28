@@ -10,6 +10,7 @@
 #include <stdint.h>
 
 #include "hooves.h"
+#include "horse_jump.h"
 #include "skeleton.h"
 #include "vec.h"
 #include "world.h"
@@ -54,6 +55,7 @@ typedef struct { /* what its body does in this step */
     HorsePace pace;
     bool leads_left; /* canter and gallop: which fore leg reaches out last and farthest */
     Vec2 wind_mps;
+    const HorseJump *jump; /* NULL: it never jumps */
 } HorseMotion;
 
 typedef struct { /* what it does with its head, ears and tail; angles in radians */
@@ -89,6 +91,10 @@ typedef struct {
     HorseEase rise_m, pitch_rad;  /* of the trunk, by the push of the hooves; pitch: fore end up */
     HorseEase lean_rad;           /* above 0 its left side is up */
     HorseEase nod_rad;
+    /* leaping: its fore end up, and its trunk down on its bent legs before and after */
+    HorseEase leap_rad, crouch_m;
+    HorseJumpDoes jumps;      /* in the step before */
+    Vec3 hoof_off[HOOF_COUNT]; /* what is left of the way from where a hoof was as that changed */
     HorseEase neck, nose, look, ear[2], tail, shift;
     float breath, out_of_breath; /* 0..1 through a breath; 0 at rest .. 1 after a gallop */
     Vec3 hair_mps[HORSE_LEGS - HORSE_TAIL];

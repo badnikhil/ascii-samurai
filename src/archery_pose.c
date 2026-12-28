@@ -235,7 +235,9 @@ static void hold_bow(Archery *archery, Skeleton *body) {
     const Vec3 tilted = vec3_lerp(body_axes_vector(&axes, (Vec3){ 0.35f, 0, 1 }), axes.up, up);
     const Vec3 upwards = square_to(tilted, ahead), palm = vec3_cross(ahead, upwards);
 
-    const Vec3 low = body_axes_vector(&axes, (Vec3){ 0.14f, 0.13f, -0.46f });
+    /* in the saddle clear of her knee and of the horse's neck */
+    const Vec3 hangs = archery->rides ? (Vec3){ 0.20f, 0.34f, -0.30f } : (Vec3){ 0.14f, 0.13f, -0.46f };
+    const Vec3 low = body_axes_vector(&axes, hangs);
     const Vec3 out = vec3_add(vec3_scale(way, ARM_OUT_M), (Vec3){ 0, 0, AIMS_OVER_SHOULDER_M });
     const Vec3 held = vec3_add(shoulder, vec3_lerp(low, out, up));
     const Vec3 behind = vec3_sub(back.grip, vec3_scale(axes.fwd, -GRIP_AHEAD_M));

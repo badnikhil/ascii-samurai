@@ -10,6 +10,21 @@
 #define BESIDE_LEFT_M 0.64f
 #define BESIDE_FACES_RAD (-1.40f) /* against its heading: she looks at the saddle */
 #define CUTS_ASIDE_RAD (-0.95f)
+/* She shoots with her breast so far to the right of the arrow; what archery_stance adds comes on
+ * top. Her waist lets her go farther to her left, and over the horse's rump, than to her right: what
+ * is behind her on her right she turns to over her left side. */
+#define BREAST_OFF_ARROW_RAD (-0.80f)
+#define TURNS_LEFT_RAD 2.45f
+#define TURNS_RIGHT_RAD (-0.90f)
+#define BEHIND_RIGHT_RAD (-2.3f)
+/* over a jump: her breast goes down to its neck as it climbs, and back as it comes down */
+#define GATHERS_LEAN 0.34f
+#define CLIMBS_LEAN 0.80f
+#define COMES_DOWN_LEAN (-0.12f)
+#define LANDS_LEAN 0.02f
+#define REFUSED_LEAN (-0.30f)
+#define JUMP_RISES_M 0.10f
+#define JUMP_GIVES_M 0.12f
 #define BACK_RAD 2.0f /* keys that point farther round than this ask it to slow down */
 #define SLOWS_EVERY_S 0.7f
 #define STANDS_MPS 0.35f
@@ -118,7 +133,10 @@ Input ride_steer(Ride *ride, Horse *horse, const Input *in, float dt_s) {
     if (in->pressed[ACT_RUN] && rein->pace < HORSE_PACES && ride->back_s == 0) {
         rein->pace++;
     }
-    if (vec2_len(in->move) < KEY_LEAST) { /* it goes on as it goes */
+    if (ride->aims) {
+        left.move = in->move;
+    }
+    if (ride->aims || vec2_len(in->move) < KEY_LEAST) { /* it goes on as it goes */
         ride->back_s = 0;
         rein->way_rad = horse->walker.heading_rad;
         return left;
@@ -236,20 +254,46 @@ static Seat seat_on_the_way(const Ride *ride, const Horse *horse) {
 
 /* ---- in the saddle ---- */
 
+static float lean_of(const Horse *horse, int32_t pace) {
+    const HorseJump *jump = &horse->jump;
+    if (jump->refuses) {
+        return REFUSED_LEAN;
+    }
+    switch (jump->does) {
+    case HORSE_JUMP_NOT: break;
+    case HORSE_JUMP_GATHERS: return GATHERS_LEAN;
+    case HORSE_JUMP_FLIES:
+        return lerpf(CLIMBS_LEAN, COMES_DOWN_LEAN, smoothf(0.35f, 0.85f, horse_jump_share(jump)));
+    case HORSE_JUMP_LANDS: return LANDS_LEAN;
+    }
+    return LEANS[pace];
+}
+
+/* the way of the arrow against that of the horse, on the side over which she turns to it */
+static float shoots_aside_rad(const Ride *ride, float heading) {
+    const float off = remainderf(ride->shoots_rad - heading, TAU_F);
+    return off < BEHIND_RIGHT_RAD ? off + TAU_F : off;
+}
+
 static Seat seat_in_the_saddle(Ride *ride, const Horse *horse, const HeroStance *stance, float dt_s) {
     const HorseGait *gait = &horse->gait;
     const HorsePose *pose = &gait->pose;
     const float goes = horse->walker.speed_mps, heading = horse->walker.heading_rad;
     const int32_t pace = goes < STANDS_MPS ? 0 : 1 + (int32_t)horse->pace;
-    spring_step(&ride->lean.at, &ride->lean.rate, LEANS[pace], 5, dt_s);
+    const bool jumps = horse->jump.does != HORSE_JUMP_NOT || horse->jump.refuses;
+    const bool flies = horse->jump.does == HORSE_JUMP_FLIES;
+    spring_step(&ride->lean.at, &ride->lean.rate, lean_of(horse, pace), jumps ? 13 : 5, dt_s);
     const bool trots = pace == 1 + HORSE_TROT, gallops = pace == 1 + HORSE_GALLOP;
     /* up with one pair of legs, down with the other */
     const float posts = trots ? POSTS_M * (0.5f + 0.5f * cosf(TAU_F * (gait->phase - 0.22f))) : 0;
-    spring_step(&ride->rises_m.at, &ride->rises_m.rate, gallops ? GALLOP_RISES_M : posts, trots ? 24 : 8,
-                dt_s);
+    spring_step(&ride->rises_m.at, &ride->rises_m.rate, flies ? JUMP_RISES_M : gallops ? GALLOP_RISES_M : posts,
+                trots ? 24 : 8, dt_s);
     spring_step(&ride->back_m.at, &ride->back_m.rate, gallops ? 0.06f : 0, 5, dt_s);
     /* a cut goes down beside the horse, not over its neck */
-    spring_step(&ride->aside_rad.at, &ride->aside_rad.rate, ride->cuts ? CUTS_ASIDE_RAD : 0, 11, dt_s);
+    const float aims_aside = shoots_aside_rad(ride, heading);
+    const float turns_to = clampf(aims_aside + BREAST_OFF_ARROW_RAD, TURNS_RIGHT_RAD, TURNS_LEFT_RAD);
+    spring_step(&ride->aside_rad.at, &ride->aside_rad.rate,
+                ride->cuts ? CUTS_ASIDE_RAD : ride->shoots * turns_to, 11, dt_s);
     const float swings = horse_stretched(gait);
     const float turned = heading + ride->aside_rad.at + stance->chest_rad;
     const float pitch = asinf(clampf(pose->trunk.fwd.z, -1, 1));
@@ -262,10 +306,11 @@ static Seat seat_in_the_saddle(Ride *ride, const Horse *horse, const HeroStance 
 #define UP(lean, share)                                                      \
     ((Vec3){ fwd.x *(lean) + left.x * sideways * (share),                    \
              fwd.y *(lean) + left.y * sideways * (share), 1 })
-    const float looks = heading + clampf(remainderf(horse->rein.way_rad - heading, TAU_F), -0.8f, 0.8f);
+    const float rides_to = clampf(remainderf(horse->rein.way_rad - heading, TAU_F), -0.8f, 0.8f);
+    const float looks = heading + lerpf(rides_to, aims_aside, ride->shoots);
     Seat seat = { .pelvis = on_horse(pose, (Vec3){ 0.108f - ride->back_m.at - SWINGS_M * swings, 0,
                                                    SEAT_Z + ride->rises_m.at + 0.4f * SWINGS_M * swings }),
-                  .hips = body_axes(UP(hips_lean, 1), lerpf(heading, turned, 0.4f), 0),
+                  .hips = body_axes(UP(hips_lean, 1), lerpf(heading, turned, lerpf(0.4f, 0.25f, ride->shoots)), 0),
                   .chest = body_axes(UP(chest_lean, 0.6f), turned, 0),
                   .head = body_axes(UP(0.25f * chest_lean, 0.2f), looks, 0) };
 #undef UP
@@ -375,11 +420,12 @@ void ride_pose(Ride *ride, const Horse *horse, const HeroStance *stance, HeroGai
     /* the one nearer to its head: the mane, and in the saddle the reins */
     const Vec3 mane = on_horse(pose, mirrored(ON_MANE, mounts_on));
     /* her hands go with the head of the horse, so that the reins stay as tight as they are */
-    const float gives_m = GIVES_M * horse_stretched(&horse->gait);
+    const float over = horse->jump.does == HORSE_JUMP_FLIES ? sinf(PI_F * horse_jump_share(&horse->jump)) : 0;
+    const float gives_m = GIVES_M * horse_stretched(&horse->gait) + JUMP_GIVES_M * over;
     const Vec3 gives = { gives_m, 0, -0.3f * gives_m };
     const Vec3 reins = on_horse(pose, vec3_add(mirrored(REINS, mounts_on), gives));
-    const Vec3 over = vec3_norm(vec3_add(to_far, vec3_scale(down, 0.6f)));
-    hold(body, near, vec3_lerp(mane, reins, sits), vec3_norm(vec3_lerp(over, ahead, sits)),
+    const Vec3 across = vec3_norm(vec3_add(to_far, vec3_scale(down, 0.6f)));
+    hold(body, near, vec3_lerp(mane, reins, sits), vec3_norm(vec3_lerp(across, ahead, sits)),
          vec3_lerp(down, to_far, sits), shape_smooth(0.05f, 0.45f, t), sits);
     /* the other: from the back of the saddle to its front, and from there to the reins */
     const float changes = shape_smooth(1.75f, 2.10f, t);
@@ -387,7 +433,7 @@ void ride_pose(Ride *ride, const Horse *horse, const HeroStance *stance, HeroGai
     const Vec3 at = vec3_add(on_horse(pose, arch),
                              vec3_scale(trunk->up, 0.10f * sinf(PI_F * changes)));
     const Vec3 beside = on_horse(pose, vec3_add(mirrored(REINS, -mounts_on), gives));
-    hold(body, far, vec3_lerp(at, beside, sits), vec3_norm(vec3_lerp(over, ahead, changes)),
+    hold(body, far, vec3_lerp(at, beside, sits), vec3_norm(vec3_lerp(across, ahead, changes)),
          vec3_lerp(down, to_near, sits), shape_smooth(0.15f, 0.55f, t), sits);
     if (ride->state == RIDE_DISMOUNTS && t < LANDS_S) { /* her gait has her feet again */
         return;

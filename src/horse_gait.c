@@ -25,6 +25,20 @@
 #define PANTS_HZ 1.6f
 #define TIRES_S 12.0f
 #define RECOVERS_S 40.0f
+/* the stride in a jump */
+#define PUSHES_OFF_AT 0.25f /* then both hind hooves are down and the fore ones up */
+#define STRIDE_GIVES 0.35f  /* so much faster or slower its last strides may be */
+#define CROUCHES_S 0.28f    /* before it leaves the ground */
+#define CROUCHES_M 0.07f
+#define LANDS_LOW_M 0.08f
+#define LANDS_LOW_S 0.14f
+#define FORE_LIFTS_RAD 0.16f
+#define LEAP_PITCH 1.25f /* of the angle of its flight: it rocks more than it flies */
+#define LEAP_PITCH_MOST_RAD 0.52f
+#define LEAP_PER_S 15.0f
+#define SECOND_FORE_SWUNG 0.80f /* as the first one lands: so much of its way is done, */
+#define HIND_SWUNG 0.40f        /* and of that of the hind ones */
+#define SITS_RAD 0.20f          /* it refuses: on its haunches */
 
 /* Speeds of a pony of 135 cm. Walk to trot near 2 m/s, trot to gallop at 4 to 5 (Clayton and Hobbs
  * 2019); dressage horses canter at 3.3 to 6.0. */
@@ -58,6 +72,8 @@ static const HorseStride STRIDES[HORSE_PACES] = {
 static const float STANDS_APART[HOOF_COUNT] = { -0.06f, 0.03f, 0.05f, -0.04f };
 
 static void choose_stride(HorseGait *gait, const HorseMotion *motion, const HorseGoing *going);
+static float stride_for_jump(const HorseGait *gait, const HorseMotion *motion);
+static void meet_jump(HorseGait *gait, const HorseMotion *motion, const HorseGoing *going);
 static void step_hoof(HorseGait *gait, const HorseMotion *motion, const HorseGoing *going,
                       int32_t i);
 static void lift(HorseGait *gait, const HorseMotion *motion, int32_t i);
@@ -110,7 +126,8 @@ void horse_gait_step(HorseGait *gait, const HorseMotion *motion, const HorseBear
     const HorseGoing going = going_of(motion, around, dt_s);
     gait->prev = gait->pose;
     choose_stride(gait, motion, &going);
-    for (int32_t i = 0; i < HOOF_COUNT; i++) {
+    meet_jump(gait, motion, &going);
+    for (int32_t i = 0; i < HOOF_COUNT && !horse_flies(motion); i++) {
         step_hoof(gait, motion, &going, i);
     }
     if (gait->rate_hz == 0) {
@@ -133,8 +150,63 @@ static void choose_stride(HorseGait *gait, const HorseMotion *motion, const Hors
         const float duty = lerpf(stride->duty_slow[k], stride->duty_fast[k], fast);
         gait->duty[k] += (duty - gait->duty[k]) * eases;
     }
-    gait->phase += gait->rate_hz * going->dt_s;
+    gait->rate_hz *= stride_for_jump(gait, motion);
+    gait->phase += horse_flies(motion) ? 0 : gait->rate_hz * going->dt_s;
     gait->phase -= floorf(gait->phase);
+}
+
+/* Its last strides are a little longer or shorter, so that it stands on its hind hooves where it
+ * leaves the ground: against the usual rate. */
+static float stride_for_jump(const HorseGait *gait, const HorseMotion *motion) {
+    if (!motion->jump || motion->jump->does != HORSE_JUMP_GATHERS || gait->rate_hz <= 0) {
+        return 1;
+    }
+    const float usual = fmaxf(gait->rate_hz * motion->jump->takes_off_s, 0.05f); /* strides left */
+    float until = PUSHES_OFF_AT - gait->phase;
+    until -= floorf(until);
+    const float strides = until + fmaxf(roundf(usual - until), 0);
+    return clampf(strides / usual, 1 - STRIDE_GIVES, 1 + STRIDE_GIVES);
+}
+
+/* The first fore hoof is down, the other comes after it, then the hind ones: so a canter begins. */
+static void land(HorseGait *gait, const HorseMotion *motion, const HorseGoing *going) {
+    const int32_t first = motion->leads_left ? HOOF_RIGHT_FORE : HOOF_LEFT_FORE;
+    gait->phase = STRIDES[motion->pace].comes[HOOF_LEFT_FORE];
+    for (int32_t i = 0; i < HOOF_COUNT; i++) {
+        HorseHoof *hoof = &gait->hoof[i];
+        lift(gait, motion, i);
+        hoof->swing = hoof_is_fore(i) ? SECOND_FORE_SWUNG : HIND_SWUNG;
+        if (i == first) {
+            hoof->comes = gait->phase;
+            hoof->swing = 1;
+            hoof->planted = true;
+            hoof->at.z = horse_ground_m(going->around, (Vec2){ hoof->at.x, hoof->at.y }, motion->pos.z);
+        }
+    }
+}
+
+static void meet_jump(HorseGait *gait, const HorseMotion *motion, const HorseGoing *going) {
+    const HorseJump *jump = motion->jump;
+    if (!jump) {
+        return;
+    }
+    if (jump->does == HORSE_JUMP_FLIES && gait->jumps != HORSE_JUMP_FLIES) {
+        for (int32_t i = 0; i < HOOF_COUNT; i++) {
+            gait->hoof[i].planted = false;
+        }
+    } else if (jump->does == HORSE_JUMP_LANDS && gait->jumps == HORSE_JUMP_FLIES) {
+        land(gait, motion, going);
+    }
+    const bool gathers = jump->does == HORSE_JUMP_GATHERS && jump->takes_off_s < CROUCHES_S;
+    const bool gives = jump->does == HORSE_JUMP_LANDS && jump->since_s < LANDS_LOW_S;
+    float to_rad = jump->refuses ? SITS_RAD : gathers ? FORE_LIFTS_RAD : 0;
+    if (horse_flies(motion)) {
+        const float climbs_rad = LEAP_PITCH * atan2f(motion->vel.z, going->speed_mps);
+        to_rad = clampf(climbs_rad, -LEAP_PITCH_MOST_RAD, LEAP_PITCH_MOST_RAD);
+    }
+    const float low_m = gathers ? CROUCHES_M : gives ? LANDS_LOW_M : jump->refuses ? CROUCHES_M : 0;
+    spring_step(&gait->leap_rad.at, &gait->leap_rad.rate, to_rad, LEAP_PER_S, going->dt_s);
+    spring_step(&gait->crouch_m.at, &gait->crouch_m.rate, -low_m, LEAP_PER_S, going->dt_s);
 }
 
 /* 0..1: how much of the stride has gone since it came down, or since it will have */
@@ -237,7 +309,9 @@ static void move_trunk(HorseGait *gait, const HorseMotion *motion, const HorseGo
         lifts += push;
         tips_m += push * h * ((fore ? ELBOW_AHEAD : HIP_AHEAD) - MASS_AHEAD);
     }
-    const float goes = clampf(going->speed_mps - 0.3f, 0, 1) * (gait->rate_hz > 0);
+    /* in the air no hoof pushes, and its fall is in motion->pos */
+    const float goes =
+        clampf(going->speed_mps - 0.3f, 0, 1) * (gait->rate_hz > 0 && !horse_flies(motion));
     const float up_mps2 = goes * GRAVITY_MPS2 * (lifts - 1);
     const float tip_radps2 = goes * GRAVITY_MPS2 * tips_m / (GYRATION_M * GYRATION_M);
     gait->rise_m.rate += up_mps2 * dt_s;
@@ -257,10 +331,14 @@ static void move_trunk(HorseGait *gait, const HorseMotion *motion, const HorseGo
     const Vec3 at = vec3_add(motion->pos, vec3_scale(motion->vel, 2 / CLIMBS_PER_S));
     const Vec3 half = vec3_scale(going->fwd, 0.33f * h);
     const Vec2 croup = { at.x - half.x, at.y - half.y }, withers = { at.x + half.x, at.y + half.y };
-    spring_step(&gait->croup_m.at, &gait->croup_m.rate,
-                horse_ground_m(going->around, croup, at.z), CLIMBS_PER_S, dt_s);
-    spring_step(&gait->withers_m.at, &gait->withers_m.rate,
-                horse_ground_m(going->around, withers, at.z), CLIMBS_PER_S, dt_s);
+    /* what it leaps over does not lift it */
+    const bool leaps = motion->jump && motion->jump->does != HORSE_JUMP_NOT;
+    const EntitySurroundings bare = { going->around->terrain, NULL };
+    const EntitySurroundings *under = leaps ? &bare : going->around;
+    spring_step(&gait->croup_m.at, &gait->croup_m.rate, horse_ground_m(under, croup, at.z),
+                CLIMBS_PER_S, dt_s);
+    spring_step(&gait->withers_m.at, &gait->withers_m.rate, horse_ground_m(under, withers, at.z),
+                CLIMBS_PER_S, dt_s);
 }
 
 static void breathe(HorseGait *gait, float dt_s) {
