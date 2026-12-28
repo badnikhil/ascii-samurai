@@ -233,6 +233,8 @@ vec3 clear_air(vec3 way) {
     // opposite a sun on the horizon the many ways of the light mix its red to rose
     float opposite = (0.5 - 0.5 * dot(normalize(way.xy + 1e-6), normalize(to_sun.xy + 1e-6))) * smoothstep(0.15, 0.0, to_sun.z);
     day = max(mix(vec3(luminance(day)), day, mix(1.25, 0.70, opposite)), 0.0);
+    // from a sun 9 to 12 degrees down only deep red still gets here, and vGain would make a whole sky of it
+    day *= smoothstep(-0.21, -0.15, to_sun.z);
     // light that has been scattered many times comes from everywhere, blue: it fills the shadow of the earth
     day += vec3(0.20, 0.42, 1.0) * uLevels.x * 0.55 * (1.0 - 0.35 * way.z);
     return day + night * vec3(0.62, 0.85, 1.35) + NIGHT_AIR * (1.0 + 1.2 * exp(-9.0 * max(way.z, 0.0)));
