@@ -144,12 +144,14 @@ On still, mild June evenings fireflies come out over the grass, most of them nea
     ./play bow                                              # straw targets behind the village, for her longbow
     ./play logs                                             # cedars on a river bank, to be cut into logs
     ./play rooffire                                         # a lantern, a street and a thatched house to shoot at
+    ./play village-fire                                     # a windy dusk: fire crosses the street and the village fights it
     ./play fog                                              # mist over the river at sunrise
 
 | Option | Meaning |
 |---|---|
 | `--detail auto\|full\|light` | work for the graphics card; `auto` picks `light` on graphics built into a processor. Also `detail=` in `settings.cfg` |
 | `--place NAME[:EAST:NORTH]` | on the island: she starts at the village, pond, ford, beach, bamboo, shrine hill, forest, pass or north shore, so many metres from its middle, or on the shore of the waterfall (`waterfall`; a few seeds have none). `./play beach 17 rain` does this in plain words |
+| `--wind EAST:NORTH` | hold the wind at so many metres a second, where it blows to |
 | `--orbit YAW:PITCH:DISTANCE` | hold the camera there: degrees and metres |
 | `--turn DEGREES` | with `--orbit`: go round her, degrees a second |
 | `--showcase N` | begin at step N of the showcase (key N): 1 is the plain picture; its name stays, for stills |
@@ -198,6 +200,19 @@ paper and board walls burn from the top down, while posts and plaster stay as a 
 out. Tiled storehouses do not burn. Burning goes some forty times faster than in truth. As a film:
 
     ./game --take rooffire
+
+Fire goes on to other houses. The hot air over a burning roof lifts burning straw, the wind carries it off, and where
+it lies on dry thatch for some three seconds that catches; wet thatch does not. The heat of the flames alone lights a
+roof within some seven metres. So the wind says where it goes, and in a calm it mostly stays with one house.
+
+A burnt house is a ruin: rain falls in, one can walk in through burnt walls, the black posts stay solid. Women and
+strong men of the village run to the well, fill a pail and throw it on the edge of the fire that they can reach, or
+on the next roof before it catches; a pail wets some three square metres of straw. They do not go near flames and
+give a roof up when most of it burns. A burning rafter that falls into a puddle hisses and goes out.
+In `./play village-fire` the wind blows along the street: Y takes the bow, E at the lantern beside her lights the
+arrow, hold F two seconds and let go; hold U for rain. As a film:
+
+    ./game --take village-fire
 
 ## The samurai
 
