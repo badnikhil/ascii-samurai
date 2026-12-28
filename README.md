@@ -176,7 +176,7 @@ rain. It hits nobody. Three short films of it play by themselves:
 ### Houses burn
 
 With a burning tip she aims by herself at the nearest thatched roof. In `./play rooffire`: Y takes the bow, E at the
-lantern lights the arrow, W walks a few steps, hold F two seconds and let go. Hold U for rain, which puts it out, and
+lantern beside her lights the arrow, hold F two seconds and let go. Hold U for rain, which puts it out, and
 wet thatch hardly catches. Fire under the eaves (burning grass, fence or banner) lights a roof too.
 
 The straw burns through in about 22 seconds a place. The rafters come to light, break and fall in with sparks, then

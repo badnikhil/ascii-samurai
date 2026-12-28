@@ -302,7 +302,8 @@ static bool meet_village(Sim *sim, Arrow *arrow, const VillageHit *hit, Vec3 at)
                                                                     .what->timber.kg_per_m3);
         break;
     }
-    if (-vec3_dot(arrow->way, hit->out) < GLANCES_BELOW) {
+    /* straw has nothing hard that would turn it away */
+    if (knock.what != ARROW_IN_STRAW && -vec3_dot(arrow->way, hit->out) < GLANCES_BELOW) {
         glance(arrow, at, hit->out);
         return true;
     }

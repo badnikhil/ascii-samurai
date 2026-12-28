@@ -42,6 +42,8 @@ static void look_at_the_sky(Villager *v, float rain_mm_h, float dt_s);
 static void begin_round(const Villagers *all, Villager *v, const VillagersAround *around);
 static float fire_from_steps_m(const Villager *v, const VillagersAround *around);
 static bool own_house_burns(const Villager *v, const VillagersAround *around);
+static bool own_house_burnt(const Villager *v, const VillagersAround *around);
+static void keep_out(Villager *v, const VillagersAround *around);
 static bool comes_to_look(Villager *v, const VillagersAround *around);
 static void set_out(Villager *v, const VillagersAround *around);
 static void follow_way(Villager *v, const VillagersAround *around);
@@ -142,7 +144,9 @@ void villager_day_decide(Villagers *all, Villager *v, const VillagersAround *aro
         day->stage = DAY_IN; /* back again */
     }
     const DayPart *part = villager_plan_at(all, v, around);
-    if (day->stage != DAY_IN && day->stage != DAY_OUT) {
+    if (own_house_burnt(v, around)) {
+        keep_out(v, around);
+    } else if (day->stage != DAY_IN && day->stage != DAY_OUT) {
         const bool is_dry = spot_at(around, day->spot)->is_dry || day->spot == day->home;
         if (sheltered && !day->shelters && day->spot != day->home) { /* on with what he did */
             begin_round(all, v, around);
@@ -215,6 +219,27 @@ static float fire_from_steps_m(const Villager *v, const VillagersAround *around)
 static bool own_house_burns(const Villager *v, const VillagersAround *around) {
     return around->flames.roofs &&
            around->flames.roofs->all[spot_at(around, v->day.home)->of].burning > 0;
+}
+
+static bool own_house_burnt(const Villager *v, const VillagersAround *around) {
+    return around->flames.roofs && /* or it burns now */
+           around->flames.roofs->all[spot_at(around, v->day.home)->of].has_burnt;
+}
+
+/* Whoever was on his way home turns back at the door, and stays in the yard. */
+static void keep_out(Villager *v, const VillagersAround *around) {
+    VillagerDay *day = &v->day;
+    const int32_t house = spot_at(around, day->home)->of;
+    const int32_t yard = village_spot_of(around->ways, SPOT_YARD, house, 1);
+    if (day->spot != day->home || yard < 0) {
+        return;
+    }
+    day->spot = yard;
+    if (day->stage == DAY_IN) {
+        day->stage = DAY_OUT;
+    } else if (day->stage != DAY_OUT) {
+        set_out(v, around);
+    }
 }
 
 /* Something burns before his house, or the house itself: out of the door and into the yard. There
