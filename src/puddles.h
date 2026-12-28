@@ -5,8 +5,8 @@
  *
  * The water goes by the calendar, as the weather and the soil do: an hour of rain is a minute;
  * while a take holds the calendar it goes on at that pace. In a calendar minute water runs farther
- * than anyone sees, so the flow has no speed here: each pass evens out the levels of neighbours, and
- * what stands higher than the brim of its hollow has run away. */
+ * than anyone sees, so the flow has no speed here: each pass evens out the levels of neighbours,
+ * and what stands higher than the brim of its hollow has run away. */
 #ifndef PUDDLES_H
 #define PUDDLES_H
 #include <stdbool.h>

@@ -208,18 +208,20 @@ void on_her() {
 }
 // her step in a puddle: drops jump out of it
 void foot() {
-    const int JUMP = 10;
+    const int JUMP = 28; // LETTERS[FOOT] in glr_rain.c
+    const float DROP_M = 0.022;
     vec4 at = uFeet[gl_InstanceID];
     int nth = gl_VertexID / 4;
     lottery = hash_u(uint(nth) * 101u + uint(gl_InstanceID));
     vec3 pos = at.xyz;
     vec4 light = water_light(pos);
-    float turn = (float(nth) + draw()) * 6.2831853 / float(JUMP), up_mps = mix(1.0, 1.9, draw());
+    float turn = (float(nth) + draw()) * 6.2831853 / float(JUMP), up_mps = mix(0.8, 2.3, draw());
     float high = up_mps * at.w - 0.5 * GRAVITY * at.w * at.w;
     if (nth >= JUMP || high < 0.0) return;
-    pos += vec3(vec2(cos(turn), sin(turn)) * mix(0.5, 1.1, draw()) * at.w, high);
+    pos += vec3(vec2(cos(turn), sin(turn)) * (0.05 + mix(0.4, 1.2, draw()) * at.w), high);
     vColour = vec4(light.rgb * 1.2, min(light.a * 1.8, 1.0));
-    put_letter((nth & 1) == 0 ? QUOTE : DOT, pos, 10.0, 1.0, 0.0, 0.10);
+    float tall_px = max(DROP_M * px_per_m(pos) * 1080.0 / (larger(pos) * screen.y), 10.0); // no dust seen from close by
+    put_letter((nth & 1) == 0 ? QUOTE : nth % 4 == 1 ? DOT : STAR, pos, tall_px, 1.0, 0.0, 0.10);
 }
 void main() {
     gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
