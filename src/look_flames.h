@@ -13,7 +13,7 @@ struct Sim;
 typedef struct {
     uint32_t who; /* the same number for the same flame in each picture, never 0 */
     Vec3 foot_m;  /* in the world */
-    float long_m; /* when it burns best, */
+    float long_m; /* when it burns best; below 0: only steam rises there, less towards 0 */
     float burns;  /* and how much it does, 0..1 */
 } LookFlame;
 

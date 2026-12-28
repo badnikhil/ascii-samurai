@@ -9,6 +9,11 @@ static int32_t nearest_bough(const Felled *felled, Vec3 at);
 
 void felled_begin(Felled *out, const Tree *tree, int32_t number, const TreeForm *form) {
     *out = (Felled){ .is_there = true, .number = number };
+    for (int32_t i = 0; i < form->wood_count && out->trunk_count < FELLED_TRUNK_MAX; i++) {
+        if (tree_wood_is_trunk(&form->wood[i])) {
+            out->trunk[out->trunk_count++] = form->wood[i];
+        }
+    }
     int32_t large = 0;
     for (int32_t i = 0; i < form->cloud_count; i++) {
         large += !form->clouds[i].on_rim;
@@ -61,6 +66,15 @@ void felled_part(Felled *out, const Felled *from, const Plane *cut, float side) 
     if (out->cut_count < FELLED_CUTS_MAX) {
         const float off_m = cut->off_m - vec3_dot(cut->out, from->foot);
         out->cuts[out->cut_count++] = (Plane){ vec3_scale(cut->out, -side), -side * off_m };
+    }
+    out->trunk_count = 0;
+    out->notch_j = 0;
+    for (int32_t i = 0; i < from->trunk_count; i++) {
+        TreeWood left = from->trunk[i];
+        Vec3 slant;
+        if (felled_clip(out, &left, &slant)) {
+            out->trunk[out->trunk_count++] = left;
+        }
     }
 }
 

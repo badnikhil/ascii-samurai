@@ -9,6 +9,7 @@
 typedef struct {
     Rng rng;
     uint32_t heard; /* of Wood.knocked */
+    int32_t splashed; /* the same of HeroSwim.marked */
 } WoodSounds;
 
 void wood_sounds_init(WoodSounds *sounds, const Sim *sim);

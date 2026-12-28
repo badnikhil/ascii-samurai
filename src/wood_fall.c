@@ -5,6 +5,7 @@
 #include "bodies.h"
 #include "physics_constants.h"
 #include "rotation.h"
+#include "sim.h"
 #include "wood.h"
 #include "wood_lantern.h"
 
@@ -12,7 +13,7 @@
 #define SHORT_STEPS 8
 #define ROUNDS 6
 #define TOUCHES_MAX 64
-#define SHAPES_MAX 24
+#define SHAPES_MAX 48 /* the walls of a house are rows of posts */
 #define LETS_M 0.001f      /* so deep nothing is done about it, or what lies would tremble */
 #define MENDS_SHARE 0.1f   /* of the depth in a short step */
 #define MENDS_MPS 0.4f     /* and no faster */
@@ -33,6 +34,7 @@
 #define THUD_AGAIN_STEPS 8 /* a harder one is told at once */
 #define FRAME_HOLDS_N 700.0f /* TASTE: the frame of a paper lantern yields under more */
 #define PRESSED_DENT_M 0.07f /* as DENT_M: a corner that is pressed flat is broad */
+#define LOG_DENT_M 0.005f /* as DENT_M: a log lies along its whole length and sinks in less */
 #define LIES_M 0.08f       /* a corner so near to the ground lands with the one that hits it */
 #define SHAKES_HZ 7.0f
 #define SHAKES_FOR_S 0.22f
@@ -43,7 +45,7 @@
 
 typedef struct { /* what a piece can meet in this step, from Wood.origin */
     Shape shapes[SHAPES_MAX];
-    int32_t shape_count;
+    int32_t shape_count, wall_count; /* the first wall_count: without her */
     WoodPiece *pieces[WOOD_PIECES_MAX];
     int32_t piece_count;
 } Near;
@@ -116,6 +118,7 @@ void wood_fall_step(Wood *wood, const WoodAround *around, float dt_s) {
         }
         Near near;
         find_near(wood, piece, around, &near);
+        wood_water_look(wood, piece, around);
         Falling of = { .piece = piece };
         const float fell_mps = piece->vel_mps.z;
         const Vec3 spin = wood_spin_of(piece, piece->momentum);
@@ -130,6 +133,7 @@ void wood_fall_step(Wood *wood, const WoodAround *around, float dt_s) {
         if (piece->tree.bough_count > 0) {
             wood_crown_end_step(wood, piece, spin, dt_s);
         }
+        wood_water_end_step(wood, piece);
         end(&of, wood, around);
     }
 }
@@ -156,6 +160,7 @@ static void find_near(Wood *wood, const WoodPiece *piece, const WoodAround *arou
             near->shapes[near->shape_count++] = colliders_get(around->colliders, ids[i])->shape;
         }
     }
+    near->wall_count = near->shape_count;
     if (around->her && near->shape_count < SHAPES_MAX) {
         near->shapes[near->shape_count++] = shape_post(*around->her, HER_RADIUS_M, HER_TALL_M);
     }
@@ -194,8 +199,10 @@ static void short_step(Falling *of, const Wood *wood, const WoodAround *around, 
     WoodPiece *piece = of->piece;
     piece->vel_mps.z -= GRAVITY_MPS2 * dt_s;
     if (piece->tree.bough_count > 0) {
-        wood_crown_feel(piece, wood->origin, around, dt_s);
+        wood_crown_feel(piece, wood->origin, around, (WoodWalls){ near->shapes, near->wall_count },
+                        dt_s);
     }
+    wood_water_push(piece, dt_s);
     of->spin = wood_spin_of(piece, piece->momentum);
     of->count = 0;
     touch_ground(of, wood, around->terrain, dt_s);
@@ -217,8 +224,14 @@ static void short_step(Falling *of, const Wood *wood, const WoodAround *around, 
 }
 
 static void touch_ground(Falling *of, const Wood *wood, const Terrain *terrain, float dt_s) {
-    for (int32_t i = 0; i < of->piece->corner_count; i++) {
-        const Vec3 at = wood_from_piece(of->piece, of->piece->corners[i]);
+    const WoodPiece *piece = of->piece;
+    const TerrainSample under = terrain_sample(terrain, wood->origin.x + piece->at.x,
+                                               wood->origin.y + piece->at.y);
+    Vec3 lowest[WOOD_LOG_PLACES];
+    const int32_t round =
+        wood_log_lowest(piece, vec3_norm((Vec3){ -under.slope_x, -under.slope_y, 1 }), lowest);
+    for (int32_t i = 0; i < (round > 0 ? round : piece->corner_count); i++) {
+        const Vec3 at = round > 0 ? lowest[i] : wood_from_piece(piece, piece->corners[i]);
         const TerrainSample land =
             terrain_sample(terrain, wood->origin.x + at.x, wood->origin.y + at.y);
         const Vec3 up = vec3_norm((Vec3){ -land.slope_x, -land.slope_y, 1 });
@@ -394,7 +407,9 @@ static void hold_turning(Falling *of, Touch *touch) {
                            (other ? vec3_dot(about, wood_spin_of(other, about)) : 0);
     const Vec3 was = touch->stilled;
     const Vec3 asks = vec3_sub(was, vec3_scale(spin, 1 / per_turn));
-    const float lever_m = piece->torn_steps > 0 ? PRESSED_DENT_M : DENT_M;
+    const float lever_m = piece->torn_steps > 0      ? PRESSED_DENT_M
+                          : wood_is_trunk(piece) ? LOG_DENT_M
+                                                 : DENT_M;
     const float most = lever_m * touch->pushed_ns, long_asks = vec3_len(asks);
     touch->stilled = long_asks > most ? vec3_scale(asks, most / long_asks) : asks;
     const Vec3 by = vec3_sub(touch->stilled, was);
@@ -458,6 +473,7 @@ static void end(Falling *of, Wood *wood, const WoodAround *around) {
         wood_tell(wood, &(WoodKnock){ .kind = of->met_wood ? WOOD_KNOCK : WOOD_THUD,
                                       .at_m = at,
                                       .to_m = far_end_of(wood, piece, at, around->terrain),
+                                      .kg = piece->mass_kg,
                                       .hard = of->met_ns });
         if (of->met_wood && of->met_ns > ARM_SNAPS_NS) {
             piece->snaps = true;
@@ -466,7 +482,9 @@ static void end(Falling *of, Wood *wood, const WoodAround *around) {
         if (piece->has_flame && piece->torn_steps == 0 && !of->met_wood) {
             piece->torn_steps = 1;
             wood_lantern_tear(piece);
-            wood_tell(wood, &(WoodKnock){ .kind = WOOD_BURST, .at_m = at, .hard = of->met_ns });
+            const Vec2 on = { at.x, at.y };
+            piece->has_flame = puddles_depth_mm(&around->sim->puddles, on) < PUDDLES_DEEP_MM;
+            wood_tell(wood, &(WoodKnock){ .kind = piece->has_flame ? WOOD_BURST : WOOD_HISS, .at_m = at, .to_m = at, .kg = piece->mass_kg, .hard = of->met_ns });
         }
         piece->quiet_steps = 0;
         piece->told_ns = of->met_ns;

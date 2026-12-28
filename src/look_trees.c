@@ -10,9 +10,7 @@
 
 #define CLOUDS_MAX 14000 /* in one list: the thickest forest throws the shadows of 8 500 */
 #define WOOD_MAX 7000
-#define SEEN_M                                                                        \
-    75.0f /* from what the camera looks at: past the upper edge of the widest picture \
-           */
+#define SEEN_M 75.0f /* from what the camera looks at: past the edge of the widest picture */
 /* a shadow is looked for within so far of what the camera looks at: for the sharp map as wide as
  * that is, for the other as far as the picture shows ground, a share of the camera's distance.
  * PERF: with 34 m at any distance 8 500 clouds of the thickest forest were cast, now some 1 500 */
@@ -33,8 +31,7 @@ static const float RANGE_ALL_M[SIGN_RANGES] = { 0, 46, 140, 260 };
 #define BLOSSOM_MERGES_SOONER 3.0f
 #define BLOSSOM_COARSE_M 26.0f
 #define CAST_TWIG_M 0.020f /* a cherry in bloom throws no sharp shadow of what is thinner */
-#define FAR_LEAST_WORK \
-    0.75f /* at the lowest quality they begin so much nearer; at 0.45 balls on sticks */
+#define FAR_LEAST_WORK 0.75f /* at the lowest quality they begin so much nearer; at 0.45 balls on sticks */
 /* there the clouds on the rim of a larger one go into it, and it grows by that */
 #define MERGED_RANGE SIGNS_FARTHER
 #define MERGED_GROWS 0.45f
@@ -52,6 +49,7 @@ static const float RANGE_ALL_M[SIGN_RANGES] = { 0, 46, 140, 260 };
 #define LOSES_LEAVES 0.4f    /* of a crown, as it comes down, */
 #define LOSES_LEAVES_STEPS 20.0f /* so fast */
 #define FLAT_SHARE 0.6f      /* of its height a cloud keeps off the ground it lies on */
+#define CHARRED 0.88f        /* so much of the light of its bark is gone */
 #define BARK_IN_CROWN 0.45f  /* the light that wood among the leaves gets */
 #define UPRIGHT_RAD 0.24f    /* wood that leans more than this wears slanted signs, */
 #define LEVEL_RAD 1.15f      /* and more than this flat ones */
@@ -72,6 +70,7 @@ typedef struct { /* one tree in one frame */
     WoodPose pose;        /* of that piece, from `lies_from` */
     Vec3 lies_from;       /* Wood.origin, from the origin */
     Vec3 whips;
+    float black, black_to_m; /* from fire, 0..1, up to so high over its foot */
 } Shown;
 
 static bool parts_init(TreeParts *parts, int32_t capacity);
@@ -226,7 +225,8 @@ static void collect_felled(LookTrees *look, const TreesSeen *seen, Shown *shown,
             shown->felled = &piece->tree;
             shown->pose = look_wood_pose(piece, seen->alpha);
             shown->whips = vec3_lerp(piece->tree.was_whips, piece->tree.whips, seen->alpha);
-            shown->dress.leaves = leaves * (1 - LOSES_LEAVES * landed);
+            shown->dress.leaves = leaves * (1 - LOSES_LEAVES * landed) * (1 - piece->fire.burnt);
+            shown->black = piece->fire.charred, shown->black_to_m = piece->is_fast ? piece->fire.up_m : INFINITY;
             collect_clouds(look, seen, shown, i);
             collect_wood(look, seen, shown, i);
         }
@@ -342,9 +342,10 @@ static void collect_wood(LookTrees *look, const TreesSeen *seen, const Shown *sh
             continue;
         }
         const float light = wood->to.z > shown->tree->crown_base_m ? BARK_IN_CROWN : 1;
+        const float bark = 1 - CHARRED * shown->black * (wood->from.z < shown->black_to_m);
         TreePart part = { { from.x, from.y, from.z, wood->from_m * thick },
                           { to.x, to.y, to.z, wood->to_m * thick },
-                          { rgb.x, rgb.y, rgb.z, light },
+                          { bark * rgb.x, bark * rgb.y, bark * rgb.z, light },
                           { slant.x, unit_from_u32(wood->seed), slant.y, slant.z } };
         const bool is_twig = shown->dress.in_bloom && wood->from_m < CAST_TWIG_M;
         if (shown->casts[0] && !is_twig && is_on_sharp_map(seen, middle, half_m)) {

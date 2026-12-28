@@ -6,8 +6,11 @@
  * wood_split.c  the shape: a thing and a plane make two or more pieces
  * wood_blocks.c what is solid of a piece for her
  * wood_tree.c   the blade in a standing tree: a notch, or it falls
- * wood_crown.c  the crown of a felled tree: air, boughs on the ground
+ * wood_crown.c  the crown of a felled tree: air, boughs on the ground and against walls
+ * wood_log.c    the blade in a trunk that lies there, and how round that is
+ * wood_water.c  water: what floats, drifts and splashes
  * wood_burn.c   fire: how it catches, burns through and crumbles
+ * wood_tree_burn.c the same of trees
  * wood_fall.c   the weight: how a piece falls. The pool of bodies.h has only balls and upright
  *               capsules, which cannot tip over, so a piece has a step of its own.
  *
@@ -18,6 +21,7 @@
 #ifndef WOOD_H
 #define WOOD_H
 #include "blade_strike.h"
+#include "cut.h"
 #include "felled.h"
 #include "lantern_swing.h"
 #include "skeleton.h"
@@ -33,9 +37,10 @@
 #define WOOD_BLOW_PLACES 16
 #define WOOD_SWEPT_PLACES 48
 #define WOOD_BLOWS 4 /* one swing is in so many things at once: panels of a fence */
-#define WOOD_FLAMES 4 /* on each piece that burns */
+#define WOOD_FLAMES 8 /* on each piece that burns, at most: a crown */
 #define WOOD_NOTCHES 16
 #define WOOD_NO_PROP (-1)
+#define WOOD_BREAKS_AT 0.7f /* of a trunk cut, its own weight does the rest; estimated */
 #define WOOD_FAST_M 0.2f /* what goes so deep into the ground is held by it */
 
 typedef struct {
@@ -58,6 +63,17 @@ typedef struct { /* wood_burn.h */
     float crumbled; /* 0..1: so much has fallen to ashes */
     bool burns, has_broken; /* now; at its foot */
 } WoodFire;
+
+typedef struct { /* wood_water.c */
+    float level_m; /* the surface near by, from Wood.origin; -INFINITY: there is none */
+    Vec2 flow_mps;
+    bool is_known; /* the two above have been asked for */
+    float share;   /* 0..1 of it is under water */
+    /* it is on its way in: so long, so much of it, so fast at most, and between which places */
+    int32_t enters_steps;
+    float enters_kg, enters_mps;
+    Vec3 enters_from, enters_to;
+} WoodWater;
 
 typedef struct {
     /* its shape, along its own axes from the middle of its mass */
@@ -82,6 +98,7 @@ typedef struct {
     Vec3 snaps_at;      /* along its own axes */
     int32_t torn_steps; /* until it hits the ground: 0, then since when */
     WoodFire fire;
+    WoodWater water;
     Vec3 edges[WOOD_EDGES_MAX]; /* places along its long edges, between the corners */
     int32_t edge_count;
 
@@ -107,12 +124,15 @@ typedef enum {
     WOOD_THUD,  /* on the ground */
     WOOD_KNOCK, /* on wood */
     WOOD_CROWN, /* the crown of a tree on the ground */
-    WOOD_BURST  /* a burning lantern on the ground: it breaks and its oil goes up */
+    WOOD_BURST, /* a burning lantern on the ground: it breaks and its oil goes up */
+    WOOD_SPLASH, /* into water, along the line from at_m to to_m */
+    WOOD_HISS   /* what burnt is out, in water */
 } WoodKnockKind;
 
 typedef struct { /* for the sound and the dust */
     WoodKnockKind kind;
     Vec3 at_m, to_m; /* in the world; THUD, CROWN: it lies on the ground from here to there */
+    float kg;        /* THUD, CROWN, BURST: of the piece; SPLASH: of what went in */
     float hard;      /* BITE, CUT: joules; else the momentum that what it hit took, kg m/s */
     int32_t steps;   /* since then */
 } WoodKnock;
@@ -170,6 +190,8 @@ typedef struct {
     BladeLine blade_was, blade; /* as the step began, and at its end */
     Vec3 blade_mps;            /* of its tip */
     const Vec3 *her;           /* where she stands, or NULL */
+    BladeCut *cut;             /* of this step: for a trunk that lies */
+    const struct Sim *sim;     /* only for the water: skim_water_at_m */
 } WoodAround;
 
 /* After the step of her sword. What was cut keeps its old shape in the colliders until something
@@ -223,12 +245,38 @@ bool wood_leave_parts(Wood *wood, int32_t number, WoodPiece *parts, int32_t coun
 WoodShove wood_shove_by(Vec3 blade_mps, Vec3 at, float energy_j);
 /* the blow that is in this piece already, or a new one */
 WoodBlow *wood_blow_through(Wood *wood, int32_t piece);
+/* for the light round the cut faces of a tree, and the sound: a blow that went through at once */
+void wood_note_cut(Wood *wood, int32_t piece, Vec3 at, float energy_j);
+/* felled, and not its stump */
+static inline bool wood_is_trunk(const WoodPiece *piece) {
+    return piece->tree.is_there && !piece->is_fast;
+}
+/* each trunk that lies or falls, where the edge went through it in this step */
+void wood_log_feel_blade(Wood *wood, const WoodAround *around);
+/* The lowest places of a trunk without boughs, from Wood.origin: it is round, and its corners are
+ * not. up: the way out of the ground. 0 of them: its corners will do. */
+#define WOOD_LOG_PLACES (2 * FELLED_TRUNK_MAX)
+int32_t wood_log_lowest(const WoodPiece *piece, Vec3 up, Vec3 out[WOOD_LOG_PLACES]);
+/* a trunk ahead of her that lies so low that she has to stoop for it: how far off, and how high it
+ * is over her feet; 0, 0: none */
+Vec2 wood_log_ahead(const Wood *wood, Vec3 her, Vec2 ahead);
+/* once a step before the short ones, in each of them, and once after them */
+void wood_water_look(Wood *wood, WoodPiece *piece, const WoodAround *around);
+void wood_water_push(WoodPiece *piece, float dt_s);
+void wood_water_end_step(Wood *wood, WoodPiece *piece);
+/* a tree that stands becomes a piece that stands, uncut: its number */
+int32_t wood_take_tree(Wood *wood, const WoodAround *around, int32_t tree);
 /* false: what is cut is no tree */
 bool wood_tree_feel_blade(Wood *wood, const WoodAround *around, const BladeThrough *cut);
 /* her way out from under a trunk that comes down over her; 0: she is not under it */
 Vec2 wood_tree_way_off(const Wood *wood, const WoodPiece *piece, Vec3 her);
 /* in each short step, and once after them */
-void wood_crown_feel(WoodPiece *piece, Vec3 origin, const WoodAround *around, float dt_s);
+typedef struct { /* solid things that do not move, from Wood.origin */
+    const Shape *all;
+    int32_t count;
+} WoodWalls;
+void wood_crown_feel(WoodPiece *piece, Vec3 origin, const WoodAround *around, WoodWalls walls,
+                     float dt_s);
 void wood_crown_end_step(Wood *wood, WoodPiece *piece, Vec3 spin_before, float dt_s);
 /* rad/s, along the axes of the world */
 Vec3 wood_spin_of(const WoodPiece *piece, Vec3 momentum);

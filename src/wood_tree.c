@@ -5,7 +5,6 @@
 #include "village_faces.h"
 
 #define NEAR_BLADE_M 0.6f   /* the foot of a tree is so near to where it is struck at most */
-#define BREAKS_AT 0.7f      /* of its trunk gone, its own weight does the rest; estimated */
 #define NOTCHED_LEAST 0.15f /* of what a whole trunk needs: so much is always left */
 #define FACE_STEEPEST 0.35f /* the least height of the way square to a cut: 70 degrees */
 #define ROOT_M 0.45f        /* of the trunk goes on in the ground */
@@ -39,7 +38,7 @@ bool wood_tree_feel_blade(Wood *wood, const WoodAround *around, const BladeThrou
         fell(wood, around, number, cut);
     } else if (cut->is_out || sticks) { /* the blow is over */
         const float share = tree->paid_j / whole_j;
-        if (share > BREAKS_AT) {
+        if (share > WOOD_BREAKS_AT) {
             fell(wood, around, number, cut);
         } else {
             notch(wood, around, tree, cut, share);
@@ -101,15 +100,28 @@ static void fell(Wood *wood, const WoodAround *around, int32_t number, const Bla
     colliders_remove(around->colliders, tree->solid); /* after the new one: blow.c reads it still */
     tree->solid = COLLIDER_NONE;
     tree->is_felled = true;
-    WoodBlow *blow = wood_blow_through(wood, place);
-    blow->energy_j = tree->paid_j;
+    wood_note_cut(wood, place, cut->at, tree->paid_j);
+}
+
+void wood_note_cut(Wood *wood, int32_t piece, Vec3 at, float energy_j) {
+    WoodBlow *blow = wood_blow_through(wood, piece);
+    blow->energy_j = energy_j;
     blow->is_over = blow->stays = true;
     blow->count = 1;
-    blow->line_count = 2; /* for the light round the cut faces */
-    wood_tell(wood, &(WoodKnock){ .kind = WOOD_CUT,
-                                  .at_m = cut->at,
-                                  .to_m = cut->at,
-                                  .hard = tree->paid_j });
+    blow->line_count = 2;
+    wood_tell(wood, &(WoodKnock){ .kind = WOOD_CUT, .at_m = at, .to_m = at, .hard = energy_j });
+}
+
+int32_t wood_take_tree(Wood *wood, const WoodAround *around, int32_t number) {
+    Tree *tree = &around->trees->items[number];
+    count_from(wood, tree->foot);
+    WoodPiece *whole = wood_next_place(wood, around->colliders);
+    stand_as_piece(whole, tree, number, wood->origin);
+    wood_weigh(whole);
+    whole->blocks[whole->block_count++] = tree->solid;
+    tree->solid = COLLIDER_NONE;
+    tree->is_felled = true;
+    return (int32_t)(whole - wood->pieces);
 }
 
 /* Places are counted from near by. What lies far off is asleep by then and goes along. */

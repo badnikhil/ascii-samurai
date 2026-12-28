@@ -38,6 +38,9 @@ void wood_step(Wood *wood, const WoodAround *around, float dt_s) {
     if (around->strike) {
         feel_blade(wood, around);
     }
+    if (around->cut && around->cut->count > 0) {
+        wood_log_feel_blade(wood, around);
+    }
     for (int32_t i = 0; i < WOOD_BLOWS; i++) {
         WoodBlow *blow = &wood->blows[i];
         blow->steps++;
@@ -69,6 +72,9 @@ static void feel_blade(Wood *wood, const WoodAround *around) {
         const int32_t prop = prop_of(wood, around->village, cut->collider);
         const int32_t piece =
             prop >= 0 ? wood_take_prop(wood, around, prop) : piece_of(wood, cut->collider);
+        if (piece >= 0 && wood_is_trunk(&wood->pieces[piece])) {
+            continue; /* wood_log.c */
+        }
         if (piece < 0) {
             if (wood_tree_feel_blade(wood, around, cut)) {
                 wood->is_struck = true;
