@@ -1,6 +1,8 @@
 #include "look_boat.h"
 #include "look_blow.h"
 
+#include "look_bell.h"
+
 #include "hash.h"
 #include "hero_sword_draw.h"
 #include "look_blow_flying.h"
@@ -73,6 +75,7 @@ void look_blow_collect(LookScene *look, const Blow *blow, const Sim *sim, bool d
     look_horse_letters(look, sim);
     look_wood_add_blow(look, &sim->wood, &sim->trees, alpha);
     look_jars_add_letters(look, sim, alpha);
+    look_bell_ring(look, sim);
     for (int32_t i = 0; i < WORLD_DUST_MAX && i < sim->fight_world.dusts; i++) {
         look_blow_add_dust(look, &sim->fight_world.dust[i], (uint32_t)(i + KNOCKS_MAX), alpha);
     }

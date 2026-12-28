@@ -90,6 +90,14 @@ static Input go_to_it(Sim *sim) {
     return keys;
 }
 
+bool sim_hands_are_free(const Sim *sim) {
+    return sim->sword.move == MOVE_SHEATHED && !sim->duel.runs && !sim->sit.sits &&
+           !sim->exchange.runs && !sim->swim.floats && !ride_carries(&sim->ride) &&
+           sim->archery.does == ARCHERY_AWAY && sim->skim.does == SKIM_IDLE &&
+           !whetstone_runs(&sim->whetstone) && !sim->lantern_hand.is_on &&
+           sim->kneel.state == KNEEL_NOT;
+}
+
 Input sim_boat_input(Sim *sim, const Input *in) {
     Aboard *aboard = &sim->aboard;
     Boat *boat = &sim->boat;
@@ -116,12 +124,7 @@ Input sim_boat_input(Sim *sim, const Input *in) {
         }
         return go_to_it(sim);
     }
-    const bool is_free = sim->sword.move == MOVE_SHEATHED && !sim->duel.runs && !sim->sit.sits &&
-                         !sim->exchange.runs && !sim->swim.floats && !ride_carries(&sim->ride) &&
-                         sim->archery.does == ARCHERY_AWAY && sim->skim.does == SKIM_IDLE &&
-                         !whetstone_runs(&sim->whetstone) && !sim->lantern_hand.is_on &&
-                         sim->kneel.state == KNEEL_NOT;
-    if (in->pressed[ACT_INTERACT] && is_free &&
+    if (in->pressed[ACT_INTERACT] && sim_hands_are_free(sim) &&
         aboard_begin(aboard, boat, &sim->terrain, &sim->world.ents[sim->hero_entity])) {
         Input left = input_neutral();
         left.aim = in->aim;

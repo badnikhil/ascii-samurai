@@ -22,6 +22,7 @@
 #define SHAKEN_WITHIN_M 16.0f
 #define GRIPS 0.30f     /* friction of wet snow on straw, once it moves; estimated */
 #define CRACKS_S 0.9f
+#define THROWN_S 0.25f /* the same, of what is shaken off at once */
 #define CREEPS_MPS 0.12f /* as it cracks */
 
 #define ROW_M 0.42f /* it breaks up into lumps of this size at the eaves */
@@ -37,9 +38,9 @@
 static void begin(SnowRoofs *roofs, const SnowRoofsAround *around);
 static void ask_all(SnowRoofs *roofs, const SnowRoofsAround *around, const WoodKnock *knock);
 static bool is_burnt(const SnowRoofsAround *around, const RoofSlab *lot);
-static float pull_pa(const SnowRoofsAround *around, const RoofLotPlace *place, float left);
+static float pull_pa(const Snow *snow, const RoofLotPlace *place, float left);
 static float holds_pa(const SnowRoofsAround *around, const RoofSlab *lot);
-static void let_go(SnowRoofs *roofs, const SnowRoofsAround *around, const RoofSlab *lot);
+static bool let_go(SnowRoofs *roofs, Snow *snow, const RoofSlab *lot);
 static void slide(RoofSlab *slab, const SnowRoofsAround *around);
 static void break_row(const RoofSlab *slab, const SnowRoofsAround *around);
 static void bake(const RoofSlab *slab, Snow *snow);
@@ -170,7 +171,7 @@ static void ask_all(SnowRoofs *roofs, const SnowRoofsAround *around, const WoodK
             float *weight_left = &roofs->weight_left[i][lot.side][lot.lot];
             *weight_left = is_burnt(around, &lot) ? 0 : *weight_left;
             const float left = *weight_left;
-            float pull = pull_pa(around, &lot.place, left);
+            float pull = pull_pa(around->snow, &lot.place, left);
             if (knock) {
                 const Vec2 at = { knock->at_m.x, knock->at_m.y };
                 const float far_m = vec2_len(vec2_sub(at, lot.place.eave_m));
@@ -178,8 +179,9 @@ static void ask_all(SnowRoofs *roofs, const SnowRoofsAround *around, const WoodK
                             ? SHAKES_PA * knock->hard / fmaxf(far_m, 1)
                             : 0;
             }
-            if (left > 0.5f && pull > holds_pa(around, &lot)) {
-                let_go(roofs, around, &lot);
+            if (left > 0.5f && pull > holds_pa(around, &lot) &&
+                let_go(roofs, around->snow, &lot)) {
+                *weight_left = 0;
             }
         }
     }
@@ -198,12 +200,12 @@ static bool is_burnt(const SnowRoofsAround *around, const RoofSlab *lot) {
     return cell->burns || cell->burnt > 0;
 }
 
-static float pull_pa(const SnowRoofsAround *around, const RoofLotPlace *place, float left) {
+static float pull_pa(const Snow *snow, const RoofLotPlace *place, float left) {
     const float slope = 1 / sqrtf(1 + place->rise * place->rise); /* the cosine */
     const float faces =
         fmaxf(slope * SNOW_SUN_UP + place->rise * slope * place->up.y * SNOW_SUN_NORTH, 0);
     const float kg_m2 =
-        snow_open_depth_m(around->snow, faces / SNOW_SUN_UP) * around->snow->kg_per_m3 * left;
+        snow_open_depth_m(snow, faces / SNOW_SUN_UP) * snow->kg_per_m3 * left;
     return kg_m2 * GRAVITY_MPS2 * place->rise * slope;
 }
 
@@ -218,21 +220,30 @@ static float holds_pa(const SnowRoofsAround *around, const RoofSlab *lot) {
            (is_warm || around->air_c > 0 ? WET_HOLDS + 0.2f : 1);
 }
 
-static void let_go(SnowRoofs *roofs, const SnowRoofsAround *around, const RoofSlab *lot) {
+/* false: so many at once, this one has to wait */
+static bool let_go(SnowRoofs *roofs, Snow *snow, const RoofSlab *lot) {
     RoofSlab *slab = &roofs->slabs[roofs->slid % ROOF_SLABS];
     if (roofs->slid >= ROOF_SLABS) {
         if (slab->down_m < snow_slab_slope_m(slab)) {
-            return; /* so many at once: this one has to wait */
+            return false;
         }
-        bake(slab, around->snow);
+        bake(slab, snow);
     }
     *slab = *lot;
     slab->waits_s = CRACKS_S;
     slab->bare = 1;
-    slab->thick_m = pull_pa(around, &lot->place, 1) * sqrtf(1 + lot->place.rise * lot->place.rise) /
-                    (GRAVITY_MPS2 * lot->place.rise * around->snow->kg_per_m3);
-    roofs->weight_left[lot->house][lot->side][lot->lot] = 0;
+    slab->thick_m = pull_pa(snow, &lot->place, 1) * sqrtf(1 + lot->place.rise * lot->place.rise) /
+                    (GRAVITY_MPS2 * lot->place.rise * snow->kg_per_m3);
     roofs->slid++;
+    return true;
+}
+
+bool snow_roofs_throw(SnowRoofs *roofs, Snow *snow, const RoofLotPlace *slope, int32_t side) {
+    const bool goes = let_go(roofs, snow, &(RoofSlab){ .place = *slope, .house = -1, .side = side });
+    if (goes) {
+        roofs->slabs[(roofs->slid - 1) % ROOF_SLABS].waits_s = THROWN_S;
+    }
+    return goes;
 }
 
 static void slide(RoofSlab *slab, const SnowRoofsAround *around) {

@@ -13,6 +13,7 @@
 #include "cloth.h"
 #include "cut.h"
 #include "flames.h"
+#include "shock.h"
 #include "skeleton.h"
 #include "terrain.h"
 #include "vec.h"
@@ -81,6 +82,7 @@ typedef struct { /* the end of a thread that burns */
 
 typedef struct { /* what it hangs in */
     const WindField *wind;
+    const Shock *shock; /* NULL: none */
     const Terrain *land;  /* what was cut off a pole lies on it; NULL: level, at floor_m */
     float wet;            /* 0..1: what stands in the open */
     const Skeleton *body; /* NULL: she is not near */

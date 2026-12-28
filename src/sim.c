@@ -13,6 +13,7 @@
 #include "physics_constants.h"
 #include "rng.h"
 #include "sim_arrows.h"
+#include "sim_bell.h"
 #include "sim_boat.h"
 #include "sim_deer.h"
 #include "sim_fowl.h"
@@ -201,7 +202,8 @@ void sim_step(Sim *sim, const Input *in) {
     const Input none = input_neutral();
     const Input after_ride = sim_ride_input(sim, in);
     const Input after_boat = sim_boat_input(sim, &after_ride);
-    const Input after_archery = sim_archery_decide(sim, &after_boat);
+    const Input after_bell = sim_bell_input(sim, &after_boat);
+    const Input after_archery = sim_archery_decide(sim, &after_bell);
     const Input after_house = sim_house_step(sim, &after_archery);
     in = sim->sit.sits || sim->duel.runs || sim->exchange.runs ? &none : &after_house;
     const bool is_out = sim->sword.move == MOVE_GUARD || sim->sword.move == MOVE_CARRY;
@@ -270,6 +272,7 @@ void sim_step(Sim *sim, const Input *in) {
                       in->held[ACT_INTERACT] && sim->sword.move == MOVE_SHEATHED, SIM_DT_S);
     sim_hero_body_step(sim, &water);
     villagers_pose(&sim->villagers, &folk_around);
+    sim_bell_folk_arms(sim);
     /*  8 vegetation */
     ground_step(&sim->ground, activity_centre(sim), &sim->clock);
     grass_step_trail(&sim->grass, &sim->clock);
@@ -330,6 +333,7 @@ void sim_step(Sim *sim, const Input *in) {
     sim_archery_step(sim);
     sim_arrows_step(sim);
     sim_jars_step(sim);
+    sim_bell_step(sim);
     sim_wood_step(sim);
     sim_snow_step(sim, activity_centre(sim));
     sim_screens_step(sim);
@@ -449,7 +453,7 @@ uint32_t sim_hash(const Sim *sim) {
     const uint32_t bow = arrows_hash(archery_hash(houses, &sim->archery), &sim->arrows);
     const uint32_t lamps = lamp_orders_hash(sim_snow_hash(bow, sim), &sim->lamp_orders);
     const uint32_t boat = boat_hash(rain_call_hash(lamps, &sim->rain_call), &sim->boat);
-    return rope_bridge_hash(boat, &sim->bridge);
+    return bell_hash(rope_bridge_hash(boat, &sim->bridge), &sim->bell);
 }
 
 uint32_t sim_seed(const Sim *sim) {

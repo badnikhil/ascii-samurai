@@ -123,7 +123,8 @@ void villager_day_decide(Villagers *all, Villager *v, const VillagersAround *aro
     if ((v->does < VILLAGER_BACKS_OFF || only_watches) && villager_pails_decide(all, v, around)) {
         return;
     }
-    if (v->does >= VILLAGER_BACKS_OFF || v->answer_s >= 0 || v->bow.depth > 0) {
+    if (v->does >= VILLAGER_BACKS_OFF || v->answer_s >= 0 || v->bow.depth > 0 ||
+        v->hears.heeds_s > 0) {
         return; /* the sword, his balance and manners come first */
     }
     v->does = VILLAGER_STANDS;
@@ -314,7 +315,8 @@ static void do_there(Villagers *all, Villager *v, const VillagersAround *around)
     static const float LASTS_S[] = { [DUTY_HOME] = 0,   [DUTY_SWEEP] = 17, [DUTY_WATER] = 9,
                                      [DUTY_TEND] = 15, [DUTY_REST] = 1e6f,
                                      [DUTY_LAMPS] = 4,    [DUTY_PLAY] = 2.5f,
-                                     [DUTY_TALK] = 24,    [DUTY_WATCH] = 1e6f };
+                                     [DUTY_BELL] = 1e6f,  [DUTY_TALK] = 24,
+                                     [DUTY_WATCH] = 1e6f };
     VillagerDay *day = &v->day;
     const VillageSpot *spot = spot_at(around, day->spot);
     const float gap_m = gap_to(v, spot->at_m);

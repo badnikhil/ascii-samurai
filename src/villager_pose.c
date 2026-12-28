@@ -11,6 +11,7 @@
 #define SEATED_HIPS_M 0.10f /* the hip joints over the seat */
 #define SEATED_BACK_M 0.46f
 #define SITS_LEAN_RAD 0.55f
+#define HAULS_LEAN 0.30f /* back, against the weight of the beam */
 #define RESTS_APART_S 20.0f /* two who stand together do not sway together */
 
 static void sit_down(Villager *v, const VillagersAround *around);
@@ -35,7 +36,7 @@ void villagers_pose(Villagers *all, const VillagersAround *around) {
         const VillagerPerson *as = picks ? &VILLAGER_PEOPLE[VILLAGER_WOMAN] : who;
         const float work_bow_rad = as->work_bow_rad, work_sink_m = as->work_sink_m;
         v->gait.stance = (HeroStance){
-            .lean = who->lean,
+            .lean = who->lean - HAULS_LEAN * v->day.hauls,
             .sink_m = who->sink_m + work_sink_m * down,
             .steady = v->tool == TOOL_POLE || v->tool == TOOL_BROOM ? 0.8f : 0,
             .rests_later_s = RESTS_APART_S * v->own,

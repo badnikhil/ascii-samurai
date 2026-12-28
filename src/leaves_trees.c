@@ -14,6 +14,7 @@
 #define TEARS_MPS 7.5f       /* a gust of this at 10 m takes LeafSeason.per_s */
 #define TEARS_IN_CALM 0.004f /* and still air so much of that: one now and then */
 #define TEARS_MOST 5.0f
+#define RUNG_TEARS 3.0f    /* the ring of the bell shakes the twigs, more than a wind as fast */
 #define PETALS_LOOSER 1.4f  /* for them a wind counts so many times as hard */
 #define PETALS_ALWAYS 0.25f /* of LeafSeason.per_s fall from a tree in bloom without any wind */
 #define MOST_IN_A_STEP 12
@@ -263,7 +264,9 @@ static void loosen(Leaves *leaves, const Sim *sim, const LeafCrown *crown, float
         const Vec3 at = { crown->middle.x + wide_m * cosf(turn),
                           crown->middle.y + wide_m * sinf(turn),
                           crown->middle.z + up * crown->high_m };
-        const Vec2 wind = wind_at_ref(&sim->wind, at.x, at.y);
+        const Vec2 rung = shock_wind(&sim->bell.push, (Vec2){ at.x, at.y });
+        const Vec2 wind = vec2_add(wind_at_ref(&sim->wind, at.x, at.y),
+                                   vec2_scale(rung, RUNG_TEARS));
         const float always = crown->kind == LEAF_PETAL ? PETALS_ALWAYS : 0;
         if (leaf_chance(leaves) * TEARS_MOST >
             fmaxf(leaf_torn_by(loose * vec2_len(wind)), always)) {

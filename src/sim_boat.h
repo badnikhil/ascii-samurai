@@ -3,6 +3,9 @@
 #define SIM_BOAT_H
 #include "sim.h"
 
+/* she stands on her feet and does nothing with her hands that E could get in the way of */
+bool sim_hands_are_free(const Sim *sim);
+
 /* puts it at the shore of the lake, on the side of the village, its bow over the water; nowhere
  * where the land has no lake */
 void sim_boat_lay(Sim *sim);

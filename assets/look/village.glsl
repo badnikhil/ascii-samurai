@@ -1,7 +1,7 @@
 // The village: flat faces of wood, thatch, paper and stone. A letter belongs to its place on its face; on every
 // face they are counted so that whole ones fit. Farther away one letter stands where four stood.
 const int DARK = 0, TIMBER = 1, BOARDS = 2, THATCH = 3, THATCH_END = 4, BUNDLE = 5, PLASTER = 6, PAPER = 7, DOOR = 8;
-const int TILE = 9, BLOCK = 10, SOIL = 11, LEAF = 12, FISH = 13, RED = 14, CANE = 15, WHITE = 16, LOGS = 17, STEP = 18, ON_RIBS = 19, FRESH = 20, TORN = 21, TARGET = 22, CLAY = 23, GRAIN = 24, CUT_PAPER = 25, CUT_PAPER_BACK = 26, PAPER_STRIP = 27, ROPE = 28; // as FaceStuff
+const int TILE = 9, BLOCK = 10, SOIL = 11, LEAF = 12, FISH = 13, RED = 14, CANE = 15, WHITE = 16, LOGS = 17, STEP = 18, ON_RIBS = 19, FRESH = 20, TORN = 21, TARGET = 22, CLAY = 23, GRAIN = 24, CUT_PAPER = 25, CUT_PAPER_BACK = 26, PAPER_STRIP = 27, ROPE = 28, BRONZE = 29; // as FaceStuff
 #ifdef VERTEX
 layout(location = 0) in vec3 aAboveLeft;
 layout(location = 1) in vec3 aAboveRight;
@@ -92,6 +92,7 @@ const vec3 SHOJI_IS = vec3(0.92, 0.88, 0.76), SHOJI_DARK = vec3(0.95, 0.27, 0.04
 const float THIN = 0.14; // straw with less than this left (left_by_fire) is only stalks
 const float SOOT_FROM_M = 0.7, SOOT_MOST = 0.65;
 const vec3 CLAY_IS = vec3(0.52, 0.25, 0.14), GLAZE_IS = vec3(0.50, 0.44, 0.22), RAW_IS = vec3(0.74, 0.46, 0.30), RICE_IS = vec3(0.95, 0.91, 0.78);
+const vec3 BRONZE_IS = vec3(0.30, 0.27, 0.15), VERDIGRIS_IS = vec3(0.17, 0.33, 0.25); // rubbed bright where it stands out, green in the hollows
 const vec3 NIGHT_BODY = vec3(0.0009, 0.0010, 0.0018);
 
 // code - 32, four in a number (see FOUR); none of these can spell a word
@@ -105,6 +106,8 @@ const uvec2 WORN = uvec2(FOUR(24, 6, 32, 22), FOUR(16, 3, 5, 24));    // 8 & @ 6
 const uvec2 CLODS = uvec2(FOUR(5, 67, 79, 26), FOUR(88, 11, 5, 67));  // % c o : x + % c
 const uvec2 PANE = uvec2(FOUR(24, 6, 32, 3), FOUR(24, 6, 3, 32)); // 8 & @ #
 const uvec2 POT = uvec2(FOUR(5, 79, 5, 24), FOUR(16, 5, 79, 5));   // % o % 8 0 % o %
+const uvec2 CAST = uvec2(FOUR(26, 14, 26, 27), FOUR(13, 26, 14, 29)); // : . : ; - : . =
+const uint KNOBS = FOUR(32, 16, 32, 47);  // @ 0 @ O
 const uint KERNELS = FOUR(8, 79, 9, 16); // ( o ) 0
 const uint LOG_ENDS = FOUR(16, 32, 16, 79);             // 0 @ 0 o
 const uint GREEN = FOUR(86, 57, 9, 8);                  // v Y ) (
@@ -147,6 +150,13 @@ Letter letter_of(vec2 cell, vec2 count, vec2 at_m, uint seed) {
     if (vStuff == CLAY) { // glaze has run down from the shoulder in tongues
         float runs = smoothstep(0.24, 0.32, vGlow + 0.09 * (unit(hash_at(ivec2(cell.x, 9), vSeed)) - 0.5));
         return Letter(eight_of(POT, seed), mix(CLAY_IS, GLAZE_IS, runs), mix(1.15, 1.5, runs) * uneven);
+    }
+    if (vStuff == BRONZE) { // as SEAT, BOSS and BAND in look_bell.c
+        float ring = length(at_m - 0.5 * vSize) / (0.5 * vSize.x);
+        if (vGlow > 0.8 && ring < 1.0) return Letter(ring < 0.35 ? 32.0 : ring < 0.75 ? 10.0 : 79.0, BRONZE_IS, ring < 0.35 ? 4.6 : 3.4); // @ * o: a lotus
+        if (vGlow > 0.5 && vGlow < 0.8) return Letter(one_of(KNOBS, vSeed), BRONZE_IS, 5.0);
+        if (vGlow > 0.2 && vGlow < 0.5) return Letter(is_long || vSize.y < 0.2 ? 29.0 : 40.0, BRONZE_IS, 3.0 * uneven);
+        return Letter(eight_of(CAST, seed), mix(VERDIGRIS_IS, BRONZE_IS, 0.6 * other), 2.0 * uneven);
     }
     if (vStuff == GRAIN) return Letter(one_of(KERNELS, seed), RICE_IS, 1.25 * mix(0.55, 1.15, other));
     if (vStuff == SOIL) return Letter(eight_of(CLODS, seed), vec3(0.46, 0.27, 0.14), mix(0.45, 1.0, other));
@@ -395,6 +405,7 @@ void main() {
     vec3 body = letter.colour * stage * mix(0.042, 0.022, lit_rgb.w) * mix(0.55, 1.0, abs(normal.z));
     if (vStuff == TARGET) body = letter.colour * stage * 0.22;
     if (vStuff == CLAY) body = letter.colour * stage * 0.08;
+    if (vStuff == BRONZE) body = letter.colour * stage * 0.13;
     if (vStuff == GRAIN) body = letter.colour * stage * 0.05;
     if (vStuff == FRESH) body = letter.colour * stage * 0.14;
     if (vStuff == ROPE) body = letter.colour * stage * 0.17; // thin: between its signs it has to hold together

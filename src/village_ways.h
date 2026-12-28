@@ -4,6 +4,7 @@
  * village and what is solid in it, and never changed. */
 #ifndef VILLAGE_WAYS_H
 #define VILLAGE_WAYS_H
+#include "temple_bell.h"
 #include "village.h"
 
 #define WAYS_NODES_MAX 254
@@ -28,6 +29,7 @@ typedef enum {
     SPOT_LANTERN, /* `of` is one of Village.posts */
     SPOT_TALK,  /* on the square; `of` is the pair, `in` where the other one stands */
     SPOT_EAVES,   /* dry, with the back to a wall */
+    SPOT_BELL,    /* at the rope of the temple bell */
     SPOT_WATCH,   /* to see the fireworks: `of` is WATCH_STREET or WATCH_SHORE */
     SPOT_KINDS
 } SpotKind;
@@ -54,7 +56,8 @@ typedef struct {
 
 /* after everything solid is there; without a village nobody gets about */
 void village_ways_make(VillageWays *ways, const Village *village, MappedLand land,
-                       const Colliders *colliders, const ShowPlace *show);
+                       const Colliders *colliders, const TempleBell *bell,
+                       const ShowPlace *show);
 /* the node to start from, another than `but`; WAYS_NOWHERE when none leads on to `to` */
 int32_t village_ways_nearest(const VillageWays *ways, Vec2 at_m, int32_t to, int32_t but);
 /* the n-th spot of a kind, of that house or plot (-1: of any); -1 when there are not so many */

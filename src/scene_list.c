@@ -62,6 +62,7 @@
     /* 13 objects */ \
     SCENE(shatter) \
     SCENE(evening) \
+    SCENE(templebell) \
     SCENE(skim) \
     SCENE(rope_bridge) \
     /* 14 particles */ \

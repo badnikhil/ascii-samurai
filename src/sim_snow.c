@@ -26,6 +26,7 @@ void sim_snow_step(Sim *sim, Vec2 centre_m) {
                                         .arrows = &sim->arrows,
                                         .terrain = &sim->terrain,
                                         .wind = &sim->wind,
+                                        .bell = &sim->bell.ring,
                                         .snow = &sim->snow,
                                         .air = &sim->snow_air,
                                         .centre_m = centre_m,

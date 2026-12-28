@@ -3,6 +3,8 @@
 #include <math.h>
 #include <string.h>
 
+#include "bell_tower.h"
+
 #define CELL_M 0.25f
 #define REACH_M 50.0f
 #define CELLS 400     /* of CELL_M: twice the reach */
@@ -22,6 +24,8 @@
 #define BEFORE_LANTERN_M 1.30f /* from the foot of its post */
 #define UNDER_EAVES_M 0.36f /* from the wall */
 #define BEHIND_DOOR_M 0.85f
+#define BEFORE_ROPE_M 0.7f
+#define ROUND_TOWER_M 3.2f /* from the middle of its floor, along both sides */
 #define ROUND_BUSY_M 5.0f /* one goes so far round rather than close by who works or sits */
 #define WELL_PLACES 3
 #define TALK_PAIRS 3
@@ -62,6 +66,7 @@ static void add_seats_and_well(const Survey *s);
 static void add_talk(const Survey *s);
 static bool is_clear_of_spots(const Survey *s, Vec2 at);
 static void add_posts(const Survey *s);
+static void add_bell(const Survey *s, const TempleBell *bell);
 static void add_watch(const Survey *s, const ShowPlace *show);
 static bool is_free_meadow(const Survey *s, Vec2 from, Vec2 to);
 static void add_spot(const Survey *s, VillageSpot spot, Vec2 before);
@@ -69,7 +74,8 @@ static void join(const Survey *s);
 static void shorten(VillageWays *ways);
 
 void village_ways_make(VillageWays *ways, const Village *village, MappedLand land,
-                       const Colliders *colliders, const ShowPlace *show) {
+                       const Colliders *colliders, const TempleBell *bell,
+                       const ShowPlace *show) {
     memset(ways, 0, sizeof *ways);
     if (!village->is_there) {
         return;
@@ -90,6 +96,7 @@ void village_ways_make(VillageWays *ways, const Village *village, MappedLand lan
     add_seats_and_well(&s);
     add_posts(&s);
     add_talk(&s);
+    add_bell(&s, bell);
     if (show->is_there) {
         add_watch(&s, show);
     }
@@ -331,6 +338,26 @@ static void add_posts(const Survey *s) {
                                    .in_m = at,
                                    .needs_prop = post->prop + 1 };
         add_spot(s, spot, at);
+    }
+}
+
+/* at the rope, turned to the bell; and the corners of its tower, to get there round it */
+static void add_bell(const Survey *s, const TempleBell *bell) {
+    if (!bell->is_there) {
+        return;
+    }
+    const Vec2 at = bell_stand_m(bell, 0);
+    const VillageSpot spot = { .kind = SPOT_BELL,
+                               .at_m = at,
+                               .heading_rad = atan2f(-bell->out.y, -bell->out.x),
+                               .of = -1,
+                               .in_m = at };
+    add_spot(s, spot, vec2_add(at, vec2_scale(bell->out, BEFORE_ROPE_M)));
+    for (int32_t i = 0; i < 4; i++) {
+        const Vec3 corner = bell_to_world(
+            bell, (Vec3){ i & 1 ? ROUND_TOWER_M : -ROUND_TOWER_M,
+                          i & 2 ? ROUND_TOWER_M : -ROUND_TOWER_M, 0 });
+        add_node(s, (Vec2){ corner.x, corner.y }, NODES_APART_M);
     }
 }
 

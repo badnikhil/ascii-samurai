@@ -5,6 +5,7 @@
 #include "hash.h"
 #include "hero.h"
 #include "physics_constants.h"
+#include "villager_bell.h"
 #include "villager_company.h"
 #include "villager_day.h"
 #include "villager_fire.h"
@@ -145,6 +146,7 @@ void villagers_walk(Villagers *all, const VillagersAround *around) {
             continue;
         }
         notice_her(v, around);
+        villager_mind_bell(v, around->dt_s);
         villager_mind_fire(v, around);
         look_about(all, v, around);
         villager_company_step(all, v, around);
@@ -370,7 +372,7 @@ static Vec2 wanted(const Villagers *all, Villager *v, const VillagersAround *aro
     }
     if (v->day.stage != DAY_NONE) {
         const float pace = pace_mps(v);
-        const Vec2 way = v->bow.depth <= 0 && v->answer_s < 0
+        const Vec2 way = v->bow.depth <= 0 && v->answer_s < 0 && v->hears.heeds_s <= 0
                              ? vec2_scale(villager_day_way(v, around), pace)
                              : (Vec2){ 0, 0 };
         const bool keeps = v->day.stage == DAY_IN || v->day.stage == DAY_OUT || v->day.sit > 0;
@@ -400,8 +402,11 @@ static void turn(const Villagers *all, Villager *v, const VillagersAround *aroun
         villager_way_to(v, (Vec3){ v->fright.fire_m.x, v->fright.fire_m.y, 0 });
     const VillagerWay look =
         fears        ? to_fire
+        : v->hears.heeds_s > 0 ? villager_way_to(v, v->hears.at)
         : sees_other ? villager_way_to(v, all->all[v->looks_at - 1].body.pos) : way;
-    const bool heeds = v->does == VILLAGER_BACKS_OFF || v->answer_s >= 0 || v->bow.depth > 0;
+    const bool hears = v->hears.heeds_s > 0 && !fears && v->does != VILLAGER_BACKS_OFF;
+    const bool heeds =
+        !hears && (v->does == VILLAGER_BACKS_OFF || v->answer_s >= 0 || v->bow.depth > 0);
     const bool runs = fears && v->fright.runs_s > 0;
     float heading = v->heading_rad;
     if (fears) {
@@ -409,6 +414,8 @@ static void turn(const Villagers *all, Villager *v, const VillagersAround *aroun
         heading = v->day.sit > 0 ? heading : atan2f(ahead.y, ahead.x);
     } else if (heeds && v->day.sit <= 0) {
         heading = to_her;
+    } else if (hears && v->day.sit <= 0) {
+        heading = villager_to_bell_rad(v);
     } else if (villager_day_heading(v, around, &heading)) {
         /* he stands to his work */
     } else if (v->does == VILLAGER_WALKS && vec2_len(vel) > TURNS_FROM_MPS) {
@@ -424,7 +431,7 @@ static void turn(const Villagers *all, Villager *v, const VillagersAround *aroun
     v->turn_radps = rate;
     v->heading_rad = remainderf(v->heading_rad + rate * dt_s, TAU_F);
     const float off = remainderf(atan2f(look.to.y, look.to.x) - v->heading_rad, TAU_F);
-    const bool sees = fears || sees_other || (her->is_there && way.m < NOTICE_M);
+    const bool sees = fears || sees_other || v->hears.heeds_s > 0 || (her->is_there && way.m < NOTICE_M);
     const bool follows = (sees && fabsf(off) < 0.6f * PI_F) || (heeds && !sees_other);
     float goal = follows ? clampf(off, -HEAD_TURN_MAX_RAD, HEAD_TURN_MAX_RAD) : v->look_rad;
     if (runs) { /* where he runs, and his head is there first */

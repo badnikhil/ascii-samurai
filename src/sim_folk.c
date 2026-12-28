@@ -1,5 +1,6 @@
 #include "sim_folk.h"
 
+#include "bell_tower.h"
 #include "sim_fireworks.h"
 #include "sim_grass_fire.h"
 #include "village_jars.h"
@@ -40,11 +41,13 @@ bool sim_add_villager(Sim *sim, const VillagerSpawn *spawn) {
 void sim_people_village(Sim *sim, int32_t most) {
     village_posts_place(&sim->village, sim_land(sim), &sim->colliders);
     village_jars_stand(&sim->village, sim_land(sim), &sim->trees, &sim->colliders);
+    bell_tower_stand(&sim->bell, &(TowerSite){ &sim->village, sim_land(sim), &sim->trees,
+                                               &sim->colliders, &sim->rain, &sim->grass });
     const Fireworks *shells = &sim->fireworks;
     const ShowPlace show = { shells->has_battery,
                              { shells->battery.x, shells->battery.y },
                              shells->people_m };
-    village_ways_make(&sim->ways, &sim->village, sim_land(sim), &sim->colliders, &show);
+    village_ways_make(&sim->ways, &sim->village, sim_land(sim), &sim->colliders, &sim->bell, &show);
     for (int32_t i = 0, count = 0; i < sim->village.house_count && count < most; i++) {
         const int32_t home = village_spot_of(&sim->ways, SPOT_HOME, i, 0);
         if (home < 0) {

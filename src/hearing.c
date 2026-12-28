@@ -87,6 +87,7 @@ void hearing_init(Hearing *hearing, const Sim *sim) {
     bamboo_sounds_init(&hearing->bamboo, sim);
     wood_sounds_init(&hearing->wood, sim);
     jar_sounds_init(&hearing->jars, sim);
+    bell_sounds_init(&hearing->bell, sim);
     snow_sounds_init(&hearing->snow, sim);
     arrow_sounds_init(&hearing->arrows, sim);
     skim_sounds_init(&hearing->skim, &sim->skim, sim_seed(sim));
@@ -162,6 +163,7 @@ void hearing_step(Hearing *hearing, const HearingFrom *from, SoundStep *out) {
     sword_sounds_hear(&hearing->sword, from->sim, &ears, out);
     bamboo_sounds_hear(&hearing->bamboo, from->sim, &ears, out);
     wood_sounds_hear(&hearing->wood, from->sim, &ears, out);
+    bell_sounds_hear(&hearing->bell, from->sim, &ears, out);
     jar_sounds_hear(&hearing->jars, from->sim, &ears, out);
     snow_sounds_hear(&hearing->snow, from->sim, &ears, out);
     arrow_sounds_hear(&hearing->arrows, from->sim, &ears, out);

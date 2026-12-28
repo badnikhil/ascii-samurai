@@ -47,7 +47,8 @@ typedef enum {
                      its place there in the picture; */
     FACE_SHOJI_BACK, /* the same from inside, its rows from below to above */
     FACE_FLAP,    /* a strip of it that hangs loose */
-    FACE_ROPE     /* laid rope: its strands, one letter after the other along it */
+    FACE_ROPE,    /* laid rope: its strands, one letter after the other along it */
+    FACE_BRONZE   /* of a bell; glow: 0 its bare wall, then a band, a boss, the lotus it is struck on */
 } FaceStuff;
 
 typedef struct {         /* as the shader reads it */
