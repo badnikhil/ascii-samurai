@@ -58,7 +58,7 @@ void shed(vec2 corner, uint one, uint two) {
     vec3 pos = her.xyz + vec3(aside * (wide + 0.35 * age), high + 0.25 * age - 4.9 * age * age) - vec3(uHers.xy * 0.75 * age, 0.0);
     if (pos.z < height_at(pos.xy)) return;
     vGlyph = (one & 1u) == 0u ? STAR : PLUS;
-    put(pos, corner * vec2(0.5, 1.0) * mix(5.0, 11.0, unit(two)) * screen.y / 1080.0 * clamp(sqrt(screen.z / length(eye.xyz - pos) / 140.0), 0.8, 2.0), hour_light(), 1.0 - 0.6 * age / LIVES_S);
+    put(pos, corner * vec2(0.5, 1.0) * mix(5.0, 11.0, unit(two)) * screen.y / 1080.0 * clamp(screen.z / length(eye.xyz - pos) / 650.0, 0.35, 2.0), hour_light(), 1.0 - 0.6 * age / LIVES_S);
 }
 // A crown lets go: clods fall, the smaller the slower, and break up into a veil of powder that hangs and drifts off
 void dump(vec2 corner, uint one, uint two) {
