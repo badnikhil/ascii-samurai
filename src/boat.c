@@ -57,7 +57,7 @@
 #define TRAILS_S 1.1f /* after the last stroke, then she lifts it out */
 #define DIPS_PER_S 7.0f
 #define TIP_OVER_BED_M 0.03f
-#define DRIPS_PER_S 26.0f
+#define DRIPS_PER_S 34.0f
 #define DRIPS_FADE_S 1.5f
 #define DRIPS_LAST_S 6.0f
 

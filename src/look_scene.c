@@ -515,6 +515,6 @@ static void collect_trees(LookScene *look, const LookFrom *from) {
                                          .day_of_year = sim->clock.day_of_year,
                                      });
     look_reeds_collect(&look->reeds,
-                       &(ReedsSeen){ &look->land, &look->camera, look->origin, from->orbit->follow,
+                       &(ReedsSeen){ &look->land, &look->camera, &sim->boat, look->origin, from->orbit->follow,
                                      look->aspect, sim->clock.day_of_year });
 }

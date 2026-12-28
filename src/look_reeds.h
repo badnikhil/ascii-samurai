@@ -5,6 +5,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#include "boat.h"
 #include "look_land.h"
 #include "mat4.h"
 #include "orbit.h"
@@ -25,6 +26,7 @@ typedef struct {
 typedef struct {
     const LookLand *land;
     const OrbitView *camera;
+    const Boat *boat;
     Vec3 origin, about;
     float aspect;
     int32_t day_of_year;

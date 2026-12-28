@@ -1,15 +1,18 @@
 #include "sim_boat.h"
 
+#include "reed_beds.h"
 #include "sim_splash.h"
 
 #define SHORE_STEP_M 0.05f
+#define LOOKS_ROUND 36
+#define LOOKS_EVERY_RAD 0.04f
 #define AFLOAT_M 1.72f /* its middle lies so far out from the edge of the water */
 #define ARRIVES_M 0.09f
 #define COMES_NEAR_M 0.5f
 #define LAST_STEPS_MPS 0.7f
 #define KEYS_WALK 0.75f
 #define GIVES_UP_S 9.0f
-#define TURNED_RAD 0.35f
+#define TURNED_RAD 0.15f
 #define WIND_AT_M 0.7f
 #define WATER_ROUGHNESS_M 0.001f
 #define BLADE_KG 0.22f /* of water that a blade throws about as it turns */
@@ -19,17 +22,40 @@
 #define SHOVES_ENDS_M 2.0f
 #define HER_MIDDLE_M 0.92f /* over her soles */
 
+static Vec2 shore_that_way(const Sim *sim, Vec2 middle, Vec2 way) {
+    const float far_m = 2 * sim->biomes.places[PLACE_POND].radius_m;
+    float out_m = 0;
+    Vec2 at = middle;
+    while (terrain_height(&sim->terrain, at.x, at.y) < sim->biomes.pond_level_m && out_m < far_m) {
+        out_m += SHORE_STEP_M;
+        at = vec2_add(middle, vec2_scale(way, out_m));
+    }
+    return at;
+}
+
+/* no reeds stand round the boat there */
+static bool is_open(Vec2 shore, Vec2 out) {
+    for (int32_t i = 0; i < 9; i++) {
+        const Vec2 off = { -1.0f * (float)(i / 3), 1.0f * (float)(i % 3 - 1) };
+        if (reed_bed_at(vec2_add(shore, vec2_rot(off, atan2f(out.y, out.x))))) {
+            return false;
+        }
+    }
+    return true;
+}
+
 void sim_boat_lay(Sim *sim) {
     if (!sim->biomes.biome) {
         return;
     }
     const Vec2 middle = sim->biomes.places[PLACE_POND].at_m;
-    const Vec2 out = vec2_norm(vec2_sub(sim->biomes.places[PLACE_VILLAGE].at_m, middle));
+    const Vec2 to_village = vec2_norm(vec2_sub(sim->biomes.places[PLACE_VILLAGE].at_m, middle));
     const float level_m = sim->biomes.pond_level_m;
-    Vec2 shore = middle;
-    while (terrain_height(&sim->terrain, shore.x, shore.y) < level_m &&
-           vec2_len(vec2_sub(shore, middle)) < 2 * sim->biomes.places[PLACE_POND].radius_m) {
-        shore = vec2_add(shore, vec2_scale(out, SHORE_STEP_M));
+    /* the open shore that is nearest to the village */
+    Vec2 out = to_village, shore = shore_that_way(sim, middle, out);
+    for (int32_t i = 1; i <= LOOKS_ROUND && !is_open(shore, out); i++) {
+        out = vec2_rot(to_village, (float)(i % 2 ? i : -i) * LOOKS_EVERY_RAD);
+        shore = shore_that_way(sim, middle, out);
     }
     boat_lay(&sim->boat, &sim->terrain, vec2_sub(shore, vec2_scale(out, AFLOAT_M)),
              atan2f(-out.y, -out.x), level_m);

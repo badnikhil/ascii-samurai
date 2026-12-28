@@ -174,7 +174,7 @@ AboardPlace aboard_place(const Aboard *aboard, const Boat *boat, const Terrain *
     const float lands_on = boat_has_deck(boat_local(&boat->pose, to));
     place.on_boat = lerpf(stays_on, lands_on, over);
     /* she looks where she goes, and turns to the oar in the last steps */
-    const bool gets_in = aboard->state == ABOARD_GETS_IN;
+    const bool gets_in = aboard->state != ABOARD_GETS_OUT;
     Vec2 way = vec2_sub(her_stand(aboard, boat), aboard->ashore);
     way = gets_in ? way : vec2_scale(way, -1);
     const float way_rad = atan2f(way.y, way.x);

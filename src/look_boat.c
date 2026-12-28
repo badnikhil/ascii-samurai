@@ -25,7 +25,7 @@
 #define HEAVE_PUSH 0.9f /* for each m/s up or down of its rim */
 #define BLADE_PUSH 0.16f
 #define DRIP_BROAD_M 0.07f
-#define DRIP_PUSH 0.9f
+#define DRIP_PUSH 2.4f
 #define DRIP_HALF_M 0.012f
 #define WAKES_FROM_MPS 0.05f
 
