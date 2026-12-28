@@ -440,7 +440,8 @@ runs to where the ground is lower and stands there, soaks in by the kind of soil
 little) and dries by air and sun over hours of the calendar; far from her a place is caught up when she comes back.
 `puddles_wetness_at` and `puddles_depth_mm` answer for a spot. So far only the 3D view shows it: wet earth and stone
 are darker and shine towards a lamp, puddles mirror the house, the lamps and the sky, take rings, and splash under her
-feet; grass hides the water below it.
+feet; grass hides the water below it. A hollow of a yard or a path holds some centimetres, up to its
+brim; the rest runs away. After the rain puddles shrink over minutes of play. `./game --take puddles` shows them by night.
 
     ./game --scene lane --view world --start 200:19.2 --rain 4     # steady rain at dusk; 1 is light, 20 a downpour
     ./game --view world --place village:9.5:22.5 --start 25:17.2 --snow 2   # the village in snow at dusk (./play snow)

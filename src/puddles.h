@@ -3,9 +3,10 @@
  * lower, soaks in by the kind of soil and dries. Hollows of a few centimetres, too small for the
  * terrain, are laid over it by noise, so that level ground has puddles where real ground has.
  *
- * The water goes by the calendar, as the weather and the soil do: an hour of rain is a minute. In a
- * calendar minute water runs farther than anyone sees, so the flow has no speed here: each pass
- * evens out the levels of neighbours. All of it is whole numbers: nothing is lost or made. */
+ * The water goes by the calendar, as the weather and the soil do: an hour of rain is a minute;
+ * while a take holds the calendar it goes on at that pace. In a calendar minute water runs farther
+ * than anyone sees, so the flow has no speed here: each pass evens out the levels of neighbours, and
+ * what stands higher than the brim of its hollow has run away. */
 #ifndef PUDDLES_H
 #define PUDDLES_H
 #include <stdbool.h>
@@ -62,6 +63,7 @@ typedef struct {
      * follows from the land, the grass, the colliders and the covers of the rain. */
     uint32_t tile_key[PUDDLES_TILES];
     int32_t bed[PUDDLES_CELLS];        /* the ground with its hollows, in units */
+    uint16_t holds[PUDDLES_CELLS];     /* units of water, up to the brim of its hollow */
     uint8_t soil[PUDDLES_CELLS];       /* Soil */
     uint8_t rain_share[PUDDLES_CELLS]; /* 0 under a roof, 1 in the open, more under its eaves */
 
