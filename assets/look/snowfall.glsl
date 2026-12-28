@@ -40,7 +40,7 @@ void breath(vec3 from, vec3 ahead, vec2 corner, uint one, uint two) {
     pos += ahead * out_ + own * wide + vec3(wind.zw * 0.05 * age, 0.09 * age) + (uHers.xyz + ahead * 0.2) * 0.25 * (1.0 - exp(-4.0 * age));
     float px_m = screen.z / max(dot(pos - eye.xyz, fwd.xyz), 0.1), tall = max(0.022 + 0.030 * part, 5.0 * screen.y / 1080.0 / px_m) * px_m;
     vGlyph = (one & 1u) == 0u ? 94.0 : (one & 2u) == 0u ? 67.0 : 7.0; // ~ c '
-    put(pos, corner * vec2(0.5, 1.0) * 0.5 * tall, hour_light() * 0.85, uHers.w * 0.50 * (1.0 - part) * smoothstep(0.0, 0.08, age));
+    put(pos, corner * vec2(0.5, 1.0) * 0.5 * tall, hour_light() * 0.85, uHers.w * 0.70 * (1.0 - part) * smoothstep(0.0, 0.08, age));
 }
 void her_breath(vec2 corner, uint one, uint two) {
     if (her.w < 0.5) return;

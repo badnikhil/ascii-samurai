@@ -41,6 +41,8 @@ void main() {
     uint own = hash_at(ivec2(cell), 41u);
     vec3 normal = normalize(vNormal);
     float ink = ink_at(snow_sign(own), vec2(fract(at.x), 1.0 - fract(at.y)));
-    outColour = vec4(snow_seen(1.5 * snow_light(stage_of(vPos + vec3(0.0, 0.0, 0.3), vec3(0.0, 0.0, 1.0)), 1.0, normalize(normal + vec3(0.0, 0.0, 0.9))), vec2(ink, chance(own, 8u))) * world_left(), 1.0);
+    vec3 light = 2.2 * snow_light(stage_of(vPos + vec3(0.0, 0.0, 0.3), vec3(0.0, 0.0, 1.0)), 1.0, normalize(normal + vec3(0.0, 0.0, 0.9)));
+    light = mix(vec3(luminance(light)), light, 0.55); // broken snow is whiter than what lies in the shade
+    outColour = vec4(snow_seen(light, vec2(ink, chance(own, 8u))) * world_left(), 1.0);
 }
 #endif
