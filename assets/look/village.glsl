@@ -13,6 +13,7 @@ layout(location = 6) in uint aSeed;
 layout(location = 7) in vec4 aAbovePart; // of a face that was cut: where its corners are now, two each,
 layout(location = 8) in vec4 aBelowPart; // 0..1 across and down; the letters stay where they were
 layout(location = 9) in vec2 aCharred; // how black from fire, 0..1, and up to which height
+layout(location = 10) in vec4 aBurnt; // of a house on fire, at its corners: 0..1 of it is gone; 0 of all else
 uniform vec3 uFrom; // the middle of the village
 uniform int uPass;  // 0 the picture, 1 + n shadow map n
 out vec3 vPos;
@@ -24,6 +25,7 @@ flat out vec2 vCharred;
 flat out int vStuff;
 flat out uint vSeed;
 out vec2 vSides; // how far in from its left and its right end, metres
+out float vBurnt;
 float in_from(vec3 at, vec3 above, vec3 below, vec3 way) { // the ends of a roof slant
     vec3 end = normalize(below - above);
     return dot(at - above, normalize(way - end * dot(way, end)));
@@ -48,6 +50,8 @@ void main() {
     vTorn = float(aKind.w) / 255.0;
     vCharred = vec2(aCharred.x, aCharred.y + uFrom.z);
     vSeed = aSeed;
+    float burnt[4] = float[](aBurnt.x, aBurnt.y, aBurnt.z, aBurnt.w); // the RTX takes no moving index into an attribute
+    vBurnt = burnt[WHICH[gl_VertexID % 6]];
     vSides = vec2(in_from(at, corner[0], corner[2], vAcross), in_from(at, corner[1], corner[3], -vAcross));
     vPos = at + uFrom;
     if (uPass == 0 && has_snow()) { // it lies on the roofs like a quilt, and its edge is seen at the eaves
@@ -57,8 +61,9 @@ void main() {
         if (is_end) vAt.y -= on;
     }
     gl_Position = (uPass == 0 ? to_screen : to_shadow[max(uPass, 1) - 1]) * vec4(vPos, 1.0);
-    // a wall or roof that turns its back to the eye is behind its own house; small things are open, or have two sides
-    if (uPass == 0 && vSize.x * vSize.y > 0.6 && dot(vNormal, eye.xyz - vPos) < 0.0) gl_Position = vec4(0.0, 0.0, -9.0, 1.0);
+    // a wall or roof that turns its back to the eye is behind its own house, unless that is on fire and has holes; small things are open, or have two sides
+    if (uPass == 0 && aBurnt.x == 0.0 && vSize.x * vSize.y > 0.6 && dot(vNormal, eye.xyz - vPos) < 0.0) gl_Position = vec4(0.0, 0.0, -9.0, 1.0);
+    if (uPass != 0 && dot(aBurnt, vec4(0.25)) > 0.6) gl_Position = vec4(0.0, 0.0, -9.0, 1.0); // more holes than straw: the sun comes through
     if (uPass != 0 && vStuff == STEP) gl_Position = vec4(0.0, 0.0, -9.0, 1.0); // its round form is cut out of a square, and that would be its shadow
 }
 #else
@@ -71,6 +76,7 @@ flat in vec2 vCharred;
 flat in int vStuff;
 flat in uint vSeed;
 in vec2 vSides;
+in float vBurnt;
 uniform int uPass;
 out vec4 outColour;
 float charred = 0.0; // here: how black fire has made it, 0..1; set first in main
@@ -232,6 +238,16 @@ vec2 roof_snow(vec2 at_m, float deep) {
     high += 0.26 * rough_at(on_roof, 23.0) + 0.055 * rough_at(on_roof + 4.0, 6.3) + 0.012 * sin(at_m.y * 10.1 + 5.0 * rough_at(on_roof, 13.0)); // and the old straw under it is not even
     return vec2(free, high);
 }
+// Fire takes a house letter by letter. x: how much of this one is left, below 0 it is gone; y: how much of the thing is
+// burnt here. Paper goes at once, straw soon, the canes under it and boards late; posts, plaster and stone stay.
+vec2 left_by_fire(vec2 cell, vec2 to_middle) {
+    mat2 on_screen = mat2(dFdx(vAt), dFdy(vAt)); // from there to the middle of the letter: all of it burns alike
+    vec2 off = abs(determinant(on_screen)) > 1e-10 ? inverse(on_screen) * to_middle : vec2(0.0);
+    float burnt = clamp(vBurnt + clamp(dot(off, vec2(dFdx(vBurnt), dFdy(vBurnt))), -0.15, 0.15), 0.0, 1.0);
+    vec2 goes = vStuff == PAPER ? vec2(0.04, 0.22) : vStuff == THATCH || vStuff == THATCH_END || vStuff == BUNDLE ? vec2(0.25, 0.80)
+              : vStuff == CANE ? vec2(0.60, 0.98) : vStuff == BOARDS || vStuff == DOOR || vStuff == LOGS ? vec2(0.35, 0.95) : vec2(9.0);
+    return vec2(mix(goes.x, goes.y, unit(hash_at(ivec2(cell), vSeed ^ 13u))) - burnt, burnt);
+}
 // No `discard`: with it the card could not leave out what is behind something. What is cut out has alpha 0.
 void main() {
     if (uPass != 0) { outColour = vec4(1.0); return; }
@@ -250,8 +266,11 @@ void main() {
         float up_m = middle.z - height_at(middle.xy);
         charred = max(charred, burnt_at(middle.xy + SOOT_FROM_M * normal.xy).x * (1.0 - smoothstep(0.1, 1.2, up_m + 0.5 * unit(hash_at(ivec2(cell), vSeed ^ 11u)))) * step(vCharred.x, 0.0) * SOOT_MOST);
     }
+    vec2 left = vBurnt > 0.0 ? left_by_fire(cell, to_middle) : vec2(1.0, 0.0);
+    if (left.x < 0.0) { outColour = vec4(0.0); return; }
+    charred = max(charred, smoothstep(0.02, 0.25, left.y) * (left.x > 1.0 ? SOOT_MOST : 1.0));
     if (vStuff == ON_RIBS || vStuff == TORN) { outColour = vec4(paper_on_ribs(dx_m, dy_m, stage) * world_left(true), 1.0); return; }
-    if (vStuff == PAPER) { outColour = vec4(paper(dx_m, dy_m, stage) * world_left(true), 1.0); return; }
+    if (vStuff == PAPER) { outColour = vec4((paper(dx_m, dy_m, stage) * (1.0 - 0.9 * charred) + GLOWING * smoothstep(0.05, 0.0, left.x)) * world_left(true), 1.0); return; }
     if (vStuff == STEP) {
         outColour = flat_stone(dx_m, dy_m, stage) * vec4(vec3(world_left()), 1.0);
         outColour.rgb = water_on_thing(false, outColour.rgb, vPos, normal, unit(hash_at(ivec2(floor(vAt / 0.08)), vSeed)));
@@ -298,6 +317,8 @@ void main() {
     float black = 1.0 - 0.93 * smoothstep(0.0, 0.7, charred), still_glows = vCharred.x > 0.0 ? 4.0 * charred * (1.0 - charred) : 0.0;
     seen = seen * black + GLOWING * 0.8 * step(1.0 - 0.3 * still_glows, unit(flake));
     body *= black;
-    outColour = vec4(mix(max(body, NIGHT_BODY), seen, ink) * world_left(), 1.0);
+    seen += GLOWING * smoothstep(0.09, 0.0, left.x) * mix(0.3, 1.0, unit(hash_u(flake ^ 3u))); // just before it goes
+    float closed = left.x < 0.14 ? ink : 1.0; // of thin straw only the stalks are there, and fire shows between them
+    outColour = vec4(mix(max(body, NIGHT_BODY), seen, ink) * world_left(), closed);
 }
 #endif

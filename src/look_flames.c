@@ -8,6 +8,12 @@
 
 #define OF_WOOD 0x10000u /* over all numbers of cloth */
 #define OF_ARROWS 0x20000u
+#define OF_HOUSES 0x40000u
+#define THING_WIDE_M 0.09f /* flames stand close together on a thing */
+#define ROOF_WIDE_M 0.42f
+#define ROOF_FLAMES 190 /* of all houses; when more cells burn some have none */
+#define ROOF_ASIDE_M 0.2f
+#define ROOF_LEAST_M 0.1f
 #define ARROW_FLAME_M 0.26f
 #define ARROW_FLAME_THICK 0.6f
 #define CLOTH_FLAME_M 0.42f
@@ -22,6 +28,7 @@ typedef struct {
 static void add_of_cloth(FlameList *to, const HungCloth *hung, int32_t number);
 static void add_of_wood(FlameList *to, const Wood *wood);
 static void add_of_arrows(FlameList *to, const Sim *sim);
+static void add_of_house(FlameList *to, const RoofFire *roof, int32_t house, float share);
 
 static void add(FlameList *to, LookFlame flame) {
     if (to->count < LOOK_FLAMES_MAX) {
@@ -33,6 +40,13 @@ int32_t look_flames_gather(const LookScene *look, const Sim *sim, LookFlame out[
     FlameList to = { out, 0 };
     add_of_wood(&to, &sim->wood);
     add_of_arrows(&to, sim);
+    int32_t cells = 1;
+    for (int32_t i = 0; i < sim->village.house_count; i++) {
+        cells += sim->roof_fires.all[i].burning;
+    }
+    for (int32_t i = 0; i < sim->village.house_count && cells > 1; i++) {
+        add_of_house(&to, &sim->roof_fires.all[i], i, (float)ROOF_FLAMES / (float)cells);
+    }
     for (int32_t i = 0; i < HANGINGS_AWAKE_MAX; i++) {
         if (look->hangings.which[i] >= 0 && look->hangings.awake[i].burns) {
             add_of_cloth(&to, &look->hangings.awake[i], i);
@@ -51,7 +65,8 @@ static void add_of_wood(FlameList *to, const Wood *wood) {
             add(to, (LookFlame){ .who = OF_WOOD + (uint32_t)(i * WOOD_FLAMES + k),
                                  .foot_m = feet[k],
                                  .long_m = wood_flame_m(piece) / flames,
-                                 .burns = piece->fire.flames });
+                                 .burns = piece->fire.flames,
+                                 .wide_m = THING_WIDE_M });
         }
     }
 }
@@ -68,8 +83,36 @@ static void add_of_arrows(FlameList *to, const Sim *sim) {
             add(to, (LookFlame){ .who = OF_ARROWS + (uint32_t)i,
                                  .foot_m = arrow ? arrow->tip : held,
                                  .long_m = ARROW_FLAME_M / ARROW_FLAME_THICK,
-                                 .burns = ARROW_FLAME_THICK });
+                                 .burns = ARROW_FLAME_THICK,
+                                 .wide_m = THING_WIDE_M });
         }
+    }
+}
+
+/* On the straw as far as it is burnt down, and on the walls, where their fire has got to on its way
+ * down; share: of the cells have some. */
+static void add_of_house(FlameList *to, const RoofFire *roof, int32_t house, float share) {
+    const House *of = &roof->house;
+    for (int32_t i = 0; i < 2 * ROOF_CELLS && roof->burning > 0; i++) {
+        const int32_t cell = i / 2;
+        const bool is_wall = i % 2 == 1;
+        const float long_m = roof_flame_m(roof, cell, is_wall);
+        if (long_m < ROOF_LEAST_M || hash_unit(i, 8, of->seed) > share) {
+            continue;
+        }
+        const Vec2 aside = { ROOF_ASIDE_M * (2 * hash_unit(i, 9, of->seed) - 1),
+                             ROOF_ASIDE_M * (2 * hash_unit(i, 10, of->seed) - 1) };
+        const RoofCell *is = &roof->cells[cell];
+        Vec3 foot = roof_place(of, vec2_add(roof_cell_middle(roof, cell), aside));
+        foot.z = is_wall ? lerpf(of->wall_top_m, of->floor_m, is->wall)
+                         : foot.z - is->burnt * of->roof_thick_m;
+        const float burns = is_wall ? 1 : is->flames;
+        add(to, (LookFlame){ .who = OF_HOUSES + (uint32_t)(house * 2 * ROOF_CELLS + i),
+                             .foot_m = foot,
+                             .long_m = long_m / burns,
+                             .burns = burns,
+                             .wide_m = ROOF_WIDE_M,
+                             .of_house = true });
     }
 }
 
@@ -92,7 +135,8 @@ static void add_of_cloth(FlameList *to, const HungCloth *hung, int32_t number) {
                                                               (i + CLOTH_PIECES_MAX * number)),
                                  .foot_m = vec3_add(hung->origin, foot),
                                  .long_m = CLOTH_FLAME_M * (0.6f + 0.8f * luck) / CLOTH_FLAME_THICK,
-                                 .burns = CLOTH_FLAME_THICK });
+                                 .burns = CLOTH_FLAME_THICK,
+                                 .wide_m = THING_WIDE_M });
         }
     }
 }

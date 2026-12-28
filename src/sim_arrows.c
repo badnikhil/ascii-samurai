@@ -5,6 +5,7 @@
 #include "physics_constants.h"
 #include "rotation.h"
 #include "sim_grass_fire.h"
+#include "sim_roof_fire.h"
 #include "sim_wood.h"
 #include "village_look.h"
 #include "village_posts.h"
@@ -17,6 +18,7 @@
 
 #define TRUNK_KG_PER_M3 500.0f /* living wood, and whatever is said to be only solid */
 #define SHAKEN_OFF_M 0.03f /* a piece of wood that has moved so far lets go of it */
+#define ON_ROOF_M 1.5f /* over the ground, or it is in a wall or the soil under one */
 #define THROUGH_WOOD_M 0.30f   /* TASTE: it goes no deeper into anything than this */
 #define PAPER_COSTS_J 0.5f
 /* TASTE: torn paper takes a hundredth of that push; so one sees it swing */
@@ -367,13 +369,20 @@ static bool has_moved(const Wood *wood, const Arrow *arrow) {
     return vec3_len(vec3_sub(at, arrow->piece_at)) > SHAKEN_OFF_M;
 }
 
+/* it was in thatch that has burnt away */
+static bool has_lost_roof(const Sim *sim, const Arrow *arrow) {
+    const float up_m = arrow->tip.z - terrain_height(&sim->terrain, arrow->tip.x, arrow->tip.y);
+    return up_m > ON_ROOF_M &&
+           roof_fires_is_open(&sim->roof_fires, (Vec2){ arrow->tip.x, arrow->tip.y });
+}
+
 /* until what it sticks in is cut, burnt or taken away */
 static void hold(Sim *sim, Arrow *arrow) {
     const bool is_loose = arrow->prop >= 0 ? sim->wood.props_cut[arrow->prop]
                           : arrow->piece >= 0 ? has_moved(&sim->wood, arrow)
                           : arrow->in != COLLIDER_NONE &&
                                 !colliders_get(&sim->colliders, arrow->in)->alive;
-    if (is_loose) {
+    if (is_loose || has_lost_roof(sim, arrow)) {
         const Vec3 down = { 0, 0, -1 };
         arrow->spins = vec3_scale(vec3_norm(vec3_cross(arrow->way, down)), SLIPS_RADPS);
         arrow->state = ARROW_TUMBLES;
@@ -390,6 +399,8 @@ static void burn(Sim *sim, Arrow *arrow) {
     }
     if (arrow->prop >= 0) {
         wood_burn_touch(&sim->wood, &sim->village, arrow->prop, SIM_DT_S);
+    } else {
+        sim_roof_touch(sim, arrow->tip, SIM_DT_S);
     }
     const Vec2 at = { arrow->tip.x - FALLS_SHORT_M * arrow->way.x,
                       arrow->tip.y - FALLS_SHORT_M * arrow->way.y };

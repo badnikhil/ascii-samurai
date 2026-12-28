@@ -186,6 +186,8 @@ HouseParts house_parts(const House *house, const Terrain *terrain);
 const Plot *village_prop(const Village *village, const char *name);
 /* the height of the top of the roof over a place, -INFINITY where there is none */
 float house_roof_m(const House *house, Vec2 at_m);
+/* the same at a place on its axes; past the eaves its slopes go on */
+float house_slopes_m(const House *house, Vec2 local_m);
 
 static inline bool village_owns(const Village *village, ColliderId id) {
     return id >= village->first_collider && id < village->end_collider;

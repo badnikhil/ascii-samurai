@@ -464,7 +464,7 @@ static void save_for_what_begins(App *app) {
     const DearThings now = { .strikes = sim->storm.count,
                              .has_called_rain = air->held_lag_s > 0 && air->rain_rate_mm_h > 0,
                              .has_grass_fire = sim->grass_fire.burning > 0,
-                             .has_burning_wood = sim->wood.burning > 0,
+                             .has_burning_wood = sim->wood.burning + sim->roof_fires.burning > 0,
                              .has_burning_cloth = look_hangings_burn(&app->look.hangings) };
     app->dear = now;
     const float more_ms = (now.strikes != was.strikes ? STRIKE_MS : 0) +

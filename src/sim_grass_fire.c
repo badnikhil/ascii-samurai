@@ -1,5 +1,7 @@
 #include "sim_grass_fire.h"
 
+#include "sim_roof_fire.h"
+
 /* a step off the heat, and a spring back from flames at her feet */
 #define STEP_OFF_M 0.35f
 #define SPRING_OFF_M 0.9f
@@ -20,6 +22,7 @@ void sim_grass_fire_step(Sim *sim) {
     grass_fire_step(&sim->grass_fire, &around);
     const BannerFireAround banners = { &sim->village, &sim->terrain, sim_flames(sim) };
     banner_fires_step(&sim->banner_fires, &banners, SIM_DT_S);
+    sim_roof_fire_step(sim);
     if (sim->hero_entity != SIM_NO_HERO) {
         warm_her(sim);
     }
@@ -35,6 +38,7 @@ Flames sim_flames(const Sim *sim) {
     return (Flames){ .grass = &sim->grass_fire,
                      .wood = &sim->wood,
                      .banners = &sim->banner_fires,
+                     .roofs = &sim->roof_fires,
                      .wind_mps = sim->wind.mean_mps };
 }
 
@@ -46,7 +50,8 @@ static GrassFireAround around_of(Sim *sim) {
                               .grass = &sim->grass,
                               .rain_mm_h = sim->rain.rate_mm_h,
                               .has_snow = snow_lies(&sim->snow),
-                              .things_burn = sim->wood.burning + sim->banner_fires.burning > 0 };
+                              .things_burn = sim->wood.burning + sim->banner_fires.burning +
+                                                 sim->roof_fires.burning > 0 };
 }
 
 /* The burning oil of a lantern splashes out where it has just hit the ground, and on away from her

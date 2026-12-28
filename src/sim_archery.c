@@ -216,7 +216,19 @@ static void look_at(MarkSearch *search, Vec3 at) {
     }
 }
 
-/* the straw targets, and the cords that lanterns hang by */
+/* the slope on her side of each roof of thatch that is not on fire yet */
+static void look_at_roofs(const Sim *sim, MarkSearch *search) {
+    for (int32_t i = 0; i < sim->village.house_count; i++) {
+        const House *house = &sim->village.houses[i];
+        const float deep_m = house->walls.half_m.y + house->eave_out_m;
+        const Vec2 her = plot_to_local(&house->walls, (Vec2){ search->from.x, search->from.y });
+        if (house->kind != HOUSE_STORE && !sim->roof_fires.all[i].has_burnt) {
+            look_at(search, roof_place(house, (Vec2){ 0, copysignf(0.5f * deep_m, her.y) }));
+        }
+    }
+}
+
+/* the straw targets, and the cords that lanterns hang by; with a burning tip roofs too */
 static bool find_mark(const Sim *sim, Vec2 aim, Vec3 *out) {
     const Village *village = &sim->village;
     MarkSearch search = { her_feet(sim), aim, SEES_MARKS_RAD, out };
@@ -232,6 +244,9 @@ static bool find_mark(const Sim *sim, Vec2 aim, Vec3 *out) {
             const Vec3 hook = village_post_hook(&village->posts[i], &sim->terrain);
             look_at(&search, (Vec3){ hook.x, hook.y, hook.z - 0.5f * VILLAGE_LANTERN_CORD_M });
         }
+    }
+    if (sim->archery.burns_s > 0) {
+        look_at_roofs(sim, &search);
     }
     return search.off_rad < SEES_MARKS_RAD;
 }

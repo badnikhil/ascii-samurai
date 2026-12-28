@@ -18,6 +18,7 @@
 #include "look_swim.h"
 #include "look_taper.h"
 #include "look_things.h"
+#include "look_roof_fire.h"
 #include "look_wood.h"
 #include "look_whet.h"
 #include "sim.h"
@@ -425,6 +426,7 @@ static void collect_village(LookScene *look, const LookFrom *from) {
     const Village *village = &from->sim->village;
     village_look_collect(&look->village, village, look->terrain);
     look_wood_collect(&look->village, &from->sim->wood, from->alpha);
+    look_roof_fire_collect(&look->village, from->sim);
     if (village->is_there) {
         look->set.at = (Vec3){ 0, 0, 0 };
         look->set.lamp_count = look->village.lamp_count;

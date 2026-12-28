@@ -18,6 +18,8 @@
 static Vec2 letter_m(FaceStuff stuff);
 static uint16_t count_of(float long_m, Vec3 along, float letter);
 static void tie_paper_to_lamps(VillageLook *look, int32_t first_face, int32_t first_lamp);
+static void take_out(VillageLook *look, int32_t first, int32_t end);
+static bool copy_houses(VillageLook *look);
 static void add_long(Site3 *site, Vec3 from, Vec3 to, float half_m, FaceStuff stuff);
 
 void village_look_collect(VillageLook *look, const Village *village, const Terrain *terrain) {
@@ -30,6 +32,7 @@ void village_look_collect(VillageLook *look, const Village *village, const Terra
     look->middle_m = village->middle_m;
     look->face_count = look->lamp_count = look->smoke_count = look->left_out = look->cut_count = 0;
     memset(look->props_gone, 0, sizeof look->props_gone);
+    memset(look->houses_gone, 0, sizeof look->houses_gone);
     memset(look->is_on_post, 0, sizeof look->is_on_post);
     memset(look->lamps_moved_m, 0, sizeof look->lamps_moved_m);
     look->part_count = 0;
@@ -53,6 +56,11 @@ void village_look_collect(VillageLook *look, const Village *village, const Terra
         const int32_t first_lamp = look->lamp_count;
         house_add_faces(look, &village->houses[i], terrain);
         tie_paper_to_lamps(look, first_face, first_lamp);
+        look->house_faces[i] = first_face;
+        look->house_faces[i + 1] = look->face_count - look->cut_count;
+    }
+    if (!copy_houses(look)) {
+        fprintf(stderr, "village: no memory for houses that burn\n");
     }
     const int32_t first_face = look->face_count - look->cut_count, first_lamp = look->lamp_count;
     yard_add_faces(look, village, terrain);
@@ -93,16 +101,46 @@ void village_look_hide_props(VillageLook *look, const bool gone[VILLAGE_PROPS_MA
     for (int32_t i = 0; i < VILLAGE_PROPS_MAX; i++) {
         if (gone[i] && !look->props_gone[i]) {
             look->props_gone[i] = true;
-            for (int32_t f = look->prop_faces[i]; f < look->prop_faces[i + 1]; f++) {
-                memset(look->faces[f].corner, 0, sizeof look->faces[f].corner);
-            }
-            look->changes++;
+            take_out(look, look->prop_faces[i], look->prop_faces[i + 1]);
         }
     }
 }
 
+void village_look_hide_house(VillageLook *look, int32_t house, const Plot *walls) {
+    if (look->houses_gone[house]) {
+        return;
+    }
+    look->houses_gone[house] = true;
+    take_out(look, look->house_faces[house], look->house_faces[house + 1]);
+    for (int32_t i = look->smoke_count - 1; i >= 0; i--) {
+        const Vec2 at = { look->at.x + look->smokes[i].x, look->at.y + look->smokes[i].y };
+        if (plot_gap(walls, at) < 0) {
+            look->smokes[i] = look->smokes[--look->smoke_count];
+        }
+    }
+}
+
+static void take_out(VillageLook *look, int32_t first, int32_t end) {
+    for (int32_t f = first; f < end; f++) {
+        memset(look->faces[f].corner, 0, sizeof look->faces[f].corner);
+    }
+    look->changes++;
+}
+
+/* they are the first of all faces; false: no memory */
+static bool copy_houses(VillageLook *look) {
+    const size_t bytes = (size_t)(look->face_count - look->cut_count) * sizeof *look->faces;
+    free(look->of_houses);
+    look->of_houses = malloc(bytes);
+    if (look->of_houses) {
+        memcpy(look->of_houses, look->faces, bytes);
+    }
+    return look->of_houses != NULL;
+}
+
 void village_look_free(VillageLook *look) {
     free(look->faces);
+    free(look->of_houses);
     free(look->parts);
     *look = (VillageLook){ 0 };
 }

@@ -21,7 +21,8 @@
  *                                             run key: a harder stroke in the water
  *   go X Y          she walks through there   stop X Y S   she slows, stands so long and goes on
  *   light WHEN X Y                            out WHEN X Y
- *   burn WHEN X Y                             the grass there catches fire
+ *   burn WHEN X Y                             the grass there catches fire, or
+ *                                             the thatch over it
  *   pour WHEN MM     rain begins, and within some seconds so much of it falls
  *   fill WHEN S      within S seconds the snow fills all her prints, for the loop
  *   gone WHEN S      within S seconds the glare of the sun takes her: a dark shape, then nothing

@@ -276,12 +276,13 @@ static void draw_light(const LookScene *look, int32_t i, const LampCasters *cast
         list_faces(i, light, set);
     }
     const bool is_new = note_moved(drawn, look, light);
+    const float her_shadow_m = HER_SHADOW_M * look_lamp_reach_m(light->steady) / LAMP_REACH_M;
     const Vec3 her_middle =
         vec3_add(vec3_sub(look->her, look->origin), (Vec3){ 0, 0, HER_MIDDLE_M });
     for (int32_t face = 0; face < (is_door ? 1 : FACES); face++) {
         const Vec3 from = is_door ? light->inside : light->at;
         const float there =
-            clampf((HER_SHADOW_M - vec3_len(vec3_sub(her_middle, from))) / HER_FADES_M, 0, 1);
+            clampf((her_shadow_m - vec3_len(vec3_sub(her_middle, from))) / HER_FADES_M, 0, 1);
         const bool sees_her =
             look->has_her && there > 0 && (is_door || face_sees_her(light, face, her_middle));
         if (!is_new && !sees_her && !drawn->has_her[face]) {

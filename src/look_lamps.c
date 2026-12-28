@@ -197,7 +197,7 @@ float look_lamps_on(const LookLamps *lamps, Vec3 at) {
             continue;
         }
         const float lit = light->steady * lamps->state[light->lamp].w;
-        const float part = vec3_len(vec3_sub(light->rest, at)) / LAMP_REACH_M;
+        const float part = vec3_len(vec3_sub(light->rest, at)) / look_lamp_reach_m(light->steady);
         const float left = fmaxf(1 - part * part, 0);
         sum += lit * left * left;
     }
@@ -331,7 +331,8 @@ static int32_t nearest(const LookLamps *lamps, const LookSet *set, const LampMom
         const Vec2 way = { set->at.x + set->lamps[i].x - moment->her.x,
                            set->at.y + set->lamps[i].y - moment->her.y };
         const float out_m = OUT_IS_FAR_M * fmaxf(1 - lamps->state[i].w / GOES_BACK_AT, 0);
-        const Near here = { i, vec2_len(way) + out_m };
+        const float counts = LAMP_REACH_M / look_lamp_reach_m(set->lamps[i].w); /* as nearer */
+        const Near here = { i, vec2_len(way) * counts + out_m };
         int32_t to = count < LAMPS_SHINING + 1 ? count++ : LAMPS_SHINING + 1;
         while (to > 0 && out_near[to - 1].far_m > here.far_m) {
             if (to < LAMPS_SHINING + 1) {

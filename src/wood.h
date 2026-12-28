@@ -219,6 +219,12 @@ int32_t wood_take_prop(Wood *wood, const WoodAround *around, int32_t prop);
 /* puts what a piece was split into in its place; true: a part of it still stands fast */
 bool wood_leave_parts(Wood *wood, int32_t number, WoodPiece *parts, int32_t count,
                       const WoodShove *shove, const WoodAround *around);
+/* Something of wood or straw that was never a prop comes loose, on fire; the places of its
+ * faces count from built->at in the world */
+WoodPiece *wood_drop_burning(Wood *wood, const VillageLook *built, Timber timber,
+                             Colliders *colliders);
+/* Wood.origin is near `foot` from now on. What lies far off is asleep by then and goes along. */
+void wood_count_from(Wood *wood, Vec3 foot);
 /* the drag of a blade that has paid so much */
 WoodShove wood_shove_by(Vec3 blade_mps, Vec3 at, float energy_j);
 /* the blow that is in this piece already, or a new one */

@@ -18,7 +18,6 @@ static int32_t tree_at(const Trees *trees, const BladeThrough *cut);
 static void notch(Wood *wood, const WoodAround *around, const Tree *tree, const BladeThrough *cut,
                   float share);
 static void fell(Wood *wood, const WoodAround *around, int32_t number, const BladeThrough *cut);
-static void count_from(Wood *wood, Vec3 foot);
 static void stand_as_piece(WoodPiece *out, const Tree *tree, int32_t number, Vec3 origin);
 static void add_stump_block(Wood *wood, const Tree *tree, int32_t number, float top_m,
                             Colliders *colliders);
@@ -81,7 +80,7 @@ static void notch(Wood *wood, const WoodAround *around, const Tree *tree, const 
 
 static void fell(Wood *wood, const WoodAround *around, int32_t number, const BladeThrough *cut) {
     Tree *tree = &around->trees->items[number];
-    count_from(wood, tree->foot);
+    wood_count_from(wood, tree->foot);
     WoodPiece *whole = wood_next_place(wood, around->colliders);
     stand_as_piece(whole, tree, number, wood->origin);
     Vec3 face = cut->normal;
@@ -112,8 +111,7 @@ static void fell(Wood *wood, const WoodAround *around, int32_t number, const Bla
                                   .hard = tree->paid_j });
 }
 
-/* Places are counted from near by. What lies far off is asleep by then and goes along. */
-static void count_from(Wood *wood, Vec3 foot) {
+void wood_count_from(Wood *wood, Vec3 foot) {
     const Vec3 by = vec3_sub(foot, wood->origin);
     if (wood->made > 0 && hypotf(by.x, by.y) < FAR_M) {
         return;
