@@ -58,7 +58,8 @@ static void frighten_animals(Sim *sim) {
 static void splash(Sim *sim) {
     for (int32_t i = 0; i < WOOD_KNOCKS; i++) {
         const WoodKnock *knock = &sim->wood.knocks[i];
-        if (knock->steps != 0 || knock->kg <= 0) { /* a blade, or it was heard before */
+        /* a blade, or on other wood over the water, or it was heard before */
+        if (knock->steps != 0 || knock->kg <= 0 || knock->kind == WOOD_KNOCK) {
             continue;
         }
         const Vec3 by = vec3_sub(knock->to_m, knock->at_m);
