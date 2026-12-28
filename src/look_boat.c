@@ -81,7 +81,7 @@ static void add_deck(Site3 *site) {
 }
 
 static void add_seat(Site3 *site, float x) {
-    add_board(site, (Vec3[4]){ vec3_add(side_at(x - 0.12f, 1, 0.82f), (Vec3){ 0 }),
+    add_board(site, (Vec3[4]){ side_at(x - 0.12f, 1, 0.82f),
                                side_at(x + 0.12f, 1, 0.82f), side_at(x - 0.12f, -1, 0.82f),
                                side_at(x + 0.12f, -1, 0.82f) },
               SEAT_HALF_M, FACE_BOARDS);
@@ -130,6 +130,20 @@ static void cut_at_water(FacePart *part, float level_m) {
     }
 }
 
+/* the same of the oar, whose faces run along it, the blade's end lower than the peg */
+static void cut_oar_at_water(FacePart *part, float level_m) {
+    for (int32_t row = 0; row < 2; row++) {
+        for (int32_t end = 0; end < 2; end++) {
+            const float own = part->face.corner[2 * row + end].z;
+            const float other = part->face.corner[2 * row + 1 - end].z;
+            const float in = own >= level_m   ? 0
+                             : other > level_m ? (level_m - own) / (other - own)
+                                               : 1 - (float)end; /* all of it is under: no width */
+            part->part[2 * row + end].x = end == 0 ? in : 1 - in;
+        }
+    }
+}
+
 static FacePart *add_part(VillageLook *look, const VillageFace *face) {
     if (look->part_count == VILLAGE_PARTS_MAX) {
         return NULL;
@@ -140,7 +154,8 @@ static FacePart *add_part(VillageLook *look, const VillageFace *face) {
     return part;
 }
 
-static void add_oar(VillageLook *look, const BoatPose *pose, const OarPose *oar, const Vec3 *blade_up) {
+static void add_oar(VillageLook *look, const BoatPose *pose, const OarPose *oar, const Vec3 *blade_up,
+                    float level_m) {
     for (int32_t i = 0; i < BUILT.loom_count + BUILT.blade_count; i++) {
         const bool is_loom = i < BUILT.loom_count;
         FacePart *part =
@@ -159,6 +174,7 @@ static void add_oar(VillageLook *look, const BoatPose *pose, const OarPose *oar,
                                      vec3_add(vec3_scale(across, c.y), vec3_scale(over, c.z)));
             part->face.corner[k] = vec3_sub(boat_point(pose, at), look->at);
         }
+        cut_oar_at_water(part, level_m);
     }
 }
 
@@ -186,7 +202,8 @@ void look_boat_collect(VillageLook *look, const Sim *sim, float alpha) {
     }
     /* she turns her wrists: the blade slants one way going and the other coming */
     const float slants = 0.6f * boat->works * sinf(TAU_F * boat->stroke) * (boat->wish.ahead < 0 ? -1 : 1);
-    add_oar(look, &pose, &oar, &(Vec3){ 0, sinf(slants), cosf(slants) });
+    add_oar(look, &pose, &oar, &(Vec3){ 0, sinf(slants), cosf(slants) },
+            boat->level_m - look->at.z);
 }
 
 /* ---- the water ---- */
