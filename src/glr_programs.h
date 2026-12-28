@@ -141,6 +141,7 @@ typedef enum {
     PROGRAM_SKIM,
     PROGRAM_FIRE_STEP, /* these two: glr_fire.c */
     PROGRAM_FIRE,
+    PROGRAM_FIREWORKS,
     PROGRAM_HANGING,
     PROGRAM_HORSE,
     PROGRAM_HORSE_SHADOW,

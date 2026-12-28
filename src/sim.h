@@ -89,6 +89,7 @@
 /* 12 fire */
 #include "banner_fire.h"
 #include "fire.h"
+#include "fireworks.h"
 #include "grass_fire.h"
 #include "roof_fire.h"
 /* 13 objects */
@@ -230,6 +231,7 @@ typedef struct Sim {
     GrassFire grass_fire; /* that has got away from one: sim_light_grass */
     BannerFires banner_fires; /* and what it has set on fire of the village's banners */
     RoofFires roof_fires;     /* and houses */
+    Fireworks fireworks;      /* no battery until a scene lays it: sim_fireworks_lay */
     /* 13 objects */
     ThrownKatana thrown;
     Arrows arrows; /* that she has shot */

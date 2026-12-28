@@ -84,6 +84,7 @@ vec3 rim_light(vec3 normal, vec3 to_eye, vec3 up_, float in_open) { // in_open: 
     vec3 way = normalize(mix(right.xyz * 0.70 + up_ * 0.45 + fwd.xyz * 0.55, to_light.xyz, behind));
     float edge = smoothstep(mix(0.35, 0.12, behind), mix(0.95, 0.70, behind), 1.0 - max(dot(normal, to_eye), 0.0));
     vec3 light = mix(vec3(0.26, 0.44, 0.80), mix(vec3(0.34, 0.42, 0.55), hue(lit_rgb.rgb, 0.8), behind), lit_rgb.w);
+    light = mix(light, 0.6 * of_fireworks(), behind * burns.y);
     return light * edge * edge * smoothstep(-0.45 * behind, mix(0.65, 0.25, behind), dot(normal, way)) * (3.0 + behind * mix(9.0, 4.0, horizon.w)) * mix(0.45, 1.0, in_open) * of_hour();
 }
 // Her blade goes by one number, fresh.w. Blunt it is grey and scratched all over, and takes a lamp as a stone does; ground,
@@ -134,13 +135,14 @@ void main() {
     float by_sun = leads * shape(dot(normal, to_light.xyz)) * not_shaded * back;
     if (is_robe(vStuff)) by_sun += 0.34 * leads * max(-dot(normal, to_light.xyz), 0.0) * in_open * fold; // thin silk lets some through
     // it stands for the light from round about: it steps back where that is worked out
-    float fill = mix(has(SKYLIGHT) ? mix(1.0, 0.45, lit_rgb.w) : 1.0, has(BOUNCE) ? 0.4 * FILL_LEFT : FILL_LEFT, leads) * (1.0 - 0.8 * by_bolt()); // before a bolt she is a dark shape
+    float fill = mix(has(SKYLIGHT) ? mix(1.0, 0.45, lit_rgb.w) : 1.0, has(BOUNCE) ? 0.4 * FILL_LEFT : FILL_LEFT, leads) * (1.0 - 0.8 * by_bolt()) * (1.0 - 0.6 * burns.y); // before a bolt she is a dark shape
     float by_lamp = fill * shape(dot(normal, key)) * mix(0.30, 1.0, vStuff == HAT ? 1.0 : hat_leaves(vPos, key)) * back * mix(0.42, 1.0, in_open);
     float by_sky = has(SKYLIGHT) ? 0.0 : (0.15 + 0.07 * normal.z) * mix(0.45, 1.0, fold) * (is_robe(vStuff) ? 1.5 : 1.0) * mix(is_robe(vStuff) ? 0.5 : 0.0, 1.0, lit_rgb.w) * mix(0.60, 1.0, in_open);
     float tone = 1.0 - (1.0 - by_sun) * (1.0 - by_lamp) * (1.0 - by_sky), bright = smoothstep(0.22, 0.78, tone);
     if (is_folk(vStuff)) tone = max(tone * 0.85, vStuff == FOLK_FACE ? 0.42 * hour : 0.0); // nobody is as bright as she is
     vec3 of_sun = mix(vec3(0.92, 1.12, 1.45), hue(lit_rgb.rgb, 0.85) * mix(vec3(1.55), vec3(2.2, 2.5, 1.5), low), lit_rgb.w) * mix(0.45, 1.0, of_hour()) * mix(1.0, 0.60, low * lit_rgb.w);
     of_sun *= 1.0 + 1.3 * by_bolt(); // no lamp of hers comes near it
+    of_sun = mix(of_sun, 2.1 * of_fireworks(), burns.y);
     vec3 of_lamp = mix(vec3(0.84, 1.02, 1.45), mix(hue(lit_rgb.rgb, 0.32) * 1.45, hue(shade_rgb.rgb, 0.40) * 1.15, low), lit_rgb.w) * hour, of_sky = mix(vec3(0.74, 0.94, 1.62), hue(shade_rgb.rgb, 0.50) * 1.25, lit_rgb.w) * hour;
     float lamp_left = by_lamp * (1.0 - 0.9 * low * smoothstep(0.05, 0.45, by_sun)), sky_left = by_sky * (1.0 - 0.7 * low * smoothstep(0.05, 0.45, by_sun)); // orange and blue on one place are pink
     vec3 tint = (of_sun * by_sun + of_lamp * lamp_left + of_sky * sky_left) / max(by_sun + lamp_left + sky_left, 1e-3);

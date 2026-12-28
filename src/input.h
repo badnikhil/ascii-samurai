@@ -71,6 +71,7 @@ typedef enum {
     ACT_WHISTLE,
     ACT_CALL_RAIN,
     ACT_ARCHERY,
+    ACT_FIREWORK,
     ACT_PAUSE,
     ACT_VIEW,
     ACT_ZOOM,

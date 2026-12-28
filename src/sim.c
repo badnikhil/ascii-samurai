@@ -14,6 +14,7 @@
 #include "rng.h"
 #include "sim_arrows.h"
 #include "sim_deer.h"
+#include "sim_fireworks.h"
 #include "sim_horse.h"
 #include "sim_splash.h"
 #include "sim_storm.h"
@@ -228,6 +229,7 @@ void sim_step(Sim *sim, const Input *in) {
     sim_hero_step_bow(sim, in);
     sim_deer_step(sim);
     sim_horse_step(sim);
+    sim_fireworks_step(sim, in);
     const VillagersAround folk_around = sim_folk_around(sim);
     villagers_walk(&sim->villagers, &folk_around);
     /*  6 bodies */
@@ -418,7 +420,8 @@ uint32_t sim_hash(const Sim *sim) {
     const uint32_t base = sim_horse_hash(sim, fnv1a_bytes(FNV1A_OFFSET_BASIS, parts, sizeof parts));
     const uint32_t hash = wood_hash(&sim->wood, storm_hash(base, &sim->storm));
     const uint32_t fires = grass_fire_hash(fires_hash(hash, &sim->fires), &sim->grass_fire);
-    const uint32_t houses = roof_fires_hash(fires, &sim->roof_fires);
+    const uint32_t houses =
+        fireworks_hash(roof_fires_hash(fires, &sim->roof_fires), &sim->fireworks);
     const uint32_t bow = arrows_hash(archery_hash(houses, &sim->archery), &sim->arrows);
     return rain_call_hash(lamp_orders_hash(bow, &sim->lamp_orders), &sim->rain_call);
 }

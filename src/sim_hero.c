@@ -8,6 +8,7 @@
 #include "hero_swim_pose.h"
 #include "physics_constants.h"
 #include "river_flow.h"
+#include "sim_fireworks.h"
 #include "sim_grass.h"
 #include "sim_lantern.h"
 #include "sim_koi.h"
@@ -218,6 +219,7 @@ void sim_hero_body_step(Sim *sim, const FallWater *water) {
         sim->gait.stance.bow_rad = hero_bow_rad(&sim->bow, HER_BOW_RAD);
         bow_under(&sim->gait.stance, load_on(water, &sim->world.ents[sim->hero_entity]));
         knocker_hand_stance(&sim->knocker_hand, &sim->gait.stance);
+        sim_fireworks_stance(sim, &sim->gait.stance);
         sim->gait.stance.sink_m += FLASH_SINK_M * flash_crouch(&sim->flash);
         sim->gait.stance.lean += FLASH_LEAN * flash_crouch(&sim->flash);
         const Entity *hero = &sim->world.ents[sim->hero_entity];
@@ -251,6 +253,7 @@ void sim_hero_body_step(Sim *sim, const FallWater *water) {
         }
         blade_edge_wear(&sim->edge, &sim->sword, &sim->colliders);
         knocker_hand_reach(&sim->knocker_hand, &sim->knocker, &sim->gait.body);
+        sim_fireworks_reach(sim);
         skim_pose_arms(&sim->skim.pose, sim->walk, &sim->gait.body, sim->skim.wanted.at);
         const float bows = fmaxf(hero_bow_hands(&sim->bow, &sim->gait.body),
                                  archery_arms(&sim->archery, &sim->gait.body));
