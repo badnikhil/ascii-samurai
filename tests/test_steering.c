@@ -20,7 +20,7 @@ static void yard_teardown(Yard *fixture) {
 FIXTURE(Yard, yard_setup, yard_teardown)
 
 static WayAhead way_of(const Yard *yard) {
-    return (WayAhead){ &yard->land, &yard->things, 0.3f, 0.6f, 0.3f, 0.25f };
+    return (WayAhead){ &yard->land, &yard->things, 0.3f, 0.6f, 0.3f, 0.25f, false, 0 };
 }
 
 TEST(speeds_up_and_brakes_no_quicker_than_its_limits) {

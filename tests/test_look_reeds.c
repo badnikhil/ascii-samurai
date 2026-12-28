@@ -25,7 +25,10 @@ TEST(reeds_stand_in_the_shallows_of_still_water) {
                            .last_y_m = 63 };
     const OrbitView camera = orbit_view(&orbit, &flat, 1);
     LookReeds reeds = { 0 };
-    const ReedsSeen seen = { &land, &camera, { 0, 0, 0 }, { 24, 16, 0 }, 1.8f, 172 };
+    const Boat none = { .is_there = false };
+    const ReedsSeen seen = {
+        &land, &camera, &none, { 0, 0, 0 }, { 24, 16, 0 }, 1.8f, 172
+    };
     look_reeds_collect(&reeds, &seen);
     CHECK(reeds.count > 40 && reeds.seen_count > 0 && reeds.seen_count < reeds.count);
     for (int32_t i = 0; i < reeds.count; i++) {
