@@ -59,6 +59,7 @@ screen, and S is towards you. In the 3D view W is away from the camera, which al
 | X | left stick click | at the door and the fire of the house: the same | `sit` |
 | B | | bow, standing and with the sword away; people near her and the tame deer bow back | `bow` |
 | G | | flash step: at once some three metres on, the way she is turned; again after 0.6 s; not in the air or in deep water | `flash` |
+| O | | at the battery of five tubes on the shore of the lake, with the sword away: she lights the next shell; its form changes from one to the next (chrysanthemum, peony, willow, ring, two colours); after dark the village comes out to watch | `firework` |
 | U (hold) | | no rain: she holds her sword straight up to the sky and calls it: a gust, the clouds close, a bolt comes down to her blade and it pours; it rains on for 15 s after she lowers it. Let go before the bolt and the clouds go again. It rains, hers or not: she sweeps the blade down and aside and ends it: the rain thins out, the clouds open from above her outward, sun or moon come back, thunder rolls away far off. Let go before the sweep is through and it rains on. `./game --take rainend` shows it | `call_rain` |
 | V | Back | switch view: top-down / side / 3D | `view` |
 | Mouse wheel | | 3D view: nearer, farther; Z changes between the usual distance and a close one | |
@@ -198,6 +199,17 @@ paper and board walls burn from the top down, while posts and plaster stay as a 
 out. Tiled storehouses do not burn. Burning goes some forty times faster than in truth. As a film:
 
     ./game --take rooffire
+
+**Fireworks**
+
+A shell flies by its weight and the air and bursts where it stops rising. Every star, trail and puff of smoke is a
+character. The colours are those of the salts: strontium red, barium green, copper blue, sodium yellow, charcoal gold.
+Each burst lights the village, the grass and the people in its colour, with shadows; the lake shows it. The bang
+comes a second later for every 343 metres. On the evening of day 365 the village is out from 21:00, and from 23:00 to
+midnight (a minute of play) a show runs by itself that ends with five shells.
+
+    ./play fireworks
+    ./game --take fireworks
 
 ## The samurai
 
