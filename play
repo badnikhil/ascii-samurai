@@ -48,7 +48,7 @@ case "$place" in
   knocker) s=knocker h=18.5 ;;
   lantern) s=lantern day=226 h=20.6 ;; # by the river: E sets one on the water
   deer)    s=deer h=5.8 ;; # stand still, then B: she bows, and the tame one bows back
-  birds)   at=village:-7.0:4.2 h=10.6 o=195:14:12 ;; # sparrows feed before her: walk up to them, or J: the sword puts all birds up. The heron: --place pond:26:1 --orbit 165:9:12
+  birds)   at=village:-14.2:-9.0 h=10.6 o=33:14:12 ;; # sparrows feed before her: walk up to them, or J: the sword puts all birds up. The heron: --place pond:26:1 --orbit 165:9:12
   stone)   s=skim day=186 h=20 o=60:17:14 ;; # E: a stone; hold F and let go: it skips and breaks the moon
   swim)    s=lake day=186 h=11 ;; # walk in: she swims, Shift swims harder
   flash)   s=lanterns h=19.3 ;; # walk and press G: she is three metres on
