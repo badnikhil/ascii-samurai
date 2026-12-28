@@ -64,7 +64,7 @@ TEST_F(Outdoors, rain_is_louder_and_denser_the_harder_it_falls) {
     const SoundBed *few = &light.last.bed[SOUND_BED_RAIN_SOFT];
     const SoundBed *many = &heavy.last.bed[SOUND_BED_RAIN_SOFT];
     const float energy_1 = 1 - 0.72f * expf(-0.05f), energy_10 = 1 - 0.72f * expf(-0.5f);
-    CHECK_REL(power_of(many) / power_of(few), 10 * energy_10 / energy_1, 0.01);
+    CHECK_REL(power_of(many) / power_of(few), powf(10 * energy_10 / energy_1, 0.45f), 0.01);
     CHECK(few->noise.grains_per_s < 1000); /* single knocks */
     CHECK(many->noise.grains_per_s > 10000);
     CHECK_NEAR(light.strikes, 48, 20); /* 1.6 a second */

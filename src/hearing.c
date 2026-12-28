@@ -30,6 +30,9 @@
  */
 #define WIND_FULL_PA 0.0225f
 #define WIND_FULL_POWER 0.2f
+/* TASTE: and below it half of the range, or a light wind that is seen in the grass would not be
+ * heard */
+#define WIND_LIGHT_POWER 0.5f
 /* In a cross wind the ear in the lee is the loud one: the air breaks away from the head there. How
  * much louder is an assumption, 6 dB between the two. */
 #define WIND_LEE_PART 0.33f
@@ -217,7 +220,7 @@ static void hear_wind(const HearingFrom *from, const Ears *ears, SoundBed *out) 
     const float speed_mps = fmaxf(vec2_len(past), WIND_CALM_MPS);
     const float true_pa =
         WIND_NOTICED * WIND_TABLE_PA * powf(speed_mps / WIND_TABLE_MPS, WIND_POWER);
-    const float range = true_pa > WIND_FULL_PA ? WIND_FULL_POWER : 1;
+    const float range = true_pa > WIND_FULL_PA ? WIND_FULL_POWER : WIND_LIGHT_POWER;
     const float rush_pa = WIND_FULL_PA * powf(true_pa / WIND_FULL_PA, range);
     const float pa = sqrtf(rush_pa * rush_pa + STILL_AIR_PA * STILL_AIR_PA);
     const float stillness = STILL_AIR_PA * STILL_AIR_PA / (pa * pa);

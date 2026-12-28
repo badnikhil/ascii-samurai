@@ -5,8 +5,11 @@
  * and Foster 1987, from memory). The power of its sound is taken to go with that: an assumption. */
 #define ENERGY_LEAST 0.72f
 #define ENERGY_GROWS_H_MM 0.05f
-/* TASTE: a square metre of grass at 1 m in 10 mm/h, so that a downpour comes to some 55 dB */
-#define RAIN_PA 0.0026f
+/* TASTE: a square metre of grass at 1 m in 10 mm/h, so that a downpour comes to some 60 dB */
+#define RAIN_PA 0.0036f
+/* TASTE: less than half of the true range in dB, or a light rain that is seen would not be heard */
+#define RAIN_RANGE_POWER 0.45f
+#define RAIN_FADES_MM_H 0.3f /* below that it goes to nothing */
 #define TABLE_MM_H 10.0f
 /* the knocks a second that one can tell apart: few crackle, many hiss */
 #define KNOCKS_AT_TABLE 13000.0f
@@ -116,7 +119,8 @@ static void hear_bed(const RainMix *mix, float mm_h, SoundBed *out) {
     const float share = mm_h / TABLE_MM_H;
     const float energy = share * (1 - ENERGY_LEAST * expf(-ENERGY_GROWS_H_MM * mm_h)) /
                          (1 - ENERGY_LEAST * expf(-ENERGY_GROWS_H_MM * TABLE_MM_H));
-    const float pa = RAIN_PA * sqrtf(energy);
+    const float fades = fminf(mm_h / RAIN_FADES_MM_H, 1);
+    const float pa = RAIN_PA * powf(energy, 0.5f * RAIN_RANGE_POWER) * fades;
     out->pa = (SoundSides){ pa * sqrtf(mix->left), pa * sqrtf(mix->right) };
     out->noise = (SoundNoise){ mix->low_hz / power, mix->high_hz / power,
                                clampf(KNOCKS_AT_TABLE * powf(share, KNOCKS_POWER), FEWEST_KNOCKS,

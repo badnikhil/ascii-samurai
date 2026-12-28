@@ -11,9 +11,9 @@
 /* All levels TASTE: no measurements were found. Snow on snow is dull and has no ring. */
 /* clang-format off */
 static const StruckSound
-    THUMP = { 62, 0.090f, 72, 0.006f, 0.080f, 68, {  60,  520, 48000 } }, /* a lump, on the ground */
+    THUMP = { 62, 0.090f, 67, 0.006f, 0.080f, 63, {  60,  520, 48000 } }, /* a lump, on the ground */
     SLIDE = {  0, 0.010f,  0, 0.500f, 0.700f, 74, { 180, 1900, 48000 } }, /* the slab, down the straw */
-    FLUMP = {  0, 0.010f,  0, 0.060f, 0.260f, 66, { 220, 2600, 48000 } }; /* the load of boughs */
+    FLUMP = {  0, 0.010f,  0, 0.060f, 0.260f, 71, { 220, 2600, 48000 } }; /* the load of boughs */
 /* clang-format on */
 
 static void add(SnowSounds *sounds, const StruckSound *sound, Vec3 at, float hardness,

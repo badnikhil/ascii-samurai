@@ -19,8 +19,11 @@
 #define HUD_FULL_CELL_MIN_FB_W 960
 #define HUD_FULL_CELL_MIN_FB_H 540
 /* TASTE: a take is heard from so far on the way from its camera to her, as a film is: at the camera
- * her steps would be lost for most of her way, at her ears she would never come nearer */
+ * her steps would be lost for most of her way, at her ears she would never come nearer. From a far
+ * camera it goes on towards her until it is so near, but never past the last share. */
 #define MICROPHONE_TO_HER 0.65f
+#define MICROPHONE_OFF_HER_M 1.2f
+#define MICROPHONE_TO_HER_MOST 0.85f
 #define MICROPHONE_LEAVES_M 1.5f /* she is no farther before the camera: it lets go of her, */
 #define MICROPHONE_BEHIND (-3.0f) /* and is so many times as far off on the other side */
 /* what each adds to a picture of the RTX 2050 as it begins */
@@ -310,8 +313,10 @@ static Vec3 microphone_at(const App *app) {
     const Vec3 way = vec3_sub(her, camera->eye);
     const float ahead_m = vec3_dot(way, vec3_norm(vec3_sub(camera->to, camera->eye)));
     const float past = clampf((MICROPHONE_LEAVES_M - ahead_m) / MICROPHONE_LEAVES_M, 0, 2);
-    return vec3_add(camera->eye,
-                    vec3_scale(way, lerpf(MICROPHONE_TO_HER, MICROPHONE_BEHIND, 0.5f * past)));
+    const float to_her_m = fmaxf(vec3_len(way), MICROPHONE_OFF_HER_M);
+    const float near = clampf(1 - MICROPHONE_OFF_HER_M / to_her_m, MICROPHONE_TO_HER,
+                              MICROPHONE_TO_HER_MOST);
+    return vec3_add(camera->eye, vec3_scale(way, lerpf(near, MICROPHONE_BEHIND, 0.5f * past)));
 }
 
 static void leave_out_water(SoundStep *heard, int32_t first_of_nature) {
