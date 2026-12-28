@@ -54,6 +54,7 @@
     SCENE(koi) \
     SCENE(swim) \
     SCENE(lake) \
+    SCENE(boat) \
     /* 11 ground */ \
     /* 12 fire */ \
     SCENE(fire) \

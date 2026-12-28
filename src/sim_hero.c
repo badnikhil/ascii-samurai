@@ -8,6 +8,7 @@
 #include "hero_swim_pose.h"
 #include "physics_constants.h"
 #include "river_flow.h"
+#include "sim_boat.h"
 #include "sim_grass.h"
 #include "sim_lantern.h"
 #include "sim_koi.h"
@@ -244,6 +245,7 @@ void sim_hero_body_step(Sim *sim, const FallWater *water) {
         sim_koi_body(sim);
         sim->sword.left_busy = hero_swim_takes_arms(&sim->swim, hero->pos.z);
         sim_ride_body(sim);
+        sim_boat_body(sim);
         if (whetstone_runs(&sim->whetstone) && sim->whet_pose.kneel.state >= KNEEL_DOWN) {
             sim_whet_body_step(sim, &near);
         } else {

@@ -3,6 +3,7 @@
 #include <math.h>
 
 #include "leaves.h"
+#include "look_boat.h"
 #include "look_swim.h"
 #include "sim.h"
 
@@ -68,6 +69,7 @@ void look_rings_collect(LookRings *rings, const RingsFrom *from) {
             drop_her_legs(rings, sim);
         }
         look_swim_rings_of_things(rings, sim);
+        look_boat_rings(rings, sim);
         drop_her_blade(rings, sim);
         drop_what_falls(rings, sim);
         drop_leaves(rings, from->leaves);
