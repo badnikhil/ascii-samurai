@@ -5,14 +5,14 @@ picture 1080 1920
 seed 7
 time 172 16.6
 wind 1.2 0.4
-lens 38
+lens 32
 lead 7
 length 5.5
 dry
 
 start -34.2 43.7
 
-eye 0  -35.0 40.0 2.45  -34.0 43.7 2.25
+eye 0  -34.94 39.94 2.75  -34.04 43.52 2.50
 
 key -6.5 archery 0.1 -13 22.5
 key 0.1 throw 2.9 -13 22.5

@@ -18,6 +18,7 @@
 #define BOW_THICK_M 0.013f
 #define SHAFT_THICK_M 0.008f
 #define STRING_THICK_M 0.004f
+#define FEATHER_WIDE_M 0.024f
 #define QUIVER_LONG_M 0.52f
 #define QUIVER_M 0.055f
 #define QUIVER_ARROWS 7
@@ -181,6 +182,7 @@ static void add_quiver(Kit *kit, const Skeleton *body) {
                                   vec3_scale(up, 0.19f + 0.04f * hash_unit(i, 0, 3)));
         const Vec3 feathers = vec3_sub(end, vec3_scale(up, 0.8f * FEATHERS_M));
         add_line(kit, vec3_add(mouth, off), feathers, &SHAFT);
+        add_rod(kit, feathers, end, FEATHER_WIDE_M, SET_BEAM);
         add_line(kit, feathers, end, &FEATHERS);
     }
 }
@@ -206,6 +208,7 @@ static void add_arrow(Kit *kit, Vec3 tip, Vec3 way, bool burns) {
     const Vec3 feathers = vec3_add(end, vec3_scale(way, FEATHERS_M));
     const Vec3 head = vec3_sub(tip, vec3_scale(way, 0.06f));
     add_rod(kit, end, head, SHAFT_THICK_M, SET_BAMBOO);
+    add_rod(kit, end, feathers, FEATHER_WIDE_M, SET_BEAM);
     add_line(kit, end, feathers, &FEATHERS);
     add_line(kit, feathers, head, &SHAFT);
     add_line(kit, head, tip, burns ? &BURNS : &POINT);
