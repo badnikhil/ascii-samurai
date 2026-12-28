@@ -149,6 +149,7 @@ On still, mild June evenings fireflies come out over the grass, most of them nea
     ./play logs                                             # cedars on a river bank, to be cut into logs
     ./play rooffire                                         # a lantern, a street and a thatched house to shoot at
     ./play village-fire                                     # a windy dusk: fire crosses the street and the village fights it
+    ./play evening                                          # the village at dusk: jars, a trunk for the horse, a lantern, a pine
     ./play shatter                                          # clay jars by the village well, a stone lantern under a leaning pine
     ./play snow-world                                       # the village snowed in: cut the pine, mind the roof
     ./play fog                                              # mist over the river at sunrise
