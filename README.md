@@ -48,7 +48,7 @@ screen, and S is towards you. In the 3D view W is away from the camera, which al
 | W A S D / arrows | left stick, d-pad | walk north / west / south / east | `move_north` `move_west` `move_south` `move_east` |
 | Shift | right trigger | run while held; tapped twice and held: sprint | `run` |
 | Space | A | jump | `jump` |
-| J | X | draw the sword and cut; again for the next cut | `attack` |
+| J | X | draw the sword and cut; again for the next cut; birds near by take off | `attack` |
 | K | Y | shake the blood off the blade and put it away | `sheathe` |
 | E | B | at the house of the lane: slide its door open or shut, inside kneel down by the fire; at the water: pick up a loose stone (hold and let go F: it skips); at a river after dark: set a lantern on it; at a garden pond: sharpen the sword | `interact` |
 | F | right shoulder | throw a stone the way you last walked; hold for up to a second to throw harder | `throw` |
@@ -198,6 +198,21 @@ paper and board walls burn from the top down, while posts and plaster stay as a 
 out. Tiled storehouses do not burn. Burning goes some forty times faster than in truth. As a film:
 
     ./game --take rooffire
+
+### Birds
+
+A flock of 22 sparrows feeds where the village street is bare, two pairs of crows sit on ridges, lantern posts and pines, and
+a heron fishes in the shallows of the lake. Somebody who walks up puts them up: sparrows within some 3.5 m, crows 5 m, the
+heron 12 m. A drawn sword counts three times as far. So do a horse, a tree that comes down, thunder, and fire: crows
+circle over a burning house. They see where an arrow goes before it flies, and nothing ever hits one. In heavy rain sparrows sit
+under the eaves and crows in the pines; at night all of them roost and the heron stands still.
+
+A bird flies by the power of its wings, its weight and the drag of the air: it beats its wings to climb, glides down, leans into
+a turn and flares to land. A flock keeps apart, goes the same way and stays together.
+
+    ./play birds                               # they feed before her: walk up to them, or J
+    ./play birds --place pond:26:1 --orbit 165:9:12     # the heron: walk up, and it goes off over the water
+    ./game --take birds                        # she walks through the flock, and it settles on the ridge behind her
 
 ## The samurai
 

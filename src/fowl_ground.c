@@ -15,7 +15,8 @@ enum { ITS_FEET_REACH = FOWL_NOWHERE, LOOKS = 0, PECKS, HOPS, CALLS, STALKS, STR
 #define WARY 1.9f /* times its flight distance: from there on it looks and goes aside */
 #define NIGHT_BELOW (-0.07f)
 
-static void next_of_sparrow(const Fowls *fowls, FowlFlock *flock, Fowl *bird, bool feeds);
+static void next_of_sparrow(const Fowls *fowls, FowlFlock *flock, Fowl *bird,
+                            const Terrain *terrain);
 static void next_of_crow(const Fowls *fowls, FowlFlock *flock, Fowl *bird,
                          const FowlSurroundings *around);
 static void next_of_heron(const Fowls *fowls, FowlFlock *flock, Fowl *bird);
@@ -44,7 +45,7 @@ void fowl_on_feet(Fowls *fowls, FowlFlock *flock, Fowl *bird,
         if (rests) {
             does_next(bird, LOOKS, 2.0f);
         } else if (bird->kind == FOWL_SPARROW) {
-            next_of_sparrow(fowls, flock, bird, flock->mood == FLOCK_FEEDS);
+            next_of_sparrow(fowls, flock, bird, around->land.terrain);
         } else if (bird->kind == FOWL_CROW) {
             next_of_crow(fowls, flock, bird, around);
         } else {
@@ -119,7 +120,9 @@ static bool is_free_of_others(const Fowls *fowls, const FowlFlock *flock, const 
     return true;
 }
 
-static void next_of_sparrow(const Fowls *fowls, FowlFlock *flock, Fowl *bird, bool feeds) {
+static void next_of_sparrow(const Fowls *fowls, FowlFlock *flock, Fowl *bird,
+                            const Terrain *terrain) {
+    const bool feeds = flock->mood == FLOCK_FEEDS;
     const float dice = rng_unit(&flock->rng), long_ = rng_unit(&flock->rng);
     if (feeds && dice < 0.45f) {
         does_next(bird, PECKS, 0.45f + 0.35f * long_);
@@ -132,8 +135,8 @@ static void next_of_sparrow(const Fowls *fowls, FowlFlock *flock, Fowl *bird, bo
         const float turn = strays ? atan2f(home.y, home.x)
                                   : bird->now.heading_rad + 2.4f * (long_ - 0.5f);
         const float far_m = SPARROW_HOP_M * (0.6f + 0.8f * rng_unit(&flock->rng));
-        const Vec3 to = { bird->seat.x + far_m * cosf(turn), bird->seat.y + far_m * sinf(turn),
-                          bird->seat.z + 0 };
+        Vec3 to = { bird->seat.x + far_m * cosf(turn), bird->seat.y + far_m * sinf(turn), 0 };
+        to.z = terrain_height(terrain, to.x, to.y);
         if (is_free_of_others(fowls, flock, bird, to)) {
             hop_to(bird, to, 0.13f);
             return;

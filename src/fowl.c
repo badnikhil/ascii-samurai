@@ -44,7 +44,8 @@ static void add_flock(Fowls *fowls, FowlKind kind, int32_t count) {
 static void put_down(Fowls *fowls, FowlFlock *flock, const FowlSurroundings *around) {
     const bool is_heron = flock->kind == FOWL_HERON;
     flock->mood = flock->to_ground ? FLOCK_FEEDS : FLOCK_ROOSTS;
-    flock->until_s = 40;
+    const float soon = flock->kind == FOWL_CROW ? rng_unit(&flock->rng) : 1; /* not all at once */
+    flock->until_s = lerpf(8, 40, soon);
     for (int32_t i = 0; i < flock->count; i++) {
         Fowl *bird = &fowls->all[flock->first + i];
         if (!flock->to_ground) {
@@ -80,6 +81,24 @@ static int32_t highest(const Fowls *fowls, RoostKind kind) {
     return best;
 }
 
+/* the ground that is farthest from whoever is about */
+static int32_t quietest(const Fowls *fowls, const FowlSurroundings *around) {
+    int32_t best = 0;
+    float best_m = -1;
+    for (int32_t i = 0; i < fowls->ground_count; i++) {
+        float near_m = INFINITY;
+        for (int32_t k = 0; k < around->threat_count; k++) {
+            const Vec3 off = vec3_sub(around->threats[k].at, fowls->grounds[i]);
+            near_m = fminf(near_m, vec3_len(off));
+        }
+        if (near_m > best_m) {
+            best_m = near_m;
+            best = i;
+        }
+    }
+    return best;
+}
+
 void fowls_settle(Fowls *fowls, const FowlSurroundings *around, uint32_t seed) {
     memset(fowls, 0, sizeof *fowls);
     rng_seed(&fowls->rng, seed);
@@ -90,7 +109,7 @@ void fowls_settle(Fowls *fowls, const FowlSurroundings *around, uint32_t seed) {
     if (fowls->ground_count > 0) {
         add_flock(fowls, FOWL_SPARROW, SPARROWS);
         fowls->flocks[0].to_ground = true;
-        fowls->flocks[0].ground = 0;
+        fowls->flocks[0].ground = quietest(fowls, around);
         put_down(fowls, &fowls->flocks[0], around);
     }
     for (int32_t i = 0; i < CROW_PAIRS; i++) {

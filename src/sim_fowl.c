@@ -109,8 +109,9 @@ static FowlSurroundings surroundings(const Sim *sim, const Threats *threats) {
 }
 
 void sim_fowl_settle(Sim *sim) {
-    const Threats none = { .count = 0 };
-    const FowlSurroundings around = surroundings(sim, &none);
+    Threats people = { .count = 0 };
+    add_walkers(&people, sim);
+    const FowlSurroundings around = surroundings(sim, &people);
     fowls_settle(&sim->fowls, &around, rng_stream_seed(sim->seed, RNG_STREAM_FOWL));
 }
 

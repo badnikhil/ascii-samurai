@@ -1,7 +1,6 @@
 #include "glr_fowl.h"
 
 #include <stddef.h>
-#include <string.h>
 
 #include "glr_gl.h"
 

@@ -12,7 +12,7 @@ const vec3 WING_FORM[3] = vec3[](vec3(0.098, 0.056, 0.75), vec3(0.460, 0.205, 0.
 const float TAIL_LONG[3] = float[](0.056, 0.190, 0.130);
 const vec3 LEG_FORM[3] = vec3[](vec3(0.0016, 0.022, 0.0), vec3(0.0055, 0.070, 0.0), vec3(0.0080, 0.110, 0.0)); // half as thick, its toes
 const float ELBOW = 0.42;          // of the way to the tip of a wing
-const float LEAST_WHOLE = 0.017;   // of the height of the picture: a smaller bird is one letter
+const float LEAST_WHOLE = 0.011;   // of the height of the picture: a smaller bird is one letter
 #ifdef VERTEX
 layout(location = 0) in uvec4 aCorner; // which sheet; where on it, 0..255
 layout(location = 1) in vec4 aMiddle;  // FowlMark

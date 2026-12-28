@@ -24,6 +24,7 @@
 #define RAYS 48
 #define RIDGE_ROLL_M 0.70f /* over and beside the line of the ridge: the roll and its timbers */
 #define ARM_THICK_M 0.07f /* of a lantern post */
+#define GABLE_FROM_M 0.30f /* no slope rises so much in one step */
 #define TRUNK_ROOM_M 0.25f
 
 static void add_roost(Fowls *fowls, const FowlRoost *roost);
@@ -363,7 +364,7 @@ static void push_out(Vec3 *mps, Vec3 out) {
 }
 
 /* the shorter way out: up through the straw, or back out over the eaves or the walls */
-static void out_of_house(const House *house, Vec3 *at, Vec3 *mps) {
+static void out_of_house(const House *house, Vec3 was, Vec3 *at, Vec3 *mps) {
     const Vec2 p = plot_to_local(&house->walls, (Vec2){ at->x, at->y });
     const float top_m = house_roof_m(house, (Vec2){ at->x, at->y }) +
                         (fabsf(p.y) < RIDGE_ROLL_M ? ridge_over_m(house) : 0);
@@ -377,7 +378,15 @@ static void out_of_house(const House *house, Vec3 *at, Vec3 *mps) {
     if (in_x <= 0 || in_y <= 0) {
         return;
     }
-    if (top_m - at->z < fminf(in_x, in_y)) {
+    const float under_m = top_m - at->z;
+    if (under_m < fminf(in_x, in_y) && under_m > GABLE_FROM_M) { /* the upright gable over a hip */
+        const Vec2 back = vec2_norm((Vec2){ was.x - at->x, was.y - at->y });
+        at->x = was.x;
+        at->y = was.y;
+        push_out(mps, (Vec3){ back.x, back.y, 0 });
+        return;
+    }
+    if (under_m < fminf(in_x, in_y)) {
         at->z = top_m;
         push_out(mps, (Vec3){ 0, 0, 1 });
         return;
@@ -391,13 +400,13 @@ static void out_of_house(const House *house, Vec3 *at, Vec3 *mps) {
     push_out(mps, (Vec3){ out.x, out.y, 0 });
 }
 
-void fowl_keep_out(const FowlSurroundings *around, Vec3 *at, Vec3 *mps) {
+void fowl_keep_out(const FowlSurroundings *around, Vec3 was, Vec3 *at, Vec3 *mps) {
     for (int32_t i = 0; i < around->village->house_count; i++) {
         const House *house = &around->village->houses[i];
         const float reach_m = house->walls.half_m.x + house->walls.half_m.y;
         if (fabsf(at->x - house->walls.at_m.x) < reach_m &&
             fabsf(at->y - house->walls.at_m.y) < reach_m) {
-            out_of_house(house, at, mps);
+            out_of_house(house, was, at, mps);
         }
     }
     const Trees *trees = around->trees;

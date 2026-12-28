@@ -164,8 +164,8 @@ uint32_t fowls_hash(uint32_t hash, const Fowls *fowls); /* `hash` itself when th
 void fowl_find_places(Fowls *fowls, const FowlSurroundings *around);
 /* the top of what stands there: a roof, a crown, the ground; but: a tree that does not count */
 float fowl_top_m(const FowlSurroundings *around, Vec2 at, int32_t but);
-/* out of roofs, walls and trunks, and the velocity with it */
-void fowl_keep_out(const FowlSurroundings *around, Vec3 *at, Vec3 *mps);
+/* out of roofs, walls and trunks, and the velocity with it; was: a step ago */
+void fowl_keep_out(const FowlSurroundings *around, Vec3 was, Vec3 *at, Vec3 *mps);
 bool fowl_roost_holds(const FowlRoost *roost, const FowlSurroundings *around);
 /* where the place-th of so many sits on it, now: a crown sways */
 Vec3 fowl_seat_on(const FowlRoost *roost, const Fowl *bird, int32_t many,

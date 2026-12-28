@@ -27,8 +27,7 @@
 #define TOUCHES_M 0.16f
 #define GROUND_WIDE_M 1.9f /* a flock that feeds */
 
-static Vec3 wanted(const Fowls *fowls, const FowlFlock *flock, const Fowl *bird,
-                   const FowlSurroundings *around, Vec3 seat);
+static Vec3 wanted(const Fowls *fowls, const FowlFlock *flock, const Fowl *bird, Vec3 seat);
 static Vec3 with_the_flock(const Fowls *fowls, const FowlFlock *flock, const Fowl *bird);
 static Vec3 clear_of_things(const FowlFlock *flock, const Fowl *bird, Vec3 want, int32_t tree,
                             const FowlSurroundings *around);
@@ -82,11 +81,11 @@ void fowl_fly(Fowls *fowls, const FowlFlock *flock, Fowl *bird, const FowlSurrou
     const Vec3 before_mps = bird->mps;
     const int32_t tree = lands && !flock->to_ground ? fowls->roosts[flock->roost].tree
                                                     : FOWL_NOWHERE;
-    Vec3 want = wanted(fowls, flock, bird, around, bird->seat);
+    Vec3 want = wanted(fowls, flock, bird, bird->seat);
     want = vec3_add(want, with_the_flock(fowls, flock, bird));
     want = clear_of_things(flock, bird, want, tree, around);
     moved_by_its_wings(bird, want, dt_s);
-    fowl_keep_out(around, &bird->now.at, &bird->mps);
+    fowl_keep_out(around, bird->was.at, &bird->now.at, &bird->mps);
     const float left_m = vec3_len(vec3_sub(bird->seat, bird->now.at));
     const float slows_m = 1.1f * size_of(bird->kind) * 0.35f + 0.8f;
     const float flares = lands ? 1 - smoothf(0.5f * slows_m, 1.6f * slows_m, left_m) : 0;
@@ -103,9 +102,7 @@ void fowl_fly(Fowls *fowls, const FowlFlock *flock, Fowl *bird, const FowlSurrou
     }
 }
 
-static Vec3 wanted(const Fowls *fowls, const FowlFlock *flock, const Fowl *bird,
-                   const FowlSurroundings *around, Vec3 seat) {
-    (void)around;
+static Vec3 wanted(const Fowls *fowls, const FowlFlock *flock, const Fowl *bird, Vec3 seat) {
     const FowlBuild *build = &FOWL_BUILD[bird->kind];
     const Vec3 at = bird->now.at;
     if (flock->mood == FLOCK_BURSTS) {
