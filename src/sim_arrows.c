@@ -16,6 +16,7 @@
 #define SHOT_AT_MOST_S 8.0f
 
 #define TRUNK_KG_PER_M3 500.0f /* living wood, and whatever is said to be only solid */
+#define SHAKEN_OFF_M 0.03f /* a piece of wood that has moved so far lets go of it */
 #define THROUGH_WOOD_M 0.30f   /* TASTE: it goes no deeper into anything than this */
 #define PAPER_COSTS_J 0.5f
 /* TASTE: torn paper takes a hundredth of that push; so one sees it swing */
@@ -74,7 +75,8 @@ void sim_arrows_shoot(Sim *sim, Vec3 tip, Vec3 way, float mps, float burns_s) {
     arrows->all[arrows->shot++ % ARROWS_MAX] =
         (Arrow){ .state = ARROW_FLIES, .tip = tip,     .was_tip = tip,
                  .way = way,           .was_way = way, .mps = vec3_scale(way, mps),
-                 .burns_s = burns_s,   .prop = -1,     .in = COLLIDER_NONE };
+                 .burns_s = burns_s,   .prop = -1,     .in = COLLIDER_NONE,
+                 .piece = -1 };
 }
 
 void sim_arrows_step(Sim *sim) {
@@ -303,6 +305,10 @@ static bool meet_village(Sim *sim, Arrow *arrow, const VillageHit *hit, Vec3 at)
         return true;
     }
     arrow->prop = hit->prop;
+    if (hit->piece) {
+        arrow->piece = (int32_t)(hit->piece - sim->wood.pieces);
+        arrow->piece_at = vec3_add(sim->wood.origin, hit->piece->at);
+    }
     stick(sim, arrow, at, deep_m, knock);
     return true;
 }
@@ -355,9 +361,16 @@ static void sink(Arrow *arrow) {
     }
 }
 
+/* cut again, still falling, or pushed */
+static bool has_moved(const Wood *wood, const Arrow *arrow) {
+    const Vec3 at = vec3_add(wood->origin, wood->pieces[arrow->piece].at);
+    return vec3_len(vec3_sub(at, arrow->piece_at)) > SHAKEN_OFF_M;
+}
+
 /* until what it sticks in is cut, burnt or taken away */
 static void hold(Sim *sim, Arrow *arrow) {
     const bool is_loose = arrow->prop >= 0 ? sim->wood.props_cut[arrow->prop]
+                          : arrow->piece >= 0 ? has_moved(&sim->wood, arrow)
                           : arrow->in != COLLIDER_NONE &&
                                 !colliders_get(&sim->colliders, arrow->in)->alive;
     if (is_loose) {

@@ -39,6 +39,8 @@ typedef struct {
     float quivers; /* how far its end swung as it struck, m; it dies away with state_s */
     int32_t prop;  /* that it sticks in, of Village.props; -1: none */
     ColliderId in; /* the same of other solid things, or COLLIDER_NONE */
+    int32_t piece; /* the same of Wood.pieces; -1: none */
+    Vec3 piece_at; /* where that piece was then, in the world */
 } Arrow;
 
 typedef enum {

@@ -9,6 +9,7 @@ typedef struct {
     int32_t prop; /* of Village.props; -1: a house */
     uint8_t stuff; /* FaceStuff */
     Vec3 out;      /* unit: back to where the arrow came from, square to the face */
+    const WoodPiece *piece; /* of what was cut or burns, or NULL */
 } VillageHit;
 
 /* the first of the props, whole or in pieces, between `from` and from + by */

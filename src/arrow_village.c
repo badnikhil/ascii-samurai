@@ -16,6 +16,7 @@ typedef struct {
     Vec3 from, by;
     VillageHit *best;
     bool any;
+    const WoodPiece *piece; /* whose faces come next, or NULL */
 } Way;
 
 /* Moeller and Trumbore 1997, from both sides */
@@ -42,7 +43,7 @@ static void meet_face(Way *way, const Vec3 corner[4], uint8_t stuff, int32_t pro
     const Vec3 normal = vec3_norm(
         vec3_cross(vec3_sub(corner[1], corner[0]), vec3_sub(corner[2], corner[0])));
     const float side = vec3_dot(normal, way->by) > 0 ? -1 : 1;
-    *way->best = (VillageHit){ share, prop, stuff, vec3_scale(normal, side) };
+    *way->best = (VillageHit){ share, prop, stuff, vec3_scale(normal, side), way->piece };
     way->any = true;
 }
 
@@ -58,7 +59,7 @@ static void meet_whole_prop(Way *way, const Sim *sim, int32_t prop) {
     const PlacedProp *placed = &sim->village.props[prop];
     VillageLook built = { .faces = faces, .room = WOOD_FACES_MAX, .at = way->from };
     prop_add_faces(&built, placed, &sim->terrain);
-    Way from_here = { { 0, 0, 0 }, way->by, way->best, way->any }; /* as the faces count */
+    Way from_here = { { 0, 0, 0 }, way->by, way->best, way->any, NULL }; /* as the faces count */
     for (int32_t i = 0; i < built.face_count - built.cut_count; i++) {
         meet_face(&from_here, faces[i].corner, faces[i].stuff, prop);
     }
@@ -66,6 +67,7 @@ static void meet_whole_prop(Way *way, const Sim *sim, int32_t prop) {
 }
 
 static void meet_piece(Way *way, const Wood *wood, const WoodPiece *piece) {
+    way->piece = piece;
     for (int32_t i = 0; i < piece->face_count; i++) {
         Vec3 corner[4];
         for (int32_t k = 0; k < 4; k++) {
@@ -77,7 +79,7 @@ static void meet_piece(Way *way, const Wood *wood, const WoodPiece *piece) {
 }
 
 bool arrow_meets_prop(const Sim *sim, Vec3 from, Vec3 by, VillageHit *out) {
-    Way way = { from, by, out, false };
+    Way way = { from, by, out, false, NULL };
     const Village *village = &sim->village;
     for (int32_t i = 0; i < village->prop_count; i++) {
         const Plot *plot = &village->props[i].plot;
@@ -136,7 +138,7 @@ static void meet_walls(Way *way, const House *house) {
         const Vec2 back = vec2_rot(out, house->walls.turn_rad);
         *way->best = (VillageHit){ share, -1,
                                    is_paper_at(house, WALLS[i].wall, at) ? FACE_PAPER : FACE_BOARDS,
-                                   { back.x, back.y, 0 } };
+                                   { back.x, back.y, 0 }, NULL };
         way->any = true;
     }
 }
@@ -154,14 +156,14 @@ static void meet_roof(Way *way, const House *house) {
         }
         const float meets = share - (1 - was_m / (was_m - over_m)) / LOOKS;
         if (!way->any || meets < way->best->share) {
-            *way->best = (VillageHit){ meets, -1, FACE_THATCH, { 0, 0, 1 } };
+            *way->best = (VillageHit){ meets, -1, FACE_THATCH, { 0, 0, 1 }, NULL };
             way->any = true;
         }
     }
 }
 
 bool arrow_meets_house(const Sim *sim, Vec3 from, Vec3 by, VillageHit *out) {
-    Way way = { from, by, out, false };
+    Way way = { from, by, out, false, NULL };
     for (int32_t i = 0; i < sim->village.house_count; i++) {
         const House *house = &sim->village.houses[i];
         const float reach_m = vec2_len(house->walls.half_m) + house->eave_out_m;
