@@ -46,12 +46,10 @@ void glr_people_draw(const LookScene *look, const GlrPeople *people, ProgramId i
         return;
     }
     const ProgramId whole = id == PROGRAM_HER ? PROGRAM_HER_WHOLE : PROGRAM_HER_UNDER_WHOLE;
-    if (id == PROGRAM_HER_UNDER) { /* PERF: how far off all is first: then only the uppermost cloth
-                                      is lit */
-        glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
-        draw_bodies(look, people, whole, pass);
-        glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
-    }
+    /* PERF: how far off all is first: then only the uppermost cloth is lit */
+    glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
+    draw_bodies(look, people, whole, pass);
+    glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
     draw_bodies(look, people, whole, pass);
     draw_eyes(look, people, id, pass);
 }
