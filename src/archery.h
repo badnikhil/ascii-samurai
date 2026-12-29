@@ -6,6 +6,7 @@
  * neck, and she aims off for its speed, which goes with the arrow.
  *
  *   sim_archery.c   the keys, what she does next, where she aims
+ *   archery_moves.c where hands, breast and bow go, from one thing she does to the next
  *   archery_pose.c  her body: the bow is where her left hand is, the string where her right one is
  *   yumi.h          the bow itself; arrows.h, sim_arrows.h the arrows once they are off */
 #ifndef ARCHERY_H
@@ -130,7 +131,7 @@ Vec3 archery_hat_turn(const Archery *archery, const BodyAxes *head);
 bool archery_is_watched(const Archery *archery, Vec2 *out_way);
 uint32_t archery_hash(uint32_t hash, const Archery *archery); /* `hash` itself without a bow */
 
-/* for sim_archery.c and archery_pose.c: one step of the pose on its way to what she does */
+/* for sim_archery.c: one step of the pose on its way to what she does */
 void archery_pose_step(Archery *archery, const Skeleton *body, float dt_s);
 /* so long the string takes from her fingers to where the arrow leaves it */
 float archery_string_s(float string_m);
