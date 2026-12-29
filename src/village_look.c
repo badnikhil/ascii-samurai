@@ -37,7 +37,7 @@ void village_look_collect(VillageLook *look, const Village *village, const Terra
     memset(look->houses_gone, 0, sizeof look->houses_gone);
     memset(look->is_on_post, 0, sizeof look->is_on_post);
     memset(look->lamps_moved_m, 0, sizeof look->lamps_moved_m);
-    look->part_count = look->screens.hidden = 0;
+    look->part_count = look->house_part_count = look->screens.hidden = 0;
     look->made++;
     look->changes++;
     if (!village->is_there) {

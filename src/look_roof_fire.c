@@ -32,11 +32,29 @@ static void add_frame(const Burning *of);
 static void add_canes(Site3 *site, const House *house);
 static void put_lamps_out(VillageLook *look, const RoofFire *roof);
 
+/* PERF: ten thousand parts take 0.9 ms, and fire eats on only fifteen times a second. When it has,
+ * they wait for a picture without a new step of the simulation, which has the time: before the
+ * next tick at the latest. */
+static bool are_as_they_were(VillageLook *look, uint32_t steps) {
+    const bool has_new_step = steps != look->houses_of.steps_seen;
+    look->houses_of.steps_seen = steps;
+    if (look->houses_of.changes != look->changes) {
+        return false;
+    }
+    const uint32_t ticks = steps / ROOF_TICK_STEPS - look->houses_of.tick;
+    const bool can_wait = has_new_step && steps % ROOF_TICK_STEPS < ROOF_TICK_STEPS - 1;
+    return ticks == 0 || (ticks == 1 && can_wait);
+}
+
 void look_roof_fire_collect(VillageLook *look, const Sim *sim) {
     if (!look->parts || !look->of_houses) {
         return;
     }
     look->straw_gone = roof_fires_open(&sim->roof_fires) / SKY_COMES_IN_BY;
+    if (are_as_they_were(look, sim->roof_fires.steps)) {
+        return;
+    }
+    look->part_count = 0;
     for (int32_t i = 0; i < sim->village.house_count; i++) {
         const RoofFire *roof = &sim->roof_fires.all[i];
         if (roof->has_burnt) {
@@ -48,6 +66,10 @@ void look_roof_fire_collect(VillageLook *look, const Sim *sim) {
             put_lamps_out(look, roof);
         }
     }
+    look->house_part_count = look->part_count;
+    look->houses_made++;
+    look->houses_of.tick = sim->roof_fires.steps / ROOF_TICK_STEPS;
+    look->houses_of.changes = look->changes;
 }
 
 static bool took_lamp(const RoofFire *roof) {
@@ -86,7 +108,7 @@ static void add_in_parts(const Burning *of, const VillageFace *face, float whole
     const float tall_m = fmaxf(vec3_len(vec3_sub(c[2], c[0])), vec3_len(vec3_sub(c[3], c[1])));
     const int32_t cols = is_alike ? 1 : (int32_t)ceilf(wide_m / PART_M);
     const int32_t rows = is_alike ? 1 : (int32_t)ceilf(tall_m / PART_M);
-    for (int32_t i = 0; i < cols * rows && look->part_count < VILLAGE_PARTS_MAX; i++) {
+    for (int32_t i = 0; i < cols * rows && look->part_count < VILLAGE_HOUSE_PARTS_MAX; i++) {
         FacePart *part = &look->parts[look->part_count++];
         *part = (FacePart){ .face = *face };
         for (int32_t k = 0; k < 4; k++) {

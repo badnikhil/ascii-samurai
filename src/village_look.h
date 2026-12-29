@@ -70,7 +70,8 @@ typedef struct { /* what a blade has left of a face; its letters stay where they
     Vec2 charred; /* for the picture: how black it is from fire, 0..1, and up to which height */
     uint8_t burnt[4]; /* of a house on fire, at those corners: 0 whole .. 255 burnt away */
 } FacePart;
-#define VILLAGE_PARTS_MAX 16384
+#define VILLAGE_HOUSE_PARTS_MAX 16384
+#define VILLAGE_PARTS_MAX (VILLAGE_HOUSE_PARTS_MAX + 4096)
 
 typedef struct { /* look_screens.h; the first three as screens.glsl reads them */
     Vec4 door[SCREENS_MAX];
@@ -103,6 +104,11 @@ typedef struct {
     bool houses_gone[VILLAGE_BUILDINGS_MAX]; /* and drawn as parts */
     FacePart *parts;                           /* owned: of what is cut, where it is now */
     int32_t part_count;
+    int32_t house_part_count; /* the first so many of them are houses on fire, */
+    uint32_t houses_made;     /* a new number each time that these are made anew */
+    struct { /* what they were made of */
+        uint32_t tick, changes, steps_seen;
+    } houses_of;
     int32_t straw_gone; /* so much of all roofs is burnt away, in steps: the sky sees the ground */
     LookScreens screens;
     uint32_t made;    /* how many villages so far */

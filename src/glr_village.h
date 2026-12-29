@@ -14,6 +14,7 @@ void glr_village_shutdown(void);
 /* origin: what the picture counts from */
 /* the slabs that slide or have slid off its roofs: before glr_village_draw */
 void glr_village_show_slabs(const SnowRoofs *roofs, Vec3 origin);
+void glr_village_upload(const VillageLook *village); /* once a picture, before all else here */
 void glr_village_draw(const VillageLook *village, Vec3 origin, LookPass pass);
 /* What of it stands round the lamp number `light` at `at`, from the origin: throws its shadows.
  * With the program in use, whose uFrom is at `from_at`. */

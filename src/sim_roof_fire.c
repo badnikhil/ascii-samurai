@@ -4,7 +4,6 @@
 #include "sim_grass_fire.h"
 #include "village_faces.h"
 
-#define TICK_STEPS 4 /* as roof_fire.c */
 #define EAVES_TRIED 3 /* PERF: places at the eaves of each house in a tick */
 #define FROM_BELOW_M 1.4f /* so far beside a flame its sparks get into the eaves */
 #define DROPS_PER_TICK 0.03f /* the luck that burning straw falls from a cell at the eaves */
@@ -28,7 +27,7 @@ void sim_roof_fire_step(Sim *sim) {
     const RoofFireAround around = sim_roof_around(sim);
     const uint32_t fell = fires->fell;
     roof_fires_step(fires, &around);
-    if (fires->steps % TICK_STEPS != 0) {
+    if (fires->steps % ROOF_TICK_STEPS != 0) {
         return;
     }
     catch_from_below(sim, &around);

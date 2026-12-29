@@ -5,8 +5,7 @@
 #include "fnv.h"
 #include "hash.h"
 
-#define TICK_STEPS 4 /* PERF: it is worked out 15 times a second, as the fire in the grass */
-#define TICK_S (TICK_STEPS * SIM_DT_S)
+#define TICK_S (ROOF_TICK_STEPS * SIM_DT_S)
 
 /* The straw. TASTE: true thatch half a metre thick smoulders for a quarter of an hour; here all of
  * it goes some forty times as fast. */
@@ -66,7 +65,7 @@ static void sum_up(RoofFire *roof);
 static bool exists(const RoofFire *roof, int32_t col, int32_t row);
 
 void roof_fires_step(RoofFires *fires, const RoofFireAround *around) {
-    if (++fires->steps % TICK_STEPS != 0) {
+    if (++fires->steps % ROOF_TICK_STEPS != 0) {
         return;
     }
     fires->burning = 0;

@@ -461,10 +461,10 @@ static void collect_village(LookScene *look, const LookFrom *from) {
     const Village *village = &from->sim->village;
     village_look_collect(&look->village, village, look->terrain);
     look_screens_hide(&look->village, from->sim);
+    look_roof_fire_collect(&look->village, from->sim);
     look_wood_collect(&look->village, &from->sim->wood, from->alpha);
     look_jars_collect(&look->village, from->sim, from->alpha);
     look_screens_collect(&look->village, from->sim, from->alpha);
-    look_roof_fire_collect(&look->village, from->sim);
     look_boat_collect(&look->village, from->sim, from->alpha);
     look_rope_bridge_collect(&look->village, &from->sim->bridge, look->terrain, from->alpha);
     look_bell_collect(&look->village, from->sim, from->alpha);

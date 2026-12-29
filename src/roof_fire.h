@@ -15,6 +15,7 @@
 #include "village.h"
 
 #define ROOF_CELL_M 0.5f
+#define ROOF_TICK_STEPS 4 /* PERF: it is worked out 15 times a second */
 #define ROOF_TIMBER_HALF_M 0.065f
 
 enum {

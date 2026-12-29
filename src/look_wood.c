@@ -50,7 +50,7 @@ static uint8_t lamp_of(const VillageLook *look, int32_t prop);
 static void move_lamp(VillageLook *look, int32_t lamp, int32_t first_part);
 
 void look_wood_collect(VillageLook *look, const Wood *wood, float alpha) {
-    look->part_count = 0;
+    look->part_count = look->house_part_count;
     if (wood->made == 0 || !village_look_make_parts(look)) {
         return;
     }

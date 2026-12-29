@@ -261,6 +261,7 @@ static void upload(const LookScene *look) {
     glr_trees_upload(&look->trees);
     glr_grass_upload(look);
     glr_hanging_upload(&look->hangings);
+    glr_village_upload(&look->village);
 }
 
 /* What stands there for years; she and the men do not. */
