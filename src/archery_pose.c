@@ -18,7 +18,8 @@
 
 #define ON_BACK_TILT 0.16f
 #define ROUND_HER_M 0.20f    /* the bow comes round her side from her back, not through her */
-#define BOW_LEANS 0.36f      /* tangent: its upper end away from her hat */
+#define BOW_LEANS 0.36f      /* tangent: its upper end away from her hat, */
+#define BOW_LEANS_DRAWN 0.07f /* and less when the string would go through her breast below */
 #define ARROW_ASIDE_M 0.017f /* it lies beside the wood */
 #define KICKS_M 0.045f /* the bow hand, as the pull of the string is gone */
 #define KICK_NODS 0.16f /* tangent: and the upper end of the bow goes ahead */
@@ -27,7 +28,7 @@
 #define HUM_HZ 23.0f
 #define HUM_S 0.13f
 #define HEAD_TIPS_RAD 0.16f
-#define HAT_TIPS_RAD 0.30f     /* and besides on her head */
+#define HAT_TIPS_RAD 0.53f     /* and besides on her head */
 #define LOOKS_AT_HANDS_S 0.45f /* of ARCHERY_FETCHES */
 #define LOOKS_UP_S 0.10f       /* of ARCHERY_SETS */
 
@@ -124,9 +125,11 @@ static void hold_bow(Archery *archery, Skeleton *body) {
     const Vec3 way = archery->way, right = vec3_norm(vec3_cross(way, axes.up));
     const Vec3 over = vec3_cross(right, way);
     const float kicks = kick(archery);
+    const float drawn = (pose->string_m.at - YUMI_BRACE_M) / (YUMI_DRAW_M - YUMI_BRACE_M);
+    const float leans = lerpf(BOW_LEANS, BOW_LEANS_DRAWN, drawn);
     const Vec3 low_ahead = vec3_norm(body_axes_vector(&axes, (Vec3){ 1, 0.15f, -0.25f }));
     const Vec3 ahead = vec3_norm(vec3_lerp(low_ahead, way, up));
-    const Vec3 stands = vec3_add(over, vec3_add(vec3_scale(right, BOW_LEANS),
+    const Vec3 stands = vec3_add(over, vec3_add(vec3_scale(right, leans),
                                                 vec3_scale(way, KICK_NODS * kicks)));
     const Vec3 tilted = vec3_lerp(body_axes_vector(&axes, (Vec3){ 0.35f, 0, 1 }), stands, up);
     const Vec3 upwards = square_to(tilted, ahead), palm = vec3_cross(ahead, upwards);

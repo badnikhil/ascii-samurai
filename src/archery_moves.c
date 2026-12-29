@@ -13,7 +13,7 @@
 /* her breast to the right, after feet and hips */
 #define CHEST_FETCHES_RAD 0.74f
 #define CHEST_SETS_RAD 0.32f
-#define CHEST_DRAWN_RAD 0.60f
+#define CHEST_DRAWN_RAD 0.54f
 #define CHEST_LOOSED_RAD 0.80f
 #define CHEST_STAYS_RAD 0.71f
 #define TURNS_ROUND_RAD (-3.4f) /* the bow in her loose hand, after the shot */
@@ -38,7 +38,7 @@
 /* her left wrist from its shoulder: along the shot, right of it, up */
 static const Vec3 BOW_SETS = { 0.22f, 0.30f, -0.20f };
 static const Vec3 BOW_RAISED = { 0.22f, 0.24f, 0.35f };
-static const Vec3 BOW_OUT = { 0.535f, 0.105f, 0.10f };
+static const Vec3 BOW_OUT = { 0.530f, 0.130f, 0.10f };
 
 typedef struct {
     Vec3 wrist, fingers, palm, elbow, arrow; /* as in ArcheryHand */
