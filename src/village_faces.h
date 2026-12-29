@@ -45,5 +45,12 @@ void face_count_letters(VillageFace *face);
 /* one kind of thing each */
 void prop_add_faces(VillageLook *look, const PlacedProp *prop, const Terrain *terrain);
 void house_add_faces(VillageLook *look, const House *house, const Terrain *terrain);
+/* a place on a wall: along it, before its outer face, over the floor */
+Vec3 on_wall(const HouseLine *line, float along_m, float out_m, float up_m);
+/* village_room.c: a part of a wall as one sees it from the room; span: from where to where along
+ * the wall, up: from below to above. NULL when there is no room */
+VillageFace *wall_add_inside(Site3 *site, const HouseLine *line, Vec2 span, Vec2 up,
+                             FaceStuff stuff, float glow);
+void house_add_room(Site3 *site, const House *house);
 void yard_add_faces(VillageLook *look, const Village *village, const Terrain *terrain);
 #endif

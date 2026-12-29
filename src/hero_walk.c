@@ -14,24 +14,49 @@
 #define KNEEL_CLIP "assets/moves/recorded/kneel_and_rise_cmu2303_12-690.bvh"
 #define RUN_STRIKES 0.12f /* the left foot comes down so far into that clip */
 #define REST_CLIP "assets/moves/recorded/her_stand_shift_weight_osuF1_A02_3-361.bvh"
-/* TASTE: she who was recorded walks in sports clothes. In a hakama, with a sword: quieter. */
-#define ARMS_SWING 0.8f
-#define LEFT_SWINGS 0.3f /* that arm hangs by the sheath */
-#define HIPS_SWING 0.85f
-#define HIPS_RISE 0.55f
 #define REST_FROM_S 1.5f /* her first shift is not long after */
-#define REST_SWING 0.2f  /* she who was recorded shows it, as told to */
 
 #define FLOATS ((int32_t)(sizeof(WalkMoment) / sizeof(float)))
+
+/* TASTE, both. Who was recorded walks in sports clothes. In a hakama, with a sword: quieter, softer
+ * and in shorter steps, and the left arm hangs by the sheath. The people of the village have short
+ * robes and nothing at their side. */
+const WalkManner HER_MANNER = { .left_arm = 0.3f,
+                                .right_arm = 0.8f,
+                                .hips = 0.85f,
+                                .rise = 0.55f,
+                                .rest = 0.2f, /* who was recorded shows it, as told to */
+                                .steps = 0.86f, /* 0.55 m at a walk */
+                                .lower_m = 0.025f,
+                                .soles = 0.6f,
+                                .turn_sinks = 0.11f,
+                                .shoulders_s = 0.09f,
+                                .neck_rad = 1.2f,
+                                .run_elbows = 1 };
+const WalkManner FOLK_MANNER = { .left_arm = 1,
+                                 .right_arm = 1,
+                                 .hips = 1,
+                                 .rise = 0.8f,
+                                 .rest = 0.6f,
+                                 .rest_arms = 0.6f,
+                                 .steps = 0.95f,
+                                 .lower_m = 0.012f,
+                                 .soles = 1,
+                                 .turn_sinks = 0.01f, /* they turn their heads all the time */
+                                 .shoulders_s = 0.35f,
+                                 .neck_rad = 1.9f, /* over the shoulder */
+                                 .run_elbows = 0.45f, /* who was recorded flaps hers */
+                                 .run_trunk = 1,
+                                 .kicks = 0.42f }; /* as in RUN_CLIP */
 
 static WalkMoment moment_of(const ClipFrame *frame, Vec3 along_from, float way_rad);
 static bool learn(WalkMoment *row, int32_t count, const char *path, float from);
 static WalkMoment stride_at(const WalkMoment *row, float phase);
 static WalkMoment along_row(const WalkMoment *row, int32_t count, float share);
 static WalkMoment between(const WalkMoment *a, const WalkMoment *b, float share);
-static void quieten(WalkMoment *row, int32_t count, bool rests);
+static void quieten(WalkMoment *row, int32_t count, const WalkManner *manner, bool rests);
 
-HeroWalk *hero_walk_learn(void) {
+HeroWalk *hero_walk_learn(const WalkManner *manner) {
     HeroWalk *walk = calloc(1, sizeof *walk);
     if (!walk || !learn(walk->at, WALK_MOMENTS, WALK_CLIP, 0) ||
         !learn(walk->run, WALK_MOMENTS, RUN_CLIP, RUN_STRIKES) ||
@@ -45,9 +70,17 @@ HeroWalk *hero_walk_learn(void) {
         walk->thrown[i].pelvis_yaw -= THROWS_LEFT_RAD;
         walk->thrown[i].chest_yaw -= THROWS_LEFT_RAD;
     }
-    quieten(walk->at, WALK_MOMENTS, false);
-    quieten(walk->run, WALK_MOMENTS, false);
-    quieten(walk->rest, REST_MOMENTS, true);
+    walk->manner = *manner;
+    for (int32_t i = 0; i < WALK_MOMENTS; i++) {
+        for (int32_t side = 0; side < SIDE_COUNT; side++) {
+            Vec3 *upper = &walk->run[i].upper[side];
+            upper->y *= manner->run_elbows;
+            *upper = vec3_norm(*upper);
+        }
+    }
+    quieten(walk->at, WALK_MOMENTS, manner, false);
+    quieten(walk->run, WALK_MOMENTS, manner, false);
+    quieten(walk->rest, REST_MOMENTS, manner, true);
     return walk;
 }
 
@@ -88,8 +121,9 @@ WalkMoment hero_walk_at(const HeroWalk *walk, float phase) {
     return stride_at(walk->at, phase);
 }
 
-WalkMoment hero_run_at(const HeroWalk *walk, float phase) {
-    return stride_at(walk->run, phase);
+WalkMoment hero_stride_at(const HeroWalk *walk, float phase, float run) {
+    const WalkMoment walks = stride_at(walk->at, phase), runs = stride_at(walk->run, phase);
+    return between(&walks, &runs, run);
 }
 
 static WalkMoment stride_at(const WalkMoment *row, float phase) {
@@ -151,14 +185,14 @@ static WalkMoment moment_of(const ClipFrame *frame, Vec3 along_from, float way_r
 
 /* Everything swings less about its middle, which for hips and breast is straight ahead and level.
  */
-static void quieten(WalkMoment *row, int32_t count, bool rests) {
+static void quieten(WalkMoment *row, int32_t count, const WalkManner *manner, bool rests) {
     for (int32_t k = 0; k < FLOATS; k++) {
         const int32_t arm_k = k - (int32_t)(offsetof(WalkMoment, upper) / sizeof(float));
         const bool is_arm = arm_k >= 0;
         const bool is_left = arm_k / 3 % SIDE_COUNT == SIDE_LEFT;
         const bool is_rise = k == (int32_t)(offsetof(WalkMoment, rise_m) / sizeof(float));
-        const float hips = rests ? REST_SWING : is_rise ? HIPS_RISE : HIPS_SWING;
-        const float share = !is_arm ? hips : is_left ? LEFT_SWINGS : ARMS_SWING;
+        const float hips = rests ? manner->rest : is_rise ? manner->rise : manner->hips;
+        const float share = !is_arm ? hips : is_left ? manner->left_arm : manner->right_arm;
         float middle = 0;
         for (int32_t i = 0; i < count; i++) {
             middle += ((float *)&row[i])[k] / (float)count;

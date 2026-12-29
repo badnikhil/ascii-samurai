@@ -70,6 +70,9 @@ typedef enum {
     ACT_FLASH,
     ACT_WHISTLE,
     ACT_CALL_RAIN,
+    ACT_SEND_BOLT,
+    ACT_ARCHERY,
+    ACT_FIREWORK,
     ACT_PAUSE,
     ACT_VIEW,
     ACT_ZOOM,
@@ -150,6 +153,7 @@ Input input_neutral(void); /* nothing held, no move, aim east */
 /* copies `config`; NULL when there is no memory. input_destroy accepts NULL. */
 MUST_CHECK InputState *input_create(const InputConfig *config);
 void input_destroy(InputState *state);
+void input_aim_ahead(InputState *state); /* up on the screen, until a move says otherwise */
 
 /* fed by the platform, once per display frame: begin, then that frame's events */
 void input_begin_frame(InputState *state);

@@ -37,7 +37,9 @@
 /*  4 wind field */
 #include "wind.h"
 /*  5 agents decide */
+#include "boat_aboard.h"
 #include "deer.h"
+#include "fowl.h"
 #include "hero.h"
 #include "horse.h"
 #include "horse_tracks.h"
@@ -50,6 +52,7 @@
 #include "stones.h"
 #include "world.h"
 /*  7 hero body */
+#include "archery.h"
 #include "blade_edge.h"
 #include "duel.h"
 #include "exchange.h"
@@ -85,17 +88,28 @@
 /* 11 ground */
 #include "bamboo_snow.h"
 #include "snow.h"
+#include "snow_roofs.h"
+#include "snow_trees.h"
 /* 12 fire */
 #include "banner_fire.h"
 #include "fire.h"
+#include "fireworks.h"
 #include "grass_fire.h"
+#include "fire_brands.h"
+#include "roof_fire.h"
+#include "thrown_water.h"
 /* 13 objects */
+#include "arrows.h"
 #include "house.h"
+#include "rope_bridge.h"
 #include "shock.h"
 #include "skim.h"
 #include "thrown_katana.h"
 #include "village.h"
 #include "village_ways.h"
+#include "temple_bell.h"
+#include "jars.h"
+#include "screens.h"
 #include "wood.h"
 /* 14 particles */
 #include "clippings.h"
@@ -154,6 +168,7 @@ typedef struct Sim {
     FallRock fall_rock;
     FallFlow fall_flow;
     RiverPool river_pool; /* where she can swim in a river; follows from the land */
+    RiverPool bridge_pool; /* the same under the rope bridge */
     /*  1 clock and calendar */
     SimClock clock;
     /*  2 sky */
@@ -169,9 +184,12 @@ typedef struct Sim {
     int32_t hero_entity; /* index in world.ents of the body the input drives, or SIM_NO_HERO */
     Hero hero;           /* what moves that body */
     DeerHerd deer;       /* none until a scene settles them */
+    Fowls fowls;         /* the birds one sees; the same */
     Horse horse;         /* none until a scene settles it */
     HorseTracks tracks;  /* of its hooves */
     Ride ride;           /* she on it; zeroed: on her feet */
+    Boat boat;           /* none until a scene lays it at the lake: sim_boat.h */
+    Aboard aboard;       /* she in it */
     HeroShy shy;         /* of heat and rain */
     Villagers villagers; /* none until a scene adds some: sim_add_villager */
     /*  6 bodies */
@@ -184,9 +202,10 @@ typedef struct Sim {
     HeroGait gait;          /* her joints; follows the hero entity, zeroed without one */
     HeroSword sword;        /* the same */
     SwordLessons *lessons;  /* owned; NULL: she knows the moves of the tables */
-    HeroWalk *walk;         /* owned; NULL: she walks by formulas */
+    HeroWalk *walk, *folk_walk; /* owned, hers and the villagers'; NULL: by formulas */
     HeroCloth outfit;       /* her hair and clothes; the same */
     HeroBow bow;            /* the same */
+    Archery archery;        /* her longbow; zeroed: she has none */
     FlashStep flash;
     HeroSit sit;            /* zeroed: she is on her feet */
     HeroKneel kneel;        /* zeroed: the same */
@@ -221,18 +240,34 @@ typedef struct Sim {
     /* 11 ground */
     Snow snow; /* what falls and lies, and her prints in it */
     BambooSnow bamboo_snow;
+    SnowTrees snow_trees; /* these three: sim_snow.h */
+    SnowRoofs snow_roofs;
+    SnowAir snow_air;
     /* 12 fire */
     Fires fires; /* in the open; none until a scene lights one (fires_add) */
     GrassFire grass_fire; /* that has got away from one: sim_light_grass */
     BannerFires banner_fires; /* and what it has set on fire of the village's banners */
+    RoofFires roof_fires;     /* and houses */
+    FireBrands fire_brands;   /* that fly from these to others */
+    uint8_t walls_open[VILLAGE_BUILDINGS_MAX][WALL_COUNT]; /* as RoofFire.bays_open: not solid */
+    ThrownWater thrown_water; /* on them, out of the pails of the villagers */
+    Fireworks fireworks;      /* no battery until a scene lays it: sim_fireworks_lay */
     /* 13 objects */
     ThrownKatana thrown;
+    Arrows arrows; /* that she has shot */
+    RopeBridge bridge; /* none until sim_rope_bridge_lay */
+    BridgeWalk bridge_walk;
     Dwelling house; /* one she can go into; none until a scene builds it */
     Shock shock;     /* of a blade that was stopped */
     VillageWays ways; /* of the village: how its people get about in it */
+    TempleBell bell;  /* none until a scene peoples its village: sim_bell.h */
+    BellRinger bell_hers, bell_his; /* she at its rope; and the villager of the last night */
+    float bell_rests_s;             /* until he strikes again */
     Skim skim;       /* the flat stone she skips over the water */
     Village village; /* none until a scene lays one out; its solid things are in `colliders` */
     Wood wood;       /* what her blade has made of its wooden things */
+    Jars jars;       /* of clay, and what ran out of them */
+    Screens screens; /* its paper doors that something went through */
     /* 14 particles */
     Clippings clippings; /* of the grass */
     Fireflies fireflies;

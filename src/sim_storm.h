@@ -1,6 +1,7 @@
-/* sim_storm: what lightning and thunder do to the world: the tree that was struck burns until the
- * rain puts it out; thunder pushes through grass, cloth and lanterns when it arrives, and frightens
- * the deer. */
+/* sim_storm: what lightning and thunder do to the world. A tree bursts and burns till the rain puts
+ * it out, dry thatch catches at the ridge, a banner's pole splinters, wet ground flies up in steam
+ * and keeps a black star. Thunder pushes through grass, cloth and lanterns when it arrives, and
+ * frightens animals and villagers. And her power to send a bolt (MOVE_POINTS), while it rains. */
 #ifndef SIM_STORM_H
 #define SIM_STORM_H
 #include "sim.h"

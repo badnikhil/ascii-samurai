@@ -40,6 +40,10 @@ void hero_shy_feel(HeroShy *shy, GrassFireHeat heat, float rain_mm_h, bool may, 
     shy->sleeve += clampf(wanted - shy->sleeve, -most, most);
 }
 
+void hero_shy_look_up(HeroShy *shy) {
+    shy->looks_up_s = LOOKS_UP_S;
+}
+
 void hero_shy_look(HeroShy *shy, HeroGait *gait) {
     HeroGaze *gaze = &gait->gaze;
     if (gaze->is_cued) {

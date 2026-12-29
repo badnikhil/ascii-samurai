@@ -4,6 +4,7 @@
 #include <stdlib.h>
 
 #include "celestial.h"
+#include "snow_moved.h"
 
 #define CELLS SNOW_SHELTER_CELLS
 #define SUN_HOURS 7         /* from 9 to 15 */
@@ -26,7 +27,8 @@ static uint8_t sun_at(const Roofs *roofs, int32_t cell, float ground_m);
 static void sun_way(int32_t nth, Vec3 *out_way);
 
 void snow_shelter_follow(Snow *snow, const SnowAround *around) {
-    const uint32_t key = (uint32_t)around->rain->cover_count * 2 + around->village->is_there;
+    const uint32_t key = (uint32_t)around->rain->cover_count * 4 + around->village->is_there * 2 +
+                         (around->fires->count > 0);
     Vec2 middle_m;
     if (key == snow->shelter_key || !find_middle(around, &middle_m)) {
         return;
@@ -35,8 +37,12 @@ void snow_shelter_follow(Snow *snow, const SnowAround *around) {
     if (roofs.roof_m && roofs.open) {
         const float half_m = CELLS * SNOW_SHELTER_CELL_M / 2;
         const Vec2 from = { floorf(middle_m.x - half_m), floorf(middle_m.y - half_m) };
-        snow->shelter_from_m = from;
+        if (snow->shelter_key == 0 || vec2_len(vec2_sub(from, snow->shelter_from_m)) > 0) {
+            snow->shelter_from_m = from;
+            snow_moved_forget(snow);
+        }
         snow->shelter_key = key;
+        snow->shelter_changes++;
         for (int32_t pass = 0; pass < 2; pass++) { /* first all the roofs, then what they do */
             for (int32_t i = 0; i < CELLS * CELLS; i++) {
                 const Vec2 at = { from.x + ((float)(i % CELLS) + 0.5f) * SNOW_SHELTER_CELL_M,
@@ -45,9 +51,8 @@ void snow_shelter_follow(Snow *snow, const SnowAround *around) {
                 if (pass == 0) {
                     roofs.roof_m[i] = roof_over(around, at, ground_m, &roofs.open[i]);
                 } else {
-                    snow->shelter[i] =
-                        (SnowShelter){ open_round(roofs.open, i % CELLS, i / CELLS),
-                                       sun_at(&roofs, i, ground_m) };
+                    snow->shelter[i].open = open_round(roofs.open, i % CELLS, i / CELLS);
+                    snow->shelter[i].sun = sun_at(&roofs, i, ground_m);
                 }
             }
         }
@@ -56,12 +61,14 @@ void snow_shelter_follow(Snow *snow, const SnowAround *around) {
     free(roofs.open);
 }
 
-/* ponytail: one square of 128 m, round the village or else round the first cover: a second group
- * of houses would need a second one */
+/* ponytail: one square of 128 m, round the village, else round the first cover or fire: a second
+ * group of houses, and a fire far from the first, would need a second one */
 static bool find_middle(const SnowAround *around, Vec2 *out_middle_m) {
-    *out_middle_m =
-        around->village->is_there ? around->village->middle_m : around->rain->covers[0].at;
-    return around->village->is_there || around->rain->cover_count > 0;
+    const Vec3 fire = around->fires->all[0].at;
+    *out_middle_m = around->village->is_there         ? around->village->middle_m
+                    : around->rain->cover_count > 0 ? around->rain->covers[0].at
+                                                      : (Vec2){ fire.x, fire.y };
+    return around->village->is_there || around->rain->cover_count > 0 || around->fires->count > 0;
 }
 
 static float roof_over(const SnowAround *around, Vec2 at, float ground_m, uint8_t *out_open) {
@@ -132,19 +139,22 @@ static void sun_way(int32_t nth, Vec3 *out_way) {
 }
 
 /* between the middles of the cells, as the card does it */
-Vec2 snow_shelter_at(const Snow *snow, Vec2 at_m) {
+Vec3 snow_shelter_at(const Snow *snow, Vec2 at_m) {
     const float x = (at_m.x - snow->shelter_from_m.x) / SNOW_SHELTER_CELL_M - 0.5f;
     const float y = (at_m.y - snow->shelter_from_m.y) / SNOW_SHELTER_CELL_M - 0.5f;
     if (snow->shelter_key == 0 || !(x >= 0 && y >= 0 && x < CELLS - 1 && y < CELLS - 1)) {
-        return (Vec2){ 1, 1 };
+        return (Vec3){ 1, 1, 0 };
     }
-    const int32_t ix = (int32_t)x, iy = (int32_t)y;
-    const SnowShelter *south = &snow->shelter[ix + iy * CELLS], *north = south + CELLS;
-    const float fx = x - (float)ix, fy = y - (float)iy;
-    return (Vec2){ lerpf(lerpf((float)south[0].open, (float)south[1].open, fx),
-                         lerpf((float)north[0].open, (float)north[1].open, fx), fy) /
-                       UINT8_MAX,
-                   lerpf(lerpf((float)south[0].sun, (float)south[1].sun, fx),
-                         lerpf((float)north[0].sun, (float)north[1].sun, fx), fy) /
-                       UINT8_MAX };
+    const int32_t south = (int32_t)x + (int32_t)y * CELLS;
+    const float fx = x - floorf(x), fy = y - floorf(y);
+    Vec3 sum = { 0, 0, 0 };
+    for (int32_t k = 0; k < 4; k++) {
+        const int32_t cell = south + k % 2 + k / 2 * CELLS;
+        const SnowShelter *here = &snow->shelter[cell];
+        const float share = (k % 2 ? fx : 1 - fx) * (k / 2 ? fy : 1 - fy);
+        const Vec3 one = { (float)here->open / UINT8_MAX, (float)here->sun / UINT8_MAX,
+                           snow->moved[cell].ground };
+        sum = vec3_add(sum, vec3_scale(one, share));
+    }
+    return sum;
 }

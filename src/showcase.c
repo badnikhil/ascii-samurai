@@ -44,7 +44,7 @@ static const struct {
     { "WET MATERIALS", "rain darkens cloth and makes it shine", LOOK_WET, has_wet_things },
     { "LIGHT THROUGH LEAVES", "the sun glows through what is thin", LOOK_BACKLIT, has_sun },
     { "PARTICLES AND FIRE", "flames, sparks, leaves and snow in the air",
-      LOOK_FIRE | LOOK_LEAVES | LOOK_SNOW | LOOK_BLOW, has_particles },
+      LOOK_FIRE | LOOK_FIREWORKS | LOOK_LEAVES | LOOK_SNOW | LOOK_BLOW, has_particles },
     { "VOLUMETRIC FOG", "light hangs in the air", LOOK_MIST, has_fog },
     { "BLOOM", "bright things glow", LOOK_GLOW | LOOK_AIR, NULL },
     { "DEPTH OF FIELD", "far and near go out of focus", LOOK_LENS, has_lens },

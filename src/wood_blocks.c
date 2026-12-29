@@ -7,8 +7,8 @@
 #define BLOCK_M 0.37f    /* she steps onto nothing narrower: is_wide_enough in world.c */
 #define LOOKS_IN_BLOCK 4 /* places each way, for the height of a block */
 #define INTO_GROUND_M 0.3f
+#define LETS_BLADE_J_PER_M2 0.1f
 
-static void add_block(WoodPiece *piece, const Shape *block, Colliders *colliders);
 static float top_over(const WoodPiece *piece, Vec2 at);
 static float top_round(const WoodPiece *piece, Vec2 middle);
 static void place_corners(const WoodPiece *piece, int32_t face, Vec3 out[4]);
@@ -21,7 +21,7 @@ void wood_stand_blocks(const Wood *wood, WoodPiece *piece, const ColliderId *old
         Shape block = colliders_get(colliders, old[i])->shape;
         block.z1 = wood->origin.z + top_over(piece, (Vec2){ block.at.x - wood->origin.x,
                                                             block.at.y - wood->origin.y });
-        add_block(piece, &block, colliders);
+        wood_add_block(piece, &block, colliders);
     }
 }
 
@@ -48,7 +48,7 @@ void wood_lay_blocks(const Wood *wood, WoodPiece *piece, const WoodAround *aroun
         const float foot_m = terrain_height(around->terrain, x, y) - INTO_GROUND_M;
         Shape block = shape_post((Vec3){ x, y, foot_m }, 0.5f * BLOCK_M, 0);
         block.z1 = wood->origin.z + top_round(piece, at);
-        add_block(piece, &block, around->colliders);
+        wood_add_block(piece, &block, around->colliders);
     }
 }
 
@@ -77,11 +77,18 @@ static bool is_over_block(const Vec3 c[4], Vec2 middle) {
 }
 
 /* one without any height is not there */
-static void add_block(WoodPiece *piece, const Shape *block, Colliders *colliders) {
+void wood_add_block(WoodPiece *piece, const Shape *block, Colliders *colliders) {
     if (block->z1 <= block->z0 || piece->block_count == WOOD_BLOCKS_MAX) {
         return;
     }
-    const SurfaceProps surface = surface_of_timber(&piece->timber);
+    SurfaceProps surface = surface_of_timber(&piece->timber);
+    if (piece->is_stone) {
+        surface = SURFACE_STONE;
+    }
+    if (wood_is_trunk(piece)) { /* these are broader than it is: wood_log.c takes the blade's energy */
+        surface.cut_j_per_m2 = LETS_BLADE_J_PER_M2;
+        surface.is_trunk = true;
+    }
     const ColliderId id = colliders_add(colliders, block, &surface);
     if (id != COLLIDER_NONE) {
         piece->blocks[piece->block_count++] = id;

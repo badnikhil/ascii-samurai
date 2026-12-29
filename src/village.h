@@ -28,6 +28,8 @@
 #define VILLAGE_HANGINGS_MAX 48
 #define VILLAGE_RACKS_MAX 4
 #define HOUSE_BARRELS_MAX 3
+#define HOUSE_DOOR_UP_M 1.88f    /* the head of its doors, over the floor */
+#define HOUSE_LOW_BOARD_M 0.34f /* of a paper door: the paper begins over it */
 #define HOUSE_STEP_UP_M 0.21f
 #define HOUSE_STEP_DEEP_M 0.36f
 #define HOUSE_STEP_HALF_M 0.62f
@@ -36,6 +38,11 @@
 #define VILLAGE_POST_UP_M 2.35f
 #define VILLAGE_POST_HALF_M 0.05f
 #define VILLAGE_POST_ARM_M 0.50f /* from the post out to where its lantern hangs */
+#define VILLAGE_POST_HOOK_M (VILLAGE_POST_UP_M - 0.12f) /* under the arm, over the ground */
+#define VILLAGE_LANTERN_CORD_M 0.14f
+#define VILLAGE_LANTERN_TALL_M 0.48f
+#define VILLAGE_TARGET_UP_M 1.05f /* the middle of a straw target */
+#define VILLAGE_TARGETS 3
 #define VILLAGE_FENCES_MAX (VILLAGE_PLOTS_MAX * 5)
 #define VILLAGE_SQUARE_M 6.5f /* so far round the middle nothing is built but the well */
 #define VILLAGE_REACH_M 48.0f /* everything of it lies within */
@@ -72,6 +79,12 @@ typedef struct {
     int32_t door;       /* the bay of the front with the way in */
     uint32_t seed;      /* of all that is only for the eye */
 } House;
+
+typedef struct { /* a wall as one sees it from outside: left to right along it, on the axes of the house */
+    Vec2 left, along, out;
+    int32_t bays;
+    float bay_m;
+} HouseLine;
 
 typedef struct {       /* what stands round a house, on its axes; heights in the world */
     Vec2 steps_from_m; /* the middle of the door at the edge of the open floor; from there each step
@@ -121,15 +134,16 @@ typedef struct { /* a small still thing: a row of VILLAGE_PROPS in village_props
 extern const VillageProp VILLAGE_PROPS[]; /* one of each, where its row says */
 extern const int32_t VILLAGE_PROP_COUNT;
 /* many of each, where the fences and the lanterns are */
-extern const VillageProp VILLAGE_FENCE_PANEL, VILLAGE_LANTERN_POST;
+extern const VillageProp VILLAGE_FENCE_PANEL, VILLAGE_LANTERN_POST, VILLAGE_STRAW_TARGET, VILLAGE_TRUNK;
 
 typedef struct {
     const VillageProp *what;
     Plot plot;
     ColliderId first_collider, end_collider;
+    float up_m; /* its foot, over the ground: on others of its kind */
 } PlacedProp;
 
-typedef struct {
+typedef struct Village {
     bool is_there;
     Vec2 middle_m;
     House houses[VILLAGE_BUILDINGS_MAX]; /* the large ones first, the storehouses last */
@@ -162,6 +176,9 @@ void village_make(Village *village, MappedLand land, uint32_t seed);
 void village_hang_cloth(Village *village, MappedLand land);
 /* Whatever stands there becomes solid. It is drawn as plain posts in the flat views. */
 void village_add_colliders(Village *village, const Terrain *terrain, Colliders *colliders);
+/* the same for props that were added later: from that one of Village.props on */
+void village_make_solid(Village *village, int32_t first_prop, const Terrain *terrain,
+                        Colliders *colliders);
 /* fences on all sides of a plot, with a gap on side `gate`: 0 front, then on to the left as seen
  * from above */
 void village_fence_in(Village *village, const Plot *plot, int32_t gate);
@@ -177,10 +194,22 @@ void village_clear_grass(const Village *village, Grass *grass);
 bool village_covers(const Village *village, Vec2 at_m, float margin_m);
 /* for the picture and for what is solid alike */
 HouseParts house_parts(const House *house, const Terrain *terrain);
+HouseLine house_line(const House *house, HouseWall wall);
+/* the flame of the lamp in its room, on its axes and over its floor: behind the paper in the
+ * middle of the front */
+Vec3 house_lamp_m(const House *house);
 /* where the prop of that name stands; NULL: there was no room for it */
 const Plot *village_prop(const Village *village, const char *name);
+/* a place on a wall, on the axes of the house; along: -1 .. 1 from its left end as seen from
+ * outside */
+Vec2 house_wall_at(const House *house, HouseWall wall, float along);
+/* That bay is gone: what is left of it is solid up to the floor, and the posts beside it. */
+void village_open_bay(const Village *village, const House *house, HouseWall wall, int32_t bay,
+                      Colliders *colliders);
 /* the height of the top of the roof over a place, -INFINITY where there is none */
 float house_roof_m(const House *house, Vec2 at_m);
+/* the same at a place on its axes; past the eaves its slopes go on */
+float house_slopes_m(const House *house, Vec2 local_m);
 
 static inline bool village_owns(const Village *village, ColliderId id) {
     return id >= village->first_collider && id < village->end_collider;

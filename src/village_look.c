@@ -13,11 +13,15 @@
 #define SEEN_YAW_RAD (PI_F / 3)
 #define SEEN_DOWN_RAD 0.838f
 #define LEAST_FORESHORTENED 0.42f
+#define DOOR_ROOM_M 0.02f
+#define DOOR_THICK_M 0.08f
 #define LIES_FLAT 0.7f /* of a board: how much of the way out of it goes up or down */
 
 static Vec2 letter_m(FaceStuff stuff);
 static uint16_t count_of(float long_m, Vec3 along, float letter);
 static void tie_paper_to_lamps(VillageLook *look, int32_t first_face, int32_t first_lamp);
+static void take_out(VillageLook *look, int32_t first, int32_t end);
+static bool copy_houses(VillageLook *look);
 static void add_long(Site3 *site, Vec3 from, Vec3 to, float half_m, FaceStuff stuff);
 
 void village_look_collect(VillageLook *look, const Village *village, const Terrain *terrain) {
@@ -30,9 +34,10 @@ void village_look_collect(VillageLook *look, const Village *village, const Terra
     look->middle_m = village->middle_m;
     look->face_count = look->lamp_count = look->smoke_count = look->left_out = look->cut_count = 0;
     memset(look->props_gone, 0, sizeof look->props_gone);
+    memset(look->houses_gone, 0, sizeof look->houses_gone);
     memset(look->is_on_post, 0, sizeof look->is_on_post);
     memset(look->lamps_moved_m, 0, sizeof look->lamps_moved_m);
-    look->part_count = 0;
+    look->part_count = look->screens.hidden = 0;
     look->made++;
     look->changes++;
     if (!village->is_there) {
@@ -40,9 +45,8 @@ void village_look_collect(VillageLook *look, const Village *village, const Terra
     }
     if (!look->faces) {
         look->faces = malloc(VILLAGE_FACES_MAX * sizeof *look->faces);
-        look->parts = malloc(VILLAGE_PARTS_MAX * sizeof *look->parts);
     }
-    if (!look->faces || !look->parts) {
+    if (!look->faces || !village_look_make_parts(look)) {
         fprintf(stderr, "village: no memory to draw it\n");
         return;
     }
@@ -54,6 +58,11 @@ void village_look_collect(VillageLook *look, const Village *village, const Terra
         const int32_t first_lamp = look->lamp_count;
         house_add_faces(look, &village->houses[i], terrain);
         tie_paper_to_lamps(look, first_face, first_lamp);
+        look->house_faces[i] = first_face;
+        look->house_faces[i + 1] = look->face_count - look->cut_count;
+    }
+    if (!copy_houses(look)) {
+        fprintf(stderr, "village: no memory for houses that burn\n");
     }
     const int32_t first_face = look->face_count - look->cut_count, first_lamp = look->lamp_count;
     yard_add_faces(look, village, terrain);
@@ -83,20 +92,85 @@ static void tie_paper_to_lamps(VillageLook *look, int32_t first_face, int32_t fi
     }
 }
 
+bool village_look_make_parts(VillageLook *look) {
+    if (!look->parts) {
+        look->parts = malloc(VILLAGE_PARTS_MAX * sizeof *look->parts);
+    }
+    return look->parts != NULL;
+}
+
 void village_look_hide_props(VillageLook *look, const bool gone[VILLAGE_PROPS_MAX]) {
     for (int32_t i = 0; i < VILLAGE_PROPS_MAX; i++) {
         if (gone[i] && !look->props_gone[i]) {
             look->props_gone[i] = true;
-            for (int32_t f = look->prop_faces[i]; f < look->prop_faces[i + 1]; f++) {
-                memset(look->faces[f].corner, 0, sizeof look->faces[f].corner);
-            }
-            look->changes++;
+            take_out(look, look->prop_faces[i], look->prop_faces[i + 1]);
         }
     }
 }
 
+void village_look_hide_house(VillageLook *look, int32_t house, const Plot *walls) {
+    if (look->houses_gone[house]) {
+        return;
+    }
+    look->houses_gone[house] = true;
+    take_out(look, look->house_faces[house], look->house_faces[house + 1]);
+    for (int32_t i = look->smoke_count - 1; i >= 0; i--) {
+        const Vec2 at = { look->at.x + look->smokes[i].x, look->at.y + look->smokes[i].y };
+        if (plot_gap(walls, at) < 0) {
+            look->smokes[i] = look->smokes[--look->smoke_count];
+        }
+    }
+}
+
+VillageFace village_look_hide_door(VillageLook *look, const Screen *door) {
+    const Vec3 from = vec3_sub(door->corner, look->at), along = door->along;
+    const int32_t house = door->place.house;
+    VillageFace sheet = { .glow = UINT8_MAX };
+    for (int32_t f = look->house_faces[house]; f < look->house_faces[house + 1]; f++) {
+        const VillageFace *face = &look->faces[f];
+        bool is_of_it = face->stuff == FACE_PAPER || face->stuff == FACE_BOARDS ||
+                        face->stuff == FACE_DOOR;
+        for (int32_t i = 0; i < 4 && is_of_it; i++) {
+            const Vec3 off = vec3_sub(face->corner[i], from);
+            const float across = vec3_dot(off, along);
+            const Vec3 beside = vec3_sub((Vec3){ off.x, off.y, 0 }, vec3_scale(along, across));
+            is_of_it = across > -DOOR_ROOM_M && across < door->wide_m + DOOR_ROOM_M &&
+                       vec3_len(beside) < DOOR_THICK_M && off.z < DOOR_ROOM_M &&
+                       off.z > -HOUSE_DOOR_UP_M - DOOR_ROOM_M;
+        }
+        if (is_of_it) {
+            const bool is_outside = vec3_dot(vec3_sub(face->corner[1], face->corner[0]), along) > 0;
+            sheet = face->stuff == FACE_PAPER && is_outside ? *face : sheet;
+            take_out(look, f, f + 1);
+            if (look->of_houses) { /* nor when the house burns */
+                memset(look->of_houses[f].corner, 0, sizeof look->of_houses[f].corner);
+            }
+        }
+    }
+    return sheet;
+}
+
+static void take_out(VillageLook *look, int32_t first, int32_t end) {
+    for (int32_t f = first; f < end; f++) {
+        memset(look->faces[f].corner, 0, sizeof look->faces[f].corner);
+    }
+    look->changes++;
+}
+
+/* they are the first of all faces; false: no memory */
+static bool copy_houses(VillageLook *look) {
+    const size_t bytes = (size_t)(look->face_count - look->cut_count) * sizeof *look->faces;
+    free(look->of_houses);
+    look->of_houses = malloc(bytes);
+    if (look->of_houses) {
+        memcpy(look->of_houses, look->faces, bytes);
+    }
+    return look->of_houses != NULL;
+}
+
 void village_look_free(VillageLook *look) {
     free(look->faces);
+    free(look->of_houses);
     free(look->parts);
     *look = (VillageLook){ 0 };
 }
@@ -151,6 +225,9 @@ static Vec2 letter_m(FaceStuff stuff) {
     switch (stuff) {
     case FACE_THATCH: return (Vec2){ 0.060f, 0.115f };
     case FACE_THATCH_END: return (Vec2){ 0.062f, 0.105f };
+    case FACE_SHOJI:
+    case FACE_SHOJI_BACK:
+    case FACE_FLAP:
     case FACE_PAPER: return (Vec2){ 0.066f, 0.105f };
     case FACE_SOIL: return (Vec2){ 0.080f, 0.130f };
     case FACE_LEAF:
@@ -160,7 +237,11 @@ static Vec2 letter_m(FaceStuff stuff) {
     case FACE_DOOR: return (Vec2){ 0.068f, 0.095f };
     case FACE_STEP: return (Vec2){ 0.075f, 0.090f };
     case FACE_LOGS: return (Vec2){ 0.115f, 0.115f };
+    case FACE_RINGS: return (Vec2){ 0.026f, 0.042f };
     case FACE_FRESH: return (Vec2){ 0.040f, 0.055f }; /* the edge of a board is thin */
+    case FACE_CLAY: return (Vec2){ 0.036f, 0.050f }; /* a shard is no broader than a hand */
+    case FACE_GRAIN: return (Vec2){ 0.022f, 0.027f };
+    case FACE_BRONZE: return (Vec2){ 0.034f, 0.050f };
     case FACE_TILE: return (Vec2){ 0.150f, 0.165f }; /* a letter is a tile */
     default: return (Vec2){ 0.060f, 0.100f };
     }

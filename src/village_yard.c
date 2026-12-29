@@ -56,6 +56,7 @@ void prop_add_faces(VillageLook *look, const PlacedProp *prop, const Terrain *te
                    .seed = hash2_u32((int32_t)at_cm.x, (int32_t)at_cm.y, 0x7072u),
                    .first_face = look->face_count };
     stand_at(&site, prop->plot);
+    site.base_m += prop->up_m;
     prop->what->add_faces(&site);
 }
 
@@ -244,7 +245,8 @@ static void add_torii(Site3 *site) {
 }
 
 void add_paper_lantern(Site3 *site, Vec3 hook) {
-    const float half = 0.17f, top = hook.z - 0.14f, low = top - 0.48f, board = half + 0.03f;
+    const float half = 0.17f, top = hook.z - VILLAGE_LANTERN_CORD_M;
+    const float low = top - VILLAGE_LANTERN_TALL_M, board = half + 0.03f;
     add_cord(site, hook, (Vec3){ hook.x, hook.y, top }, 0.012f, FACE_WOOD);
     for (int32_t i = 0; i < 2; i++) {
         const float up = i ? low : top;

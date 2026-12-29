@@ -15,14 +15,17 @@
 
 /* The hollows of a yard or a path that looks level. By eye: puddles two or three steps wide, few,
  * each of one piece. */
-#define HOLLOW_WIDE_M 3.4f
-#define HOLLOW_DEEP_M 0.026f
-#define DENT_WIDE_M 0.6f
-#define DENT_DEEP_M 0.0015f
+#define HOLLOW_WIDE_M 2.6f
+#define HOLLOW_DEEP_M 0.065f
+#define DENT_WIDE_M 0.9f
+#define DENT_DEEP_M 0.022f
 #define TRODDEN_M 0.012f /* bare ground lies lower than the turf beside it */
 #define TURF_COVER 60    /* of 255: less grass than this is bare ground */
 /* Fine mud seals the bottom of the hollows in bare earth, so a puddle outlives the wet ground. */
 #define SILT_BELOW_M 0.010f
+/* A hollow is full at its brim. What comes on top runs away over level ground as a film so deep
+ * and is gone: yards are laid so that no wide dip of the land becomes a pool. */
+#define FILM_M 0.001f
 
 #define STREAM_BLEND \
     0.4f               /* what blending would leave of a stream at its own post, as in footing.c */
@@ -61,6 +64,7 @@ typedef struct {
 typedef struct { /* the cells of one line of the active rect, from the west */
     uint16_t *water;
     int32_t bed[COLS];
+    uint16_t holds[COLS];
     uint8_t soil[COLS], rain_share[COLS];
 } Line;
 
@@ -76,6 +80,7 @@ typedef struct { /* what stands in a tile */
 
 static void begin(Puddles *p, const PuddlesAround *around);
 static void sum_up(PuddlesSum *sum, const PuddlesAround *around);
+static double water_dt_s(const SimClock *clock);
 static Taken taken_since(PuddlesSum *last, const PuddlesSum *now);
 static uint32_t whole_units(double from, double to);
 static void ready_row(Puddles *p, const PuddlesAround *around, int32_t ty);
@@ -107,6 +112,14 @@ static int32_t near_index(int32_t ix, int32_t iy) {
 
 static int32_t near_tile(int32_t tx, int32_t ty) {
     return wrapped(tx, GROUND_ACTIVE_TILES_X) + wrapped(ty, ROWS) * GROUND_ACTIVE_TILES_X;
+}
+
+double puddles_bed_m(const Puddles *p, GroundCell cell) {
+    return (double)p->bed[near_index(cell.ix, cell.iy)] / (double)UNITS_PER_M;
+}
+
+float puddles_holds_mm(const Puddles *p, GroundCell cell) {
+    return (float)(p->holds[near_index(cell.ix, cell.iy)] - PUDDLES_SKIN) / PUDDLES_UNITS_PER_MM;
 }
 
 bool puddles_init(Puddles *p, const GroundGrid *grid, uint32_t seed) {
@@ -173,7 +186,7 @@ static void begin(Puddles *p, const PuddlesAround *around) {
 }
 
 static void sum_up(PuddlesSum *sum, const PuddlesAround *around) {
-    const double hours = (double)clock_calendar_dt_s(around->clock) / 3600;
+    const double hours = water_dt_s(around->clock) / 3600;
     const SkyLight *sky = around->sky;
     const float sun = sky->sun_lux * fmaxf(sky->sun_dir.z, 0) / FULL_SUN_LUX;
     const float drying_mm_h = atmosphere_evaporation_mm_h(around->air) * (1 + SUN_DRIES * sun);
@@ -182,6 +195,11 @@ static void sum_up(PuddlesSum *sum, const PuddlesAround *around) {
     for (int32_t i = 0; i < SOIL_COUNT; i++) {
         sum->soaked[i] += hours * (double)(SOAKS_MM_H[i] * PUDDLES_UNITS_PER_MM);
     }
+}
+
+/* Rain falls and dries on while a take holds the calendar, as fast as in play. */
+static double water_dt_s(const SimClock *clock) {
+    return (double)fmaxf(clock_calendar_dt_s(clock), CLOCK_TIME_SCALE_DEFAULT * SIM_DT_S);
 }
 
 static Taken taken_since(PuddlesSum *last, const PuddlesSum *now) {
@@ -245,6 +263,8 @@ static void survey_tile(Puddles *p, const PuddlesAround *around, int32_t tx, int
         p->bed[to] = (int32_t)lroundf((ground_m + up_m) * UNITS_PER_M);
         p->soil[to] = (uint8_t)soil;
         p->rain_share[to] = up_m == WALL_UP_M ? 0 : rain_share_at(around->rain, at);
+        const float holds_m = p->rain_share[to] > 0 ? FILM_M - fminf(hollow_m, 0) * bare : 0;
+        p->holds[to] = (uint16_t)(PUDDLES_SKIN + lroundf(holds_m * UNITS_PER_M));
     }
 }
 
@@ -379,6 +399,8 @@ static void line_read(Line *line, const Puddles *p, int32_t ix, int32_t iy) {
     line->water = p->water + ground_index(p->grid, ix, iy);
     memcpy(line->bed, p->bed + first + skip, (size_t)rest * sizeof *line->bed);
     memcpy(line->bed + rest, p->bed + first, (size_t)skip * sizeof *line->bed);
+    memcpy(line->holds, p->holds + first + skip, (size_t)rest * sizeof *line->holds);
+    memcpy(line->holds + rest, p->holds + first, (size_t)skip * sizeof *line->holds);
     memcpy(line->soil, p->soil + first + skip, (size_t)rest);
     memcpy(line->soil + rest, p->soil + first, (size_t)skip);
     memcpy(line->rain_share, p->rain_share + first + skip, (size_t)rest);
@@ -387,8 +409,9 @@ static void line_read(Line *line, const Puddles *p, int32_t ix, int32_t iy) {
 
 static void rain_and_dry(Line *line, int32_t count, const Taken *taken) {
     for (int32_t i = 0; i < count; i++) {
-        line->water[i] = after(line->water[i], taken->rain * line->rain_share[i],
-                               taken->soaked[line->soil[i]], taken->drying);
+        const uint16_t left = after(line->water[i], taken->rain * line->rain_share[i],
+                                    taken->soaked[line->soil[i]], taken->drying);
+        line->water[i] = left < line->holds[i] ? left : line->holds[i];
     }
 }
 

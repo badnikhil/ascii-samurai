@@ -148,6 +148,9 @@ void deer_run_free(DeerHerd *herd);
 void deer_keep_out(const DeerHerd *herd, Entity *walker);
 /* all of them are as afraid of something there as they can be: for scenes and tests */
 void deer_frighten(DeerHerd *herd, Vec2 from_m);
+/* A sound from there that means them no harm gets to `far_m` round it in this step, and was at
+ * `was_m` in the last one: whoever hears it lifts its head and looks that way. */
+void deer_hear_bell(DeerHerd *herd, Vec2 at_m, float was_m, float far_m);
 float deer_daylight(float ground_lux); /* 0 a dark night .. 1: how well it sees in this light */
 uint32_t deer_hash(const DeerHerd *herd);
 

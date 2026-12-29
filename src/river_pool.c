@@ -4,8 +4,8 @@
 
 #define DEEPER_M 1.45f
 #define HALF_M 17.0f     /* from its middle to where the river is as it was */
-#define SHALLOWS_M 0.08f /* water no deeper than this is as deep as the ground says ... */
-#define MIDDLE_M 0.42f   /* ... and from here on all of it is the pool */
+#define MIDDLE_M 0.42f
+#define SHALLOWS 0.19f /* of full_m */
 #define LEAST_ROOT_M 140.0f /* a smaller river would not fill it */
 #define RIVER_IS_M 0.5f     /* its own bed is above the sea */
 #define EDGE_POSTS 28       /* of the map */
@@ -35,7 +35,7 @@ RiverPool river_pool_find(MappedLand land, const Waterfall *fall) {
             const float score = may_be ? score_at(t, land.biomes, fall, at_m) : 0;
             if (score > best) {
                 best = score;
-                pool = (RiverPool){ at_m, DEEPER_M };
+                pool = (RiverPool){ at_m, DEEPER_M, HALF_M, MIDDLE_M };
             }
         }
     }
@@ -43,13 +43,16 @@ RiverPool river_pool_find(MappedLand land, const Waterfall *fall) {
 }
 
 float river_pool_deeper_m(const RiverPool *pool, const Terrain *t, Vec2 at_m) {
-    const Vec2 off = vec2_scale(vec2_sub(at_m, pool->at_m), 1 / HALF_M);
+    if (pool->deep_m <= 0) {
+        return 0;
+    }
+    const Vec2 off = vec2_scale(vec2_sub(at_m, pool->at_m), 1 / pool->half_m);
     const float along = 1 - vec2_dot(off, off);
-    if (pool->deep_m <= 0 || along <= 0) {
+    if (along <= 0) {
         return 0;
     }
     const float depth_m = river_level_m(t, at_m) - terrain_height(t, at_m.x, at_m.y);
-    return pool->deep_m * fminf(2 * along, 1) * smoothf(SHALLOWS_M, MIDDLE_M, depth_m);
+    return pool->deep_m * fminf(2 * along, 1) * smoothf(SHALLOWS * pool->full_m, pool->full_m, depth_m);
 }
 
 /* the larger the river and the more level the reach, the better; 0: not there */

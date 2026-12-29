@@ -22,6 +22,7 @@ MUST_CHECK bool glr_lamps_bind_block(GLuint program); /* in use */
 void glr_lamps_upload(const LookScene *look);
 typedef struct {
     LampMesh set, her, stands; /* stands: of the fires */
+    LampMesh folk;             /* in the rooms of the village only */
 } LampCasters;
 /* Only what has changed since the last picture is drawn. */
 void glr_lamps_draw(const LookScene *look, const LampCasters *casters);

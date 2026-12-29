@@ -8,12 +8,17 @@
 #include "hero_swim_pose.h"
 #include "physics_constants.h"
 #include "river_flow.h"
+#include "sim_bell.h"
+#include "sim_boat.h"
+#include "sim_fireworks.h"
 #include "sim_grass.h"
+#include "sim_rope_bridge.h"
 #include "sim_lantern.h"
 #include "sim_koi.h"
 #include "sim_whet.h"
 #include "sim_house.h"
 #include "sim_horse.h"
+#include "sim_snow.h"
 
 #define BOWS_SINK_M 0.11f /* TASTE: under a load as heavy as she is */
 #define BOWS_LEAN 0.16f
@@ -52,7 +57,9 @@ void sim_set_hero(Sim *sim, int32_t entity) {
 
 void sim_learn_moves(Sim *sim) {
     hero_walk_forget(sim->walk);
-    sim->walk = hero_walk_learn();
+    hero_walk_forget(sim->folk_walk);
+    sim->walk = hero_walk_learn(&HER_MANNER);
+    sim->folk_walk = sim->walk ? hero_walk_learn(&FOLK_MANNER) : NULL;
     sim->gait.walk = sim->walk;
     hero_sword_forget(sim->lessons);
     sim->lessons = hero_sword_learn();
@@ -138,7 +145,10 @@ Entity sim_hero_apply_input(Sim *sim, const Input *in, const SurfaceQuery *surfa
         return (Entity){ 0 };
     }
     Entity *hero = &sim->world.ents[sim->hero_entity];
-    const float grass_m = sim_stands_on_terrain(sim, hero) ? grass_before(&sim->grass, hero) : 0;
+    const bool wades = sim_stands_on_terrain(sim, hero);
+    const Vec2 stands = { hero->pos.x, hero->pos.y };
+    const float grass_m =
+        wades ? grass_before(&sim->grass, hero) + sim_snow_as_grass_m(sim, stands) : 0;
     const Swordswoman she = { &sim->hero, &sim->sword, hero };
     const EntitySurroundings around = { &sim->terrain, &sim->colliders };
     Input hers = hero_keep_distance(&she, &around, in);
@@ -150,6 +160,7 @@ Entity sim_hero_apply_input(Sim *sim, const Input *in, const SurfaceQuery *surfa
             hero_sword_wait(&sim->sword, 0); /* the last step comes to its end first */
         }
     }
+    hers.move = vec2_scale(hers.move, sim_rope_bridge_pace(sim));
     const HeroWater round = sim_water_round(sim, hero);
     /* where there is a map there is water to swim in; elsewhere she stops breast-deep, as ever */
     hero->wade_depth_m = sim->biomes.biome ? INFINITY : hero->wade_depth_m;
@@ -218,6 +229,7 @@ void sim_hero_body_step(Sim *sim, const FallWater *water) {
         sim->gait.stance.bow_rad = hero_bow_rad(&sim->bow, HER_BOW_RAD);
         bow_under(&sim->gait.stance, load_on(water, &sim->world.ents[sim->hero_entity]));
         knocker_hand_stance(&sim->knocker_hand, &sim->gait.stance);
+        sim_fireworks_stance(sim, &sim->gait.stance);
         sim->gait.stance.sink_m += FLASH_SINK_M * flash_crouch(&sim->flash);
         sim->gait.stance.lean += FLASH_LEAN * flash_crouch(&sim->flash);
         const Entity *hero = &sim->world.ents[sim->hero_entity];
@@ -227,9 +239,12 @@ void sim_hero_body_step(Sim *sim, const FallWater *water) {
         const bool stood[SIDE_COUNT] = { sim->gait.foot[SIDE_LEFT].planted,
                                          sim->gait.foot[SIDE_RIGHT].planted };
         skim_pose_stance(&sim->skim.pose, sim->walk, &sim->gait.stance);
+        archery_stance(&sim->archery, &sim->gait.stance);
         sim_house_lean(sim, &sim->gait.stance);
+        sim_bell_lean(sim, &sim->gait.stance);
         lift_feet_from_snow(sim, hero);
         hero_shy_look(&sim->shy, &sim->gait);
+        archery_look(&sim->archery, &sim->gait);
         hero_gait_step(&sim->gait, &motion, &(EntitySurroundings){ &sim->terrain, &sim->colliders },
                        SIM_DT_S);
         feet_splash(sim, stood);
@@ -242,6 +257,7 @@ void sim_hero_body_step(Sim *sim, const FallWater *water) {
         sim_koi_body(sim);
         sim->sword.left_busy = hero_swim_takes_arms(&sim->swim, hero->pos.z);
         sim_ride_body(sim);
+        sim_boat_body(sim);
         if (whetstone_runs(&sim->whetstone) && sim->whet_pose.kneel.state >= KNEEL_DOWN) {
             sim_whet_body_step(sim, &near);
         } else {
@@ -249,10 +265,15 @@ void sim_hero_body_step(Sim *sim, const FallWater *water) {
         }
         blade_edge_wear(&sim->edge, &sim->sword, &sim->colliders);
         knocker_hand_reach(&sim->knocker_hand, &sim->knocker, &sim->gait.body);
+        sim_fireworks_reach(sim);
+        const float holds_rope = sim_bell_arms(sim);
         skim_pose_arms(&sim->skim.pose, sim->walk, &sim->gait.body, sim->skim.wanted.at);
-        const float bows = hero_bow_hands(&sim->bow, &sim->gait.body);
+        const float bows = fmaxf(fmaxf(hero_bow_hands(&sim->bow, &sim->gait.body), holds_rope),
+                                 archery_arms(&sim->archery, &sim->gait.body));
         const bool is_free = sim->sword.left_busy == 0 && bows == 0;
-        const float shies = is_free ? hero_shy_reach(&sim->shy, &sim->gait.body) : 0;
+        const float shies = is_free ? fmaxf(hero_shy_reach(&sim->shy, &sim->gait.body),
+                                            sim_rope_bridge_reach(sim))
+                                    : 0;
         sim->sword.left_busy = fmaxf(fmaxf(sim->sword.left_busy, shies),
                                      fmaxf(bows, skim_pose_left(&sim->skim.pose)));
         katana_step(&sim->thrown, SIM_DT_S);
@@ -286,7 +307,8 @@ HeroWater sim_water_round(const Sim *sim, const Entity *hero) {
     const FallWater fall = sim_fall_water(sim), *water = &fall;
     const Vec2 at = { hero->pos.x, hero->pos.y };
     const float bed_m = terrain_height(&sim->terrain, at.x, at.y) -
-                        river_pool_deeper_m(&sim->river_pool, &sim->terrain, at);
+                        river_pool_deeper_m(&sim->river_pool, &sim->terrain, at) -
+                        river_pool_deeper_m(&sim->bridge_pool, &sim->terrain, at);
     HeroWater round = { -INFINITY, bed_m, { 0, 0 }, 0 };
     if (!sim->biomes.biome) {
         return round;

@@ -3,12 +3,14 @@
 #include <math.h>
 
 #include "hash.h"
+#include "villager_bell.h"
 #include "villager_lanterns.h"
 
 #define HOURS 24.0f
 #define EARLY_H 0.7f /* from the first to the last of them, at every change of the day */
 #define SALT 0x64617973u
 #define PARTS 7
+#define NOBODYS_HOME 1000 /* more than there are spots */
 
 /* By what a village did in summer: out at first light, to the plots while it is cool, the heat of
  * noon in the shade, in at dusk. At every hour of the day somebody is at the well and on the
@@ -58,12 +60,20 @@ static const DayPart DAYS[VILLAGER_KINDS][PARTS] = {
                          { 24, DUTY_HOME, TOOL_NONE } },
 };
 static const DayPart LIGHTING = { 0, DUTY_LAMPS, TOOL_TAPER };
+static const DayPart RINGING = { 0, DUTY_BELL, TOOL_NONE };
+static const DayPart WATCHING = { 0, DUTY_WATCH, TOOL_NONE };
 static const DayPart PUTTING_OUT = { 0, DUTY_LAMPS, TOOL_SNUFFER };
 
 const DayPart *villager_plan_at(const Villagers *all, const Villager *v,
                                 const VillagersAround *around) {
     if (v->day.lights && villager_lanterns_wait(all, around)) {
         return villager_is_evening(around) ? &LIGHTING : &PUTTING_OUT;
+    }
+    if (villager_is_ringer(all, v) && villager_rings_now(around->calendar_day)) {
+        return &RINGING;
+    }
+    if (around->festival.is_on) {
+        return &WATCHING;
     }
     const double day = around->calendar_day;
     const float hour =
@@ -84,5 +94,6 @@ bool villager_waits_in_rain(const Villager *v) {
 }
 
 float villager_any(const Villager *v, int32_t salt) {
-    return hash_unit(v->day.home, salt, SALT);
+    const bool lives_here = v->day.stage != DAY_NONE;
+    return hash_unit(lives_here ? v->day.home : NOBODYS_HOME + v->id, salt, SALT);
 }

@@ -63,7 +63,6 @@ typedef struct {
 } ArmWay;
 
 static float left_s(Posture to, int32_t channel, float since_s);
-static void go_on(Glide *channel, float to, float in_s, float dt_s);
 static void put_arm(Skeleton *body, int32_t side, ArmWay way);
 static float recorded_share(const SkimPose *pose, const HeroWalk *walk);
 static ArmWay way_to(const Skeleton *body, Vec3 stone);
@@ -90,13 +89,13 @@ void skim_pose_step(SkimPose *pose, Posture to, float since_s, float wound, floa
         }
         if (to == POSTURE_THROWN && since_s < SWINGS[i].from_s) { /* not yet: it comes to rest */
             const float in_s = SWINGS[i].from_s - since_s;
-            go_on(channel, channel->at + 0.5f * channel->vel * in_s, in_s, dt_s);
+            glide_on(channel, channel->at + 0.5f * channel->vel * in_s, in_s, dt_s);
             continue;
         }
         if (to == POSTURE_THROWN && since_s < SWINGS_RELEASE_S) {
             goal = i == SKIM_REACH ? ARM_MOST_M : i == SKIM_RAISED ? LOW_RAISED : goal;
         }
-        go_on(channel, goal, left_s(to, i, since_s), dt_s);
+        glide_on(channel, goal, left_s(to, i, since_s), dt_s);
     }
 }
 
@@ -125,17 +124,6 @@ static float left_s(Posture to, int32_t channel, float since_s) {
         return SWINGS[channel].from_s + SWINGS[channel].takes_s - since_s;
     default: return SKIM_RECOVER_S - since_s;
     }
-}
-
-/* the way of least jerk from what it does now, asked anew in every step */
-static void go_on(Glide *channel, float to, float in_s, float dt_s) {
-    if (in_s <= dt_s) {
-        *channel = (Glide){ to, 0, 0 };
-        return;
-    }
-    const Glide from = { channel->at, channel->vel * in_s, channel->acc * in_s * in_s };
-    const Glide next = glide_axis(from, to, 0, dt_s / in_s);
-    *channel = (Glide){ next.at, next.vel / in_s, next.acc / (in_s * in_s) };
 }
 
 /* 0: the table alone */

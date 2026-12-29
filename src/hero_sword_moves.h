@@ -63,6 +63,10 @@ typedef enum {
     MOVE_LOW_FINISH,   /* the blade low at her right, the left hand at the sheath: while what she
                           cut still falls */
     MOVE_RAISED,       /* one hand, straight up to the sky: as long as the key is held */
+    MOVE_SWEEPS_RAIN,  /* one hand, from over her left shoulder down and out to her right, where
+                          it stays as long as the key is held */
+    MOVE_POINTS,       /* one hand, from the sky down to what is ahead: a bolt comes where the
+                          blade points (sim_storm.c) */
     MOVE_COUNT
 } SwordMoveId;
 
@@ -103,5 +107,6 @@ typedef struct {
     int32_t moments;
 } SwordMove;
 
+#define POINT_IS_DOWN_S 0.42f /* into MOVE_POINTS: then the bolt comes */
 extern const SwordMove SWORD_MOVES[MOVE_COUNT];
 #endif

@@ -3,6 +3,7 @@
 #include <math.h>
 
 #include "banner_fire.h"
+#include "roof_fire.h"
 #include "wood_burn.h"
 
 #define TOUCHES_M 0.4f       /* from the middle of a flame, */
@@ -19,7 +20,8 @@
 static float beside_m(Vec3 foot, float long_m, Vec2 wind_mps, Vec3 at);
 
 bool flames_any(const Flames *flames) {
-    return flames->grass->burning > 0 || flames->wood->burning > 0 || flames->banners->burning > 0;
+    return flames->grass->burning > 0 || flames->wood->burning > 0 ||
+           flames->banners->burning > 0 || flames->roofs->burning > 0;
 }
 
 /* on wood: where the middle of a flame is over the ground */
@@ -50,13 +52,15 @@ Vec2 flames_way_off(const Flames *flames, Vec2 at_m, float reach_m) {
             off = way;
         }
     }
-    return off;
+    const Vec2 house = roof_fires_way_off(flames->roofs, at_m, nearest_m);
+    return vec2_len(house) > 0 ? house : off;
 }
 
 GrassFireHeat flames_heat_at(const Flames *flames, Vec2 at_m) {
     const GrassFireHeat grass = grass_fire_heat_at(flames->grass, at_m, flames->wind_mps);
-    Vec2 sum = vec2_scale(grass.way, grass.strong);
-    float strong = grass.strong;
+    const GrassFireHeat house = roof_fires_heat_at(flames->roofs, at_m);
+    Vec2 sum = vec2_add(vec2_scale(grass.way, grass.strong), vec2_scale(house.way, house.strong));
+    float strong = grass.strong + house.strong;
     const Wood *wood = flames->wood;
     for (int32_t i = 0; i < wood_count(wood) && wood->burning > 0; i++) {
         const WoodPiece *piece = &wood->pieces[i];

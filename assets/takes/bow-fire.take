@@ -1,0 +1,21 @@
+# Dusk at the edge of the village: she lights an arrow at a lantern and shoots it into the dry grass over the brook.
+scene island
+place village 0 0
+picture 1080 1920
+seed 7
+time 172 19.7
+wind -4.5 0.6
+lens 38
+lead 9
+length 7
+dry
+
+start -12.0 -10.4
+
+light -8 -10.77 -9.94
+
+eye 0  -47 -8.5 2.3  -27.1 -10.8 0.7
+
+key -7.5 archery 0.1 -38 -10
+key -1.2 interact 0.1 -10.77 -9.94
+key 1.25 throw 1.8 -38 -10

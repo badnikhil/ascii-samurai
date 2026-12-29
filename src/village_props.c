@@ -12,6 +12,9 @@
 #define FENCE_UP_M 1.05f
 #define CANE_M 0.21f       /* from one cane of a fence to the next */
 #define POST_DEEP_M 0.35f  /* so far a post goes into the ground */
+#define TARGET_HALF_M 0.55f
+#define TRUNK_HALF_M 0.21f
+#define TRUNK_HALF_LONG_M 2.1f
 #define CEDAR_KG_PER_M3 380.0f /* dry, as all wood here */
 #define ZELKOVA_KG_PER_M3 690.0f /* the wood of wheels */
 /* 2 pi r wide, as thick as a stave, of the area pi r^2 */
@@ -24,6 +27,8 @@ static void add_wheel(Site3 *site, float x, float y);
 static void add_signboard(Site3 *site);
 static void add_fence_panel(Site3 *site);
 static void add_lantern_post(Site3 *site);
+static void add_straw_target(Site3 *site);
+static void add_trunk(Site3 *site);
 
 const VillageProp VILLAGE_PROPS[] = {
     { .name = "left bucket",
@@ -85,6 +90,22 @@ const VillageProp VILLAGE_LANTERN_POST = {
     .half_m = { VILLAGE_POST_HALF_M, VILLAGE_POST_HALF_M },
     .tall_m = VILLAGE_POST_UP_M,
     .timber = { 1, CEDAR_KG_PER_M3, 2 * VILLAGE_POST_HALF_M },
+};
+
+const VillageProp VILLAGE_STRAW_TARGET = {
+    .name = "straw target",
+    .add_faces = add_straw_target,
+    .half_m = { TARGET_HALF_M, 0.09f },
+    .tall_m = VILLAGE_TARGET_UP_M + TARGET_HALF_M,
+    .timber = { 0.10f, CEDAR_KG_PER_M3, 0.05f }, /* its two legs; the straw is nearly free */
+};
+
+const VillageProp VILLAGE_TRUNK = {
+    .name = "trunk",
+    .add_faces = add_trunk,
+    .half_m = { TRUNK_HALF_LONG_M, TRUNK_HALF_M },
+    .tall_m = 2 * TRUNK_HALF_M,
+    .timber = { 0.79f, CEDAR_KG_PER_M3, 2 * TRUNK_HALF_M }, /* round in its box */
 };
 
 /* staves round a bottom, a hoop, water in it, and a handle over it */
@@ -242,10 +263,55 @@ static void add_fence_panel(Site3 *site) {
 
 /* the arm goes out along x */
 static void add_lantern_post(Site3 *site) {
-    const float arm_up = VILLAGE_POST_UP_M - 0.085f;
+    const float arm_up = VILLAGE_POST_HOOK_M + 0.035f;
     add_beam(site, (Vec3){ 0, 0, -POST_DEEP_M }, (Vec3){ 0, 0, VILLAGE_POST_UP_M },
              VILLAGE_POST_HALF_M, FACE_WOOD);
     add_beam(site, (Vec3){ -0.12f, 0, arm_up }, (Vec3){ VILLAGE_POST_ARM_M + 0.08f, 0, arm_up },
              0.035f, FACE_WOOD);
     add_paper_lantern(site, (Vec3){ VILLAGE_POST_ARM_M, 0, arm_up - 0.035f });
+}
+
+/* bound straw on two legs, and on its front a sheet of paper with rings */
+static void add_straw_target(Site3 *site) {
+    const float half = TARGET_HALF_M, middle = VILLAGE_TARGET_UP_M, front = -site->plot.half_m.y;
+    const Vec3 straw[4] = { { -half, front, middle + half },
+                            { half, front, middle + half },
+                            { -half, front, middle - half },
+                            { half, front, middle - half } };
+    add_board(site, straw, 2 * site->plot.half_m.y, FACE_THATCH_END);
+    for (int32_t s = -1; s <= 1; s += 2) {
+        const float x = (float)s * (half - 0.08f), foot = ground_at(site, x, 0.06f);
+        add_beam(site, (Vec3){ x, 0.12f, foot - POST_DEEP_M },
+                 (Vec3){ x, 0.12f, middle + half + 0.06f },
+                 0.035f, FACE_WOOD);
+    }
+    Vec3 paper[4];
+    for (int32_t i = 0; i < 4; i++) {
+        const float up_m = 0.90f * (straw[i].z - middle);
+        paper[i] = (Vec3){ 0.90f * straw[i].x, front - 0.012f, middle + up_m };
+    }
+    add_face(site, paper, FACE_RINGS);
+}
+
+/* a felled one on the ground, sawn at both ends, with the stubs of boughs */
+static void add_trunk(Site3 *site) {
+    const float half = TRUNK_HALF_LONG_M, thick = TRUNK_HALF_M, low = 0.02f;
+    add_round_beam(site, (Vec3){ -half, 0, ground_at(site, -half, 0) + thick - low },
+                   (Vec3){ half, 0, ground_at(site, half, 0) + thick - low },
+                   (Vec2){ thick, 0.86f * thick }, FACE_WOOD);
+    for (int32_t s = -1; s <= 1; s += 2) { /* the pale wood of each end */
+        const float side = (float)s, x = side * (half + 0.006f), up = ground_at(site, side * half, 0) + thick - low;
+        const float in = 0.66f * (s < 0 ? thick : 0.86f * thick);
+        add_face(site,
+                 (Vec3[4]){ { x, -side * in, up + in }, { x, side * in, up + in },
+                            { x, -side * in, up - in }, { x, side * in, up - in } },
+                 FACE_FRESH);
+    }
+    static const float STUBS_X[] = { -1.3f, -0.45f, 0.75f, 1.35f };
+    for (int32_t i = 0; i < (int32_t)(sizeof STUBS_X / sizeof STUBS_X[0]); i++) {
+        const float x = STUBS_X[i], side = i % 2 ? 1.0f : -1.0f, up = ground_at(site, x, 0) + thick;
+        add_round_beam(site, (Vec3){ x, 0.3f * side * thick, up },
+                       (Vec3){ x + 0.16f, 1.5f * side * thick, up + 0.24f }, (Vec2){ 0.045f, 0.03f },
+                       FACE_WOOD);
+    }
 }

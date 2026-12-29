@@ -32,6 +32,13 @@
 #define LUNGE_STRIDES_HZ 2.2f
 #define LAST_LIFT_S 0.17f
 
+/* Bent down over what lies on the ground: the arc of a cut straight down turns with her trunk, so
+ * the blade is level, and at its fastest, a hand over the ground. */
+#define STOOP_LEAN 0.95f /* tangent */
+#define STOOP_SINK_M 0.42f
+#define STOOPS_IN_S 0.09f
+#define STOOPS_UNTIL_S 0.62f /* of the move; the blow lands at 0.42 */
+
 /* From the ground up: in a cut each part of her starts and ends its turn after the one below it, as
  * shares of the cut's time. */
 static const float CUT_FROM[SWORD_CHANNELS] = {
@@ -46,6 +53,7 @@ static const float CUT_TO[SWORD_CHANNELS] = { 0.95f, 0.95f, 1.0f, 0.62f, 0.80f, 
 static void note_keys(HeroSword *sword, const Input *in);
 static SwordMoveId wished(const HeroSword *sword, bool running);
 static bool may_break_off(const HeroSword *sword);
+static bool lasts_with_key(SwordMoveId move);
 static SwordMoveId after(const HeroSword *sword, bool running);
 static void pay_for_cuts(HeroSword *sword, float dt_s);
 static void posture(const SwordMove *move, float time_s, float *out_channel);
@@ -90,6 +98,9 @@ void hero_sword_step(HeroSword *sword, const Input *in, bool running, float dt_s
     sword->time_s += dt_s * sword->pace;
 
     const SwordMove *move = hero_sword_move(sword, sword->move);
+    const bool is_down = sword->move == MOVE_OVERHEAD_CUT && sword->stoops &&
+                         sword->time_s < STOOPS_UNTIL_S && !sword->blow_is_over;
+    sword->stooped += ((float)is_down - sword->stooped) * fminf(dt_s / STOOPS_IN_S, 1);
     float channel[SWORD_CHANNELS];
     posture(move, sword->time_s, channel);
     for (int32_t i = 0; i < SWORD_CHANNELS; i++) {
@@ -142,8 +153,8 @@ HeroStance hero_sword_stance(const HeroSword *sword) {
     const float blow_s = move->keys[move->cut_key > 0 ? move->cut_key - 1 : 0].at_s;
     return (HeroStance){ .pelvis_rad = channel[SWORD_PELVIS],
                          .chest_rad = channel[SWORD_CHEST],
-                         .lean = channel[SWORD_LEAN],
-                         .sink_m = channel[SWORD_SINK],
+                         .lean = channel[SWORD_LEAN] + STOOP_LEAN * sword->stooped,
+                         .sink_m = channel[SWORD_SINK] + (STOOP_SINK_M + sword->lower_m) * sword->stooped,
                          .split_m = channel[SWORD_SPLIT],
                          .steady = clampf(channel[SWORD_RIGHT], 0, 1),
                          .upright = hero_sword_in_cut(sword),
@@ -219,7 +230,9 @@ static void note_keys(HeroSword *sword, const Input *in) {
         const bool parries =
             in->held[ACT_CROUCH] && hero_sword_move(sword, MOVE_HIGH_PARRY)->moment;
         sword->wish = parries ? WISH_PARRY : WISH_SHEATHE;
-    } else if (sword->raises && sword->wish == WISH_NONE && sword->move != MOVE_RAISED) {
+    } else if (in->pressed[ACT_SEND_BOLT] && sword->rain_falls && !sword->raises && !away) {
+        sword->wish = WISH_POINT;
+    } else if (sword->raises && sword->wish == WISH_NONE && !lasts_with_key(sword->move)) {
         sword->wish = WISH_RAISE;
     }
 }
@@ -232,6 +245,9 @@ static SwordMoveId wished(const HeroSword *sword, bool running) {
     if (sword->wish == WISH_PARRY) {
         return MOVE_HIGH_PARRY;
     }
+    if (sword->wish == WISH_POINT) {
+        return MOVE_POINTS;
+    }
     /* the point has not found the mouth yet: no need to draw */
     const bool still_out = sword->move == MOVE_SHEATHE && sword->time_s < now->keys[1].at_s;
     if (sword->wish == WISH_LOW_CUT && !running && (still_out || now->next != MOVE_DRAW)) {
@@ -239,7 +255,7 @@ static SwordMoveId wished(const HeroSword *sword, bool running) {
     }
     const bool was_stopped = sword->move == MOVE_GUARD && sword->steps_since_strike < STOPPED_STEPS;
     if (sword->wish == WISH_RAISE && (still_out || now->next != MOVE_DRAW)) {
-        return MOVE_RAISED;
+        return sword->rain_falls ? MOVE_SWEEPS_RAIN : MOVE_RAISED;
     }
     if (sword->blow_is_over || was_stopped) { /* from where the blade is, not round through her */
         const float falling_s = hero_sword_turn_s(sword, MOVE_FALLING_CUT);
@@ -247,6 +263,9 @@ static SwordMoveId wished(const HeroSword *sword, bool running) {
         return falling_s <= rising_s ? MOVE_FALLING_CUT : MOVE_RISING_CUT;
     }
     const bool waits = sword->move == MOVE_GUARD || sword->move == MOVE_LOW_FINISH;
+    if (waits && sword->stoops && hero_sword_move(sword, MOVE_OVERHEAD_CUT)->moment) {
+        return MOVE_OVERHEAD_CUT;
+    }
     if (waits && sword->next_learnt != MOVE_SHEATHED) {
         return sword->next_learnt;
     }
@@ -297,6 +316,11 @@ static bool may_break_off(const HeroSword *sword) {
            (only_gathers && (sword->wish == WISH_SHEATHE || sword->wish == WISH_PARRY));
 }
 
+/* her power over the rain: let go too early, it is broken off */
+static bool lasts_with_key(SwordMoveId move) {
+    return move == MOVE_RAISED || move == MOVE_SWEEPS_RAIN;
+}
+
 /* what comes by itself */
 static SwordMoveId after(const HeroSword *sword, bool running) {
     const SwordMove *move = hero_sword_move(sword, sword->move);
@@ -305,11 +329,13 @@ static SwordMoveId after(const HeroSword *sword, bool running) {
     if (holds && move->waits_in && !sword->blow_is_over && sword->time_s >= move->over_s) {
         return move->waits_in;
     }
-    if (sword->move == MOVE_RAISED && sword->raises) {
-        return MOVE_RAISED;
+    if (lasts_with_key(sword->move) && sword->raises) {
+        return sword->move;
     }
     const bool walks_on = sword->move == MOVE_LOW_FINISH && !sword->steps_in;
-    const bool ends = sword->blow_is_over || walks_on || (sword->time_s >= move->over_s && !holds);
+    const bool let_go = lasts_with_key(sword->move);
+    const bool is_over = sword->blow_is_over || (sword->time_s >= move->over_s && !holds);
+    const bool ends = is_over || walks_on || let_go;
     const SwordMoveId then = ends ? move->then : sword->move;
     if (then == MOVE_GUARD || then == MOVE_CARRY) {
         return running ? MOVE_CARRY : MOVE_GUARD;

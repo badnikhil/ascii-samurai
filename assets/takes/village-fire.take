@@ -1,0 +1,27 @@
+# A windy dusk in the village: she lights an arrow at a lantern and shoots it into a roof. Brands cross the street, the
+# next roof catches, the people run with pails from the well; then she raises her sword and calls the rain.
+scene island
+place village 0 0
+picture 1080 1920
+seed 7
+time 172 19.0
+wind 4.7 -1.8
+lens 66
+lead 14
+length 34
+dry
+
+start 3.5 5.6
+pace 1.2
+stop 3.45 5.95 6
+stop 3.3 9.6 60
+
+light -13 3.05 7.23
+
+eye 0  5.6 0.9 5.4  5.8 14.0 3.6
+
+key -12.5 archery 0.1 0.2 16.8
+key -9.0 interact 0.1 3.05 7.23
+key 0.2 throw 1.8 0.2 16.8
+key 21 archery 0.1 0.2 16.8
+key 23.5 call_rain 6 6 12

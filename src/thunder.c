@@ -8,12 +8,12 @@
 #define PIECES_DOWN 9 /* of the bolt, from its foot up to the cloud */
 #define PIECES 44     /* with those of its channel inside the cloud */
 #define WANDERS_M 420.0f /* so far to each side of its straight way that channel bends */
-/* TASTE: the level at 1 km, and how it falls: slower than it does in air, or a far one could not be
- * heard in the rain and a near one would drown all else */
-#define AT_1KM_PA 0.075f
-#define LEVEL_POWER 0.75f
+/* TASTE: the level at 1 km, and how it falls: far slower than it does in air, or a far one could not
+ * be heard in the rain and a near one, of many pieces at once, would be flattened by the limiter */
+#define AT_1KM_PA 0.026f
+#define LEVEL_POWER 0.5f
 #define NEAREST_M 60.0f
-#define IN_CLOUD_LEVEL 0.45f /* what the cloud lets out */
+#define IN_CLOUD_LEVEL 0.32f /* what the cloud lets out */
 /* What is high is lost on the way, far more than still air takes: eddies scatter it. */
 #define HIGHEST_HZ_M 900000.0f /* 9 kHz from 100 m, 900 Hz from a kilometre */
 #define HIGH_LEAST_HZ 260.0f   /* no small speaker plays what is below */

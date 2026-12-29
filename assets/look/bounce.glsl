@@ -124,7 +124,9 @@ void main() {
     float far = seen_m(uDepth, px);
     vec3 at = place_at(px), normal = normal_there(px, at), sum = vec3(0.0);
     bool is_on_her = is_somebody(uHerForm, uDepth, px);
-    float full = is_on_her ? 0.30 : mix(1.0, 2.2, land_is_dark()); // dark soil shows no colour unless it is helped; her white silk was pink under a red sky
+    // at dusk the sky is rose of itself, and helped it made all the ground violet
+    float dusk = smoothstep(-0.21, -0.15, to_sun.z) * (1.0 - smoothstep(0.0, 0.10, to_sun.z));
+    float full = is_on_her ? 0.30 : mix(mix(1.0, 2.2, land_is_dark()), 0.6, dusk * land_is_dark()); // dark soil shows no colour unless it is helped; her white silk was pink under a red sky
     float sky = (is_on_her ? mix(3.2, 1.0, to_light.w) : 1.6) * vSkyGain * sky_open(at + before_wall(normal)); // the rays reach 5 m: a house higher up is in that
     int rays = 1 + int(3.0 * max(2.0 * quality[QUALITY_BLUR] - 1.0, 0.0) + 0.5); // fewer when time is short, as the corners
     for (int i = 0; i < rays; i++) {

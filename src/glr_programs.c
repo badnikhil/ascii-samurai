@@ -13,6 +13,7 @@
 #include "glr_textures.h"
 #include "hero_mesh.h"
 #include "leaves.h"
+#include "screens.h"
 #include "look_grain.h"
 #include "look_scene.h"
 #include "look_squares.h"
@@ -24,10 +25,12 @@
 #define SHARED(name) "#define " #name " " GLSL_INT(name) "\n"
 /* clang-format off */
 #define SHARED_NUMBERS                                                                             \
-    SHARED(CLOUD_ROUND_M) SHARED(CLOUD_SHADE) SHARED(CLOUD_SOFT)                                   \
+    SHARED(CLOUD_ROUND_M) SHARED(CLOUD_SHADE) SHARED(CLOUD_SOFT) SHARED(CLOUD_BASE_M)              \
+    SHARED(CLOUD_LOWEST_THROW)                                                                     \
     SHARED(LOOK_SPHERES) SHARED(LOOK_GUST_BINS) SHARED(LOOK_LAMPS) SHARED(LOOK_FRONT_M)            \
     SHARED(LOOK_SEED_BOX_M) SHARED(LOOK_LEAN_MAX_RAD) SHARED(ORBIT_NEAR_M)                         \
     SHARED(LAMPS_SHINING) SHARED(LAMPS_WITH_SHADOW) SHARED(LAMP_REACH_M)                           \
+    SHARED(LAMP_REACHES_ON) SHARED(LAMP_FARTHEST_M)                                                    \
     SHARED(FACE_SQUARE_M) SHARED(PLEAT_STEEP) SHARED(FORMS_MAX)                                    \
     SHARED(LOOK_DEEP_M) SHARED(LOOK_FAST_MPS) SHARED(GRAIN_TEXELS) SHARED(LOOK_YARDS_CART_M)       \
     SHARED(TREE_BLOOM_CASTS_FROM) SHARED(LEAF_HALF) SHARED(LEAF_FREE) SHARED(LEAF_STIRRED)         \
@@ -37,10 +40,13 @@
     SHARED(LAND_CRACKED) SHARED(LAND_OPEN) SHARED(LOOK_SQUARE_M) SHARED(QUALITY_BLUR) SHARED(QUALITY_TRACED)         \
     SHARED(QUALITY_FAR) SHARED(QUALITY_SMALL) SHARED(ORBIT_HALF_VIEW) SHARED(ORBIT_FAR_M)          \
     SHARED(SKY_SHADE_DEEP_M) SHARED(SHADOW_DEEP_M) SHARED(RINGS_TEXELS)          \
-    SHARED(RINGS_TEXEL_M) SHARED(RINGS_M) SHARED(TILE_PX) SHARED(FIRES_SHOWN) SHARED(FIRE_BURSTS) \
+    SHARED(ROOF_SLABS) SHARED(RINGS_TEXEL_M) SHARED(RINGS_M) SHARED(TILE_PX) SHARED(FIRES_SHOWN) SHARED(FIRE_BURSTS) \
     SHARED(FIRE_SMOKE) SHARED(FIRE_FLAME) SHARED(FIRE_EMBER) SHARED(FIRE_SPARK)                    \
     SHARED(FIRE_PARTICLES) SHARED(GRASS_SPOTS) SHARED(GRASS_SMOKE) SHARED(GRASS_FLAME) SHARED(GRASS_EMBER) \
     SHARED(GRASS_FAR_M) SHARED(GRASS_FAR_SAVES) SHARED(GRASS_FADES)                                \
+    SHARED(SCREENS_MAX) SHARED(SCREEN_TEARS) SHARED(SCREEN_PANES_X) SHARED(SCREEN_PANES_Y)      \
+    "#define SCREEN_BAR_WIDE_M 0.036\n"                                                          \
+    SHARED(FIREWORKS_KEPT) SHARED(FIREWORK_FLOWN_STEPS) SHARED(FIREWORK_SMOKE_S) SHARED(FIREWORK_LAST_STAR) \
     SHARED(BOUNCE_CELLS) SHARED(BOUNCE_LAYERS) SHARED(BOUNCE_CELL_M)                             \
     "#define STREWN_TALL 1.375\n#define COMBED_M 8.0\n"
 /* clang-format on */
@@ -106,6 +112,7 @@ static const char *const PROGRAMS[PROGRAM_COUNT] = {
     [PROGRAM_LAND_IN_RAIN] = "wild_land",
     [PROGRAM_LAND_IN_SNOW] = "wild_land",
     [PROGRAM_SNOWFALL] = "snowfall",
+    [PROGRAM_SNOW_LUMP] = "snow_lump",
     [PROGRAM_FOOTPRINTS] = "footprints",
     [PROGRAM_SEA] = "sea",
     [PROGRAM_SKY] = "sky",
@@ -153,6 +160,7 @@ static const char *const PROGRAMS[PROGRAM_COUNT] = {
     [PROGRAM_LEAVES] = "leaves",
     [PROGRAM_STREWN] = "strewn",
     [PROGRAM_VILLAGE] = "village",
+    [PROGRAM_VILLAGE_SHADOW] = "village",
     [PROGRAM_SMOKE] = "smoke",
     [PROGRAM_LAMP_SHADOW] = "lamp_shadow",
     [PROGRAM_LAMP_SHADOW_VILLAGE] = "lamp_shadow",
@@ -168,9 +176,12 @@ static const char *const PROGRAMS[PROGRAM_COUNT] = {
     [PROGRAM_FALL_MIST] = "fall_mist",
     [PROGRAM_DEER] = "deer",
     [PROGRAM_DEER_SHADOW] = "deer",
+    [PROGRAM_FOWL] = "fowl",
+    [PROGRAM_FOWL_SHADOW] = "fowl",
     [PROGRAM_SKIM] = "skim",
     [PROGRAM_FIRE_STEP] = "fire_step",
     [PROGRAM_FIRE] = "fire",
+    [PROGRAM_FIREWORKS] = "fireworks",
     [PROGRAM_HANGING] = "hanging",
     [PROGRAM_HORSE] = "deer",
     [PROGRAM_HORSE_SHADOW] = "deer",
@@ -184,10 +195,12 @@ static const char *const PROGRAMS[PROGRAM_COUNT] = {
 static const char *const DEFINED[PROGRAM_COUNT] = {
     [PROGRAM_MESH_SHADOW] = "#define DEPTH_ONLY\n",
     [PROGRAM_LAMP_SHADOW_VILLAGE] = "#define VILLAGE\n",
+    [PROGRAM_VILLAGE_SHADOW] = "#define DEPTH_ONLY\n",
     [PROGRAM_LAND_SHADOW] = "#define DEPTH_ONLY\n",
     [PROGRAM_TREE_BODY] = "#define RAGGED\n",
     [PROGRAM_TREE_SHADOW] = "#define DEPTH_ONLY\n",
     [PROGRAM_DEER_SHADOW] = "#define DEPTH_ONLY\n",
+    [PROGRAM_FOWL_SHADOW] = "#define DEPTH_ONLY\n",
     [PROGRAM_HORSE] = "#define HORSE\n",
     [PROGRAM_HORSE_SHADOW] = "#define HORSE\n#define DEPTH_ONLY\n",
     [PROGRAM_HORSE_STILL] = "#define HORSE\n#define STILL\n",
@@ -226,7 +239,8 @@ static const char *const DEFINED[PROGRAM_COUNT] = {
 static const char *const SHARED_PARTS[] = {
     "common",      "sun_shadow", "waves",       "snow",    "meadow", "falling_water",
     "still_water", "yards",      "seen",        "lamps",   "letter_ramp", "letters",
-    "stuff",       "cutaway",    "wet",         "backlight"
+    "stuff",       "cutaway",    "wet",         "backlight",
+    "screens"
 };
 #define SHARED_CHARS (sizeof SHARED_PARTS / sizeof SHARED_PARTS[0] * SHADER_CHARS)
 
@@ -297,6 +311,10 @@ static bool bind_block(GLuint id, size_t frame_bytes) {
     if (bones_before != GL_INVALID_INDEX) {
         glUniformBlockBinding(id, bones_before, BONES_BEFORE_BINDING);
     }
+    const GLuint screens = glGetUniformBlockIndex(id, "Screens");
+    if (screens != GL_INVALID_INDEX) {
+        glUniformBlockBinding(id, screens, SCREENS_BINDING);
+    }
     const GLuint block = glGetUniformBlockIndex(id, "Frame");
     if (block == GL_INVALID_INDEX) { /* a program that reads nothing of it */
         return true;
@@ -362,7 +380,7 @@ static GLuint program_from(const char *shared, const char *body, const char *def
 void glr_programs_mirror(bool is_on) {
     static const ProgramId MIRRORED[] = { PROGRAM_MESH, PROGRAM_THINGS, PROGRAM_FIREFLIES,
                                           PROGRAM_FALL_ROCK, PROGRAM_DEER,   PROGRAM_TREE_FAR,
-                                          PROGRAM_HORSE };
+                                          PROGRAM_HORSE, PROGRAM_FIREWORKS };
     for (size_t i = 0; i < sizeof MIRRORED / sizeof MIRRORED[0]; i++) {
         glr_program_use(MIRRORED[i], PASS_PICTURE);
         glUniform1f(glr_program_place(MIRRORED[i], "uMirror"), is_on);

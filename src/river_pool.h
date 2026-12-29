@@ -11,6 +11,8 @@
 typedef struct {
     Vec2 at_m;
     float deep_m; /* so much deeper in its middle; 0: the island has none */
+    float half_m; /* from its middle to where the river is as it was */
+    float full_m; /* water so deep by the ground is all pool, a fifth as deep none */
 } RiverPool;
 
 /* A broad, gentle reach away from places, paths and the waterfall. */

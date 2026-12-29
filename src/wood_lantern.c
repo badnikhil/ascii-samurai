@@ -61,12 +61,26 @@ void wood_lantern_tear(WoodPiece *piece) {
     }
 }
 
+/* The wind moves only lanterns under eaves (look_lamps.c); here the air is still */
+void wood_lantern_swing(WoodPiece *piece) {
+    const float cord_m = VILLAGE_LANTERN_CORD_M + 0.5f * VILLAGE_LANTERN_TALL_M;
+    if (piece->is_fast && piece->has_flame) {
+        lantern_swing_step(&piece->swing, (Vec2){ 0, 0 }, cord_m);
+    }
+}
+
+Vec3 wood_lantern_hook(const WoodPiece *piece) {
+    const Vec3 from_foot = { VILLAGE_POST_ARM_M, 0, VILLAGE_POST_HOOK_M };
+    return vec3_add(piece->foot, body_axes_vector(&piece->axes, from_foot));
+}
+
 void wood_lantern_break_arms(Wood *wood, const WoodAround *around) {
     for (int32_t i = 0; i < wood_count(wood); i++) {
         WoodPiece *piece = &wood->pieces[i];
         const bool snaps = piece->snaps;
         piece->snaps = false;
-        if (!snaps || around->village->props[piece->prop].what != &VILLAGE_LANTERN_POST) {
+        if (!snaps || piece->prop == WOOD_NO_PROP ||
+            around->village->props[piece->prop].what != &VILLAGE_LANTERN_POST) {
             continue;
         }
         const WoodPiece from = *piece;
@@ -97,7 +111,7 @@ static int32_t break_arm(const WoodPiece *from, WoodPiece *out) {
             const float back_m = plane_over(&side->plane, hit) - BREAKS_BESIDE_M;
             const Vec3 beside = vec3_sub(hit, vec3_scale(side->plane.out, back_m));
             const Plane plane = { side->plane.out, side->plane.off_m + BREAKS_BESIDE_M };
-            return wood_split(from, &(WoodPlane){ plane, &beside, 1 }, out, ARM_PARTS_MAX);
+            return wood_split(from, &(WoodPlane){ plane, &beside, 1, 0 }, out, ARM_PARTS_MAX);
         }
     }
     return 0;

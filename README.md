@@ -48,15 +48,22 @@ screen, and S is towards you. In the 3D view W is away from the camera, which al
 | W A S D / arrows | left stick, d-pad | walk north / west / south / east | `move_north` `move_west` `move_south` `move_east` |
 | Shift | right trigger | run while held; tapped twice and held: sprint | `run` |
 | Space | A | jump | `jump` |
-| J | X | draw the sword and cut; again for the next cut | `attack` |
+| J | X | draw the sword and cut; again for the next cut; birds near by take off | `attack` |
 | K | Y | shake the blood off the blade and put it away | `sheathe` |
 | E | B | at the house of the lane: slide its door open or shut, inside kneel down by the fire; at the water: pick up a loose stone (hold and let go F: it skips); at a river after dark: set a lantern on it; at a garden pond: sharpen the sword | `interact` |
+| E at the boat | B | at its side or its bow: she steps in and takes the oar. Then W rows ahead, S backs water, A and D turn, Shift rows harder; E in the shallows: she steps out, and it stays there | `interact` |
+| E at the bell | B | near its rope: she goes to it and takes it; hold E: she hauls the beam back, the longer the harder; let go: it strikes, and she catches it as it swings back. A walking key lets go of the rope | `interact` |
 | F | right shoulder | throw a stone the way you last walked; hold for up to a second to throw harder | `throw` |
+| Y | | take the longbow off her back, or put it back; also in the saddle, but not in deep water or with the sword out | `archery` |
+| F (hold) with the bow | right shoulder (hold) | an arrow out of the quiver, on the string and drawn; let go and it flies, the faster the longer it was drawn. She aims where you last walked, at a straw target or the cord of a lantern when one is there; while she draws, the walking keys turn her aim: on for farther, back for nearer, left and right | `throw` |
+| E with the bow | B | beside a fire or a lit lantern: light the tip of an arrow; beside an arrow that sticks: pull it out | `interact` |
 | C | left shoulder | hold it and press J: one low level cut, for grass; alone it does nothing yet | `crouch` |
 | X | left stick click | at the door and the fire of the house: the same | `sit` |
 | B | | bow, standing and with the sword away; people near her and the tame deer bow back | `bow` |
 | G | | flash step: at once some three metres on, the way she is turned; again after 0.6 s; not in the air or in deep water | `flash` |
-| U (hold) | | she holds her sword straight up to the sky and calls the rain: a gust, the clouds close, a bolt comes down to her blade and it pours; it rains on for 15 s after she lowers it. Let go before the bolt and the clouds go again | `call_rain` |
+| O | | at the battery of five tubes on the shore of the lake, with the sword away: she lights the next shell; its form changes from one to the next (chrysanthemum, peony, willow, ring, two colours); after dark the village comes out to watch | `firework` |
+| U (hold) | | no rain: she holds her sword straight up to the sky and calls it: a gust, the clouds close, a bolt comes down to her blade and it pours; it rains on for 15 s after she lowers it. Let go before the bolt and the clouds go again. It rains, hers or not: she sweeps the blade down and aside and ends it: the rain thins out, the clouds open from above her outward, sun or moon come back, thunder rolls away far off. Let go before the sweep is through and it rains on. `./game --take rainend` shows it | `call_rain` |
+| I | | while rain falls, hers or natural, and her sword is drawn, she points the blade ahead and a bolt of lightning strikes the tallest thing that way within 30 m (26 degrees to each side of where she faces): a tree bursts and its crown burns until the rain puts it out, dry thatch catches at the ridge, a banner's pole splinters; with nothing standing there it hits the ground 14 m ahead, which steams and keeps a black star. Without rain, in the saddle or with the sword away it does nothing. `./play lightning` shows it, `./game --take lightning` plays it by itself | `send_bolt` |
 | V | Back | switch view: top-down / side / 3D | `view` |
 | Mouse wheel | | 3D view: nearer, farther; Z changes between the usual distance and a close one | |
 | Z | right stick click | zoom, cycling the zoom from the settings (20 m across by default) -> twice as wide -> twice as close -> back | `zoom` |
@@ -138,12 +145,25 @@ On still, mild June evenings fireflies come out over the grass, most of them nea
     ./game --scene lane --view world --start 172:10.5       # koi by day
     ./game --scene fireflies --view world                   # a meadow on a June evening
     ./game --scene fire --view world                        # a campfire and torches at night
+    ./play bow                                              # straw targets behind the village, for her longbow
+    ./play folk-alive                                       # six villagers on the street: B bows, 1 lights a fire
+    ./game --take folk-alive --view world                   # the same morning as a short film
+    ./play logs                                             # cedars on a river bank, to be cut into logs
+    ./play rooffire                                         # a lantern, a street and a thatched house to shoot at
+    ./play village-fire                                     # a windy dusk: fire crosses the street and the village fights it
+    ./play evening                                          # the village at dusk: jars, a trunk for the horse, a lantern, a pine
+    ./play shatter                                          # clay jars by the village well, a stone lantern under a leaning pine
+    ./play snow-world                                       # the village snowed in: cut the pine, mind the roof
+    ./play bell                                             # the temple bell in the snow: haul the beam back and let go
+
+    ./play paper                                            # a lit house: J slits its paper doors and the light falls out
     ./play fog                                              # mist over the river at sunrise
 
 | Option | Meaning |
 |---|---|
 | `--detail auto\|full\|light` | work for the graphics card; `auto` picks `light` on graphics built into a processor. Also `detail=` in `settings.cfg` |
 | `--place NAME[:EAST:NORTH]` | on the island: she starts at the village, pond, ford, beach, bamboo, shrine hill, forest, pass or north shore, so many metres from its middle, or on the shore of the waterfall (`waterfall`; a few seeds have none). `./play beach 17 rain` does this in plain words |
+| `--wind EAST:NORTH` | hold the wind at so many metres a second, where it blows to |
 | `--orbit YAW:PITCH:DISTANCE` | hold the camera there: degrees and metres |
 | `--turn DEGREES` | with `--orbit`: go round her, degrees a second |
 | `--showcase N` | begin at step N of the showcase (key N): 1 is the plain picture; its name stays, for stills |
@@ -156,6 +176,190 @@ On still, mild June evenings fireflies come out over the grass, most of them nea
 | `--camera_near N`, `--camera_far N`, `--blow_kick 0` | how much nearer and farther the camera goes by itself, in %; no push at a hard blow |
 
 The shaders are in `assets/look/` and are read when the game starts.
+
+### Logs, splashes and burning trees
+
+J fells a young tree. With the sword out, turn to the trunk that lies there and press J again: she stoops and the
+blade parts it where it passed, by the same energy rule as a standing tree. A blow that is too weak leaves a cut that
+the next one goes on with. What is cut off has no boughs: it rolls down a slope, floats with nine tenths of it under
+water and drifts with the current. A crooked log comes to rest on its bend. Whatever falls into a river or a puddle
+splashes by its weight and speed: an arrow, a log, a trunk that comes down across a puddle. A burning lantern goes
+out in water with steam. Trees burn: a green one is hard to light, and a crown that lies on the ground catches within
+two seconds, also from a burning arrow shot through it. The leaves burn away and the trunk stays, black.
+
+    ./play logs
+    ./game --take logs
+
+### The boat
+
+A flat-bottomed river boat of cedar, 4.3 m long and 170 kg, lies at the shore of the lake on the side of the village;
+`./play boat` stands her beside it, and `./game --take boat` shows it by itself. Real buoyancy worked out at 60 places
+of its bottom carries it: empty it draws 6.7 cm, with her in it 7.9 cm; it tilts and rocks as she steps in, leans with
+every stroke, drifts with the wind and lies on the ground where it is too shallow.
+
+The one long oar over the stern is a foil that she swings to and fro: what the water does to its blade drives the boat,
+about 1 m/s, 1.4 m/s with Shift; let go and it glides until the drag of the water has stopped it. Its bow and the blade
+make waves in the same field of waves as her legs do, drops fall from the lifted blade, and boat and woman are mirrored
+by rays followed through the finished picture. The bow and the sword stay put away in the boat, and rain that falls
+into it is only seen.
+
+    ./play boat
+    ./game --take boat
+
+### Clay and stone
+
+`./play shatter` stands her at dusk before three clay jars full of water. J draws the sword; C held + J is a low level
+stroke that goes through all three. A jar cracks in spokes and rings round the place of the blow, a harder blow leaves
+more and smaller shards, and she kicks through them. 78 litres run out of each, downhill over the ground, fill the
+hollows, mirror what stands there and put out fire on the ground. Jars by the houses hold water, rice (it falls into a
+heap that feet flatten) or nothing (it rings), and by the storehouses sake jars stand one on three. With the bow (Y,
+hold F, let go) she aims by herself at a jar that holds something, and out of the hole runs a jet as fast as Torricelli
+says, slower as the level falls; a second arrow goes in lower. No blade cuts the stone lanterns by the paths, but a run
+into one, a horse or a felled tree brings one down in its four parts, and the cap may crack in two.
+
+    ./game --take shatter
+
+### The rope bridge
+
+The rope bridge hangs over the gorge below the waterfall, 21.5 m from post to post and 6 m over the water. Two foot
+ropes carry 59 cedar planks, with two hand ropes above them and 58 ties between the hand ropes and the foot ropes.
+It has 244 points of mass and 357 links, worked through with 24 short steps in each step of the simulation. It sags
+where she stands, and every footfall presses on it. A run makes it buck, wind sways it, and planks tilt under a foot
+beside the middle. When it swings hard she lays her left hand on the rope. On planks wet with rain she goes slower.
+A horse stops before it with its head up.
+
+To try it, walk to the middle of the bridge and then run (Shift). From the bank, turn to a rope and press J:
+the hand rope parts first and the bridge twists. Press J again and she stoops and cuts the foot rope below it,
+and the planks spill to that side. Do the same at the other post and the bridge swings down across the gorge:
+planks break off, splash and float away. An arrow (Y, then hold F) that hits a rope parts it, and a burning
+one chars it so that it parts some seconds later. If she is on it when it goes, she falls into a pool
+under it and swims; nothing hurts her.
+
+    ./play rope-bridge
+    ./game --take rope-bridge
+
+### The longbow
+
+`./play bow` stands her thirty metres before three straw targets. An arrow weighs 28 g and leaves the full draw at 55 m/s;
+gravity, the drag of the air and the wind do the rest, so it falls 1.5 m on thirty metres. Wood holds it, stone throws it off,
+paper lets it through, a cord is cut, water swallows it. One that burns lights dry grass, wood and banners, but not in the
+rain. It hits nobody. She draws it the long way of kyudo: both hands up over her brow, then down and apart until the string
+is behind her ear. Four short films of it play by themselves:
+
+    ./game --take bow-hands
+    ./game --take bow-target
+    ./game --take bow-lantern
+    ./game --take bow-fire
+
+### From the saddle
+
+H whistles for her horse, E mounts it and gets down, the walking keys steer, Shift is one pace faster, back is slower.
+At a canter or gallop it leaps by itself over what lies low, up to 1.3 m: a trunk, fence, bucket, or narrow stream.
+Too high or too slow, it slides to a stop before it. Hooves throw up water in puddles and shallows; in deeper water it
+walks. Y takes the bow in the saddle too; hold F and it keeps its line while the keys move the aim. The arrow flies
+with the horse's speed added. E lights it by a flame, no faster than a walk. `./play horse3` has all of it in one lane:
+
+    ./game --take horsejump
+
+### Houses burn
+
+With a burning tip she aims by herself at the nearest thatched roof. In `./play rooffire`: Y takes the bow, E at the
+lantern beside her lights the arrow, hold F two seconds and let go. Hold U for rain, which puts it out, and
+wet thatch hardly catches. Fire under the eaves (burning grass, fence or banner) lights a roof too.
+
+The straw burns through in about 22 seconds a place. The rafters come to light, break and fall in with sparks, then
+paper and board walls burn from the top down, while posts and plaster stay as a black frame. Whoever is inside runs
+out. Tiled storehouses do not burn. Burning goes some forty times faster than in truth. As a film:
+
+    ./game --take rooffire
+
+Fire goes on to other houses. The hot air over a burning roof lifts burning straw, the wind carries it off, and where
+it lies on dry thatch for some three seconds that catches; wet thatch does not. The heat of the flames alone lights a
+roof within some seven metres. So the wind says where it goes, and in a calm it mostly stays with one house.
+
+A burnt house is a ruin: rain falls in, one can walk in through burnt walls, the black posts stay solid. Women and
+strong men of the village run to the well, fill a pail and throw it on the edge of the fire that they can reach, or
+on the next roof before it catches; a pail wets some three square metres of straw. They do not go near flames and
+give a roof up when most of it burns. A burning rafter that falls into a puddle hisses and goes out.
+In `./play village-fire` the wind blows along the street: Y takes the bow, E at the lantern beside her lights the
+arrow, hold F two seconds and let go; hold U for rain. As a film:
+
+    ./game --take village-fire
+
+### Snow that lies on things
+
+Snow lies on pine boughs, roofs, rails, her hat and shoulders, and the horse's back. Boughs hang lower under it; a
+cut or an arrow in the trunk, or a gust of more than some 6 m/s, makes them throw it off and spring up. A felled tree
+throws the rest up as its crown lands.
+
+The snow of a roof slope slides when its weight pulls harder than it holds, about 104 N/m2 for a night's snow of
+15 mm of water on 45 degrees, and a tree that crashes down near by shakes it loose. It comes down in lumps and leaves
+a heap under the eaves that slows her. Hearths melt a patch on the roof and open fires a ring on the ground. When she
+has stood for two seconds she shakes herself as she sets out. What a bough and a roof hold are estimates. No new key:
+J cuts, Y and F shoot.
+
+    ./play snow-world
+    ./game --take snow-world
+
+### Birds
+
+A flock of 22 sparrows feeds where the village street is bare, two pairs of crows sit on ridges, lantern posts and pines, and
+a heron fishes in the shallows of the lake. Somebody who walks up puts them up: sparrows within some 3.5 m, crows 5 m, the
+heron 12 m. A drawn sword counts three times as far. So do a horse, a tree that comes down, thunder, the bang of a shell, the bell close by, and fire: crows
+circle over a burning house. They see where an arrow goes before it flies, and nothing ever hits one. In heavy rain sparrows sit
+under the eaves and crows in the pines; at night all of them roost and the heron stands still.
+
+A bird flies by the power of its wings, its weight and the drag of the air: it beats its wings to climb, glides down, leans into
+a turn and flares to land. A flock keeps apart, goes the same way and stays together.
+
+    ./play birds                               # they feed before her: walk up to them, or J
+    ./play birds --place pond:26:1 --orbit 165:9:12     # the heron: walk up, and it goes off over the water
+    ./game --take birds                        # she walks through the flock, and it settles on a ridge beside her
+
+### Paper doors that are cut
+
+The lit windows and doors of the village are paper on a lattice of thin bars, two leaves to a bay.
+Her blade (J) slits the paper along the line in which its way crosses the door, and cuts the bars
+and the frame on the way for the energy that their wood costs. Between two bars the slit opens
+like a lens and its edges curl out and stir in the wind. The lamp in the room shines out through
+every slit on her and on the street, and in mist one sees the beam in the air.
+
+A corner that is held by neither groove any more, as between two cuts that cross, drops out. An
+arrow leaves a small hole and sticks in the wall behind, a stone a ragged one. A burning arrow sets
+the paper on fire, and the fire is up the door within some seconds. Rain soaks the paper, it goes
+dark and the slits gape. The door of boards can be cut too, and what still hangs in its grooves
+slides on when somebody opens it.
+
+    ./play paper          # before a lit paper door at night: walk up to it, J, and J again
+    ./game --take paper
+
+### Fireworks
+
+A shell flies by its weight and the air and bursts where it stops rising. Every star, trail and puff of smoke is a
+character. The colours are those of the salts: strontium red, barium green, copper blue, sodium yellow, charcoal gold.
+Each burst lights the village, the grass and the people in its colour, with shadows; the lake shows it. The bang
+comes a second later for every 343 metres. On the evening of day 365 the village is out from 21:00, and from 23:00 to
+midnight (a minute of play) a show runs by itself that ends with five shells.
+
+    ./play fireworks
+    ./game --take fireworks
+
+### The temple bell
+
+At the edge of the village a bronze bell hangs in an open tower, 1.15 m across and 2.6 tonnes by its own form. It has
+no clapper: a pine beam of 60 kg hangs beside it on two ropes of 2 m, a pendulum of 2.8 seconds. She hauls it back by
+up to 73 cm, as far as 260 N of pull hold it, and lets go: it comes with 1.5 m/s and strikes with 72 J. The bell rocks
+by less than a degree. Its deepest tone, 120 Hz, is that of a bronze ring as thick and as wide as its lip; two of
+them, 0.45 Hz apart, beat, and it rings for some 45 seconds.
+
+A ring goes out from the blow and is seen where snow, rain or mist is in the air; it runs at 24 m/s, slower than
+sound, so that one can see it arrive, and moves more than true air would. Snow slides off the roof of the tower and
+falls from the boughs, lanterns and cloth swing, puddles tremble, deer look up, and the people of the village stop,
+turn to the bell, and in the evening some bow. On the last night of the year one of them strikes it, 108 times at the
+most, until dawn.
+
+    ./play bell
+    ./game --take bell
 
 ## The samurai
 
@@ -440,7 +644,8 @@ runs to where the ground is lower and stands there, soaks in by the kind of soil
 little) and dries by air and sun over hours of the calendar; far from her a place is caught up when she comes back.
 `puddles_wetness_at` and `puddles_depth_mm` answer for a spot. So far only the 3D view shows it: wet earth and stone
 are darker and shine towards a lamp, puddles mirror the house, the lamps and the sky, take rings, and splash under her
-feet; grass hides the water below it.
+feet; grass hides the water below it. A hollow of a yard or a path holds some centimetres, up to its
+brim; the rest runs away. After the rain puddles shrink over minutes of play. `./game --take puddles` shows them by night.
 
     ./game --scene lane --view world --start 200:19.2 --rain 4     # steady rain at dusk; 1 is light, 20 a downpour
     ./game --view world --place village:9.5:22.5 --start 25:17.2 --snow 2   # the village in snow at dusk (./play snow)

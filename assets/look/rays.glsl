@@ -69,9 +69,8 @@ Mirror mirror_at(vec2 uv) {
         if (far > to - 0.01 && pond_at(eye.xy + way.xy * to) < 1.0) return Mirror(POND, eye.xyz + way * to, vec2(0.0), 1.0, 1.0);
     }
     if (flood.y > 0.0) { // so is a puddle, but it lies as high as the land round it
-        float to = (water_z() - eye.z) / way.z;
-        for (int i = 0; i < 2; i++) to = (height_at(eye.xy + way.xy * to) - eye.z) / way.z;
-        if (far > to + 0.05 && puddle_at(eye.xy + way.xy * to) > 0.0) return Mirror(PUDDLE, eye.xyz + way * to, vec2(0.0), 1.0, 1.0);
+        vec3 top = on_puddle(way);
+        if (far > dot(top - eye.xyz, fwd.xyz) + 0.05 && puddle_at(top.xy) > 0.0) return Mirror(PUDDLE, top, vec2(0.0), 1.0, 1.0);
     }
     if (counts.w == 0) {
         vec4 water = water_at(at.xy);
@@ -112,21 +111,23 @@ vec3 normal_of(Mirror m, float px_m) { // of its waves
     // the small ones that the swell carries: they break the picture into pieces and leave it where it is
     vec2 lies = vec2(dot(place, right.xy), 2.2 * dot(place, normalize(fwd.xy)));
     vec2 fine = 0.075 * (vec2(rough_at(lies + vec2(0.11, 0.17) * screen.w, 5.0), rough_at(lies - vec2(0.13, 0.15) * screen.w, 5.0)) - 0.5);
-    float calm = m.kind == POND && is_canal() ? mix(0.12, 0.5, smoothstep(0.5, 8.0, length(wind.zw))) : 1.0; // seen this flat, a small tilt moves the image far
-    return normalize(vec3(calm * (fine - slope * 0.009) - (m.kind == RIVER ? 0.25 : 0.6) * wave_slope(m.at.xy), 1.0));
+    // seen this flat, a small tilt moves the image far; and no wind raises a swell on a puddle
+    float calm = m.kind == POND && is_canal() || m.kind == PUDDLE ? mix(0.12, 0.5, smoothstep(0.5, 8.0, length(wind.zw))) : m.kind == STILL ? mix(0.30, 1.0, smoothstep(0.5, 6.0, length(wind.zw))) : 1.0;
+    float rings = m.kind == RIVER ? 0.25 : m.kind == PUDDLE ? 0.16 : 0.6; // a finger of water carries no high wave
+    return normalize(vec3(calm * (fine - slope * 0.009) - rings * wave_slope(m.at.xy), 1.0));
 }
 
 #ifdef TRACE
-const float REACH_M = 6.0, CANAL_REACH_M = 14.0; // how far a ray is followed; over a canal to the trees behind its far bank
+const float REACH_M = 6.0, FAR_REACH_M = 14.0; // how far a ray is followed; the far one over a canal and a street, to what stands behind them
 const float THICK_M = 0.30; // how thick what it meets is taken to be
 
 vec2 on_picture(vec4 at) { return at.xy / at.w * 0.5 + 0.5; }
-// where in the picture the ray meets something; z: how sure that is, 0..1
-vec3 met_by(vec3 from, vec3 ray, float jitter, int steps) {
+// where in the picture the ray meets something; z: how sure that is, 0..1. has_sky: the water was drawn with the sky in it
+vec3 met_by(vec3 from, vec3 ray, float jitter, int steps, bool goes_far, bool has_sky) {
     vec4 start = to_screen * vec4(from, 1.0), going = to_screen * vec4(ray, 0.0);
     vec3 perhaps = vec3(0.0); // the last it may have met
     float leaves_m = (start.w - start.y) / max(going.y - going.w, 1e-3); // after so far it is over the upper edge of the picture
-    float reach = is_canal() ? min(CANAL_REACH_M, leaves_m) : min(REACH_M, 2.6 * ORBIT_HALF_VIEW * start.w), was_m = 0.0;
+    float reach = goes_far ? min(FAR_REACH_M, leaves_m) : min(REACH_M, 2.6 * ORBIT_HALF_VIEW * start.w), was_m = 0.0;
     for (int i = 0; i < steps; i++) {
         float along = reach * pow((float(i) + jitter) / float(steps), 1.4);
         vec4 at = start + going * along;
@@ -145,14 +146,20 @@ vec3 met_by(vec3 from, vec3 ray, float jitter, int steps) {
             float off = at.w - far_at(uv);
             if (off < 0.10 + 0.35 * along) { // else it passes behind something thin near by; far off one had rather see the side that is known
                 vec2 edge = smoothstep(vec2(0.0), vec2(0.10), min(uv, 1.0 - uv));
-                perhaps = vec3(uv, edge.x * edge.y * (1.0 - smoothstep(0.7, 1.0, along / (is_canal() ? CANAL_REACH_M : reach))));
+                perhaps = vec3(uv, edge.x * edge.y * (1.0 - smoothstep(0.7, 1.0, along / (goes_far ? FAR_REACH_M : reach))));
                 // the air over a canal is full of petals: there it goes on past them to what it surely meets
                 if (!is_canal() || off < 0.10 + 0.03 * along) return perhaps;
             }
         }
         was_m = along;
     }
-    return perhaps;
+    if (perhaps.z > 0.0 || !goes_far || is_canal()) return perhaps;
+    // Nothing near: what is farther off than that (houses, the sky, a bolt) lies where the ray points, wherever it began.
+    vec2 uv = on_picture(going);
+    if (going.w <= 0.0 || any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0))) || far_at(uv) < FAR_REACH_M) return perhaps;
+    if (has_sky && far_at(uv) > 0.8 * ORBIT_FAR_M) return perhaps;
+    vec2 edge = smoothstep(vec2(0.0), vec2(0.10), min(uv, 1.0 - uv));
+    return vec3(uv, edge.x * edge.y);
 }
 // The lamps in what is wet: from the foot of each a long streak comes towards whoever looks, wider the farther it is, for
 // every grain of the ground throws it a little elsewhere. rough: 1 earth, 0 water
@@ -188,17 +195,17 @@ void main() {
     vec3 ray = reflect(way, normal_of(m, px_m));
     ray.z = max(ray.z, 0.05);
     // By eye: true water gives back a fiftieth where one looks down on it, and one would see nothing. It does grow at a flat angle.
-    float flat_ = 1.0 - max(-way.z, 0.0), gives = m.strong * m.bare * min(0.55 + 1.4 * flat_ * flat_, 1.0);
+    float flat_ = 1.0 - max(-way.z, 0.0), gives = m.strong * m.bare * min((m.kind == PUDDLE ? 0.85 : 0.55) + 1.4 * flat_ * flat_, 1.0);
     // PERF: wet earth shows no more than where a light is; and seen from high up a ray soon meets what stands there, while
     // over the water it runs far (with 12 steps there her eyes are missed, with 8 from high up the stone lantern)
     float most = mix(14.0, 10.0, smoothstep(0.57, 0.67, -way.z));
-    bool in_canal = m.kind == POND && is_canal();
+    bool in_canal = m.kind == POND && is_canal(), goes_far = in_canal || m.kind == PUDDLE || m.kind == WET || m.kind == STILL; // a boat on the lake, and the hills behind it
     float least = 6.0;
-    if (in_canal) least = 10.0, most = 18.0; // its rays run farther
+    if (goes_far) least = 10.0, most = 18.0;
     int steps = int((m.kind == WET ? 0.6 : 1.0) * mix(least, most, quality[QUALITY_TRACED]) + 0.5);
-    // over a canal all begin alike: the edge of what stands in it stays clean
-    float begins = in_canal ? 0.85 : 0.7 + 0.3 * fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
-    vec3 met = met_by(m.at + vec3(0.0, 0.0, 0.02), normalize(ray), begins, steps);
+    // over a canal and a puddle all begin alike: the edge of what stands in it stays clean
+    float begins = in_canal || m.kind == PUDDLE ? 0.85 : 0.7 + 0.3 * fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+    vec3 met = met_by(m.at + vec3(0.0, 0.0, 0.02), normalize(ray), begins, steps, goes_far, m.kind == STILL);
     float shown = met.z * (in_canal ? 1.0 : gives); // the rest of a canal is filled by canal_image
     if (shown <= 0.0 && !in_canal && (m.kind == WET || dot(ring, ring) < 0.000025)) shown = -0.5; // it mirrors, but only the sky and the moon
     outColour = vec4(met.z > 0.0 ? met.xy - vUv : vec2(0.0), shown, streaks_at(m.at, m.kind == WET ? 1.0 : 0.0) * m.strong * mix(0.4, 1.0, m.bare));
@@ -240,7 +247,9 @@ vec3 glazed(vec3 at) {
 // The moon. The camera never looks towards the true one: its image is hung where the camera can see it, but it is there only
 // when the moon is up, as strong and as full as that is. Calm water shows a disc; where the water moves each wave throws its
 // own glint, and they stand in a road towards whoever looks.
-float moon_shines() { return strike.w > 0.0 ? 0.0 : to_light.w * smoothstep(0.02, 0.15, to_light.z) * (1.0 - direct.w) * step(0.01, distance(to_light.xyz, to_sun.xyz)); }
+// While the clouds part it waits until they have parted before the true one.
+float moon_is_free() { return clouds.w > 0.0 ? 1.0 - clouds.z * (1.0 - parted(her.xy + to_light.xy * CLOUD_BASE_M / max(to_light.z, 0.05))) : 1.0; }
+float moon_shines() { return strike.w > 0.0 || burns.y > 0.0 ? 0.0 : moon_is_free() * to_light.w * smoothstep(0.02, 0.15, to_light.z) * (1.0 - direct.w) * step(0.01, distance(to_light.xyz, to_sun.xyz)); }
 vec2 from_moon(vec2 uv) { return ((uv - 0.5) * screen.xy / screen.z - moon.xy) / on_rings.w; } // 1: its rim
 float disc(vec2 off) { // with its seas, and dark where the sun does not reach it
     float far2 = dot(off, off), full = dot(to_sun.xyz, to_light.xyz); // -1: the sun stands behind whoever looks
@@ -301,15 +310,15 @@ void main() {
     if (m.kind == RIVER && river_stone(place).x > 0.0) discard;
     // from the middle of the texel on the image runs the other way up: so it is as sharp as the picture
     vec2 middle = (vec2(texel) + 0.5) / uFoundPx, hit = middle + found.xy + (vUv - middle) * vec2(1.0, -1.0), px = 1.0 / screen.xy;
-    bool is_wet = m.kind == WET, in_canal = m.kind == POND && is_canal();
+    bool is_wet = m.kind == WET, in_canal = m.kind == POND && is_canal(), is_clear = in_canal || m.kind == PUDDLE;
     vec3 image = vec3(0.0);
     if (found.z > 0.0 && is_wet) for (int i = 0; i < 4; i++) image += 0.25 * picture_at(hit + px * vec2(float(i & 1) * 4.0 - 2.0, float(i) * 12.0 - 18.0));
     else if (found.z > 0.0) image = picture_at(hit);
     // The sign belongs to its place on the water and never changes; light runs through the signs.
-    vec2 cell_m = is_wet ? vec2(0.050, 0.125) : vec2(0.046, 0.086);
-    // signs of the canal are small close by too: they are the grain of a picture, and large ones look like paving
-    cell_m *= in_canal ? exp2(ceil(log2(max(px_m, 0.0008) / 0.0065))) : exp2(max(ceil(log2(px_m / 0.0100)), 0.0));
-    if (in_canal) cell_m.y *= cell_stretch(m.at);
+    vec2 cell_m = is_wet ? vec2(0.036, 0.090) : vec2(0.046, 0.086);
+    // signs of canal and puddle are small close by too: they are the grain of a picture, and large ones look like paving
+    cell_m *= is_clear ? exp2(ceil(log2(max(px_m, 0.0008) / 0.0065))) : exp2(max(ceil(log2(px_m / 0.0100)), 0.0));
+    if (is_clear) cell_m.y *= cell_stretch(m.at);
     vec2 grid = vec2(dot(place, across), dot(place, ahead)) / cell_m;
     if (is_wet) grid.y += 7.0 * chance(hash_u(uint(int(floor(grid.x)) + 65536)), 0u); // no rows: they made a mat of it
     vec2 cell = floor(grid), at = grid - cell;
@@ -317,10 +326,11 @@ void main() {
     vec2 aside = (0.5 - at) * cell_m;
     if (is_wet) { // runs of water between the crumbs, long towards the eye
         float grain_ = 0.6 * rough_at(vec2(dot(place, across) * 5.0, dot(place, ahead) * 0.9), 6.0) + 0.4 * rough_at(place, 1.3);
-        float ink = sign_ink(one_of((own & 4u) == 0u ? FOUR(92, 1, 27, 26) : FOUR(8, 9, 92, 7), own >> 5), at, cell_m.x / px_m); // | ! ; : ( ) | '
-        float film = smoothstep(0.30, 0.62, grain_), sign_ = ink * (0.5 + chance(own, 16u));
+        float ink = sign_ink(one_of((own & 4u) == 0u ? FOUR(92, 1, 27, 40) : FOUR(8, 9, 92, 3), own >> 5), at, cell_m.x / px_m); // | ! ; H ( ) | #
+        float film = smoothstep(0.24, 0.52, grain_), sign_ = ink * (0.5 + chance(own, 16u));
+        image *= smoothstep(0.02, 0.12, luminance(image)); // earth is too rough to show what is dim, as a night sky
         // the streak of a lamp is light on the water that covers the earth, and the signs in it glitter
-        outColour = vec4(image * found.z * 2.7 * sign_ * film + WARM * round_.w * 3.8 * sign_ * (0.12 + 0.88 * film) * world_left(true), 0.0);
+        outColour = vec4(image * found.z * mix(2.7, 0.9, direct.w) * sign_ * film + WARM * round_.w * 3.8 * sign_ * (0.12 + 0.88 * film) * world_left(true), 0.0);
         return;
     }
     float ink = sign_ink(one_of((own & 4u) == 0u ? FOUR(3, 24, 40, 56) : FOUR(56, 5, 46, 11), own >> 5), at, cell_m.x / px_m); // # 8 H X X % N +
@@ -336,11 +346,11 @@ void main() {
     }
     vec3 spot = m.at + vec3(across * aside.x + ahead * aside.y, 0.0);
     vec2 ring = wave_slope(spot.xy);
-    float steep = length(ring), hides = in_canal ? 1.0 : 0.65 * found.z;
+    float steep = length(ring), hides = in_canal ? 1.0 : (m.kind == PUDDLE ? 0.92 : m.kind == STILL ? 0.85 : 0.65) * found.z;
     // Light comes over the water from the far left: one side of a wave shows it, the other is dark. Each cell has one light: most of
     // it is in the sign, so a ring is a run of them.
     vec2 lit_from = 0.86 * ahead - 0.50 * across;
-    float strong = m.kind == RIVER ? 0.4 : 1.0, least = m.kind == RIVER ? 0.09 : 0.012, front = strong * smoothstep(least, least + 0.13, dot(ring, lit_from));
+    float strong = m.kind == RIVER || m.kind == PUDDLE ? 0.4 : 1.0, least = m.kind == RIVER ? 0.09 : 0.012, front = strong * smoothstep(least, least + 0.13, dot(ring, lit_from));
     float back = strong * smoothstep(least, least + 0.13, -dot(ring, lit_from)), wave_ink = max(front, back) > 0.0 ? sign_ink(one_of(FOUR(94, 29, 13, 94), own >> 9), at, cell_m.x / px_m) : 0.0; // ~ = - ~, as all water
     float line = max(front, DARK_SIDE * back) * wave_ink; // the dark side has its signs too, faint ones
     if (line > 0.0 || front > 0.0) {

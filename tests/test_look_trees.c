@@ -13,16 +13,16 @@ typedef struct {
     LookTrees look;
     TreesSeen seen;
     OrbitView camera;
-} Wood;
-static bool wood_setup(Wood *fixture);
-static void wood_teardown(Wood *fixture);
-FIXTURE(Wood, wood_setup, wood_teardown)
+} Grove;
+static bool wood_setup(Grove *fixture);
+static void wood_teardown(Grove *fixture);
+FIXTURE(Grove, wood_setup, wood_teardown)
 
-static void plant(Wood *wood, TreeKind kind, Vec2 at);
-static void look_from(Wood *wood, float distance_m);
-static void collect(Wood *wood);
+static void plant(Grove *wood, TreeKind kind, Vec2 at);
+static void look_from(Grove *wood, float distance_m);
+static void collect(Grove *wood);
 
-TEST_F(Wood, tree_in_the_picture_is_there_whole) {
+TEST_F(Grove, tree_in_the_picture_is_there_whole) {
     plant(fixture, TREE_PINE, (Vec2){ 101, 102 });
     look_from(fixture, 60); /* so that all of it fits in */
     collect(fixture);
@@ -33,7 +33,7 @@ TEST_F(Wood, tree_in_the_picture_is_there_whole) {
     CHECK_NEAR(fixture->look.clouds.items[0].at.x, 1 + form.clouds[0].middle.x, 0.05f);
 }
 
-TEST_F(Wood, tree_beside_the_picture_only_throws_its_shadow_into_it) {
+TEST_F(Grove, tree_beside_the_picture_only_throws_its_shadow_into_it) {
     plant(fixture, TREE_PINE, (Vec2){ 100 + 17.3f, 100 - 10 }); /* 20 m to the right */
     collect(fixture);
     CHECK_INT(fixture->look.clouds.count, 0);
@@ -41,14 +41,14 @@ TEST_F(Wood, tree_beside_the_picture_only_throws_its_shadow_into_it) {
     CHECK(fixture->look.cast_clouds[1].count > 5);
 }
 
-TEST_F(Wood, tree_far_away_costs_nothing) {
+TEST_F(Grove, tree_far_away_costs_nothing) {
     plant(fixture, TREE_PINE, (Vec2){ 300, 100 });
     collect(fixture);
     CHECK_INT(fixture->look.cast_clouds[1].count + fixture->look.clouds.count, 0);
 }
 
 /* near signs fade as the far ones come, and one or the other is always there */
-TEST_F(Wood, signs_change_to_the_far_ones_without_a_gap) {
+TEST_F(Grove, signs_change_to_the_far_ones_without_a_gap) {
     plant(fixture, TREE_CHERRY, (Vec2){ 100, 100 });
     float last = 0;
     bool saw_both = false;
@@ -75,7 +75,7 @@ TEST_F(Wood, signs_change_to_the_far_ones_without_a_gap) {
 }
 
 /* as much crown and wood as before, by a fraction of the signs */
-TEST_F(Wood, far_tree_has_fewer_clouds_and_ever_larger_signs) {
+TEST_F(Grove, far_tree_has_fewer_clouds_and_ever_larger_signs) {
     plant(fixture, TREE_MAPLE, (Vec2){ 100, 100 });
     look_from(fixture, 45);
     collect(fixture);
@@ -89,7 +89,7 @@ TEST_F(Wood, far_tree_has_fewer_clouds_and_ever_larger_signs) {
 }
 
 /* through a lens seven times as wide it is as small as from seven times as far */
-TEST_F(Wood, wide_lens_counts_as_far_off) {
+TEST_F(Grove, wide_lens_counts_as_far_off) {
     plant(fixture, TREE_MAPLE, (Vec2){ 100, 100 });
     look_from(fixture, 24);
     fixture->camera.half_view = 7 * ORBIT_HALF_VIEW;
@@ -98,7 +98,7 @@ TEST_F(Wood, wide_lens_counts_as_far_off) {
     CHECK(fixture->look.far_clouds.count > 0);
 }
 
-TEST_F(Wood, crown_does_not_close_round_the_lens) {
+TEST_F(Grove, crown_does_not_close_round_the_lens) {
     const Vec3 back = vec3_scale(fixture->camera.fwd, -7);
     plant(fixture, TREE_MAPLE, (Vec2){ 100 + back.x, 100 + back.y });
     look_from(fixture, 7);
@@ -111,7 +111,7 @@ TEST_F(Wood, crown_does_not_close_round_the_lens) {
     }
 }
 
-TEST_F(Wood, picture_follows_the_wind_between_two_steps) {
+TEST_F(Grove, picture_follows_the_wind_between_two_steps) {
     plant(fixture, TREE_CEDAR, (Vec2){ 100, 100 });
     collect(fixture);
     const float still = fixture->look.clouds.items[0].at.x;
@@ -136,7 +136,7 @@ TEST(leaves_follow_the_year) {
     CHECK_NEAR(tree_dress(&pine, 20).leaves, 1, 1e-6f);
 }
 
-TEST_F(Wood, bare_tree_keeps_its_wood) {
+TEST_F(Grove, bare_tree_keeps_its_wood) {
     plant(fixture, TREE_MAPLE, (Vec2){ 100, 100 });
     fixture->seen.day_of_year = 20;
     collect(fixture);
@@ -144,7 +144,7 @@ TEST_F(Wood, bare_tree_keeps_its_wood) {
     CHECK(fixture->look.wood.count > 5);
 }
 
-static bool wood_setup(Wood *fixture) {
+static bool wood_setup(Grove *fixture) {
     look_from(fixture, 24);
     fixture->seen = (TreesSeen){ .trees = &fixture->trees,
                                  .camera = &fixture->camera,
@@ -159,26 +159,26 @@ static bool wood_setup(Wood *fixture) {
            look_trees_init(&fixture->look);
 }
 
-static void wood_teardown(Wood *fixture) {
+static void wood_teardown(Grove *fixture) {
     trees_shutdown(&fixture->trees);
     colliders_shutdown(&fixture->colliders);
     look_trees_shutdown(&fixture->look);
 }
 
-static void plant(Wood *wood, TreeKind kind, Vec2 at) {
+static void plant(Grove *wood, TreeKind kind, Vec2 at) {
     const Tree tree = tree_grown((TreeSort){ kind, 0.5f, 9 }, (Vec3){ at.x, at.y, 0 });
     trees_add(&wood->trees, &tree);
     CHECK(trees_settle(&wood->trees, &wood->colliders));
 }
 
 /* down at 45 degrees, over the ground as the game's camera looks */
-static void look_from(Wood *wood, float distance_m) {
+static void look_from(Grove *wood, float distance_m) {
     const float s = sqrtf(0.5f);
     const Vec3 fwd = { 0.5f * s, 0.8660254f * s, -s }, right = { 0.8660254f, -0.5f, 0 };
     wood->camera = (OrbitView){ vec3_sub(FOCUS, vec3_scale(fwd, distance_m)), fwd, right,
                                 vec3_cross(right, fwd), distance_m, ORBIT_HALF_VIEW, 0 };
 }
 
-static void collect(Wood *wood) {
+static void collect(Grove *wood) {
     look_trees_collect(&wood->look, &wood->seen);
 }

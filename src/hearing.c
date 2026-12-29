@@ -30,6 +30,9 @@
  */
 #define WIND_FULL_PA 0.0225f
 #define WIND_FULL_POWER 0.2f
+/* TASTE: and below it half of the range, or a light wind that is seen in the grass would not be
+ * heard */
+#define WIND_LIGHT_POWER 0.5f
 /* In a cross wind the ear in the lee is the loud one: the air breaks away from the head there. How
  * much louder is an assumption, 6 dB between the two. */
 #define WIND_LEE_PART 0.33f
@@ -83,15 +86,22 @@ void hearing_init(Hearing *hearing, const Sim *sim) {
     stone_sounds_init(&hearing->stones, sim);
     bamboo_sounds_init(&hearing->bamboo, sim);
     wood_sounds_init(&hearing->wood, sim);
+    jar_sounds_init(&hearing->jars, sim);
+    bell_sounds_init(&hearing->bell, sim);
+    snow_sounds_init(&hearing->snow, sim);
+    arrow_sounds_init(&hearing->arrows, sim);
     skim_sounds_init(&hearing->skim, &sim->skim, sim_seed(sim));
     bandit_sounds_init(&hearing->bandits, sim);
     deer_sounds_init(&hearing->deer, sim);
+    fowl_sounds_init(&hearing->fowl, sim);
     horse_sounds_init(&hearing->horse, sim);
     fight_sounds_init(&hearing->fight, sim_seed(sim));
     koi_sounds_init(&hearing->koi, &sim->koi_catch, sim_seed(sim) + 5);
     whet_sounds_init(&hearing->whet, sim_seed(sim));
     lamp_sounds_init(&hearing->lamps, sim_seed(sim) + 6, sim_time_s(sim));
+    rope_sounds_init(&hearing->ropes, sim);
     thunder_init(&hearing->thunder, sim_seed(sim) + 7);
+    firework_sounds_init(&hearing->fireworks, sim_seed(sim) + 8);
 }
 
 /* From her leap until they lie, all else is almost silent; what is struck in it is heard as ever.
@@ -149,9 +159,15 @@ void hearing_step(Hearing *hearing, const HearingFrom *from, SoundStep *out) {
     fall_sound_hear(&water, &ears, &out->bed[SOUND_BED_FALL_ROAR], &out->bed[SOUND_BED_FALL_HISS]);
     /* the last ones are left out when a step is full */
     thunder_hear(&hearing->thunder, &from->sim->storm, &ears, out);
+    firework_sounds_hear(&hearing->fireworks, &from->sim->fireworks, &ears, out);
     sword_sounds_hear(&hearing->sword, from->sim, &ears, out);
     bamboo_sounds_hear(&hearing->bamboo, from->sim, &ears, out);
     wood_sounds_hear(&hearing->wood, from->sim, &ears, out);
+    bell_sounds_hear(&hearing->bell, from->sim, &ears, out);
+    jar_sounds_hear(&hearing->jars, from->sim, &ears, out);
+    snow_sounds_hear(&hearing->snow, from->sim, &ears, out);
+    arrow_sounds_hear(&hearing->arrows, from->sim, &ears, out);
+    rope_sounds_hear(&hearing->ropes, &from->sim->bridge, &ears, out);
     const GrassMown *mown = &from->sim->grass.mown;
     sword_sounds_mow(&hearing->sword, mown->at, mown->shoots, &ears, out);
     whet_sounds_hear(&hearing->whet, &from->sim->whetstone, &ears, out);
@@ -164,6 +180,7 @@ void hearing_step(Hearing *hearing, const HearingFrom *from, SoundStep *out) {
     lamp_sounds_hear(&hearing->lamps, &lamps, &ears, out);
     koi_sounds_hear(&hearing->koi, &from->sim->koi_catch, &ears, out);
     deer_sounds_hear(&hearing->deer, from->sim, from->paved_at, &ears, out);
+    fowl_sounds_hear(&hearing->fowl, from->sim, &ears, out);
     skim_sounds_hear(&hearing->skim, &from->sim->skim, &ears, out);
     const FlashStep *flash = &from->sim->flash;
     if (flash_is_now(flash)) {
@@ -205,7 +222,7 @@ static void hear_wind(const HearingFrom *from, const Ears *ears, SoundBed *out) 
     const float speed_mps = fmaxf(vec2_len(past), WIND_CALM_MPS);
     const float true_pa =
         WIND_NOTICED * WIND_TABLE_PA * powf(speed_mps / WIND_TABLE_MPS, WIND_POWER);
-    const float range = true_pa > WIND_FULL_PA ? WIND_FULL_POWER : 1;
+    const float range = true_pa > WIND_FULL_PA ? WIND_FULL_POWER : WIND_LIGHT_POWER;
     const float rush_pa = WIND_FULL_PA * powf(true_pa / WIND_FULL_PA, range);
     const float pa = sqrtf(rush_pa * rush_pa + STILL_AIR_PA * STILL_AIR_PA);
     const float stillness = STILL_AIR_PA * STILL_AIR_PA / (pa * pa);

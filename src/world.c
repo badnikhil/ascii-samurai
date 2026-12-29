@@ -4,6 +4,7 @@
 
 #include "fnv.h"
 #include "physics_constants.h"
+#include "rope_bridge.h"
 
 #define STEP_DOWN_MAX_M 0.1f /* a grounded entity follows ground that drops this much in a step */
 #define STEP_UP_MAX_M 0.1f   /* ... and steps onto what is no higher than this */
@@ -27,6 +28,7 @@
 typedef struct { /* above and below her where she stands */
     float floor_m, ceiling_m;
     bool is_taken; /* something stands there already */
+    bool on_deck;  /* the floor is the deck of a bridge */
 } Room;
 
 static void entity_move_sideways(Entity *e, const EntitySurroundings *around, float dt_s);
@@ -129,8 +131,8 @@ void entity_step(Entity *e, const EntitySurroundings *around, float dt_s) {
 static void step_over(Entity *e, const Room *room, const Terrain *terrain, float dt_s) {
     const float ground_m = terrain_height(terrain, e->pos.x, e->pos.y) - e->sunk_m;
     const float gap_m = e->pos.z - room->floor_m;
-    const bool steps =
-        room->floor_m > ground_m || e->off_floor_m != 0 || stood_on_a_thing(e, terrain);
+    const bool steps = /* the deck of a bridge is walked like ground */
+        !room->on_deck && (room->floor_m > ground_m || e->off_floor_m != 0 || stood_on_a_thing(e, terrain));
     e->off_floor_m = steps ? nearer(e, gap_m, dt_s) : 0;
     e->lifts_mps = e->off_floor_m != 0 ? e->lifts_mps : 0;
     e->pos.z = fmaxf(room->floor_m + e->off_floor_m, ground_m);
@@ -276,7 +278,12 @@ static bool is_beside(const Entity *e, const Shape *s) {
  * underside over her head. */
 static Room room_for(const Entity *e, const EntitySurroundings *around) {
     Room room = { terrain_height(around->terrain, e->pos.x, e->pos.y) - e->sunk_m, INFINITY,
-                  false };
+                  false, false };
+    const float deck_m = rope_bridge_floor_m(around->colliders->deck, e->pos);
+    if (deck_m > room.floor_m) {
+        room.floor_m = deck_m;
+        room.on_deck = true;
+    }
     ColliderId near[NEAR_COLLIDERS_MAX];
     int32_t count = colliders_query_circle(around->colliders, (Vec2){ e->pos.x, e->pos.y },
                                            e->radius_m, near, NEAR_COLLIDERS_MAX);

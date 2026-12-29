@@ -13,6 +13,7 @@
  *   mist DEGREES     calm air so far above its dew point: 0 thick mist, 2.5 clear; with rain too
  *   rain MM         wind EAST NORTH           length S     lead S            so long it runs unseen
  *   lens DEGREES                              from top to bottom; 18 as in the game
+ *   bareheaded       she has left her hat at home
  *   dry              no sea, river or drops are heard: water that is not in the picture
  *   sharp                                     no depth of field and no motion blur
  *   clear                                     no leaves and petals float on the water
@@ -21,7 +22,8 @@
  *                                             run key: a harder stroke in the water
  *   go X Y          she walks through there   stop X Y S   she slows, stands so long and goes on
  *   light WHEN X Y                            out WHEN X Y
- *   burn WHEN X Y                             the grass there catches fire
+ *   burn WHEN X Y                             the grass there catches fire, or
+ *                                             the thatch over it
  *   pour WHEN MM     rain begins, and within some seconds so much of it falls
  *   fill WHEN S      within S seconds the snow fills all her prints, for the loop
  *   gone WHEN S      within S seconds the glare of the sun takes her: a dark shape, then nothing
@@ -34,6 +36,9 @@
  *   strike WHEN X Y                           lightning, to the highest thing near there
  *   glow WHEN X Y                             lightning that stays inside the clouds over there;
  *                                             none of either comes in a take unless it is ordered
+ *   shell WHEN FORM HEIGHT ASIDE              a firework goes up from the battery at the lake: FORM
+ *                                             0 chrysanthemum 1 peony 2 willow 3 ring 4 change
+ *                                             (fireworks.h); it bursts some 3.4 s later
  *   look WHEN X Y Z                           ahead WHEN
  *   eye SECOND X Y Z  X Y Z                   the camera, and the point it looks at; it goes softly
  *                                             from one eye to the next and rests before and after
@@ -77,6 +82,7 @@ typedef enum {
     TAKE_GUST,
     TAKE_PETAL,
     TAKE_POUR,
+    TAKE_SHELL,
     TAKE_WITHOUT,
     TAKE_KEY
 } TakeDo;
@@ -105,7 +111,7 @@ typedef struct {
     int32_t picture_w, picture_h, seed, day;
     float hour, rain_mm_h, lead_s, length_s, lens_deg;
     Vec2 wind_mps, start_m, off_place_m;
-    bool has_place, has_snow, has_own_weather, is_dry, is_sharp, is_clear, shows_through, has_mist, goes_beside;
+    bool has_place, has_snow, has_own_weather, is_dry, is_bareheaded, is_sharp, is_clear, shows_through, has_mist, goes_beside;
     PlaceKind place;
     float snow_mm_h, snow_c, over_dew_c;
     TakeWay ways[TAKE_WAYS_MAX];

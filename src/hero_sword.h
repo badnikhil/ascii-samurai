@@ -55,7 +55,8 @@ typedef struct { /* the sheath: its mouth and the way the blade lies in it */
 } Sheath;
 
 /* the last key, pressed while a cut was under way: it comes after the cut */
-typedef enum { WISH_NONE, WISH_CUT, WISH_SHEATHE, WISH_LOW_CUT, WISH_PARRY, WISH_RAISE } SwordWish;
+typedef enum { WISH_NONE, WISH_CUT, WISH_SHEATHE, WISH_LOW_CUT, WISH_PARRY, WISH_RAISE,
+               WISH_POINT } SwordWish;
 
 typedef struct { /* what the sword is moved among; without colliders or bodies: NULL */
     const Terrain *terrain;
@@ -72,7 +73,8 @@ typedef struct {
     bool begun;     /* in this very step */
     bool steps_in;  /* no key carries her: in a learnt cut her front foot lands with the blow */
     float waited_s; /* for room, in vain */
-    bool raises;    /* the key for MOVE_RAISED is held */
+    bool raises;    /* the key for MOVE_RAISED and MOVE_SWEEPS_RAIN is held */
+    bool rain_falls; /* then that key means the second of them, and she can point; set outside */
     bool holds_end; /* what she cut still falls before her: she stays as the cut ended; set outside */
     SwordWish wish;
     SwordMoveId next_learnt; /* cut, on guard too; MOVE_SHEATHED: none was yet */
@@ -86,6 +88,9 @@ typedef struct {
     SwordGround ground;
     float left_busy;  /* 0..1: her left hand is off the sheath, at something else; set outside */
     float raised_rad; /* the point, on guard, above where the table has it */
+    bool stoops;      /* what she cuts at lies on the ground: straight down on it; set outside, */
+    float lower_m;    /* and so much lower than level ground */
+    float stooped;    /* 0..1: so far she has bent down for it */
     float kick;       /* 1/s; see PRESS_KICK */
     /* what the blade met */
     float pace;              /* of the table's 1: how fast the blow goes on after it lost energy */

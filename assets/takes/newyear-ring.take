@@ -1,0 +1,18 @@
+# The last night of the year in the snow; this beat: ring.
+scene templebell
+place village 0 0
+picture 1080 1920
+seed 7
+time 365 22.5
+snow 1.2 -3
+wind 0.9 0.3
+sharp
+clear
+start 5.6 36
+pace 1.0
+stop 5.2 36 40
+key -4.90 interact 4.6 1 36
+lens 58
+eye 0 11.3 38.2 1.6  3 36.6 3.3
+lead 8
+length 4.4

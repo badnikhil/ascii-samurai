@@ -19,8 +19,8 @@ struct Sim;
 #define GRASS_FIRE_LAMPS 6
 
 /* so many places the card has for each kind, after those of LookFires */
-#define GRASS_SMOKE 32768
-#define GRASS_FLAME 40960
+#define GRASS_SMOKE 40960
+#define GRASS_FLAME 65536
 #define GRASS_EMBER 4096
 
 typedef struct {

@@ -13,14 +13,19 @@
  * animals are in nature.h. */
 #ifndef HEARING_H
 #define HEARING_H
+#include "arrow_sounds.h"
 #include "bamboo_sounds.h"
 #include "bandit_sounds.h"
+#include "bell_sounds.h"
 #include "deer_sounds.h"
+#include "fowl_sounds.h"
 #include "horse_sounds.h"
 #include "fight_sounds.h"
+#include "firework_sounds.h"
 #include "footsteps.h"
 #include "koi_sounds.h"
 #include "lamp_sounds.h"
+#include "rope_sounds.h"
 #include "sim.h"
 #include "skim_sounds.h"
 #include "sound.h"
@@ -28,6 +33,8 @@
 #include "sword_sounds.h"
 #include "thunder.h"
 #include "whet_sounds.h"
+#include "jar_sounds.h"
+#include "snow_sounds.h"
 #include "wood_sounds.h"
 
 typedef struct {
@@ -36,15 +43,22 @@ typedef struct {
     StoneSounds stones;
     BambooSounds bamboo;
     WoodSounds wood;
+    JarSounds jars;
+    BellSounds bell;
+    SnowSounds snow;
+    ArrowSounds arrows;
     SkimSounds skim;
     BanditSounds bandits;
     DeerSounds deer;
+    FowlSounds fowl;
     HorseSounds horse;
     FightSounds fight;
     KoiSounds koi;
     WhetSounds whet;
     LampSounds lamps;
+    RopeSounds ropes;
     Thunder thunder;
+    FireworkSounds fireworks;
 } Hearing;
 
 typedef struct { /* borrowed for a call */

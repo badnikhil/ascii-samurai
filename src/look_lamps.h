@@ -14,7 +14,9 @@
 #define LAMPS_SHINING 16    /* the lamps nearest to her light a picture, */
 #define LAMPS_WITH_SHADOW 8 /* and the first of them throw shadows */
 #define LAMPS_WITH_HALO 4   /* so many light the air round them in the light picture */
-#define LAMP_REACH_M 9.0f   /* no light farther from a lamp than this */
+#define LAMP_REACH_M 9.0f   /* no light farther from a lamp than this, */
+#define LAMP_REACHES_ON 5.0f    /* unless it is stronger than so much, as a house on fire is: */
+#define LAMP_FARTHEST_M 27.0f /* then up to here */
 
 /* ---- for who builds a LookSet: what the lamp is that was put into the table last ---- */
 
@@ -51,6 +53,7 @@ typedef struct {
     Vec2 squares;
     bool is_in_room; /* walls stop its light in the air too */
     bool is_fire;    /* an open one, in a room or not */
+    bool is_in_house; /* LAMP_IN_HOUSE */
     bool is_hearth;  /* and what stands before it is a shadow on the paper of the doors */
 } LampLight;
 
@@ -84,6 +87,10 @@ void look_lamps_collect(LookLamps *lamps, const LookSet *set, const LampMoment *
 float look_lamp_lit(double calendar_day, float sun_z, uint8_t house, int32_t lamp, uint32_t seed);
 /* 0..1: how much of their light falls about `at`, metres from LampMoment.origin; no shadows */
 float look_lamps_on(const LookLamps *lamps, Vec3 at);
+/* how far its light goes; lamps.glsl has the same */
+static inline float look_lamp_reach_m(float steady) {
+    return clampf(LAMP_REACH_M * steady / LAMP_REACHES_ON, LAMP_REACH_M, LAMP_FARTHEST_M);
+}
 /* 0..1: how much of their light hangs in the air: damp air shows it, dry air does not */
 float look_lamp_haze(float relative_humidity);
 /* 0..1: mist hangs in calm air near its dew point; the sun on the ground dries it from below */

@@ -3,7 +3,7 @@
  * gets used to whoever is quiet near it, and then comes when she whistles and lets her mount.
  * Ridden, it takes a way and a pace from her (HorseRein) and goes there as a horse can: a turn is an
  * arc, the wider the faster; a stop takes strides; before a cliff, a trunk or deep water it goes
- * aside or stands. */
+ * aside or stands, and what is low it leaps over (horse_jump.h). */
 #ifndef HORSE_H
 #define HORSE_H
 #include <stdbool.h>
@@ -15,6 +15,7 @@
 #include "grass_bodies.h"
 #include "hero_motion.h"
 #include "horse_gait.h"
+#include "horse_jump.h"
 #include "horse_way.h"
 #include "rng.h"
 #include "steering.h"
@@ -60,6 +61,7 @@ typedef struct {
     float drink_rad, water_m;
     float look_rad;
     HorseRein rein;
+    HorseJump jump;
     int32_t calls; /* so many times it has neighed */
     int32_t snorts;
     HorseGait gait;
@@ -100,6 +102,14 @@ HorseBearing horse_bearing_of(const Horse *horse);
 void horse_go(Horse *horse, const HorseSurroundings *around);
 /* could it go there in a straight line? */
 bool horse_can_go(const Horse *horse, const HorseSurroundings *around, Vec2 to_m);
+#define HORSE_WADES_FAST_M 0.20f /* in deeper water it falls back to a walk */
+float horse_water_over(const HorseSurroundings *around, Vec2 at); /* how deep; 0 or less: dry */
+/* The first low or high thing, or stream, across that way (a unit vector); false: none. */
+bool horse_find_hurdle(const Horse *horse, const HorseSurroundings *around, Vec2 along,
+                       float within_m, HorseHurdle *out);
+/* what it makes of that, once in each step; and then a step of its flight */
+void horse_jump_look(Horse *horse, const HorseSurroundings *around, float within_m);
+void horse_jump_fly(Horse *horse, const HorseSurroundings *around);
 
 static inline Vec2 horse_at(const Horse *horse) {
     return (Vec2){ horse->body.pos.x, horse->body.pos.y };

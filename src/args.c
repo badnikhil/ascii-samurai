@@ -10,6 +10,7 @@
 
 #define PLACE_OFF_MOST_M 200.0f /* --place: farther off is another place */
 #define RAIN_MOST_MM_H 200      /* the hardest hour ever measured had 305 */
+#define WIND_MOST_MPS 30.0f
 #define SNOW_USUAL_C -1.5f
 #define SETTING_LINE_CHARS 64
 
@@ -23,6 +24,7 @@ static bool parse_scene(Args *a, const char *name);
 static bool parse_start(Args *a, const char *spec);
 static bool parse_place(Args *a, const char *spec);
 static bool parse_rain(Args *a, const char *text);
+static bool parse_wind(Args *a, const char *spec);
 static bool parse_snow(Args *a, const char *spec);
 static bool parse_dump(Args *a, const char *spec);
 static bool parse_orbit(Args *a, const char *spec);
@@ -43,7 +45,7 @@ static const struct {
     { "--start", parse_start },     { "--place", parse_place },     { "--rain", parse_rain },
     { "--dump", parse_dump },       { "--orbit", parse_orbit },     { "--turn", parse_turn },
     { "--look-off", parse_tricks }, { "--quality", parse_quality }, { "--budget", parse_budget },
-    { "--snow", parse_snow },       { "--showcase", parse_showcase },
+    { "--snow", parse_snow },       { "--showcase", parse_showcase }, { "--wind", parse_wind },
 };
 
 bool args_parse(Args *a, Ui *ui, int argc, char **argv) {
@@ -91,6 +93,7 @@ void args_usage(FILE *out) {
         "            [--rain MM]   it rains so many mm an hour: 1 light, 4 steady, 20 a downpour\n"
         "                          (in frost none is seen)\n"
         "            [--storm]     a thunderstorm\n"
+        "            [--wind EAST:NORTH]   it blows there, so many metres a second\n"
         "            [--snow MM[:DEGREES]]   snow lies, and so many mm of water fall an hour as\n"
         "                          snow: 0 none, 1 light, 4 thick; at -1.5 C, or as cold as said\n"
         "            [--night dark|readable]\n"
@@ -282,6 +285,18 @@ static bool parse_rain(Args *a, const char *text) {
     a->has_rain =
         end != text && *end == '\0' && a->rain_mm_h >= 0 && a->rain_mm_h <= RAIN_MOST_MM_H;
     return a->has_rain;
+}
+
+/* "<east>:<north>" */
+static bool parse_wind(Args *a, const char *spec) {
+    char *end;
+    a->wind_mps.x = strtof(spec, &end);
+    const bool has_east = end != spec && *end == ':';
+    const char *north = has_east ? end + 1 : spec;
+    a->wind_mps.y = strtof(north, &end);
+    a->has_wind = has_east && end != north && *end == '\0' &&
+                  vec2_len(a->wind_mps) <= WIND_MOST_MPS; /* also refuses what is no number */
+    return a->has_wind;
 }
 
 /* "<mm/h>" or "<mm/h>:<degrees>" */

@@ -27,6 +27,7 @@
     SCENE(deer) \
     SCENE(villagers) \
     SCENE(horse) \
+    SCENE(horsejump) \
     /*  6 bodies */ \
     SCENE(pins) \
     /*  7 hero body */ \
@@ -44,6 +45,8 @@
     SCENE(forest) \
     SCENE(bamboocut) \
     SCENE(sakura) \
+    SCENE(treefall) \
+    SCENE(logs) \
     /*  9 precipitation */ \
     /* 10 water */ \
     SCENE(waterfall) \
@@ -52,11 +55,16 @@
     SCENE(koi) \
     SCENE(swim) \
     SCENE(lake) \
+    SCENE(boat) \
     /* 11 ground */ \
     /* 12 fire */ \
     SCENE(fire) \
     /* 13 objects */ \
+    SCENE(shatter) \
+    SCENE(evening) \
+    SCENE(templebell) \
     SCENE(skim) \
+    SCENE(rope_bridge) \
     /* 14 particles */ \
     SCENE(fireflies) \
     SCENE(leaves) \
@@ -66,6 +74,8 @@
     SCENE(lanterns) \
     SCENE(firelane) \
     SCENE(snowlane) \
+    SCENE(folkalive) \
+    SCENE(snowworld) \
     SCENE(whetstone) \
     SCENE(house) \
     /* 16 camera, views */ \

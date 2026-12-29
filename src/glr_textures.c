@@ -27,7 +27,7 @@ static struct {
     uint32_t land_made;       /* and the LookLand of uGround and uWater */
     uint32_t map_hash;
     uint32_t yards_made;  /* of the LookYards */
-    uint32_t shelter_key; /* of the Snow whose uShelter it is */
+    uint32_t shelter_key, shelter_changes; /* of the Snow whose uShelter it is */
     bool has_map;
 } T;
 
@@ -309,11 +309,12 @@ static void upload_land(const LookScene *look) {
         glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, LOOK_YARDS_CELLS, LOOK_YARDS_CELLS, 0, GL_RGBA,
                      GL_UNSIGNED_BYTE, look->yards.cells);
     }
-    if (T.shelter_key != look->snow->shelter_key) {
+    if (T.shelter_key != look->snow->shelter_key ||
+        T.shelter_changes != look->snow->shelter_changes) {
         T.shelter_key = look->snow->shelter_key;
+        T.shelter_changes = look->snow->shelter_changes;
         glr_unit_activate(UNIT_SHELTER);
-        glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
-        glTexImage2D(GL_TEXTURE_2D, 0, GL_RG8, SNOW_SHELTER_CELLS, SNOW_SHELTER_CELLS, 0, GL_RG,
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, SNOW_SHELTER_CELLS, SNOW_SHELTER_CELLS, 0, GL_RGBA,
                      GL_UNSIGNED_BYTE, look->snow->shelter);
     }
     const LookGrass *grass = &look->grass;

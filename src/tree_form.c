@@ -123,7 +123,7 @@ static void grow_pine(Growth *g) {
 static void grow_cedar(Growth *g) {
     const Tree *t = g->tree;
     const float h = t->height_m;
-    g->lean = vec2_scale(way(2 * PI_F * chance(g, 0, 1)), 0.012f * h);
+    g->lean = vec2_add(vec2_scale(way(2 * PI_F * chance(g, 0, 1)), 0.012f * h), t->leans_m);
     grow_trunk(g, 8, 0.95f);
     const float crown_high = h - t->crown_base_m;
     const int32_t storeys = (int32_t)(crown_high / 1.05f);

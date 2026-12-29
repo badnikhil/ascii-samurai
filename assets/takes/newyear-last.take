@@ -1,0 +1,20 @@
+# The last night of the year in the snow; this beat: last.
+scene island
+place pond 0 0
+picture 1080 1920
+seed 7
+time 365 22.5
+snow 1.2 -3
+wind 0.9 0.3
+sharp
+clear
+pace 1.2
+start 17.4 7.2
+stop 15.9 4.4 7
+go -9 -2.6
+key -21.2 interact 0.1 11 6
+shell -2.7 2 42 0
+lens 88
+eye 0 13.0 3.5 1.9  -5.4 -3.6 2.0
+lead 25
+length 6

@@ -12,11 +12,18 @@
 #include "hero_head.h"
 #include "hero_katana.h"
 #include "hero_mesh.h"
+#include "look_archery.h"
+#include "look_bell.h"
+#include "look_boat.h"
 #include "look_knocker.h"
 #include "look_river_lantern.h"
 #include "look_swim.h"
 #include "look_taper.h"
 #include "look_things.h"
+#include "look_roof_fire.h"
+#include "look_jars.h"
+#include "look_screens.h"
+#include "look_rope_bridge.h"
 #include "look_wood.h"
 #include "look_whet.h"
 #include "sim.h"
@@ -27,6 +34,7 @@
 
 static const float MOON_WIDE = 0.021f; /* four times the true one */
 static const Vec2 MOON_HANGS = { 0.068f, -0.075f };
+static const Vec3 MOUTH_M = { 0.11f, 0, -0.07f }; /* from the middle of a head */
 #define SHADOW_COMES_M 8.0f /* a man's, from beside the picture into it */
 #define EYES_LIT 2.5f       /* so much more light in them, by the story of her fight */
 #define CRACK_REACHES_M 1.9f
@@ -66,6 +74,7 @@ static void collect_head(LookScene *look, const Sim *sim, const BodyPose *pose);
 static void collect_living(LookScene *look, const LookFrom *from);
 static bool may_be_seen(const LookScene *look, Vec3 at);
 static void collect_villagers(LookScene *look, const LookFrom *from);
+static void add_breath(LookScene *look, const Villager *v, float alpha);
 static void collect_part(void *about, int32_t part);
 static float her_eyes_open(const Sim *sim, float time_s);
 static float eyes_open_at(float time_s);
@@ -147,6 +156,7 @@ void look_scene_collect(LookScene *look, const LookFrom *from) {
     if (look->land.made != lands) {
         look_fall_wet_land(&look->land, &sim->waterfall, &sim->terrain);
         look_swim_clear_pool(&look->land, &sim->river_pool, &sim->terrain);
+        look_swim_clear_pool(&look->land, &sim->bridge_pool, &sim->terrain);
     }
     look->camera = orbit_view(from->orbit, &sim->terrain, from->alpha);
     const Vec3 about = from->orbit->follow;
@@ -158,6 +168,7 @@ void look_scene_collect(LookScene *look, const LookFrom *from) {
     look->time_s = (float)fmod(picture_time_s(from), TIME_AGAIN_S);
     look->back_s = (1 - from->alpha) * SIM_DT_S;
     look_storm_light(look, sim, about);
+    look_fireworks_light(look, sim, from->orbit->tripod.stands ? from->orbit->tripod.to : about);
     look->sphere_count = 0;
     mesh_clear(&look->folk);
     mesh_clear(&look->things);
@@ -171,9 +182,11 @@ void look_scene_collect(LookScene *look, const LookFrom *from) {
     look_knocker_collect(look, &sim->knocker, from->alpha);
     look_tapers_collect(look, &sim->villagers, from->alpha);
     collect_lamps(look, from);
+    look_fireworks_collect(look, sim);
     look_things_collect(look, from);
     look_stones_collect(look, from);
     look_whet_collect(look, from);
+    look_archery_collect(look, from);
     look->steel = blade_edge_shine(&sim->edge);
     look_house_collect(look, from);
     collect_bamboo(look, from);
@@ -194,14 +207,18 @@ void look_scene_collect(LookScene *look, const LookFrom *from) {
     look->puddles = &sim->puddles;
     look->snow = &sim->snow;
     look_deer_collect(look, from);
+    look_fowl_collect(look, from);
     look_horse_collect(look, from);
     look->bamboo_snow = &sim->bamboo_snow;
+    look->snow_air = &sim->snow_air;
+    look->snow_roofs = &sim->snow_roofs;
     look->her_mps = sim_hero_motion(sim).vel;
     look->air_c = sim_atmosphere(sim)->temp_c;
     look->mist = look_mist_in(sim_atmosphere(sim), sim_sky(sim)->sun_dir.z);
     look_life_collect(&look->life, sim, look->origin, from->alpha);
     look->air_m = look_wind_air_at(&sim->wind, look->back_s);
     look->heaven = look_sky_at(sim, look->back_s);
+    look->heaven.clouds.parted_m = rain_call_parted_m(&sim->rain_call);
     look->heaven.lit_below = lamps_round_about(look);
     look->clouds = look_clouds_thrown(look->heaven.clouds, look->light.to_light);
 }
@@ -244,7 +261,11 @@ static void place_her(LookScene *look, const LookFrom *from) {
         look->has_her
             ? fminf(fall_weight_n(&water, look->her, HERO_RADIUS_M, HERO_HEIGHT_M) / FULL_LOAD_N, 1)
             : 0;
-    look->has_fresh = look_land_level_near(&look->land, look->her, &look->fresh_m);
+    const OrbitTripod *camera = &from->orbit->tripod; /* one that stands looks at other water */
+    const Vec3 to = { camera->to.x, camera->to.y,
+                      terrain_height(&sim->terrain, camera->to.x, camera->to.y) };
+    look->has_fresh = look_land_level_near(&look->land, look->her, &look->fresh_m) ||
+                      (camera->stands && look_land_level_near(&look->land, to, &look->fresh_m));
 }
 
 static void collect_her(LookScene *look, const LookFrom *from) {
@@ -262,7 +283,8 @@ static void collect_her(LookScene *look, const LookFrom *from) {
         pose.joint[i] = vec3_sub(pose.joint[i], over);
     }
     hero_hat_sway(&look->hat_sway, &pose, look->sleeves.now_s);
-    look->sleeves.hat_turn = look->hat_sway.turn;
+    look->sleeves.hat_turn = vec3_add(look->hat_sway.turn,
+                                      archery_hat_turn(&sim->archery, &pose.axes[TURNS_WITH_HEAD]));
     const bool is_new = look->hero.vertex_count == 0;
     hero_mesh_add(&look->hero, &her, vec3_add(look->origin, over), from->alpha, &look->bones, &look->sleeves);
     const FormFrame hips = { vec3_sub(pose.joint[JOINT_PELVIS], look->origin),
@@ -298,7 +320,7 @@ static void collect_head(LookScene *look, const Sim *sim, const BodyPose *pose) 
                                   pose->axes[TURNS_WITH_HEAD],
                                   { 0, 0, 0 } };
         const FormFrame hat =
-            hero_hat_turned(hero_hat_frame(&skull, &sim->sit, look->back_s), look->hat_sway.turn);
+            hero_hat_turned(hero_hat_frame(&skull, &sim->sit, look->back_s), look->sleeves.hat_turn);
         const Vec3 at = vec3_sub(form_frame_point(&hat, (Vec3){ 0, 0, HAT_APEX_M }), look->origin);
         look->hat = (Vec4){ at.x, at.y, at.z, HAT_RADIUS_M };
         look->hat_up = hat.axes.up;
@@ -354,11 +376,21 @@ static bool may_be_seen(const LookScene *look, Vec3 at) {
     return fmaxf(fabsf(seen.x), fabsf(seen.y)) < seen.w + SHADOW_COMES_M / look->camera.half_view;
 }
 
+static void add_breath(LookScene *look, const Villager *v, float alpha) {
+    const BodyPose pose = body_pose_at(&v->gait.body, alpha);
+    const BodyAxes *head = &pose.axes[TURNS_WITH_HEAD];
+    const Vec3 mouth = vec3_add(pose.joint[JOINT_HEAD], body_axes_vector(head, MOUTH_M));
+    look->breaths[look->breath_count++] =
+        (LookBreath){ vec3_sub(mouth, look->origin),
+                      body_axes_vector(head, (Vec3){ 1, 0, 0 }), v->body.vel };
+}
+
 /* after the bandits in their mesh; the card takes the triangles anew when others are awake */
 static void collect_villagers(LookScene *look, const LookFrom *from) {
     const Villagers *folk = &from->sim->villagers;
     const int32_t first = look->folk.vertex_count;
     uint32_t who = 0;
+    look->breath_count = 0;
     for (int32_t i = 0; i < folk->count; i++) {
         const Villager *v = &folk->all[i];
         if (v->sleeps) {
@@ -366,13 +398,19 @@ static void collect_villagers(LookScene *look, const LookFrom *from) {
         }
         if (v->day.door > 0) {
             const VillageSpot *home = &from->sim->ways.spot[v->day.home];
-            villager_door_add(&look->folk, &from->sim->village.houses[home->of], v->day.door,
-                              look->origin);
+            if (!look_screens_has_way_in(from->sim, home->of)) {
+                villager_door_add(&look->folk, &from->sim->village.houses[home->of], v->day.door,
+                                  look->origin);
+            }
             who = who * 31 + 7;
         }
-        if (!villager_is_in(v) && may_be_seen(look, entity_at(&v->body, from->alpha))) {
+        const int32_t lives_in = from->sim->ways.spot[v->day.home].of;
+        const bool shows =
+            !villager_is_in(v) || look_screens_shows_room(look, from->sim, lives_in);
+        if (shows && may_be_seen(look, entity_at(&v->body, from->alpha))) {
             villager_mesh_add(&look->folk, v, look->origin, from->alpha);
             look_add_sphere(look, entity_at(&v->body, from->alpha), 0.24f);
+            add_breath(look, v, from->alpha);
             who = who * 31 + 8 * (uint32_t)(v->id + 1) + (uint32_t)v->tool + 1 +
                   (v->day.cape ? 1000 : 0);
         }
@@ -422,7 +460,14 @@ static void collect_set(LookScene *look, const LookFrom *from) {
 static void collect_village(LookScene *look, const LookFrom *from) {
     const Village *village = &from->sim->village;
     village_look_collect(&look->village, village, look->terrain);
+    look_screens_hide(&look->village, from->sim);
     look_wood_collect(&look->village, &from->sim->wood, from->alpha);
+    look_jars_collect(&look->village, from->sim, from->alpha);
+    look_screens_collect(&look->village, from->sim, from->alpha);
+    look_roof_fire_collect(&look->village, from->sim);
+    look_boat_collect(&look->village, from->sim, from->alpha);
+    look_rope_bridge_collect(&look->village, &from->sim->bridge, look->terrain, from->alpha);
+    look_bell_collect(&look->village, from->sim, from->alpha);
     if (village->is_there) {
         look->set.at = (Vec3){ 0, 0, 0 };
         look->set.lamp_count = look->village.lamp_count;
@@ -434,6 +479,7 @@ static void collect_village(LookScene *look, const LookFrom *from) {
                                                                                 : LAMP_PLAIN,
                                             .moved_m = look->village.lamps_moved_m[i] };
         }
+        look->set.lamp_count = look_screens_lamps(look, from->sim, look->set.lamp_count);
     }
 }
 
@@ -451,7 +497,9 @@ static void collect_lamps(LookScene *look, const LookFrom *from) {
     const int32_t of_wood = look_fires_collect(
         look, from, sim->village.is_there ? look->set.lamp_count : look->lamps_of_set);
     const int32_t fixed = look_grass_fire_collect(look, sim, of_wood);
-    look_river_lanterns_collect(look, &sim->lanterns, fixed, alpha);
+    const int32_t with_shells = look_fireworks_lamps(look, sim, fixed);
+    const int32_t with_arrows = look_archery_lamps(look, sim, with_shells, alpha);
+    look_river_lanterns_collect(look, &sim->lanterns, with_arrows, alpha);
     const LampMoment moment = { .sky = sim_sky(sim),
                                 .wind = &sim->wind,
                                 .shock = &sim->shock,
@@ -467,7 +515,7 @@ static void collect_lamps(LookScene *look, const LookFrom *from) {
                                                      from->alpha),
                                 .within = seen_within(look, from) };
     look_lamps_collect(&look->lamps, &look->set, &moment);
-    look_river_lanterns_glow(look, &sim->lanterns, fixed, alpha);
+    look_river_lanterns_glow(look, &sim->lanterns, with_arrows, alpha);
     look->lamps.haze = look_lamp_haze(atmosphere_relative_humidity(sim_atmosphere(sim)));
     const Vec3 her = vec3_sub(look->her, look->origin);
     if (!look->is_filmed) {
@@ -492,6 +540,8 @@ static void collect_trees(LookScene *look, const LookFrom *from) {
     const Sim *sim = from->sim;
     look_trees_collect(&look->trees, &(TreesSeen){
                                          .trees = &sim->trees,
+                                         .wood = &sim->wood,
+                                         .terrain = &sim->terrain,
                                          .camera = &look->camera,
                                          .origin = look->origin,
                                          .about = from->orbit->follow,
@@ -503,8 +553,10 @@ static void collect_trees(LookScene *look, const LookFrom *from) {
                                          .far_quality = look->quality.of[QUALITY_FAR],
                                          .canal = look_canal(look),
                                          .day_of_year = sim->clock.day_of_year,
+                                         .on_trees = &sim->snow_trees,
+                                         .snow = &sim->snow,
                                      });
     look_reeds_collect(&look->reeds,
-                       &(ReedsSeen){ &look->land, &look->camera, look->origin, from->orbit->follow,
+                       &(ReedsSeen){ &look->land, &look->camera, &sim->boat, look->origin, from->orbit->follow,
                                      look->aspect, sim->clock.day_of_year });
 }

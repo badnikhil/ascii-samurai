@@ -45,6 +45,9 @@ static const ActionRow ACTIONS[ACT_COUNT] = {
     [ACT_FLASH] = { "flash", { KEY_G } },
     [ACT_WHISTLE] = { "whistle", { KEY_H } },
     [ACT_CALL_RAIN] = { "call_rain", { KEY_U } },
+    [ACT_SEND_BOLT] = { "send_bolt", { KEY_I } },
+    [ACT_ARCHERY] = { "archery", { KEY_Y } },
+    [ACT_FIREWORK] = { "firework", { KEY_O } },
     [ACT_PAUSE] = { "pause", { KEY_ESCAPE, KEY_PAD_START } },
     [ACT_VIEW] = { "view", { KEY_V, KEY_PAD_BACK } },
     [ACT_ZOOM] = { "zoom", { KEY_Z, KEY_PAD_RSTICK } },
@@ -190,6 +193,10 @@ InputState *input_create(const InputConfig *config) {
     state->config = *config;
     state->aim = AIM_AT_START;
     return state;
+}
+
+void input_aim_ahead(InputState *state) {
+    state->aim = (Vec2){ 0, 1 };
 }
 
 void input_destroy(InputState *state) {

@@ -47,6 +47,7 @@ typedef enum { /* what somebody has in his hands or on his back */
     TOOL_BROOM,
     TOOL_TAPER, /* a pole with a small flame at its end */
     TOOL_SNUFFER, /* the same pole with a small cap */
+    TOOL_PAIL, /* of water, in one hand (villager_pails.h) */
     TOOL_KINDS
 } VillagerTool;
 
@@ -57,8 +58,10 @@ typedef enum {
     DUTY_TEND,
     DUTY_REST,
     DUTY_LAMPS,
-    DUTY_PLAY,
-    DUTY_TALK /* with somebody on the square, and between two talks an errand */
+    DUTY_PLAY, /* from here on it is no work */
+    DUTY_BELL, /* he strikes it, on the last night of the year */
+    DUTY_TALK, /* with somebody on the square, and between two talks an errand */
+    DUTY_WATCH /* the fireworks, from the street or the shore */
 } VillagerDuty;
 
 typedef enum {
@@ -81,6 +84,7 @@ typedef struct { /* villager_day.c */
     float hand;               /* 0 .. 1: it is on the door, at `grip` */
     Vec3 grip;
     float cover;              /* 0 on her back .. 1 over her head: the basket, in the rain */
+    float hauls;              /* 0 .. 1: at the rope of the bell; set by whoever steps that */
     float speaks;             /* 0 .. 1: he has the word, and his hand is in it */
     float greet_s;            /* until he bows again to her when she passes */
     float gone_s;             /* so long he has looked at what he came for and found cut down */
@@ -118,19 +122,40 @@ typedef struct { /* villager_fire.c */
     float startles_s; /* so long he flinches, before he runs */
     float shields;    /* 0..1: his arms are up before his face, */
     float points;     /* or one is stretched out at the fire */
+    float wards;      /* or a hand is held up against the heat */
     float watches_s;  /* since he stopped to look */
+    float flares_s;   /* it has just grown: he steps back once this is down to FLARES_FOR_S */
+    float calm_cells; /* so many burn, as he is used to */
     float runs_s;     /* since he ran off */
+    bool ducks;       /* it was an arrow */
     bool sees, runs;  /* flames, now; from them */
     Vec2 fire_m;      /* the nearest */
     Vec2 way;         /* a unit vector away from it; 0: he is far enough */
     int32_t steps;
 } VillagerFright;
 
+typedef struct { /* villager_bell.c */
+    float heeds_s; /* so much longer he minds the bell; 0: he does not */
+    bool bows;     /* he will */
+    Vec3 at;
+} VillagerHears;
+
+typedef struct { /* villager_pails.c */
+    bool helps;     /* against a fire: his day waits */
+    float fill;     /* 0..1 of TOOL_PAIL */
+    int32_t stand;  /* of VillageWays.node: there he throws; below 0 he goes to the well */
+    Vec3 aim;       /* the place on a roof that he wants to hit */
+    float swings_s; /* since he began to throw; 0: he does not */
+    float rests_s;  /* until he looks again whether there is something to do, */
+    float looks_s;  /* and since he looked whether the way there is free */
+} VillagerPail;
+
 typedef struct { /* never copy one: the gait points to the build */
     VillagerKind kind;
     VillagerTool tool;
     VillagerDay day;
     BodyBuild build;
+    float own; /* 0..1: what is his own in pace, step and bearing goes by it */
     Entity body, set_out; /* as he began the step */
     BodyId id;
     HeroGait gait;
@@ -144,10 +169,13 @@ typedef struct { /* never copy one: the gait points to the build */
     Vec2 vel_mps, accel_mps2;
     float heading_rad, facing_rad, turn_radps;
     VillagerFright fright;
+    VillagerHears hears;
+    VillagerPail pail;
     HeroBow bow;
     float answer_s; /* until he bows back; below 0 he does not */
     float nod_s, nodded_s; /* left of a nod to somebody he passes; until he nods again */
     int32_t looks_at;      /* one more than another of the villagers, or 0 */
+    float watches;  /* 0 .. 1: he looks up at the fireworks, and a child points */
     float stoop;    /* 0 .. 1 of the way down to his work */
     bool on_ground; /* not on the floor of a house, which nothing solid makes */
     bool sleeps;
@@ -168,6 +196,12 @@ typedef struct { /* what they see of her */
     bool bows; /* is on her way down */
 } HerSigns;
 
+typedef struct { /* what they know of the fireworks */
+    bool is_on;     /* everybody is out to see them */
+    bool is_in_sky; /* what they look at, a shell or its stars, is at `at` */
+    Vec3 at;
+} Festival;
+
 typedef struct { /* borrowed for a step */
     EntitySurroundings ground;
     Bodies *bodies;
@@ -175,7 +209,9 @@ typedef struct { /* borrowed for a step */
     const VillageWays *ways;
     const Village *village;
     Flames flames;         /* .grass NULL: nothing can burn */
+    struct ThrownWater *water; /* out of their pails; NULL: they do not help */
     const bool *props_cut; /* for each of Village.props: a blade has cut it down; NULL: none */
+    Festival festival;
     double calendar_day;
     const HeroWalk *walk; /* recorded, or NULL: they walk by formulas */
     float rain_mm_h;

@@ -14,7 +14,7 @@ typedef struct { /* what it was drawn of */
     float corner_x, corner_y;
     void (*dressed_by)(LookSet *set);
     uint32_t village, bamboo;
-    int32_t things;
+    int32_t things, straw_gone;
 } Drawn;
 
 static struct {
@@ -69,6 +69,7 @@ Vec4 glr_sky_shade_follow(const LookScene *look) {
     now.village = look->village.changes;
     now.bamboo = look->bamboo.planted_hash;
     now.things = look->things.index_count;
+    now.straw_gone = look->village.straw_gone;
     if (memcmp(&now, &K.drawn, sizeof now) != 0) {
         K.drawn = now;
         K.base_m = look->her.z;

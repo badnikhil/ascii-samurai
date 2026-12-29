@@ -8,6 +8,8 @@ static MeshBuffers buffers;
 static GLuint pipes_buffer;
 static bool has_form; /* the card has it, and the programs know their block */
 
+#define BACK_FULL_MM 2.5f
+
 static void draw_with(const LookScene *look, ProgramId id, LookPass pass);
 
 void glr_horse_init(void) {
@@ -55,6 +57,9 @@ static void draw_with(const LookScene *look, ProgramId id, LookPass pass) {
         return;
     }
     glr_program_use(id, pass);
+    const bool snows = !(look->tricks_off & LOOK_SNOW);
+    glUniform1f(glr_program_place(id, "uOnBack"),
+                snows ? fminf(look->snow->on_horse_mm / BACK_FULL_MM, 1) : 0);
     glBindVertexArray(buffers.mesh_vao);
     glDrawElements(GL_TRIANGLES, look->horse.form.index_count, GL_UNSIGNED_INT, NULL);
 }

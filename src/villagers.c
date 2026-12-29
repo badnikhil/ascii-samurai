@@ -2,8 +2,10 @@
 
 #include <string.h>
 
+#include "hash.h"
 #include "hero.h"
 #include "physics_constants.h"
+#include "villager_bell.h"
 #include "villager_company.h"
 #include "villager_day.h"
 #include "villager_fire.h"
@@ -11,6 +13,7 @@
 #include "villager_load.h"
 #include "villager_people.h"
 #include "villager_pole.h"
+#include "villager_pose.h"
 #include "villager_steer.h"
 
 /* So far from her nobody sees them: the camera stands 40 m off at most. */
@@ -35,23 +38,21 @@
 #define TURN_EASE_S 0.25f
 #define STOOP_S 1.1f
 #define RISES_LADEN_S 1.7f /* with 28 kg on the shoulder */
-#define BOW_RAD 0.62f
 #define GREETS_M 3.4f  /* she passes so near: he bows by himself, */
 #define GREETS_S 75.0f /* and not again for so long */
-#define SEATED_HIPS_M 0.10f /* the hip joints over the seat */
-#define SEATED_BACK_M 0.46f
-#define SITS_LEAN_RAD 0.55f
 #define LIGHTING_MPS 1.0f /* he wants to be done before it is dark */
 #define JUMP_DAYS (0.25 / 24) /* so much in a step is no passing of time */
 #define CLIMBS_M 0.45f
 #define CLIMBS_MPS 0.7f
 #define SPREAD 0.03f /* of the stature, from one to the next */
 #define HEAD_TURN_MAX_RAD (PI_F / 3)
-#define LOOKS_BACK_RAD 1.2f /* the shoulders come round with the head */
+#define LOOKS_BACK_RAD 1.9f /* the shoulders come round with the head */
+#define OWN_PACE 0.08f      /* so much slower or quicker than others of his kind, */
+#define OWN_STEP 0.06f      /* and longer or shorter his steps: no two walk in step for long */
+#define SALT 0x666f6c6bu
 
 static void sleep_or_wake(Villagers *all, Villager *v, const VillagersAround *around);
 static void put_in_place(Villagers *all, Villager *v, const VillagersAround *around);
-static void pose_at_once(Villager *v, const VillagersAround *around);
 static void keep_body(Villager *v, const VillagersAround *around);
 static void make_up_for(Villagers *all, Villager *v, const VillagersAround *around);
 static void notice_her(Villager *v, const VillagersAround *around);
@@ -59,9 +60,7 @@ static void choose_next(Villagers *all, Villager *v);
 static void look_about(Villagers *all, Villager *v, const VillagersAround *around);
 static Vec2 wanted(const Villagers *all, Villager *v, const VillagersAround *around);
 static float pace_mps(const Villager *v);
-static void sit_down(Villager *v, const VillagersAround *around);
 static void turn(const Villagers *all, Villager *v, const VillagersAround *around, Vec2 vel);
-static HeroMotion motion_of(const Villager *v);
 
 float villager_mass_kg(VillagerKind kind) {
     return VILLAGER_PEOPLE[kind].mass_kg + VILLAGER_PEOPLE[kind].load_kg;
@@ -88,7 +87,9 @@ bool villagers_add(Villagers *all, const VillagerSpawn *spawn, const VillagersAr
     v->build = body_build_scaled(&HER_BUILD, stature_m / STATURE_M);
     v->build.half_shoulders_m *= who->shoulders;
     v->build.half_hips_m *= who->hips;
-    v->build.step = who->step;
+    v->own = hash_unit(all->count, spawn->kind, SALT);
+    v->build.step = who->step * (1 + OWN_STEP * (2 * v->own - 1));
+    v->build.kicks = who->kicks;
     v->body = (Entity){ .radius_m = who->radius_m, .height_m = stature_m, .wade_depth_m = 0.5f,
                          .step_m = CLIMBS_M,
                          .climb_mps = CLIMBS_MPS };
@@ -107,7 +108,7 @@ bool villagers_add(Villagers *all, const VillagerSpawn *spawn, const VillagersAr
     if (v->id == BODY_NONE) {
         return false;
     }
-    pose_at_once(v, around);
+    villager_pose_at_once(v, around);
     all->count++;
     if (spawn->house > 0) {
         villager_day_begin(all, v, spawn->house - 1, around);
@@ -145,6 +146,7 @@ void villagers_walk(Villagers *all, const VillagersAround *around) {
             continue;
         }
         notice_her(v, around);
+        villager_mind_bell(v, around->dt_s);
         villager_mind_fire(v, around);
         look_about(all, v, around);
         villager_company_step(all, v, around);
@@ -203,55 +205,6 @@ void villagers_feel(Villagers *all, const VillagersAround *around) {
     }
 }
 
-void villagers_pose(Villagers *all, const VillagersAround *around) {
-    for (int32_t i = 0; i < all->count; i++) {
-        Villager *v = &all->all[i];
-        const VillagerPerson *who = &VILLAGER_PEOPLE[v->kind];
-        if (v->sleeps || villager_is_in(v)) {
-            continue;
-        }
-        const float down = v->stoop * v->stoop * (3 - 2 * v->stoop);
-        /* as she with the basket does */
-        const bool picks = v->tool == TOOL_NONE && v->kind != VILLAGER_CHILD;
-        const VillagerPerson *as = picks ? &VILLAGER_PEOPLE[VILLAGER_WOMAN] : who;
-        const float work_bow_rad = as->work_bow_rad, work_sink_m = as->work_sink_m;
-        v->gait.stance = (HeroStance){
-            .lean = who->lean,
-            .sink_m = who->sink_m + work_sink_m * down,
-            .steady = v->tool == TOOL_POLE || v->tool == TOOL_BROOM ? 0.8f : 0,
-            .chest_rad = villager_work_twist_rad(v),
-            .bow_rad = fmaxf(hero_bow_rad(&v->bow, BOW_RAD * who->bow), work_bow_rad * down) +
-                       villager_work_bow_rad(v) + villager_nod_rad(v),
-        };
-        villager_fire_stance(v, &v->gait.stance);
-        sit_down(v, around);
-        const HeroMotion motion = motion_of(v);
-        /* in the doorway the floor is where he is, whatever the walls and the land there */
-        const bool in_door = v->day.stage == DAY_IN || v->day.stage == DAY_OUT;
-        const EntitySurroundings under = { around->ground.terrain,
-                                           in_door && !v->on_ground ? NULL
-                                                                    : around->ground.colliders };
-        v->gait.walk = around->walk;
-        hero_gait_step(&v->gait, &motion, &under, around->dt_s);
-        villager_load_step(v, around->ground.terrain, around->dt_s);
-        villager_fire_arms(v);
-    }
-}
-
-/* the hips go back and down on to the seat, the trunk forward over the feet on the way */
-static void sit_down(Villager *v, const VillagersAround *around) {
-    if (v->day.sit <= 0) {
-        return;
-    }
-    const float part = v->day.sit * v->day.sit * (3 - 2 * v->day.sit);
-    const float up_m = around->ways->spot[v->day.spot].seat_m + SEATED_HIPS_M - v->body.pos.z;
-    HeroStance *stance = &v->gait.stance;
-    stance->sink_m += (v->build.hip_m - up_m) * part;
-    stance->back_m = SEATED_BACK_M * part;
-    stance->lean = 0.05f;
-    stance->bow_rad += SITS_LEAN_RAD * sinf(PI_F * part);
-}
-
 static void sleep_or_wake(Villagers *all, Villager *v, const VillagersAround *around) {
     const float far_m = around->her.is_there ? villager_way_to(v, around->her.pos).m : 0;
     if (!v->sleeps && far_m > SLEEP_M) {
@@ -281,7 +234,7 @@ static void put_in_place(Villagers *all, Villager *v, const VillagersAround *aro
     v->answer_s = -1;
     v->set_out = v->body;
     keep_body(v, around);
-    pose_at_once(v, around);
+    villager_pose_at_once(v, around);
 }
 
 /* in the pool of bodies as long as he is out of doors */
@@ -292,14 +245,8 @@ static void keep_body(Villager *v, const VillagersAround *around) {
     } else if (!villager_is_in(v) && v->id == BODY_NONE) {
         v->id = hero_body_add(around->bodies, &v->body, villager_mass_kg(v->kind));
         v->body.prev = v->body.pos;
-        pose_at_once(v, around);
+        villager_pose_at_once(v, around);
     }
-}
-
-static void pose_at_once(Villager *v, const VillagersAround *around) {
-    const HeroMotion motion = motion_of(v);
-    hero_gait_stand_as(&v->gait, &v->build, &motion, &around->ground);
-    villager_load_take(v, around->ground.terrain);
 }
 
 /* What he did while nobody looked, an occupation at a time, then he stands where that led him. */
@@ -333,7 +280,7 @@ static void make_up_for(Villagers *all, Villager *v, const VillagersAround *arou
     entity_place(&v->body,
                  (Vec3){ at.x, at.y, terrain_height(around->ground.terrain, at.x, at.y) });
     v->body.grounded = true;
-    pose_at_once(v, around);
+    villager_pose_at_once(v, around);
 }
 
 /* the sword first, then his balance, then manners */
@@ -400,12 +347,13 @@ static void look_about(Villagers *all, Villager *v, const VillagersAround *aroun
 
 static float pace_mps(const Villager *v) {
     const VillagerPerson *who = &VILLAGER_PEOPLE[v->kind];
+    const float own = 1 + OWN_PACE * (2 * v->own - 1);
     if (v->tool == TOOL_POLE) {
-        return who->pace_mps * (villager_pail_fill(v) > 0.5f ? 1 : 1.18f);
+        return own * who->pace_mps * (villager_pail_fill(v) > 0.5f ? 1 : 1.18f);
     }
     const float walks = v->tool == TOOL_TAPER || v->tool == TOOL_SNUFFER ? LIGHTING_MPS
                                                                          : who->pace_mps;
-    return v->day.runs && v->day.stage == DAY_WAY ? who->run_mps : walks;
+    return own * (v->day.runs && v->day.stage == DAY_WAY ? who->run_mps : walks);
 }
 
 /* over the ground, before his feet limit it */
@@ -424,7 +372,7 @@ static Vec2 wanted(const Villagers *all, Villager *v, const VillagersAround *aro
     }
     if (v->day.stage != DAY_NONE) {
         const float pace = pace_mps(v);
-        const Vec2 way = v->bow.depth <= 0 && v->answer_s < 0
+        const Vec2 way = v->bow.depth <= 0 && v->answer_s < 0 && v->hears.heeds_s <= 0
                              ? vec2_scale(villager_day_way(v, around), pace)
                              : (Vec2){ 0, 0 };
         const bool keeps = v->day.stage == DAY_IN || v->day.stage == DAY_OUT || v->day.sit > 0;
@@ -438,7 +386,7 @@ static Vec2 wanted(const Villagers *all, Villager *v, const VillagersAround *aro
         const Terrain *t = around->ground.terrain;
         const float rise = terrain_height(t, at.x + 0.5f * on.x, at.y + 0.5f * on.y) -
                            terrain_height(t, at.x - 0.5f * on.x, at.y - 0.5f * on.y);
-        vel = villager_along_path(v, VILLAGER_PEOPLE[v->kind].pace_mps * hero_slope_factor(rise));
+        vel = villager_along_path(v, pace_mps(v) * hero_slope_factor(rise));
     }
     return villager_with_room(all, v, around->her.is_there ? &around->her : NULL, vel);
 }
@@ -454,8 +402,11 @@ static void turn(const Villagers *all, Villager *v, const VillagersAround *aroun
         villager_way_to(v, (Vec3){ v->fright.fire_m.x, v->fright.fire_m.y, 0 });
     const VillagerWay look =
         fears        ? to_fire
+        : v->hears.heeds_s > 0 ? villager_way_to(v, v->hears.at)
         : sees_other ? villager_way_to(v, all->all[v->looks_at - 1].body.pos) : way;
-    const bool heeds = v->does == VILLAGER_BACKS_OFF || v->answer_s >= 0 || v->bow.depth > 0;
+    const bool hears = v->hears.heeds_s > 0 && !fears && v->does != VILLAGER_BACKS_OFF;
+    const bool heeds =
+        !hears && (v->does == VILLAGER_BACKS_OFF || v->answer_s >= 0 || v->bow.depth > 0);
     const bool runs = fears && v->fright.runs_s > 0;
     float heading = v->heading_rad;
     if (fears) {
@@ -463,6 +414,8 @@ static void turn(const Villagers *all, Villager *v, const VillagersAround *aroun
         heading = v->day.sit > 0 ? heading : atan2f(ahead.y, ahead.x);
     } else if (heeds && v->day.sit <= 0) {
         heading = to_her;
+    } else if (hears && v->day.sit <= 0) {
+        heading = villager_to_bell_rad(v);
     } else if (villager_day_heading(v, around, &heading)) {
         /* he stands to his work */
     } else if (v->does == VILLAGER_WALKS && vec2_len(vel) > TURNS_FROM_MPS) {
@@ -478,7 +431,7 @@ static void turn(const Villagers *all, Villager *v, const VillagersAround *aroun
     v->turn_radps = rate;
     v->heading_rad = remainderf(v->heading_rad + rate * dt_s, TAU_F);
     const float off = remainderf(atan2f(look.to.y, look.to.x) - v->heading_rad, TAU_F);
-    const bool sees = fears || sees_other || (her->is_there && way.m < NOTICE_M);
+    const bool sees = fears || sees_other || v->hears.heeds_s > 0 || (her->is_there && way.m < NOTICE_M);
     const bool follows = (sees && fabsf(off) < 0.6f * PI_F) || (heeds && !sees_other);
     float goal = follows ? clampf(off, -HEAD_TURN_MAX_RAD, HEAD_TURN_MAX_RAD) : v->look_rad;
     if (runs) { /* where he runs, and his head is there first */
@@ -488,14 +441,4 @@ static void turn(const Villagers *all, Villager *v, const VillagersAround *aroun
                    : clampf(left_to_turn, -HEAD_TURN_MAX_RAD, HEAD_TURN_MAX_RAD);
     }
     v->facing_rad = v->heading_rad + looked + (goal - looked) * fminf(dt_s / HEAD_TURN_S, 1);
-}
-
-static HeroMotion motion_of(const Villager *v) {
-    return (HeroMotion){ .pos = v->body.pos,
-                         .vel = v->body.vel,
-                         .facing_rad = v->facing_rad,
-                         .grounded = v->body.grounded,
-                         .accel_mps2 = v->accel_mps2,
-                         .heading_rad = v->heading_rad,
-                         .turn_radps = v->turn_radps };
 }

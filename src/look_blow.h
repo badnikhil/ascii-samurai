@@ -32,6 +32,8 @@ typedef struct {        /* as blow.glsl reads it */
 #define BLOW_SPLINTER 3.0f /* the same */
 #define BLOW_DUST 4.0f     /* the same */
 #define BLOW_DROP 5.0f     /* the same: water */
+#define BLOW_STEAM 5.2f    /* the same: water that a large fire lights has 5.4 */
+#define BLOW_LIT_DROP 5.4f
 #define BLOW_IMAGE 6.0f    /* the same: she in light, where she was a moment ago; up to 1 more: at her outline */
 #define BLOW_BOLT 8.0f     /* the same: lightning (look_storm.h) */
 #define BLOW_BOLT_GLOW 9.0f

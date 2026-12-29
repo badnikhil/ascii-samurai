@@ -28,10 +28,12 @@
 #define STEM_FORM 0.5f    /* the stem against a cylinder */
 #define MOVING_PART 0.5f
 #define CROWN_FILL 0.6f /* of the rectangle round a crown */
-#define CROWN_DRAG 0.35f
 #define LEVER 0.7f            /* the wind pushes at that part of the height, not at the top */
 #define FOOT_IN_GROUND_M 0.6f /* of its collider: the ground may slope */
 #define SOLID_UP_TO 0.85f     /* of the height: above that a trunk is thin */
+
+/* Air-dry wood, kg per cubic metre, from memory. */
+static const float DRY_KG_M3[TREE_KINDS] = { 500, 380, 650, 600, 600 };
 
 const TreeKindRow TREE_KIND[TREE_KINDS] = {
     [TREE_PINE] = { "black pine", 8.0f, 12.5f, 48, 1.45f, 0.42f, 0.30f },
@@ -97,12 +99,16 @@ bool trees_settle(Trees *trees, Colliders *colliders) {
         return false;
     }
     for (int32_t i = 0; i < trees->count; i++) {
-        const Tree *tree = &trees->items[i];
+        Tree *tree = &trees->items[i];
         trees->sway[i] = sway_of(tree);
         const Vec3 foot = vec3_sub(tree->foot, (Vec3){ 0, 0, FOOT_IN_GROUND_M });
         const Shape trunk =
             shape_post(foot, tree->trunk_m, SOLID_UP_TO * tree->height_m + FOOT_IN_GROUND_M);
-        if (colliders_add(colliders, &trunk, &SURFACE_WOOD) == COLLIDER_NONE) {
+        const Timber timber = tree_timber(tree);
+        SurfaceProps bark = surface_of_timber(&timber);
+        bark.is_trunk = true;
+        tree->solid = colliders_add(colliders, &trunk, &bark);
+        if (tree->solid == COLLIDER_NONE) {
             fprintf(stderr, "trees: no room for the trunk of tree %d of %d\n", i, trees->count);
             return false;
         }
@@ -110,16 +116,27 @@ bool trees_settle(Trees *trees, Colliders *colliders) {
     return true;
 }
 
+/* Green wood is heavy with water, which a blade does not have to tear. */
+Timber tree_timber(const Tree *tree) {
+    return (Timber){ .share = DRY_KG_M3[tree->kind] / STEM_KG_M3,
+                     .kg_per_m3 = STEM_KG_M3,
+                     .thick_m = 2 * tree->trunk_m };
+}
+
+float tree_crown_m2(const Tree *tree) {
+    return CROWN_FILL * 2 * tree->crown_m * (tree->height_m - tree->crown_base_m);
+}
+
 static TreeSway sway_of(const Tree *tree) {
     const float across_cm = 2 * tree->trunk_m * BREAST_HEIGHT_FORMULA_CM, h = tree->height_m;
     const float omega = 2 * PI_F * (SWAY_HZ + SWAY_HZ_PER_CM_M2 * across_cm / (h * h));
     const float stem_kg = STEM_KG_M3 * STEM_FORM * PI_F * tree->trunk_m * tree->trunk_m * h;
-    const float crown_m2 = CROWN_FILL * 2 * tree->crown_m * (h - tree->crown_base_m);
     return (TreeSway){
         .stiff_per_s2 = omega * omega,
         .damping_per_s = 2 * DAMPING_RATIO * omega,
         .push_per_m =
-            LEVER * 0.5f * AIR_DENSITY_KGM3 * CROWN_DRAG * crown_m2 / (MOVING_PART * stem_kg),
+            LEVER * 0.5f * AIR_DENSITY_KGM3 * TREE_CROWN_DRAG * tree_crown_m2(tree) /
+            (MOVING_PART * stem_kg),
     };
 }
 
@@ -188,7 +205,10 @@ void trees_step(Trees *trees, const WindField *wind, Vec2 centre_m, float dt_s) 
         for (int32_t i = first[near.x0]; near.x0 <= near.x1 && i < first[near.x1 + 1]; i++) {
             TreeSway *s = &trees->sway[i];
             const Vec3 foot = trees->items[i].foot;
-            const Vec2 push = pushed_by(s, wind_at_ref(wind, foot.x, foot.y));
+            /* one that was felled swings on until it is straight */
+            const Vec2 push = trees->items[i].is_felled
+                                  ? (Vec2){ 0, 0 }
+                                  : pushed_by(s, wind_at_ref(wind, foot.x, foot.y));
             const bool was_awake = s->stepped + 1 == trees->steps;
             s->stepped = trees->steps;
             if (!was_awake) {
@@ -224,6 +244,9 @@ uint32_t trees_hash(const Trees *trees) {
         const uint32_t whole[] = { t->seed, (uint32_t)t->kind, s->stepped };
         hash = fnv1a_bytes(hash, state, sizeof state);
         hash = fnv1a_bytes(hash, whole, sizeof whole);
+        if (t->paid_j > 0) {
+            hash = fnv1a_bytes(hash, &t->paid_j, sizeof t->paid_j);
+        }
     }
     return hash;
 }

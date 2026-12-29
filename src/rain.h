@@ -83,8 +83,9 @@ typedef struct {
     uint32_t landed; /* so many so far: the last one is landings[(landed - 1) % RAIN_LANDINGS] */
     RainLanding landings[RAIN_LANDINGS];
 
-    RainCover covers[RAIN_COVERS_MAX];
+    RainCover covers[RAIN_COVERS_MAX + 1]; /* the last stands for the roofs of a village */
     int32_t cover_count;
+    int32_t roofs_open; /* roof_fires_open that the map below was made with */
 
     /* What a drop meets, by cells of the world: cell (ix, iy) is at ix % RAIN_CELLS + iy %
      * RAIN_CELLS * RAIN_CELLS. It follows from the land, the colliders and the covers. */
@@ -102,6 +103,9 @@ typedef struct {
     Vec2 slant;   /* metres aside for each metre down, of a middling drop near her */
 } Rain;
 
+struct RoofFires;
+struct Village;
+
 typedef struct {
     const Atmosphere *air;
     const WindField *wind;
@@ -109,6 +113,8 @@ typedef struct {
     const Colliders *colliders;
     Vec2 centre_m;
     uint32_t step;
+    const struct Village *village; /* whose roofs keep it off as far as they are not burnt; */
+    const struct RoofFires *roofs; /* NULL: there are none */
 } RainAround;
 
 void rain_init(Rain *rain, uint32_t seed); /* dry, no covers */

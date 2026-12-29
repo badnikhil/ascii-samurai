@@ -4,6 +4,11 @@
 #include "grass_sow.h"
 #include "rng.h"
 #include "scene_list.h"
+#include "sim_boat.h"
+#include "sim_fowl.h"
+#include "sim_fireworks.h"
+#include "sim_rope_bridge.h"
+#include "village_posts.h"
 
 #define MEETS_M 14.0f      /* from her start to the first of them */
 #define SHORTEST_WAY 6     /* points, up to 3 m apart */
@@ -33,7 +38,12 @@ const SceneDef scene_island = {
 void scene_island_setup(Sim *sim) {
     scene_island_land(sim);
     light_gate(sim);
+    sim_boat_lay(sim);
+    sim_fireworks_lay(sim);
     settle(sim);
+    village_targets_stand(&sim->village, sim_land(sim), &sim->colliders);
+    sim_fowl_settle(sim);
+    sim->archery.is_worn = true;
 }
 
 /* a brazier on each side of the torii; the village lights them at dusk */
@@ -65,6 +75,7 @@ void scene_island_land(Sim *sim) {
                              &sim->village,
                              &sim->waterfall };
     trees_plant(&sim->trees, sim_land(sim), &plan);
+    sim_rope_bridge_lay(sim);
     if (!trees_settle(&sim->trees, &sim->colliders)) {
         fprintf(stderr, "scene island: not every tree is solid\n");
     }

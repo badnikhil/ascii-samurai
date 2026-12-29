@@ -19,8 +19,11 @@
 #define HUD_FULL_CELL_MIN_FB_W 960
 #define HUD_FULL_CELL_MIN_FB_H 540
 /* TASTE: a take is heard from so far on the way from its camera to her, as a film is: at the camera
- * her steps would be lost for most of her way, at her ears she would never come nearer */
+ * her steps would be lost for most of her way, at her ears she would never come nearer. From a far
+ * camera it goes on towards her until it is so near, but never past the last share. */
 #define MICROPHONE_TO_HER 0.65f
+#define MICROPHONE_OFF_HER_M 1.2f
+#define MICROPHONE_TO_HER_MOST 0.85f
 #define MICROPHONE_LEAVES_M 1.5f /* she is no farther before the camera: it lets go of her, */
 #define MICROPHONE_BEHIND (-3.0f) /* and is so many times as far off on the other side */
 /* what each adds to a picture of the RTX 2050 as it begins */
@@ -153,6 +156,9 @@ static bool start_world(App *app) {
     }
     if (a->has_rain) {
         scene_hold_rain(&app->scene, a->rain_mm_h);
+    }
+    if (a->has_wind) {
+        wind_set_mean(&app->scene.sim.wind, a->wind_mps);
     }
     if (a->has_storm) {
         scene_hold_storm(&app->scene);
@@ -307,8 +313,10 @@ static Vec3 microphone_at(const App *app) {
     const Vec3 way = vec3_sub(her, camera->eye);
     const float ahead_m = vec3_dot(way, vec3_norm(vec3_sub(camera->to, camera->eye)));
     const float past = clampf((MICROPHONE_LEAVES_M - ahead_m) / MICROPHONE_LEAVES_M, 0, 2);
-    return vec3_add(camera->eye,
-                    vec3_scale(way, lerpf(MICROPHONE_TO_HER, MICROPHONE_BEHIND, 0.5f * past)));
+    const float to_her_m = fmaxf(vec3_len(way), MICROPHONE_OFF_HER_M);
+    const float near = clampf(1 - MICROPHONE_OFF_HER_M / to_her_m, MICROPHONE_TO_HER,
+                              MICROPHONE_TO_HER_MOST);
+    return vec3_add(camera->eye, vec3_scale(way, lerpf(near, MICROPHONE_BEHIND, 0.5f * past)));
 }
 
 static void leave_out_water(SoundStep *heard, int32_t first_of_nature) {
@@ -351,7 +359,8 @@ void app_draw(App *app, float alpha) {
                                 alpha,
                                 (float)s->fb_w / (float)s->fb_h,
                                 app->scene.def->dress };
-        app->scene.sim.hero_has_hat = s->hat; /* no step of the simulation reads it */
+        const bool is_bareheaded = app->args.has_take && app->args.take.is_bareheaded;
+        app->scene.sim.hero_has_hat = s->hat && !is_bareheaded; /* no step of the simulation reads it */
         app->look.leaves = app->scene.leaves;
         app->look.has_soft_lightning = s->soft_lightning;
         app->look.tricks_off = rows_left_out(app);
@@ -464,7 +473,7 @@ static void save_for_what_begins(App *app) {
     const DearThings now = { .strikes = sim->storm.count,
                              .has_called_rain = air->held_lag_s > 0 && air->rain_rate_mm_h > 0,
                              .has_grass_fire = sim->grass_fire.burning > 0,
-                             .has_burning_wood = sim->wood.burning > 0,
+                             .has_burning_wood = sim->wood.burning + sim->roof_fires.burning > 0,
                              .has_burning_cloth = look_hangings_burn(&app->look.hangings) };
     app->dear = now;
     const float more_ms = (now.strikes != was.strikes ? STRIKE_MS : 0) +

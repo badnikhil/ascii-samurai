@@ -9,14 +9,15 @@
 #define WALL_HZ 750.0f
 #define OPEN_LEAVES 0.62f /* and with the door wide open */
 #define OPEN_HZ 5200.0f
-/* TASTE: the fire at 1 m: a soft flutter of 40 dB, and cracks of 50 to 68 */
+/* TASTE: the fire at 1 m: a soft flutter of 40 dB (55 in the open), and cracks of 50 to 68 */
 #define FIRE_DB 40.0f
-#define OPEN_FIRE_DB 50.0f /* so wide a one in the open, */
+#define OPEN_FIRE_DB 55.0f /* so wide a one in the open, */
 #define FIRE_DB_WIDE_M 0.40f
 #define GRASS_FIRE_WIDE_M 0.45f
 #define GRASS_FIRE_BURNS 0.6f /* of one cell in full flames */
 #define GRASS_FIRE_MOST 5.0f
-#define WOOD_AS_CELLS 2.0f /* a thing of wood sounds as so many of them */
+#define WOOD_AS_CELLS 2.0f /* a thing of wood sounds as so many of them, */
+#define ROOF_AS_CELLS 5.0f /* and a cell of a roof */
 #define HISS_DB 12.0f /* and so much more in hard rain */
 #define CRACKS_PER_S 2.2f
 #define CRACKLES_PER_S 26.0f
@@ -99,20 +100,36 @@ static void shut_out(const Dwelling *house, SoundStep *out) {
     }
 }
 
+/* of all houses; when one burns, *at is moved to the middle of the largest fire */
+static float roof_flames(const Sim *sim, Vec3 *at) {
+    float sum = 0, most = 0;
+    for (int32_t i = 0; i < sim->village.house_count && sim->roof_fires.burning > 0; i++) {
+        const RoofFire *roof = &sim->roof_fires.all[i];
+        sum += roof->flames;
+        if (roof->flames > most) {
+            most = roof->flames;
+            *at = roof->middle_m;
+        }
+    }
+    return sum;
+}
+
 /* in cells of the grass */
 static float loose_flames(const Sim *sim) {
     return sim->grass_fire.flames + WOOD_AS_CELLS * (float)sim->wood.burning;
 }
 
-/* A fire in the grass, and on wood that it has lit, as one fire of wood in the middle of its flames:
+/* A fire in the grass, and on wood and houses, as one fire of wood in the middle of its flames:
  * it sounds four times as loud when sixteen times as much burns, and crackles more. */
 static Fire heard_in_grass(const Sim *sim) {
     const GrassFire *grass = &sim->grass_fire;
-    const Vec2 at = grass->middle_m;
-    return (Fire){ .at = { at.x, at.y, terrain_height(&sim->terrain, at.x, at.y) + FIRE_UP_M },
+    const Vec2 on = grass->middle_m;
+    Vec3 at = { on.x, on.y, terrain_height(&sim->terrain, on.x, on.y) + FIRE_UP_M };
+    const float flames = loose_flames(sim) + ROOF_AS_CELLS * roof_flames(sim, &at);
+    return (Fire){ .at = at,
                    .wide_m = GRASS_FIRE_WIDE_M,
-                   .burns = fminf(GRASS_FIRE_BURNS * sqrtf(loose_flames(sim)), GRASS_FIRE_MOST),
-                   .hisses = loose_flames(sim) > 0 ? grass->hisses : 0 };
+                   .burns = fminf(GRASS_FIRE_BURNS * sqrtf(flames), GRASS_FIRE_MOST),
+                   .hisses = flames > 0 ? grass->hisses : 0 };
 }
 
 /* the one that is loudest at her ears */

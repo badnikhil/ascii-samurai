@@ -87,7 +87,7 @@ static void add_solid(Falling *of, const Colliders *colliders) {
     for (int32_t i = 0; i < count; i++) {
         const Collider *thing = colliders_get(colliders, near[i]);
         const Shape *shape = &thing->shape;
-        if (!surface_is_hollow(&thing->surface)) {
+        if (!surface_is_hollow(&thing->surface) || thing->surface.is_trunk) {
             const float radius_m = shape->radius_m + fminf(shape->half_m.x, shape->half_m.y);
             add(of, &(FallUpright){ -1, shape->at, shape->z0, shape->z1, radius_m, 0 });
         }

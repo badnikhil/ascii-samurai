@@ -15,6 +15,7 @@ typedef struct {
     float restitution;        /* normal speed after an impact / before it, 0..1 */
     float rolling_resistance; /* resisting torque / (normal force * radius) */
     float cut_j_per_m2; /* energy a blade needs for each square metre it lays open; 0: it cannot */
+    bool is_trunk;      /* of a tree: a blade may cut it, but nothing else goes through */
 } SurfaceProps;
 
 typedef struct {
@@ -29,6 +30,8 @@ extern const SurfaceProps SURFACE_SHORT_GRASS;
 extern const SurfaceProps SURFACE_WOOD;
 extern const SurfaceProps SURFACE_BAMBOO; /* a hollow culm */
 extern const SurfaceProps SURFACE_STONE;
+extern const SurfaceProps SURFACE_CLAY; /* the wall of a jar: it breaks (jars.h) */
+extern const SurfaceProps SURFACE_PAPER; /* on a lattice; screens.c knows what a cut costs */
 
 typedef struct { /* what a wooden thing is to a blade */
     float share;   /* of a cut straight through all that is solid of it, so much is wood, 0..1 */

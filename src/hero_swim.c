@@ -166,7 +166,8 @@ void hero_swim_end(HeroSwim *swim, const Entity *body, float dt_s) {
 
 void hero_swim_mark(HeroSwim *swim, SwimMarkKind kind, Vec2 at, float hard) {
     swim->marks[swim->marked++ % SWIM_MARKS] =
-        (SwimMark){ kind, { at.x, at.y, swim->water.level_m }, swim->water.flow_mps, hard, 0 };
+        (SwimMark){ kind, { at.x, at.y, swim->water.level_m }, swim->water.flow_mps, hard, 0,
+                    { 0, 0 } };
 }
 
 uint32_t hero_swim_hash(const HeroSwim *swim) {

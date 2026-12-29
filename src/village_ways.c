@@ -3,6 +3,8 @@
 #include <math.h>
 #include <string.h>
 
+#include "bell_tower.h"
+
 #define CELL_M 0.25f
 #define REACH_M 50.0f
 #define CELLS 400     /* of CELL_M: twice the reach */
@@ -22,23 +24,33 @@
 #define BEFORE_LANTERN_M 1.30f /* from the foot of its post */
 #define UNDER_EAVES_M 0.36f /* from the wall */
 #define BEHIND_DOOR_M 0.85f
+#define BEFORE_ROPE_M 0.7f
+#define ROUND_TOWER_M 3.2f /* from the middle of its floor, along both sides */
 #define ROUND_BUSY_M 5.0f /* one goes so far round rather than close by who works or sits */
 #define WELL_PLACES 3
 #define TALK_PAIRS 3
 #define TALK_APART_M 1.05f
 #define PAIRS_APART_M 3.2f
 #define NO_WAY 1e9f
+#define WATCH_FIRST_M 2.6f /* from the middle of the square; the next ones farther and farther */
+#define WATCH_NEXT_M 0.42f
+#define WATCH_TRIES 24
+#define SHORE_APART_M 1.5f
+#define SHORE_WAY_M 150.0f /* straight across the meadow from the village */
+#define KNEE_M 0.5f
 
 typedef struct {
     VillageWays *ways;
     const Village *village;
     MappedLand land;
+    const Colliders *colliders;
     Vec2 low; /* the corner of the first cell */
 } Survey;
 
 static uint8_t is_shut[CELLS * CELLS]; /* scratch, used at the start only */
 static float cost[WAYS_NODES_MAX][WAYS_NODES_MAX];
 static bool is_busy[WAYS_NODES_MAX]; /* somebody may be at work there */
+static bool is_on_shore[WAYS_NODES_MAX]; /* beyond the cells */
 
 static void shut_cells(const Survey *s, const Colliders *colliders);
 static void shut_round(const Survey *s, const Shape *shape);
@@ -54,20 +66,26 @@ static void add_seats_and_well(const Survey *s);
 static void add_talk(const Survey *s);
 static bool is_clear_of_spots(const Survey *s, Vec2 at);
 static void add_posts(const Survey *s);
+static void add_bell(const Survey *s, const TempleBell *bell);
+static void add_watch(const Survey *s, const ShowPlace *show);
+static bool is_free_meadow(const Survey *s, Vec2 from, Vec2 to);
 static void add_spot(const Survey *s, VillageSpot spot, Vec2 before);
 static void join(const Survey *s);
 static void shorten(VillageWays *ways);
 
 void village_ways_make(VillageWays *ways, const Village *village, MappedLand land,
-                       const Colliders *colliders) {
+                       const Colliders *colliders, const TempleBell *bell,
+                       const ShowPlace *show) {
     memset(ways, 0, sizeof *ways);
     if (!village->is_there) {
         return;
     }
     const Survey s = {
-        ways, village, land, { village->middle_m.x - REACH_M, village->middle_m.y - REACH_M }
+        ways, village, land, colliders,
+        { village->middle_m.x - REACH_M, village->middle_m.y - REACH_M }
     };
     memset(is_busy, 0, sizeof is_busy);
+    memset(is_on_shore, 0, sizeof is_on_shore);
     shut_cells(&s, colliders);
     for (int32_t i = 0; i < village->house_count; i++) {
         add_house(&s, i);
@@ -78,6 +96,10 @@ void village_ways_make(VillageWays *ways, const Village *village, MappedLand lan
     add_seats_and_well(&s);
     add_posts(&s);
     add_talk(&s);
+    add_bell(&s, bell);
+    if (show->is_there) {
+        add_watch(&s, show);
+    }
     add_path_nodes(&s);
     join(&s);
     shorten(ways);
@@ -319,6 +341,26 @@ static void add_posts(const Survey *s) {
     }
 }
 
+/* at the rope, turned to the bell; and the corners of its tower, to get there round it */
+static void add_bell(const Survey *s, const TempleBell *bell) {
+    if (!bell->is_there) {
+        return;
+    }
+    const Vec2 at = bell_stand_m(bell, 0);
+    const VillageSpot spot = { .kind = SPOT_BELL,
+                               .at_m = at,
+                               .heading_rad = atan2f(-bell->out.y, -bell->out.x),
+                               .of = -1,
+                               .in_m = at };
+    add_spot(s, spot, vec2_add(at, vec2_scale(bell->out, BEFORE_ROPE_M)));
+    for (int32_t i = 0; i < 4; i++) {
+        const Vec3 corner = bell_to_world(
+            bell, (Vec3){ i & 1 ? ROUND_TOWER_M : -ROUND_TOWER_M,
+                          i & 2 ? ROUND_TOWER_M : -ROUND_TOWER_M, 0 });
+        add_node(s, (Vec2){ corner.x, corner.y }, NODES_APART_M);
+    }
+}
+
 /* two and two, round the well or the middle of the square */
 static void add_talk(const Survey *s) {
     const Village *village = s->village;
@@ -353,6 +395,48 @@ static bool is_clear_of_spots(const Survey *s, Vec2 at) {
     return true;
 }
 
+/* In the street round the square, each a step farther out than the last; and in a loose row along
+ * the shore. All of them look to the battery. */
+static void add_watch(const Survey *s, const ShowPlace *show) {
+    VillageWays *ways = s->ways;
+    const Vec2 middle = s->village->middle_m;
+    for (int32_t i = 0, found = 0; i < WATCH_TRIES && found < WATCH_PLACES; i++) {
+        const float turn = 2.4f * (float)i, out_m = WATCH_FIRST_M + WATCH_NEXT_M * (float)i;
+        const Vec2 at = vec2_add(middle, vec2_scale((Vec2){ cosf(turn), sinf(turn) }, out_m));
+        const Vec2 to = vec2_sub(show->battery_m, at);
+        const int32_t had = ways->spot_count;
+        if (is_clear_of_spots(s, at)) {
+            add_spot(s, (VillageSpot){ .kind = SPOT_WATCH, .at_m = at, .in_m = at,
+                                       .heading_rad = atan2f(to.y, to.x), .of = WATCH_STREET }, at);
+        }
+        found += ways->spot_count > had;
+    }
+    const Vec2 over = vec2_norm(vec2_sub(show->battery_m, show->shore_m));
+    for (int32_t i = 0; i < WATCH_PLACES; i++) {
+        const float along_m = SHORE_APART_M * ((float)i - 0.5f * (WATCH_PLACES - 1));
+        const float back_m = i & 1 ? 0.8f : 0;
+        const Vec2 at = { show->shore_m.x - along_m * over.y - back_m * over.x,
+                          show->shore_m.y + along_m * over.x - back_m * over.y };
+        if (ways->node_count == WAYS_NODES_MAX || ways->spot_count == WAYS_SPOTS_MAX) {
+            return;
+        }
+        is_on_shore[ways->node_count] = true;
+        ways->node[ways->node_count] = at;
+        ways->spot[ways->spot_count++] =
+            (VillageSpot){ .kind = SPOT_WATCH, .at_m = at, .in_m = at, .node = ways->node_count++,
+                           .heading_rad = atan2f(over.y, over.x), .of = WATCH_SHORE };
+    }
+}
+
+/* nothing solid stands in the way; brooks are waded */
+static bool is_free_meadow(const Survey *s, Vec2 from, Vec2 to) {
+    const Terrain *t = s->land.terrain;
+    const Vec3 a = { from.x, from.y, terrain_height(t, from.x, from.y) + KNEE_M };
+    const Vec3 b = { to.x, to.y, terrain_height(t, to.x, to.y) + KNEE_M };
+    ColliderHit hit;
+    return !colliders_sweep(s->colliders, &(ShapePath){ a, vec3_sub(b, a), CLEAR_M }, 0, &hit);
+}
+
 /* only where one can stand before it */
 static void add_spot(const Survey *s, VillageSpot spot, Vec2 before) {
     VillageWays *ways = s->ways;
@@ -371,7 +455,9 @@ static void join(const Survey *s) {
         for (int32_t b = a + 1; b < ways->node_count; b++) {
             const Vec2 from = ways->node[a], to = ways->node[b];
             const float long_m = vec2_len(vec2_sub(to, from));
-            const bool is_way = long_m < SEES_M && sees(s, from, to);
+            const bool is_way = is_on_shore[a] || is_on_shore[b]
+                                    ? long_m < SHORE_WAY_M && is_free_meadow(s, from, to)
+                                    : long_m < SEES_M && sees(s, from, to);
             float off = 0;
             for (int32_t i = 0; is_way && i < 8; i++) {
                 const Vec2 at = vec2_lerp(from, to, ((float)i + 0.5f) / 8);

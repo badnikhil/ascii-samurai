@@ -23,7 +23,7 @@ const float TOP_M = 7.0; // no mist higher over her feet
 const float THIN = 0.030, THIN_TALL_M = 2.6;    // of the light lost in a metre near the ground; it thins with height
 const float DENSE = 0.45, DENSE_TALL_M = 0.60;  // the same in hollows and over water
 const float HOLLOW_M = 1.2;                     // so far under the land around it a place is all hollow
-const float SUN_GAIN = 0.26, LAMP_GAIN_IN_MIST = 5.0, SKY_GAIN = 0.22;
+const float SUN_GAIN = 0.26, LAMP_GAIN_IN_MIST = 5.0, SKY_GAIN = 0.22, BURST_GAIN = 0.10; // the last: of SUN_GAIN; fireworks would drown the picture in one colour
 
 // x: how high the ground or the water lies there, on the mean of some metres; y: 0 open land .. 1 water or a hollow
 vec2 land_under(vec2 xy) {
@@ -74,7 +74,7 @@ float lamps_at(vec3 pos) {
         if (far2 > LAMP_REACH_M * LAMP_REACH_M) continue;
         float light = lamp_now[i].w * lamp_falls(far2 + 0.1);
         if (i < LAMPS_WITH_SHADOW && lamp_door[i].z > 0.0) light *= DOOR_GLOW;
-        else if (i < LAMPS_WITH_SHADOW && lamp_inside[i].w > 0.0) light *= lamp_free(i, pos, lamp_now[i].xyz);
+        else if (i < LAMPS_WITH_SHADOW && lamp_inside[i].w > 0.0) light *= lamp_free(i, pos, lamp_now[i].xyz) * (lamp_door[i].w > 2.5 ? 2.5 : 1.0); // by eye: a blade of light out of a cut door
         sum += light;
     }
     return sum;
@@ -101,7 +101,7 @@ void main() {
     const int ORDER[16] = int[](0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5);
     float begin = (float(ORDER[cell.x + 4 * cell.y]) + 0.5) / 16.0;
     float steps = clamp(ceil((to_m - from_m) * STEPS_A_METRE), STEPS_LEAST, uSteps), step_m = (to_m - from_m) / steps;
-    vec3 sun = SUN_GAIN * lit_rgb.rgb * to_light.w * thrown_on(dot(way, to_light.xyz)), sky_light = SKY_GAIN * ((has(SKYLIGHT) ? vec3(0.0) : shade_rgb.rgb) + sky.rgb + bounced(eye.xyz + way * outFar));
+    vec3 sun = SUN_GAIN * mix(1.0, BURST_GAIN, burns.y) * lit_rgb.rgb * to_light.w * thrown_on(dot(way, to_light.xyz)), sky_light = SKY_GAIN * ((has(SKYLIGHT) ? vec3(0.0) : shade_rgb.rgb) + sky.rgb + bounced(eye.xyz + way * outFar));
     meet_lamps(way, from_m, to_m);
     for (int i = 0; i < int(steps); i++) {
         vec3 pos = eye.xyz + way * (from_m + (float(i) + begin) * step_m);
@@ -174,6 +174,7 @@ float sign_of_net(int k, vec2 px, float deep_m, float size_m, float share, float
 }
 // Thick mist hides the signs behind it, so it is made of its own: cells on one upright net through what the picture is of. It drifts
 // with the air. Each cell has the light of the mist in its middle, as paper and as one sign. size_m: how wide a cell is.
+float beam = 0.0; // 0..1: lamplight out of a cut door, in however thin a mist: close signs on a dark paper; set first in main
 const float BODY_PX = 7.5; // about so wide in a picture 1080 high
 vec4 mist_in_cells(vec2 px, float here_m, float size_m) {
     vec3 stands = eye.xyz + mod(origin.xyz, 8.0 * LOOK_SEED_BOX_M) - vec3(air.xy, 0.0);
@@ -188,9 +189,10 @@ vec4 mist_in_cells(vec2 px, float here_m, float size_m) {
     float wisps = textureLod(uRough, cell * vec2(0.011, 0.045), 0.0).r, glare = smoothstep(0.18, 0.60, luminance(mist.rgb)); // long and low
     bool is_bold = chance(own, 16u) < BOLD_MOST * core_of(mist.rgb);
     float level = 0.9 * smoothstep(0.25, 0.75, wisps) + 0.35 * (chance(own, 0u) - 0.5); // no wall of one sign
+    level = mix(level, 0.45 + 0.55 * chance(own, 0u), beam);
     float ink = is_bold ? letter_ink(0.55 + 0.45 * chance(own, 0u), LETTERS_DISC, px - middle, cell_px)
                         : letter_ink(level, LETTERS_MIST, px - middle, cell_px) * mix(0.55, 1.0, chance(own, 8u));
-    return vec4(mist.rgb * mix(mix(0.72, 0.40, glare), 1.95, ink), mist.a);
+    return vec4(mist.rgb * mix(mix(mix(0.72, 0.40, glare), 0.28, beam), mix(1.95, 2.9, beam), ink), mist.a);
 }
 vec4 mist_body(vec2 px, float here_m) { // near the border of two sizes both are half there, so no sign jumps when the camera comes closer
     float size = log2(BODY_PX * screen.y / 1080.0 * eye.w / screen.z), other = smoothstep(0.35, 0.65, fract(size));
@@ -205,6 +207,11 @@ float ground_signs(vec2 px, float here_m) {
     vec2 place = to_world(at.xy), sign_ = strewn(vec2(0.86 * place.x - 0.51 * place.y, 0.51 * place.x + 0.86 * place.y), px_m, 0.060 * coarse_at(px_m), 2); // % : * ;
     return mix(0.45, 1.40 + 0.80 * sign_.y, sign_.x);
 }
+bool is_room_open() { // of the village, by a cut in its paper door
+    bool any = false;
+    for (int i = 0; i < min(lamp_count.x, LAMPS_WITH_SHADOW); i++) any = any || lamp_door[i].w > 2.5;
+    return any;
+}
 void main() {
     vec2 px = gl_FragCoord.xy;
     float here_m = seen_m(uDepth, px);
@@ -214,6 +221,8 @@ void main() {
     bool is_hers = is_somebody(uHerForm, uDepth, px);
     // so much of it is its own signs: where it is thick, and where it glares over something plain, as culms far off in a beam
     float hides = is_hers ? 0.0 : max(smoothstep(0.10, 0.35, 1.0 - mist.a), 0.8 * glare);
+    if (!is_hers && is_room_open()) beam = smoothstep(0.006, 0.024, mist.r - mist.b);
+    hides = max(hides, beam);
     vec4 body = hides > 0.0 ? mist_body(px, here_m) : vec4(0.0);
     if (thick > 0.0 && hides < 1.0 && !is_hers) {
         float size_m = SIGN_M * exp2(max(round(log2(eye.w / 9.0)), 0.0)); // from far off they must still be read

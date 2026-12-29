@@ -9,7 +9,7 @@
 #define STONE_HALF_M 0.17f
 #define STONE_UP_M 0.13f
 #define SILL_M 0.13f
-#define DOOR_UP_M 1.88f
+#define DOOR_UP_M HOUSE_DOOR_UP_M
 #define RAIL_M 0.11f
 #define BOARDS_UP_M 0.95f
 #define DECK_THICK_M 0.09f
@@ -19,20 +19,12 @@
 #define TILE_RIDGE_M 0.13f
 #define LIT_SHARE 0.85f /* of the windows, in the evening */
 
-typedef struct { /* a wall as one sees it from outside: left to right along it */
-    Vec2 left, along, out;
-    int32_t bays;
-    float bay_m;
-} WallLine;
-
-static WallLine wall_line(const House *house, HouseWall wall);
-static Vec3 on_wall(const WallLine *line, float along_m, float out_m, float up_m);
-static void add_wall_face(Site3 *site, const WallLine *line, Vec2 span, Vec2 up, FaceStuff stuff);
+static void add_wall_face(Site3 *site, const HouseLine *line, Vec2 span, Vec2 up, FaceStuff stuff);
 static void add_wall(Site3 *site, const House *house, HouseWall wall);
-static void add_post(Site3 *site, const WallLine *line, float along_m, float top_m);
-static void add_rail(Site3 *site, const WallLine *line, Vec2 span, Vec2 up);
-static void add_bay(Site3 *site, const WallLine *line, int32_t bay, const House *house);
-static bool add_paper(Site3 *site, const WallLine *line, Vec2 span);
+static void add_post(Site3 *site, const HouseLine *line, float along_m, float top_m);
+static void add_rail(Site3 *site, const HouseLine *line, Vec2 span, Vec2 up);
+static void add_bay(Site3 *site, const HouseLine *line, int32_t bay, const House *house);
+static bool add_paper(Site3 *site, const HouseLine *line, Vec2 span, const House *house);
 static void add_veranda(Site3 *site, const House *house);
 static void add_steps(Site3 *site, const HouseParts *parts);
 static void add_flat_stone(Site3 *site, float x, float y);
@@ -61,27 +53,19 @@ void house_add_faces(VillageLook *look, const House *house, const Terrain *terra
     const HouseParts parts = house_parts(house, terrain);
     add_steps(&site, &parts);
     add_stores(&site, house, &parts);
+    if (house->kind != HOUSE_STORE) {
+        house_add_room(&site, house);
+    }
 }
 
-static WallLine wall_line(const House *house, HouseWall wall) {
-    const Vec2 half = house->walls.half_m;
-    static const Vec2 OUT[WALL_COUNT] = { { 0, -1 }, { 1, 0 }, { 0, 1 }, { -1, 0 } };
-    const Vec2 out = OUT[wall], along = { -out.y, out.x };
-    const bool is_long = wall == WALL_FRONT || wall == WALL_BACK;
-    const float half_long = is_long ? half.x : half.y, half_deep = is_long ? half.y : half.x;
-    const int32_t bays = is_long ? house->bays_x : house->bays_y;
-    return (WallLine){ vec2_sub(vec2_scale(out, half_deep), vec2_scale(along, half_long)), along,
-                       out, bays, 2 * half_long / (float)bays };
-}
-
-static Vec3 on_wall(const WallLine *line, float along_m, float out_m, float up_m) {
+Vec3 on_wall(const HouseLine *line, float along_m, float out_m, float up_m) {
     const Vec2 at = vec2_add(
         line->left, vec2_add(vec2_scale(line->along, along_m), vec2_scale(line->out, out_m)));
     return (Vec3){ at.x, at.y, up_m };
 }
 
 /* span: from where to where along the wall; up: from below to above */
-static void add_wall_face(Site3 *site, const WallLine *line, Vec2 span, Vec2 up, FaceStuff stuff) {
+static void add_wall_face(Site3 *site, const HouseLine *line, Vec2 span, Vec2 up, FaceStuff stuff) {
     add_face(site,
              (Vec3[4]){ on_wall(line, span.x, 0, up.y), on_wall(line, span.y, 0, up.y),
                         on_wall(line, span.x, 0, up.x), on_wall(line, span.y, 0, up.x) },
@@ -89,7 +73,7 @@ static void add_wall_face(Site3 *site, const WallLine *line, Vec2 span, Vec2 up,
 }
 
 static void add_wall(Site3 *site, const House *house, HouseWall wall) {
-    const WallLine line = wall_line(house, wall);
+    const HouseLine line = house_line(house, wall);
     const float long_m = line.bay_m * (float)line.bays;
     const float top_m = house->wall_top_m - house->floor_m,
                 low_m = house->ground_m - house->floor_m;
@@ -124,7 +108,7 @@ static void add_wall(Site3 *site, const House *house, HouseWall wall) {
 }
 
 /* on its stone, however far below the floor the ground is there */
-static void add_post(Site3 *site, const WallLine *line, float along_m, float top_m) {
+static void add_post(Site3 *site, const HouseLine *line, float along_m, float top_m) {
     const Vec3 at = on_wall(line, along_m, 0, 0);
     const float ground = ground_at(site, at.x, at.y), half = POST_HALF_M + POST_OUT_M;
     const float stone = STONE_HALF_M * (0.85f + 0.4f * any_of(site));
@@ -135,7 +119,7 @@ static void add_post(Site3 *site, const WallLine *line, float along_m, float top
 }
 
 /* its front and its top: more of it is not seen */
-static void add_rail(Site3 *site, const WallLine *line, Vec2 span, Vec2 up) {
+static void add_rail(Site3 *site, const HouseLine *line, Vec2 span, Vec2 up) {
     const float out = 0.07f;
     add_face(site,
              (Vec3[4]){ on_wall(line, span.x, out, up.y), on_wall(line, span.y, out, up.y),
@@ -147,16 +131,21 @@ static void add_rail(Site3 *site, const WallLine *line, Vec2 span, Vec2 up) {
              FACE_WOOD);
 }
 
-static void add_bay(Site3 *site, const WallLine *line, int32_t bay, const House *house) {
+static void add_bay(Site3 *site, const HouseLine *line, int32_t bay, const House *house) {
     const Vec2 span = { line->bay_m * (float)bay, line->bay_m * (float)(bay + 1) };
     const float middle = 0.5f * (span.x + span.y), top_m = house->wall_top_m - house->floor_m;
     add_wall_face(site, line, span, (Vec2){ DOOR_UP_M, top_m }, FACE_PLASTER);
     if (house->bay[WALL_FRONT][bay] == BAY_DOOR && line->out.y < 0) {
         add_wall_face(site, line, (Vec2){ span.x, middle }, (Vec2){ 0, DOOR_UP_M }, FACE_DOOR);
         add_wall_face(site, line, (Vec2){ middle, span.y }, (Vec2){ 0, DOOR_UP_M }, FACE_DOOR);
+        if (house->kind != HOUSE_STORE) {
+            const Vec2 up = { 0, DOOR_UP_M };
+            (void)wall_add_inside(site, line, (Vec2){ span.x, middle }, up, FACE_DOOR, 0);
+            (void)wall_add_inside(site, line, (Vec2){ middle, span.y }, up, FACE_DOOR, 0);
+        }
     } else {
-        const bool left_glows = add_paper(site, line, (Vec2){ span.x, middle });
-        const bool right_glows = add_paper(site, line, (Vec2){ middle, span.y });
+        const bool left_glows = add_paper(site, line, (Vec2){ span.x, middle }, house);
+        const bool right_glows = add_paper(site, line, (Vec2){ middle, span.y }, house);
         if ((left_glows || right_glows) && site->look->lamp_count < VILLAGE_LAMPS_MAX &&
             (bay & 1) == 0) {
             const Vec3 at = on_wall(line, middle, 0.75f, 1.0f);
@@ -172,14 +161,22 @@ static void add_bay(Site3 *site, const WallLine *line, int32_t bay, const House 
 
 /* one sliding door: a frame, a low board, and paper on a lattice; says whether light is behind it
  */
-static bool add_paper(Site3 *site, const WallLine *line, Vec2 span) {
+static bool add_paper(Site3 *site, const HouseLine *line, Vec2 span, const House *house) {
     const float glow = any_of(site) < LIT_SHARE ? 0.75f + 0.25f * any_of(site) : 0;
-    add_wall_face(site, line, span, (Vec2){ 0, 0.34f }, FACE_BOARDS);
-    add_face_lit(site,
+    add_wall_face(site, line, span, (Vec2){ 0, HOUSE_LOW_BOARD_M }, FACE_BOARDS);
+    const VillageFace *sheet = add_face_lit(site,
                  (Vec3[4]){ on_wall(line, span.x, 0, DOOR_UP_M),
-                            on_wall(line, span.y, 0, DOOR_UP_M), on_wall(line, span.x, 0, 0.34f),
-                            on_wall(line, span.y, 0, 0.34f) },
+                            on_wall(line, span.y, 0, DOOR_UP_M), on_wall(line, span.x, 0, HOUSE_LOW_BOARD_M),
+                            on_wall(line, span.y, 0, HOUSE_LOW_BOARD_M) },
                  FACE_PAPER, glow);
+    if (house->kind != HOUSE_STORE) {
+        VillageFace *inner = wall_add_inside(
+            site, line, span, (Vec2){ HOUSE_LOW_BOARD_M, DOOR_UP_M }, FACE_PAPER, glow);
+        if (sheet && inner) {
+            inner->seed = sheet->seed; /* the same letters on both sides */
+        }
+        (void)wall_add_inside(site, line, span, (Vec2){ 0, HOUSE_LOW_BOARD_M }, FACE_BOARDS, 0);
+    }
     return glow > 0;
 }
 

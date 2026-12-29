@@ -11,6 +11,7 @@
 #define ABOVE_PART 7 /* the places of aAbovePart and aBelowPart in village.glsl */
 #define BELOW_PART 8
 #define CHARRED 9 /* aCharred */
+#define BURNT 10  /* aBurnt */
 #define ROUND_FACES 4096
 #define SAME_LAMP_M 0.01f
 #define PUFFS 1900 /* letters over each roof, as in smoke.glsl */
@@ -26,10 +27,17 @@ static struct {
     Round round[LAMPS_WITH_SHADOW];
     GLuint closed_vao, cut_vao, faces, smoke_vao;
     GLuint parts_vao, parts;
+    GLuint screens; /* the block of screens.glsl */
     uint32_t changes; /* the faces that the card has */
 } V;
 
 static void read_from(GLuint vao, GLuint faces, GLsizei stride, int32_t first);
+static void use_program(const VillageLook *village, Vec3 origin, LookPass pass);
+static void load(const VillageLook *village);
+static void load_parts(const VillageLook *village);
+static void draw_faces(const VillageLook *village, bool has_built);
+static void all_is_there(void);
+static void draw_built(const VillageLook *village);
 static void draw_parts(const VillageLook *village);
 static void gather_round(Round *round, const VillageLook *village, Vec3 at);
 static bool is_near(const VillageLook *village, Vec3 origin);
@@ -42,6 +50,7 @@ void glr_village_init(void) {
     glGenBuffers(1, &V.faces);
     glGenVertexArrays(1, &V.parts_vao);
     glGenBuffers(1, &V.parts);
+    glGenBuffers(1, &V.screens);
     for (int32_t i = 0; i < LAMPS_WITH_SHADOW; i++) {
         glGenVertexArrays(1, &V.round[i].vao);
         glGenBuffers(1, &V.round[i].faces);
@@ -74,6 +83,7 @@ void glr_village_shutdown(void) {
     glDeleteBuffers(1, &V.faces);
     glDeleteVertexArrays(1, &V.parts_vao);
     glDeleteBuffers(1, &V.parts);
+    glDeleteBuffers(1, &V.screens);
     for (int32_t i = 0; i < LAMPS_WITH_SHADOW; i++) {
         glDeleteVertexArrays(1, &V.round[i].vao);
         glDeleteBuffers(1, &V.round[i].faces);
@@ -85,37 +95,98 @@ void glr_village_shutdown(void) {
 }
 
 void glr_village_draw(const VillageLook *village, Vec3 origin, LookPass pass) {
-    if (!is_near(village, origin)) {
-        return;
+    load(village);
+    use_program(village, origin, pass);
+    const bool has_built = is_near(village, origin);
+    if (pass == PASS_PICTURE) { /* PERF: how far off all is first: then only what is in front is
+                                   lit, of a burning roof with its many layers too */
+        const GLint only_depth = glr_program_place(PROGRAM_VILLAGE, "uOnlyDepth");
+        glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
+        glUniform1i(only_depth, true);
+        draw_faces(village, has_built);
+        glUniform1i(only_depth, false);
+        glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
     }
-    const int32_t closed = village->face_count - village->cut_count;
-    if (V.changes != village->changes) {
+    draw_faces(village, has_built);
+}
+
+void glr_village_show_slabs(const SnowRoofs *roofs, Vec3 origin) {
+    float slabs[ROOF_SLABS][8];
+    const GLsizei count = (GLsizei)snow_air_kept(roofs->slid, ROOF_SLABS);
+    for (GLsizei i = 0; i < count; i++) {
+        const RoofSlab *slab = &roofs->slabs[i];
+        const RoofLotPlace *at = &slab->place;
+        const float level = at->deep_m / snow_slab_slope_m(slab);
+        const float row[8] = { at->eave_m.x - origin.x, at->eave_m.y - origin.y,
+                               at->along.x,             at->along.y,
+                               slab->side == 0 ? at->half_m : -at->half_m,
+                               at->deep_m,              slab->down_m * level,
+                               slab->bare };
+        memcpy(slabs[i], row, sizeof row);
+    }
+    glUseProgram(glr_program(PROGRAM_VILLAGE));
+    glUniform1i(glr_program_place(PROGRAM_VILLAGE, "uSlabCount"), count);
+    if (count > 0) {
+        glUniform4fv(glr_program_place(PROGRAM_VILLAGE, "uSlabs"), 2 * count, slabs[0]);
+    }
+}
+
+static void draw_faces(const VillageLook *village, bool has_built) {
+    if (has_built) {
+        draw_built(village);
+    }
+    if (village->part_count > 0) { /* also of trees, where no village is */
+        draw_parts(village);
+    }
+}
+
+static void use_program(const VillageLook *village, Vec3 origin, LookPass pass) {
+    const Vec3 from = vec3_sub(village->at, origin);
+    const ProgramId id = pass == PASS_PICTURE ? PROGRAM_VILLAGE : PROGRAM_VILLAGE_SHADOW;
+    glr_program_use(id, pass);
+    glUniform3f(glr_program_place(id, "uFrom"), from.x, from.y, from.z);
+}
+
+static void load(const VillageLook *village) {
+    const size_t of_screens = offsetof(LookScreens, count);
+    glBindBuffer(GL_UNIFORM_BUFFER, V.screens);
+    glBufferData(GL_UNIFORM_BUFFER, (GLsizeiptr)of_screens, &village->screens, GL_STREAM_DRAW);
+    glBindBufferBase(GL_UNIFORM_BUFFER, SCREENS_BINDING, V.screens);
+    if (V.changes != village->changes && village->face_count > 0) {
         V.changes = village->changes;
         glBindBuffer(GL_ARRAY_BUFFER, V.faces);
         glBufferData(GL_ARRAY_BUFFER, village->face_count * (GLsizeiptr)sizeof(VillageFace),
                      village->faces, GL_STATIC_DRAW);
         read_from(V.closed_vao, V.faces, sizeof(VillageFace), 0);
-        read_from(V.cut_vao, V.faces, sizeof(VillageFace), closed);
+        read_from(V.cut_vao, V.faces, sizeof(VillageFace),
+                  village->face_count - village->cut_count);
     }
-    const Vec3 from = vec3_sub(village->at, origin);
-    glr_program_use(PROGRAM_VILLAGE, pass);
-    glUniform3f(glr_program_place(PROGRAM_VILLAGE, "uFrom"), from.x, from.y, from.z);
-    glVertexAttrib4f(ABOVE_PART, 0, 0, 1, 0); /* of these all is there */
+    if (village->part_count > 0) {
+        load_parts(village);
+    }
+}
+
+/* of faces that are no parts */
+static void all_is_there(void) {
+    glVertexAttrib4f(ABOVE_PART, 0, 0, 1, 0);
     glVertexAttrib4f(BELOW_PART, 0, 1, 1, 1);
     glVertexAttrib4f(CHARRED, 0, 0, 0, 1);
+    glVertexAttrib4f(BURNT, 0, 0, 0, 0);
+}
+
+static void draw_built(const VillageLook *village) {
+    const int32_t closed = village->face_count - village->cut_count;
+    all_is_there();
     glBindVertexArray(V.closed_vao);
     glDrawArraysInstanced(GL_TRIANGLES, 0, VERTICES_PER_FACE, closed);
     glBindVertexArray(V.cut_vao);
     glEnable(GL_SAMPLE_ALPHA_TO_COVERAGE);
     glDrawArraysInstanced(GL_TRIANGLES, 0, VERTICES_PER_FACE, village->cut_count);
     glDisable(GL_SAMPLE_ALPHA_TO_COVERAGE);
-    if (village->part_count > 0) {
-        draw_parts(village);
-    }
 }
 
 /* they move: loaded for each picture */
-static void draw_parts(const VillageLook *village) {
+static void load_parts(const VillageLook *village) {
     glBindBuffer(GL_ARRAY_BUFFER, V.parts);
     glBufferData(GL_ARRAY_BUFFER, village->part_count * (GLsizeiptr)sizeof(FacePart),
                  village->parts, GL_STREAM_DRAW);
@@ -130,7 +201,17 @@ static void draw_parts(const VillageLook *village) {
                           (const void *)offsetof(FacePart, charred));
     glEnableVertexAttribArray(CHARRED);
     glVertexAttribDivisor(CHARRED, 1);
+    glVertexAttribPointer(BURNT, 4, GL_UNSIGNED_BYTE, GL_TRUE, sizeof(FacePart),
+                          (const void *)offsetof(FacePart, burnt));
+    glEnableVertexAttribArray(BURNT);
+    glVertexAttribDivisor(BURNT, 1);
+}
+
+static void draw_parts(const VillageLook *village) {
+    glBindVertexArray(V.parts_vao);
+    glEnable(GL_SAMPLE_ALPHA_TO_COVERAGE); /* fire eats holes into them */
     glDrawArraysInstanced(GL_TRIANGLES, 0, VERTICES_PER_FACE, village->part_count);
+    glDisable(GL_SAMPLE_ALPHA_TO_COVERAGE);
 }
 
 void glr_village_draw_round(const VillageLook *village, Vec3 origin, int32_t light, Vec3 at,
@@ -145,8 +226,13 @@ void glr_village_draw_round(const VillageLook *village, Vec3 origin, int32_t lig
         gather_round(round, village, in_world);
     }
     glUniform3f(from_at, from.x, from.y, from.z);
+    all_is_there();
     glBindVertexArray(round->vao);
     glDrawArraysInstanced(GL_TRIANGLES, 0, VERTICES_PER_FACE, round->count);
+    if (village->screens.count > 0 && village->part_count > 0) {
+        glBindVertexArray(V.parts_vao);
+        glDrawArraysInstanced(GL_TRIANGLES, 0, VERTICES_PER_FACE, village->part_count);
+    }
 }
 
 static void gather_round(Round *round, const VillageLook *village, Vec3 at) {

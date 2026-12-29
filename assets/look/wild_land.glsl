@@ -336,13 +336,18 @@ vec2 cracked(vec2 xy, float px_m) {
 float snow_high(vec2 place) { return 0.34 * rough_at(place, 31.0) + 0.110 * rough_at(place + 5.0, 9.1) + 0.016 * rough_at(place, 2.3); }
 vec3 snow_ground(vec2 place, float px_m, Lit lit, vec3 form) {
     float STEP_M = 0.10, here = snow_high(place);
-    vec3 normal = normalize(form - vec3(snow_high(place + vec2(STEP_M, 0.0)) - here, snow_high(place + vec2(0.0, STEP_M)) - here, 0.0) * 1.5 / STEP_M);
-    vec2 roofs = shelter_at(vPos.xy); // what hides the sun of the day hides a part of the sky
+    vec4 roofs = sheltered(vPos.xy); // what hides the sun of the day hides a part of the sky
+    vec4 round_ = vec4(sheltered(vPos.xy + vec2(0.5, 0.35)).z, sheltered(vPos.xy + vec2(0.5, -0.35)).z, sheltered(vPos.xy + vec2(-0.5, 0.35)).z, sheltered(vPos.xy + vec2(-0.5, -0.35)).z);
+    round_ = max(round_, 0.15 * round_); // what has melted was not deep
+    vec2 heaps = vec2(round_.x + round_.y - round_.z - round_.w, (round_.x + round_.z - round_.y - round_.w) / 0.7) * 0.5; // how steep the heap under the eaves is
+    vec3 normal = normalize(form - vec3(snow_high(place + vec2(STEP_M, 0.0)) - here, snow_high(place + vec2(0.0, STEP_M)) - here, 0.0) * 1.5 / STEP_M - vec3(heaps, 0.0));
     vec3 light = snow_light(stage_facing(lit, normal) * mix(1.0, mix(0.62, 1.0, roofs.x * roofs.y), 1.0 - 0.7 * to_light.w), lit.open * mix(0.55, 1.0, roofs.x * roofs.y), normal);
     vec2 at = vec2(dot(place, vec2(0.91, -0.42)), dot(place, vec2(0.42, 0.91))), mark = strewn(at, px_m, 0.056 * coarse_at(px_m), SAND * 2 + 1);
     vec2 close = strewn(at + 0.37, px_m, 0.048 * coarse_at(px_m), SAND * 2); // fainter ones between them close the surface
     if (close.x * 0.5 > mark.x) mark = close * vec2(0.5, 1.0);
-    mark.x *= smoothstep(0.0004, 0.0040, px_m); // close by quiet: a large . is a square. And a crystal here and there throws the light to the eye
+    float near_ = smoothstep(0.0036, 0.0016, px_m); // close by smaller signs take over: a large . is a square
+    if (near_ > 0.0) mark = mix(mark, strewn(at * 1.7 + 5.3, px_m, 0.026, SAND * 2 + 1) * vec2(0.8, 1.0), near_);
+    // And a crystal here and there throws the light to the eye
     float glint = step(0.975, fract(mark.y * 91.7 + dot(eye.xy + origin.xy, vec2(0.37, 0.23)))) * mark.x * (1.0 - smoothstep(0.02, 0.05, px_m));
     // PERF: the ways are a tint of the snow: the earth itself drawn under them took a whole millisecond
     vec3 trodden = mix(vec3(1.0), vec3(0.50, 0.40, 0.33), 0.85 * snow_trodden(place - mod(origin.xy, 1024.0), place, vSnow));
@@ -481,6 +486,11 @@ void main() {
         }
     }
     if (burns.x > 0.0 && !is_wet) seen = burnt_over(seen, xy, px_m, less_orange(stage_facing(lit, up)) * mix(MOON_GAIN, DAY_GAIN + 0.2, lit_rgb.w));
+    if (HAS_SNOW && !is_wet) { // what has melted is still there
+        float melted = smoothstep(-0.15, -0.8, sheltered(vPos.xy).z);
+        vec2 drops = strewn(place + 3.7, px_m, 0.075 * coarse_at(px_m), SAND * 2 + 1);
+        seen = wet_colour(seen, melted, 0.42) + stage_facing(lit, up) * vec3(0.55, 0.62, 0.75) * melted * drops.x * step(0.72, drops.y) * 0.55;
+    }
     if (white > 0.0) seen = mix(seen, snow_ground(place, px_m, lit, form), white);
     outColour = vec4((BLACK + seen) * world_left(), 1.0);
 }

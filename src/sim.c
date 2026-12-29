@@ -12,8 +12,16 @@
 #include "grass_wind.h"
 #include "physics_constants.h"
 #include "rng.h"
+#include "sim_arrows.h"
+#include "sim_bell.h"
+#include "sim_boat.h"
 #include "sim_deer.h"
+#include "sim_fowl.h"
+#include "sim_fireworks.h"
 #include "sim_horse.h"
+#include "sim_snow.h"
+#include "sim_rope_bridge.h"
+#include "sim_splash.h"
 #include "sim_storm.h"
 #include "sim_flash.h"
 #include "sim_folk.h"
@@ -21,8 +29,10 @@
 #include "sim_grass_fire.h"
 #include "sim_hero.h"
 #include "sim_lantern.h"
+#include "sim_jars.h"
 #include "sim_koi.h"
 #include "sim_whet.h"
+#include "sim_screens.h"
 #include "sim_wood.h"
 #include "sim_house.h"
 
@@ -119,7 +129,8 @@ bool sim_init_with_terrain(Sim *sim, const SimConfig *config, int32_t posts_x, i
     koi_init(&sim->koi, rng_stream_seed(config->seed, RNG_STREAM_KOI));
     koi_catch_init(&sim->koi_catch, rng_stream_seed(config->seed, RNG_STREAM_KOI) + 1);
     /* 11 ground */
-    if (!snow_init(&sim->snow) || !bamboo_snow_init(&sim->bamboo_snow)) {
+    if (!snow_init(&sim->snow) || !bamboo_snow_init(&sim->bamboo_snow) ||
+        !snow_trees_init(&sim->snow_trees, sim->trees.capacity)) {
         goto fail;
     }
     /* 12 fire */
@@ -148,6 +159,7 @@ void sim_shutdown(Sim *sim) {
     /* 12 fire */
     grass_fire_shutdown(&sim->grass_fire);
     /* 11 ground */
+    snow_trees_shutdown(&sim->snow_trees);
     bamboo_snow_shutdown(&sim->bamboo_snow);
     snow_shutdown(&sim->snow);
     /* 10 water */
@@ -162,6 +174,7 @@ void sim_shutdown(Sim *sim) {
     exchange_free(&sim->exchange);
     hero_sword_forget(sim->lessons);
     hero_walk_forget(sim->walk);
+    hero_walk_forget(sim->folk_walk);
     /*  6 bodies */
     bodies_shutdown(&sim->bodies);
     colliders_shutdown(&sim->colliders);
@@ -188,7 +201,10 @@ static float rains_for_s(const Sim *sim) {
 void sim_step(Sim *sim, const Input *in) {
     const Input none = input_neutral();
     const Input after_ride = sim_ride_input(sim, in);
-    const Input after_house = sim_house_step(sim, &after_ride);
+    const Input after_boat = sim_boat_input(sim, &after_ride);
+    const Input after_bell = sim_bell_input(sim, &after_boat);
+    const Input after_archery = sim_archery_decide(sim, &after_bell);
+    const Input after_house = sim_house_step(sim, &after_archery);
     in = sim->sit.sits || sim->duel.runs || sim->exchange.runs ? &none : &after_house;
     const bool is_out = sim->sword.move == MOVE_GUARD || sim->sword.move == MOVE_CARRY;
     const Input hers = hero_swim_input(&sim->swim, in, is_out);
@@ -224,15 +240,21 @@ void sim_step(Sim *sim, const Input *in) {
     const Entity hero_before = sim_hero_apply_input(sim, in, &surface);
     sim_hero_step_bow(sim, in);
     sim_deer_step(sim);
+    sim_fowl_step(sim);
     sim_horse_step(sim);
+    sim_boat_step(sim);
+    sim_fireworks_step(sim, in);
     const VillagersAround folk_around = sim_folk_around(sim);
     villagers_walk(&sim->villagers, &folk_around);
     /*  6 bodies */
+    sim_rope_bridge_step(sim); /* it takes along who stands on it */
     world_step(&sim->world, &sim->terrain, &sim->colliders, SIM_DT_S);
+    sim_rope_bridge_hold(sim);
     if (sim->hero_entity != SIM_NO_HERO) {
         deer_keep_out(&sim->deer, &sim->world.ents[sim->hero_entity]);
     }
     sim_ride_carry(sim);
+    sim_boat_carry(sim);
     sim_hero_carry_body(sim);
     SurfaceProps lawns[GRASS_LENGTHS];
     const SurfaceQuery ground = sim_surface_by_grass(&sim->grass, lawns);
@@ -240,7 +262,8 @@ void sim_step(Sim *sim, const Input *in) {
                 SIM_DT_S);
     const FallWater water = sim_fall_water(sim);
     fall_carry_bodies(&water, &sim->bodies, SIM_DT_S);
-    if (!ride_carries(&sim->ride)) { /* nothing on the ground pushes her in the saddle */
+    /* nothing on the ground pushes her in the saddle or in the boat */
+    if (!ride_carries(&sim->ride) && !aboard_carries(&sim->aboard)) {
         sim_hero_end_step(sim, &hero_before);
     }
     villagers_feel(&sim->villagers, &folk_around);
@@ -249,6 +272,7 @@ void sim_step(Sim *sim, const Input *in) {
                       in->held[ACT_INTERACT] && sim->sword.move == MOVE_SHEATHED, SIM_DT_S);
     sim_hero_body_step(sim, &water);
     villagers_pose(&sim->villagers, &folk_around);
+    sim_bell_folk_arms(sim);
     /*  8 vegetation */
     ground_step(&sim->ground, activity_centre(sim), &sim->clock);
     grass_step_trail(&sim->grass, &sim->clock);
@@ -267,7 +291,8 @@ void sim_step(Sim *sim, const Input *in) {
     /*  9 precipitation */
     rain_step(&sim->rain,
               &(RainAround){ &sim->atmosphere, &sim->wind, &sim->terrain, &sim->colliders,
-                             activity_centre(sim), sim->clock.step },
+                             activity_centre(sim), sim->clock.step, &sim->village,
+                             &sim->roof_fires },
               SIM_DT_S);
     wetness_step(&sim->wetness, &sim->atmosphere, rain_rate_at(&sim->rain, activity_centre(sim)),
                  rains_for_s(sim) / (float)CLOCK_HOUR_S, SIM_DT_S);
@@ -281,6 +306,7 @@ void sim_step(Sim *sim, const Input *in) {
     sim_koi_step(sim);
     sim_knocker_step(sim);
     sim_lanterns_step(sim);
+    sim_splash_stones(sim);
     sink_stones(sim);
     if (sim->waterfall.is_there && sim->clock.step % FALL_ASKS_STEPS == 0) {
         const double now = clock_calendar_day(&sim->clock);
@@ -290,7 +316,7 @@ void sim_step(Sim *sim, const Input *in) {
     }
     /* 11 ground */
     snow_step(&sim->snow, &(SnowAround){ &sim->atmosphere, &sim->sky, &sim->terrain, &sim->rain,
-                                         &sim->village, &sim->clock });
+                                         &sim->village, &sim->fires, &sim->clock });
     if (sim->hero_entity != SIM_NO_HERO && snow_lies(&sim->snow)) {
         const Vec3 goes = sim->world.ents[sim->hero_entity].vel;
         snow_tread(&sim->snow, &sim->terrain, &sim->gait, hypotf(goes.x, goes.y));
@@ -304,7 +330,14 @@ void sim_step(Sim *sim, const Input *in) {
     sim_grass_fire_step(sim);
     /* 13 objects */
     sim_skim_step(sim);
+    sim_archery_step(sim);
+    sim_arrows_step(sim);
+    sim_jars_step(sim);
+    sim_bell_step(sim);
     sim_wood_step(sim);
+    sim_snow_step(sim, activity_centre(sim));
+    sim_screens_step(sim);
+    sim_rope_bridge_struck(sim);
     /* 14 particles */
     clippings_step(&sim->clippings, &sim->wind, &sim->terrain, SIM_DT_S);
     fireflies_live(sim);
@@ -407,12 +440,20 @@ uint32_t sim_hash(const Sim *sim) {
         /* 15 light sources */
     };
     /* clang-format on */
-    /* 3 lightning, 12 fire, 13 wood, 15 lamps, the horse: only when there are any, so that older
+    /* 3 lightning, 12 fire, 13 wood, 15 lamps, the horse, the boat: only when there are any, so that older
      * hashes stand */
     const uint32_t base = sim_horse_hash(sim, fnv1a_bytes(FNV1A_OFFSET_BASIS, parts, sizeof parts));
-    const uint32_t hash = wood_hash(&sim->wood, storm_hash(base, &sim->storm));
+    const uint32_t birds = fowls_hash(base, &sim->fowls);
+    const uint32_t hard = jars_hash(wood_hash(&sim->wood, storm_hash(birds, &sim->storm)), &sim->jars);
+    const uint32_t hash = screens_hash(hard, &sim->screens);
     const uint32_t fires = grass_fire_hash(fires_hash(hash, &sim->fires), &sim->grass_fire);
-    return rain_call_hash(lamp_orders_hash(fires, &sim->lamp_orders), &sim->rain_call);
+    const uint32_t flying = fire_brands_hash(fires, &sim->fire_brands);
+    const uint32_t wet = thrown_water_hash(roof_fires_hash(flying, &sim->roof_fires), &sim->thrown_water);
+    const uint32_t houses = fireworks_hash(wet, &sim->fireworks);
+    const uint32_t bow = arrows_hash(archery_hash(houses, &sim->archery), &sim->arrows);
+    const uint32_t lamps = lamp_orders_hash(sim_snow_hash(bow, sim), &sim->lamp_orders);
+    const uint32_t boat = boat_hash(rain_call_hash(lamps, &sim->rain_call), &sim->boat);
+    return bell_hash(rope_bridge_hash(boat, &sim->bridge), &sim->bell);
 }
 
 uint32_t sim_seed(const Sim *sim) {
@@ -452,7 +493,8 @@ static void settle_weather(Sim *sim) {
 
 static void sky_of_moment(Sim *sim) {
     const SkyLight clear = sky_light_at(&sim->clock);
-    sim->sky = sky_light_under_clouds(&clear, sim->atmosphere.cloud_cover);
+    const float cover = rain_call_cover_over_her(&sim->rain_call, sim->atmosphere.cloud_cover);
+    sim->sky = sky_light_under_clouds(&clear, cover);
 }
 
 /* a metre per post, from the world origin, rounded up to whole tiles */

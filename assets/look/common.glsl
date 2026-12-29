@@ -28,7 +28,7 @@ layout(std140) uniform Frame {
     vec4 fresh;         // the level of rivers and ponds of the land beside her, from the origin; y: 1 if there is any; z: the level of the pond; w: her blade, 0 dull and grey .. 1 a clear mirror
     vec4 flood;         // x: the height of the still water that mirrors; from the origin; y: 1 with puddles; z: 1 when anything is wet; w: so high up she is wet from the rain, from the origin
     vec4 fly_light;     // of uFlyLight: its corner from the origin, 1 / its size, 1 when there is a light
-    vec4 clouds;        // where the origin is on the map of the clouds, metres; z: the share of the land under them
+    vec4 clouds;        // where the origin is on the map of the clouds, metres; z: the share of the land under them; w: so far round her they have parted, 0: they have not
     vec4 hat, hat_up;   // the apex of her hat from the origin, its radius or 0; its axis, how deep it is
     vec4 cracks[3];     // in the ground: their middle from the origin; how far they reach, metres, 0: none; a number of their own
     vec4 quality;       // quality[QUALITY_BLUR] and so on, 0..1: how much work an effect of that group may do (quality.h)
@@ -48,8 +48,9 @@ layout(std140) uniform Frame {
     vec4 strike;        // lightning: where it comes out of the clouds, from the origin; w: how much they shine there, 0..1
     mat4 to_last;       // to the screen as it was in the picture before
     vec4 horse;         // the middle of its trunk over the ground, from the origin; w: 0..1, how far the grass before its legs gives way
-    vec4 burns;         // x: 1 when fire has blackened some of the ground near her
+    vec4 burns;         // x: 1 when fire has blackened some of the ground near her; y: how much of the light comes from fireworks, 0..1
 };
+vec3 of_fireworks() { return lit_rgb.rgb / max(max(lit_rgb.r, lit_rgb.g), max(lit_rgb.b, 1e-3)); } // their colour just now
 float by_bolt() { return smoothstep(0.35, 1.0, strike.w); } // 0..1: a bolt is the light, not only a glow in the clouds
 uniform sampler2D uClouds;  // look_clouds.h
 layout(std140) uniform Bones { vec4 bones[2 * 4 * (FORMS_MAX + 1)]; }; // FormBones in hero_form.h: for each part x, y, z and where from, twice
@@ -131,10 +132,17 @@ vec3 normal_at(vec2 xy, float step_m) {
 float nearer_z(float by_m, float w) { return 2.0 * ORBIT_NEAR_M * by_m / max(w, ORBIT_NEAR_M); }
 
 const float SKY_LEAST = 0.06;
+// 0..1: she has swept away the clouds over this place (sim_rain_call.h); the rim is as frayed as they are
+float parted(vec2 xy) {
+    if (clouds.w <= 0.0) return 0.0;
+    float frays = 0.65 + 0.7 * textureLod(uClouds, (xy + clouds.xy) / CLOUD_ROUND_M, 0.0).r;
+    return smoothstep(1.0, 0.7, distance(xy, her.xy) * frays / clouds.w);
+}
 // what the clouds leave of the light of sun or moon: 1 between their shadows
 float cloud_light(vec2 xy) {
     if (!has(CLOUDS) || clouds.z <= 0.0 || strike.w > 0.05) return 1.0; // a bolt shines from below them
-    float level = mix(-CLOUD_SOFT, 1.0 + CLOUD_SOFT, clouds.z), here = textureLod(uClouds, (xy + clouds.xy) / CLOUD_ROUND_M, 0.0).r;
+    float share = clouds.z * (1.0 - parted(xy + to_light.xy * CLOUD_BASE_M / max(to_light.z, CLOUD_LOWEST_THROW)));
+    float level = mix(-CLOUD_SOFT, 1.0 + CLOUD_SOFT, share), here = textureLod(uClouds, (xy + clouds.xy) / CLOUD_ROUND_M, 0.0).r;
     return 1.0 - CLOUD_SHADE * (1.0 - smoothstep(level - CLOUD_SOFT, level + CLOUD_SOFT, here));
 }
 float lit_at(vec3 pos, vec3 normal, bool is_soft); // sun_shadow.glsl
@@ -220,7 +228,7 @@ vec2 at_water() {
 }
 bool is_puddle_at(vec2 at) { return flood.y > 0.0 && pond_at(at) > 1.05 && water_at(at).x <= 0.0; } // no pond, no lake
 float in_water() { return uMirror == 0.0 ? 1.0 : is_puddle_at(at_water()) ? 0.85 : 0.55; }
-vec3 puddle_body() { return mix(vec3(0.0040, 0.0085, 0.0170), vec3(0.0130, 0.0260, 0.0480), direct.w); }
+vec3 puddle_body() { return mix(vec3(0.0030, 0.0050, 0.0085), vec3(0.0130, 0.0165, 0.0200), direct.w); }
 // whether a ripple has turned this row of the water away from what it mirrors, so that one sees the water
 bool is_torn(float more) { // more: 0 as a wall, less: more whole
     if (uMirror == 0.0) return false;
@@ -239,6 +247,13 @@ vec2 rain_on(vec2 xy) {
     vec2 uv = (xy + 0.06 * sin((xy + mod(origin.xy, 1024.0)).yx * 2.9) - awake.xy) / awake.zw;
     if (flood.z == 0.0 || any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0)))) return vec2(0.0, -PUDDLE_MM);
     return textureLod(uRainOnLand, uv, 0.0).rg * vec2(1.0, LOOK_WATER_MM) - vec2(0.0, PUDDLE_MM);
+}
+
+// where a look from the eye meets the water of a puddle: it lies as high as the land round it, not as the pond or a river near by
+vec3 on_puddle(vec3 way) {
+    float to = (water_z() - eye.z) / way.z;
+    for (int i = 0; i < 3; i++) to = (height_at(eye.xy + way.xy * to) - eye.z) / way.z;
+    return eye.xyz + way * to;
 }
 
 // The light on the ground and the grass as a picture on black needs it: its colour is that of sun or moon,

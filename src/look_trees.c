@@ -5,12 +5,12 @@
 #include <string.h>
 
 #include "hash.h"
+#include "look_trees_sight.h"
+#include "look_wood.h"
 
 #define CLOUDS_MAX 14000 /* in one list: the thickest forest throws the shadows of 8 500 */
 #define WOOD_MAX 7000
-#define SEEN_M                                                                        \
-    75.0f /* from what the camera looks at: past the upper edge of the widest picture \
-           */
+#define SEEN_M 75.0f /* from what the camera looks at: past the edge of the widest picture */
 /* a shadow is looked for within so far of what the camera looks at: for the sharp map as wide as
  * that is, for the other as far as the picture shows ground, a share of the camera's distance.
  * PERF: with 34 m at any distance 8 500 clouds of the thickest forest were cast, now some 1 500 */
@@ -19,7 +19,6 @@
 #define CAST_LOOKS_DOWN 0.74f /* the usual camera: the sine of 48 degrees */
 #define CAST_MOST_M 14.0f
 #define CAST_WOOD_M 0.055f     /* a thinner twig is not on the wide map, nor in the water */
-#define SHADOW_LONGEST_M 60.0f /* and no farther from the tree that throws it */
 /* The larger signs of each range come as the smaller ones go. Metres from the eye through the usual
  * lens; through a wide one all looks farther off. PERF: seen level, 7 000 clouds of the forest are
  * in the picture, most of them small, and each corner of a sign takes its light by itself. */
@@ -32,36 +31,37 @@ static const float RANGE_ALL_M[SIGN_RANGES] = { 0, 46, 140, 260 };
 #define BLOSSOM_MERGES_SOONER 3.0f
 #define BLOSSOM_COARSE_M 26.0f
 #define CAST_TWIG_M 0.020f /* a cherry in bloom throws no sharp shadow of what is thinner */
-#define FAR_LEAST_WORK \
-    0.75f /* at the lowest quality they begin so much nearer; at 0.45 balls on sticks */
+#define FAR_LEAST_WORK 0.75f /* at the lowest quality they begin so much nearer; at 0.45 balls on sticks */
 /* there the clouds on the rim of a larger one go into it, and it grows by that */
 #define MERGED_RANGE SIGNS_FARTHER
 #define MERGED_GROWS 0.45f
 #define FADES_FROM_M 64.0f /* the last trees grow out of the ground from SEEN_M to here */
-/* A crown does not close round the lens: what comes nearer than this shrinks away. */
-#define LENS_CLEAR_M 1.2f
-#define LENS_FREE_M 3.5f
 /* A cloud swings on its bough, a heavy one more slowly. The wind bends the bough by its pressure,
  * and eddies swing it about that, along the wind and half as far up and down; by eye. */
 #define BOUGH_BENT_M 0.30f   /* at BOUGH_FULL_MPS, */
 #define BOUGH_FULL_MPS 10.0f /* past that it gives way no more */
 #define BOUGH_SWINGS 0.50f   /* of what it is bent */
 #define BOUGH_RAD_S 4.2f     /* of a cloud half a metre broad to each side */
+/* a bough under all the snow it can hold hangs so much lower at its end, and when that has gone it
+ * springs up and swings out; by eye, for a crown of 1.5 m */
+#define LADEN_SAGS_M 0.26f
+#define SPRINGS_UP_HZ 1.7f
+#define SPRINGS_FADE_S 0.50f
+#define LONG_AGO_S 1000
 #define STRING_RAD_S 2.3f    /* a pendulum of 2 m */
+#define SNOW_FRACTION 0.98f /* TreePart.own.z: all the snow of a cloud */
 #define STRING_LAGS 0.9f     /* rad for each metre down */
 #define STRING_BENT 0.9f     /* metres aside for each metre down, at BOUGH_FULL_MPS */
 #define STRING_SWINGS 0.7f
+#define LOSES_LEAVES 0.4f    /* of a crown, as it comes down, */
+#define LOSES_LEAVES_STEPS 20.0f /* so fast */
+#define FLAT_SHARE 0.6f      /* of its height a cloud keeps off the ground it lies on */
+#define CHARRED 0.70f        /* so much of the light of its bark is gone; with more its signs are lost */
 #define BARK_IN_CROWN 0.45f  /* the light that wood among the leaves gets */
 #define UPRIGHT_RAD 0.24f    /* wood that leans more than this wears slanted signs, */
 #define LEVEL_RAD 1.15f      /* and more than this flat ones */
 #define SLANT_RAD 0.43f      /* of a / in the font */
 #define LETTER_TURN_RAD 0.24f
-
-typedef struct { /* the edges of the picture */
-    Vec3 eye, fwd, right, up;
-    float across, over;             /* tangents of half the angles of view */
-    float slack_across, slack_over; /* what a radius counts for at a slanted edge */
-} Edges;
 
 typedef struct { /* one tree in one frame */
     const Tree *tree;
@@ -73,21 +73,25 @@ typedef struct { /* one tree in one frame */
     float merged; /* 0..1: rims have gone into their clouds */
     float grown;  /* 1, less at the edge of what is shown */
     bool in_sight, in_water, casts[TREE_SHADOW_MAPS];
+    const Felled *felled; /* only this piece of it, or NULL: it stands */
+    WoodPose pose;        /* of that piece, from `lies_from` */
+    Vec3 lies_from;       /* Wood.origin, from the origin */
+    Vec3 whips;
+    float full, bare, was_bare, bared_s; /* of its snow, and so long since it was `was_bare` */
+    float black, black_to_m; /* from fire, 0..1, up to so high over its foot */
 } Shown;
 
 static bool parts_init(TreeParts *parts, int32_t capacity);
-static Edges edges_of(const TreesSeen *seen);
-static bool is_in_sight(const Edges *edges, Vec3 middle, float radius_m);
-static bool is_in_water(const TreesSeen *seen, const Edges *edges, Vec3 middle, float radius_m);
-static bool throws_shadow(const TreesSeen *seen, const Tree *tree, float reach_m);
 static void collect_tree(LookTrees *look, const TreesSeen *seen, int32_t i);
+static void collect_felled(LookTrees *look, const TreesSeen *seen, Shown *shown, int32_t i);
 static void collect_clouds(LookTrees *look, const TreesSeen *seen, const Shown *shown, int32_t i);
 static void collect_wood(LookTrees *look, const TreesSeen *seen, const Shown *shown, int32_t i);
+static Vec3 off_ground(const TreesSeen *seen, const Shown *shown, Vec3 at, float keeps_m);
 static Vec3 bent(const Shown *shown, Vec3 at);
-static float faces_light(const Tree *tree, const TreeCloud *cloud, Vec3 to_light);
-static Vec3 bough_aside(const Shown *shown, const TreeCloud *cloud, float time_s);
-static float free_of_lens(const TreesSeen *seen, Vec3 at, float radius_m);
-static float looks_far_m(const TreesSeen *seen, Vec3 at);
+static float faces_light(const Shown *shown, const TreeCloud *cloud, Vec3 to_light);
+static Vec3 bough_aside(const Shown *shown, const TreeCloud *cloud, Vec3 at, float time_s);
+static float snow_on_cloud(const Shown *shown, const TreeCloud *cloud);
+static float sagged_m(const Shown *shown, const TreeCloud *cloud);
 static float in_range(const TreesSeen *seen, float far_m, int32_t range);
 static float at_least_in(const TreesSeen *seen, float far_m, int32_t range);
 static void set_grain(TreePart *part, const OrbitView *camera);
@@ -184,23 +188,25 @@ static float cast_reach_m(const OrbitView *camera) {
 static void collect_tree(LookTrees *look, const TreesSeen *seen, int32_t i) {
     const Tree *tree = &seen->trees->items[i];
     const TreeSway *sway = &seen->trees->sway[i];
-    const Edges edges = edges_of(seen);
-    const float half_m = 0.5f * tree->height_m;
-    const Vec3 middle = vec3_add(tree->foot, (Vec3){ 0, 0, half_m });
+    const TreeEdges edges = tree_edges_of(seen);
+    /* what was felled lies on any side of its foot */
+    const float half_m = tree->is_felled ? tree->height_m : 0.5f * tree->height_m;
+    const Vec3 middle = vec3_add(tree->foot, (Vec3){ 0, 0, tree->is_felled ? 0 : half_m });
+    const float lies_m = tree->is_felled ? tree->height_m : 0;
     Shown shown = {
         .tree = tree,
         .foot = vec3_sub(tree->foot, seen->origin),
-        .in_sight = is_in_sight(&edges, middle, half_m + 1.3f * tree->crown_m),
-        .in_water = is_in_water(seen, &edges, middle, half_m + 1.3f * tree->crown_m),
-        .casts = { throws_shadow(seen, tree, CAST_SHARP_M),
-                   throws_shadow(seen, tree, cast_reach_m(seen->camera)) },
+        .in_sight = tree_is_in_sight(&edges, middle, half_m + 1.3f * tree->crown_m),
+        .in_water = tree_is_in_water(seen, &edges, middle, half_m + 1.3f * tree->crown_m),
+        .casts = { tree_throws_shadow(seen, tree, CAST_SHARP_M + lies_m),
+                   tree_throws_shadow(seen, tree, cast_reach_m(seen->camera) + lies_m) },
     };
     if (!shown.in_sight && !shown.in_water && !shown.casts[0] && !shown.casts[1]) {
         return;
     }
     shown.tip_m = vec2_lerp(sway->prev_tip_m, sway->tip_m, seen->alpha);
     shown.dress = tree_dress(tree, seen->day_of_year);
-    const float far_m = looks_far_m(seen, vec3_sub(middle, seen->origin));
+    const float far_m = tree_looks_far_m(seen, vec3_sub(middle, seen->origin));
     const float sooner = shown.dress.in_bloom ? lerpf(BLOSSOM_MERGES_SOONER, 1, seen->far_quality) : 1;
     shown.merged = at_least_in(seen, sooner * far_m, MERGED_RANGE);
     shown.grown = 1 - smoothf(FADES_FROM_M, SEEN_M,
@@ -210,56 +216,42 @@ static void collect_tree(LookTrees *look, const TreesSeen *seen, int32_t i) {
     const float share = vec2_len(wind) / BOUGH_FULL_MPS;
     shown.wind = vec2_scale(wind, 1 / fmaxf(vec2_len(wind), 1e-3f));
     shown.blow = fminf(share * share, 1);
-    collect_clouds(look, seen, &shown, i);
-    collect_wood(look, seen, &shown, i);
-}
-
-static Edges edges_of(const TreesSeen *seen) {
-    const float over = seen->camera->half_view, across = over * seen->aspect;
-    return (Edges){ seen->camera->eye,
-                    seen->camera->fwd,
-                    seen->camera->right,
-                    seen->camera->up,
-                    across,
-                    over,
-                    sqrtf(1 + across * across),
-                    sqrtf(1 + over * over) };
-}
-
-static bool is_in_sight(const Edges *edges, Vec3 middle, float radius_m) {
-    const Vec3 way = vec3_sub(middle, edges->eye);
-    const float ahead_m = vec3_dot(way, edges->fwd);
-    return ahead_m > -radius_m &&
-           fabsf(vec3_dot(way, edges->right)) <
-               edges->across * ahead_m + radius_m * edges->slack_across &&
-           fabsf(vec3_dot(way, edges->up)) < edges->over * ahead_m + radius_m * edges->slack_over;
-}
-
-/* The same for what a canal shows of it, which hangs under the water as high as it stands over it.
- * PERF: only what the eye sees through the canal: of all trees round it that is a small part. */
-static bool is_in_water(const TreesSeen *seen, const Edges *edges, Vec3 middle, float radius_m) {
-    const Canal *canal = &seen->canal;
-    middle.z = 2 * canal->water_m - middle.z;
-    const float eye_m = edges->eye.z - canal->water_m;
-    if (!canal->is_there || eye_m <= 0 || !is_in_sight(edges, middle, radius_m)) {
-        return false;
+    shown.bared_s = LONG_AGO_S;
+    if (seen->snow && snow_lies(seen->snow)) {
+        const TreeSnow *on = &seen->on_trees->all[i];
+        shown.full = snow_trees_full(seen->snow);
+        shown.bare = snow_trees_bare(on, seen->snow);
+        shown.was_bare = on->was_bare;
+        if (on->step > 0) {
+            const float steps = (float)(seen->on_trees->step - on->step) + seen->alpha;
+            shown.bared_s = steps * SIM_DT_S;
+        }
     }
-    const float to = eye_m / fmaxf(edges->eye.z - middle.z, eye_m); /* where the look goes in */
-    const Vec3 in = vec3_lerp(edges->eye, middle, to);
-    return fabsf(in.x - canal->middle_m.x) < canal->half_m.x + radius_m &&
-           fabsf(in.y - canal->middle_m.y) < canal->half_m.y + radius_m;
+    if (tree->is_felled) {
+        collect_felled(look, seen, &shown, i);
+    } else {
+        collect_clouds(look, seen, &shown, i);
+        collect_wood(look, seen, &shown, i);
+    }
 }
 
-/* whether its shadow, a line on level ground, comes near what the camera looks at */
-static bool throws_shadow(const TreesSeen *seen, const Tree *tree, float reach_m) {
-    const Vec3 light = seen->to_light;
-    const Vec2 from = { seen->about.x - tree->foot.x, seen->about.y - tree->foot.y };
-    const Vec2 level = { -light.x, -light.y };
-    const float slant = vec2_len(level);
-    const float long_m = fminf(tree->height_m * slant / fmaxf(light.z, 0.05f), SHADOW_LONGEST_M);
-    const float along_m = slant > 1e-4f ? clampf(vec2_dot(from, level) / slant, 0, long_m) : 0;
-    const Vec2 nearest = vec2_scale(level, along_m / fmaxf(slant, 1e-4f));
-    return vec2_len(vec2_sub(from, nearest)) < reach_m + tree->crown_m;
+/* each piece of it where it is by now */
+static void collect_felled(LookTrees *look, const TreesSeen *seen, Shown *shown, int32_t i) {
+    const float leaves = shown->dress.leaves;
+    shown->lies_from = vec3_sub(seen->wood->origin, seen->origin);
+    for (int32_t p = 0; p < wood_count(seen->wood); p++) {
+        const WoodPiece *piece = &seen->wood->pieces[p];
+        if (piece->face_count > 0 && piece->tree.is_there && piece->tree.number == i) {
+            const float landed = smoothf(0, LOSES_LEAVES_STEPS, (float)piece->tree.landed_steps);
+            shown->felled = &piece->tree;
+            shown->pose = look_wood_pose(piece, seen->alpha);
+            shown->whips = vec3_lerp(piece->tree.was_whips, piece->tree.whips, seen->alpha);
+            shown->dress.leaves = leaves * (1 - LOSES_LEAVES * landed) * (1 - piece->fire.burnt);
+            shown->black = piece->fire.charred, shown->black_to_m = piece->is_fast ? piece->fire.up_m : INFINITY;
+            collect_clouds(look, seen, shown, i);
+            collect_wood(look, seen, shown, i);
+        }
+    }
 }
 
 /* The sharp map is a square round her as the light sees it: is the place, from the origin, within
@@ -272,7 +264,7 @@ static bool is_on_sharp_map(const TreesSeen *seen, Vec3 at, float radius_m) {
 
 static void collect_clouds(LookTrees *look, const TreesSeen *seen, const Shown *shown, int32_t i) {
     const TreeShapes *shapes = &look->shapes;
-    const Edges edges = edges_of(seen);
+    const TreeEdges edges = tree_edges_of(seen);
     const CloudShape shape = TREE_CLOUD_SHAPE[shown->tree->kind];
     const Vec3 rgb = shown->dress.colour;
     if (shown->dress.leaves <= 0) {
@@ -286,21 +278,28 @@ static void collect_clouds(LookTrees *look, const TreesSeen *seen, const Shown *
         if (size <= 0) {
             continue;
         }
+        if (shown->felled && !felled_has(shown->felled, felled_root(shown->tree, cloud))) {
+            continue;
+        }
         const float own = unit_from_u32(cloud->seed);
-        const Vec3 at =
-            vec3_add(bent(shown, cloud->middle), bough_aside(shown, cloud, seen->time_s));
+        const Vec3 hangs = bent(shown, cloud->middle);
+        const Vec3 at = off_ground(seen, shown,
+                                   vec3_add(hangs, bough_aside(shown, cloud, hangs, seen->time_s)),
+                                   FLAT_SHARE * shape.high * cloud->half_m);
         /* PERF: every cloud of its own goes as the leaves fall, not all of them a little */
         const float left = smoothf(0, 1, shown->dress.leaves * 1.3f - 0.3f * own);
-        const float half_m = cloud->half_m * size * left * free_of_lens(seen, at, cloud->half_m);
+        const float half_m = cloud->half_m * size * left * tree_free_of_lens(seen, at, cloud->half_m);
         if (half_m < 0.05f) {
             continue;
         }
         const float side = vec3_dot(cloud->out, seen->camera->right);
         const TreePart part = { { at.x, at.y, at.z, half_m },
                                 { shape.deep, shape.high, side,
-                                  faces_light(shown->tree, cloud, seen->to_light) },
+                                  faces_light(shown, cloud, seen->to_light) },
                                 { rgb.x, rgb.y, rgb.z, cloud->light },
-                                { 1, own, (float)foliage, shown->blow } };
+                                { 1, own,
+                                  (float)foliage + SNOW_FRACTION * snow_on_cloud(shown, cloud),
+                                  shown->blow } };
         /* PERF: a cherry in bloom has 250 clouds: the large ones will do for its shadow */
         const bool casts = !shown->dress.in_bloom ||
                            (!cloud->on_rim && seen->to_light.z > TREE_BLOOM_CASTS_FROM);
@@ -311,13 +310,13 @@ static void collect_clouds(LookTrees *look, const TreesSeen *seen, const Shown *
             put(&look->cast_clouds[1], &part);
         }
         const Vec3 stands = vec3_add(at, seen->origin);
-        if (shown->in_water && is_in_water(seen, &edges, stands, half_m)) {
+        if (shown->in_water && tree_is_in_water(seen, &edges, stands, half_m)) {
             put(&look->mirrored_clouds, &part);
         }
-        if (shown->in_sight && is_in_sight(&edges, stands, half_m)) {
+        if (shown->in_sight && tree_is_in_sight(&edges, stands, half_m)) {
             const bool is_coarse =
                 shown->merged > 0 ||
-                (shown->dress.in_bloom && looks_far_m(seen, at) > BLOSSOM_COARSE_M);
+                (shown->dress.in_bloom && tree_looks_far_m(seen, at) > BLOSSOM_COARSE_M);
             put(is_coarse ? &look->far_clouds : &look->clouds, &part);
         }
     }
@@ -330,33 +329,47 @@ static void collect_wood(LookTrees *look, const TreesSeen *seen, const Shown *sh
                                            { 0.34f, 0.25f, 0.27f },
                                            { 0.34f, 0.25f, 0.27f } };
     const TreeShapes *shapes = &look->shapes;
-    const Edges edges = edges_of(seen);
+    const TreeEdges edges = tree_edges_of(seen);
     const Vec3 rgb = BARK[shown->tree->kind];
     for (int32_t w = shapes->first_wood[i]; w < shapes->first_wood[i + 1]; w++) {
-        const TreeWood *wood = &shapes->wood[w];
+        TreeWood piece = shapes->wood[w];
+        const TreeWood *wood = &piece;
+        const TreeCloud *carries = &shapes->clouds[shapes->first_cloud[i] + wood->cloud];
+        Vec3 slant = { 0, 0, 0 };
+        if (shown->felled) {
+            const bool is_left = tree_wood_is_trunk(wood)
+                                     ? felled_clip(shown->felled, &piece, &slant)
+                                     : felled_has(shown->felled, felled_root(shown->tree, carries));
+            if (!is_left) {
+                continue;
+            }
+            slant = body_axes_vector(&shown->pose.axes, slant);
+        }
         /* PERF: a bough far off is less than a pixel thick, and there are ten to a tree */
         const float kept = wood->to_swing > 0 ? 1 - shown->merged : 1;
         if (kept <= 0) {
             continue;
         }
         Vec3 from = bent(shown, wood->from), to = bent(shown, wood->to);
-        const int32_t cloud = shapes->first_cloud[i] + wood->cloud;
-        if (wood->to_swing > 0 && cloud < shapes->first_cloud[i + 1]) {
-            const Vec3 aside = bough_aside(shown, &shapes->clouds[cloud], seen->time_s);
+        if (wood->to_swing > 0 && carries < &shapes->clouds[shapes->first_cloud[i + 1]]) {
+            const Vec3 aside = bough_aside(shown, carries, to, seen->time_s);
             from = vec3_add(from, vec3_scale(aside, wood->from_swing));
             to = vec3_add(to, vec3_scale(aside, wood->to_swing));
+            from = off_ground(seen, shown, from, wood->from_m);
+            to = off_ground(seen, shown, to, wood->to_m);
         }
         const Vec3 middle = vec3_lerp(from, to, 0.5f);
         const float half_m = 0.5f * vec3_len(vec3_sub(to, from)) + wood->from_m;
-        const float thick = kept * shown->grown * free_of_lens(seen, middle, half_m);
+        const float thick = kept * shown->grown * tree_free_of_lens(seen, middle, half_m);
         if (thick <= 0) {
             continue;
         }
         const float light = wood->to.z > shown->tree->crown_base_m ? BARK_IN_CROWN : 1;
+        const float bark = 1 - CHARRED * shown->black * (wood->from.z < shown->black_to_m);
         TreePart part = { { from.x, from.y, from.z, wood->from_m * thick },
                           { to.x, to.y, to.z, wood->to_m * thick },
-                          { rgb.x, rgb.y, rgb.z, light },
-                          { 1, unit_from_u32(wood->seed), 0, 0 } };
+                          { bark * rgb.x, bark * rgb.y, bark * rgb.z, light },
+                          { slant.x, unit_from_u32(wood->seed), slant.y, slant.z } };
         const bool is_twig = shown->dress.in_bloom && wood->from_m < CAST_TWIG_M;
         if (shown->casts[0] && !is_twig && is_on_sharp_map(seen, middle, half_m)) {
             put(&look->cast_wood[0], &part);
@@ -366,15 +379,15 @@ static void collect_wood(LookTrees *look, const TreesSeen *seen, const Shown *sh
         }
         const Vec3 stands = vec3_add(middle, seen->origin);
         if (shown->in_water && wood->from_m > CAST_WOOD_M &&
-            is_in_water(seen, &edges, stands, half_m)) {
+            tree_is_in_water(seen, &edges, stands, half_m)) {
             put(&look->mirrored_wood, &part);
         }
-        if (!shown->in_sight || !is_in_sight(&edges, stands, half_m)) {
+        if (!shown->in_sight || !tree_is_in_sight(&edges, stands, half_m)) {
             continue;
         }
-        set_grain(&part, seen->camera);
         put(&look->wood, &part);
-        const float far_m = looks_far_m(seen, middle);
+        set_grain(&part, seen->camera);
+        const float far_m = tree_looks_far_m(seen, middle);
         for (int32_t range = 0; range < SIGN_RANGES; range++) {
             part.own.x = in_range(seen, far_m, range);
             if (part.own.x > 0) {
@@ -386,19 +399,35 @@ static void collect_wood(LookTrees *look, const TreesSeen *seen, const Shown *sh
 
 static Vec3 bent(const Shown *shown, Vec3 at) {
     const float part = tree_bend_at(shown->tree, at.z);
-    return (Vec3){ shown->foot.x + at.x + part * shown->tip_m.x,
-                   shown->foot.y + at.y + part * shown->tip_m.y, shown->foot.z + at.z };
+    at = vec3_add(at, (Vec3){ part * shown->tip_m.x, part * shown->tip_m.y, 0 });
+    if (!shown->felled) {
+        return vec3_add(shown->foot, at);
+    }
+    return vec3_add(shown->lies_from,
+                    look_wood_posed(&shown->pose, vec3_add(shown->felled->foot, at)));
+}
+
+/* what fell is pressed flat where it lies on the ground */
+static Vec3 off_ground(const TreesSeen *seen, const Shown *shown, Vec3 at, float keeps_m) {
+    if (shown->felled) {
+        const float ground_m =
+            terrain_height(seen->terrain, at.x + seen->origin.x, at.y + seen->origin.y);
+        at.z = fmaxf(at.z, ground_m - seen->origin.z + keeps_m);
+    }
+    return at;
 }
 
 /* where on the crown it sits against where the light comes from: 1 on the sunny side */
-static float faces_light(const Tree *tree, const TreeCloud *cloud, Vec3 to_light) {
+static float faces_light(const Shown *shown, const TreeCloud *cloud, Vec3 to_light) {
+    const Tree *tree = shown->tree;
     const float half_high_m = 0.5f * (tree->height_m - tree->crown_base_m);
     const float up = (cloud->middle.z - tree->crown_base_m) / half_high_m - 1;
-    const Vec3 off = { cloud->out.x, cloud->out.y, up };
+    Vec3 off = { cloud->out.x, cloud->out.y, up };
+    off = shown->felled ? body_axes_vector(&shown->pose.axes, off) : off;
     return clampf(0.5f + 0.5f * vec3_dot(off, to_light) / fmaxf(vec3_len(off), 0.7f), 0, 1);
 }
 
-static Vec3 bough_aside(const Shown *shown, const TreeCloud *cloud, float time_s) {
+static Vec3 bough_aside(const Shown *shown, const TreeCloud *cloud, Vec3 at, float time_s) {
     const float own = unit_from_u32(cloud->bough);
     const float omega = BOUGH_RAD_S * lerpf(0.8f, 1.2f, own) / sqrtf(cloud->heavy_m / 0.5f);
     const float turn = omega * time_s + 40 * own;
@@ -411,19 +440,33 @@ static Vec3 bough_aside(const Shown *shown, const TreeCloud *cloud, float time_s
                             shown->foot.x);
     const float along_m = bent_m * (1 + BOUGH_SWINGS * swing) +
                           trails_m * (STRING_BENT + STRING_SWINGS * wave);
-    return (Vec3){ shown->wind.x * along_m, shown->wind.y * along_m,
-                   0.5f * bent_m * BOUGH_SWINGS * sinf(turn + 1.3f) };
+    const Vec3 aside = { shown->wind.x * along_m, shown->wind.y * along_m,
+                         0.5f * bent_m * BOUGH_SWINGS * sinf(turn + 1.3f) -
+                             sagged_m(shown, cloud) };
+    if (!shown->felled) {
+        return aside;
+    }
+    const Vec3 arm = vec3_sub(vec3_sub(at, shown->lies_from), shown->pose.at);
+    return vec3_add(aside, vec3_scale(vec3_cross(shown->whips, arm), tree_swing_at(cloud->out)));
 }
 
-static float free_of_lens(const TreesSeen *seen, Vec3 at, float radius_m) {
-    const Vec3 way = vec3_sub(vec3_add(at, seen->origin), seen->camera->eye);
-    return smoothf(LENS_CLEAR_M, LENS_FREE_M, vec3_len(way) - radius_m);
+static float bough_own(const TreeCloud *cloud) {
+    return unit_from_u32(hash_u32(cloud->bough)); /* as snow_trees.c */
 }
 
-/* so far from the eye it would be through the usual lens, to look as small */
-static float looks_far_m(const TreesSeen *seen, Vec3 at) {
-    const Vec3 way = vec3_sub(vec3_add(at, seen->origin), seen->camera->eye);
-    return vec3_len(way) * seen->camera->half_view / ORBIT_HALF_VIEW;
+static float snow_on_cloud(const Shown *shown, const TreeCloud *cloud) {
+    return shown->full * snow_on_bough(shown->bare, bough_own(cloud));
+}
+
+static float sagged_m(const Shown *shown, const TreeCloud *cloud) {
+    const float own = bough_own(cloud), now = snow_on_bough(shown->bare, own);
+    const float thrown = shown->bared_s < 6 * SPRINGS_FADE_S
+                             ? snow_on_bough(shown->was_bare, own) - now
+                             : 0;
+    const float swings = thrown * expf(-shown->bared_s / SPRINGS_FADE_S) *
+                         cosf(TAU_F * SPRINGS_UP_HZ * shown->bared_s);
+    return LADEN_SAGS_M * shown->tree->crown_m / 1.5f * tree_swing_at(cloud->out) * shown->full *
+           (now + swings);
 }
 
 /* the share of its signs that are those of a range: of all ranges together 1, of two at most */
@@ -468,7 +511,7 @@ static void sort_by_pattern(LookTrees *look, const TreesSeen *seen) {
             const int32_t far = i - look->clouds.count;
             TreePart part = far < 0 ? look->clouds.items[i] : look->far_clouds.items[far];
             const Foliage foliage = (Foliage)part.own.z;
-            const float far_m = looks_far_m(seen, (Vec3){ part.at.x, part.at.y, part.at.z }) *
+            const float far_m = tree_looks_far_m(seen, (Vec3){ part.at.x, part.at.y, part.at.z }) *
                                 (foliage >= FOLIAGE_BLOSSOM ? blossom : 1);
             const int32_t pattern = tree_signs_pattern(foliage, part.to.z, part.at.w);
             for (int32_t range = 0; range < SIGN_RANGES; range++) {

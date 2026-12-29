@@ -9,6 +9,7 @@
 #include "bamboo_snow.h"
 #include "eye.h"
 #include "fight_world.h"
+#include "fireworks.h"
 #include "grass.h"
 #include "hero_drape.h"
 #include "hero_hat.h"
@@ -19,9 +20,11 @@
 #include "look_clippings.h"
 #include "look_clouds.h"
 #include "look_deer.h"
+#include "look_fowl.h"
 #include "look_horse.h"
 #include "look_fall.h"
 #include "look_fires.h"
+#include "look_fireworks.h"
 #include "look_flash.h"
 #include "look_folk.h"
 #include "look_grass.h"
@@ -51,8 +54,10 @@
 #include "rgbf.h"
 #include "skeleton.h"
 #include "snow.h"
+#include "snow_roofs.h"
 #include "solid_mesh.h"
 #include "village_look.h"
+#include "villagers.h"
 #include "wind.h"
 
 struct Sim;
@@ -81,6 +86,10 @@ LookLight look_light_at_noon(void); /* clear, the lamps out: whatever the hour i
 
 #define LOOK_SHADOW_NEAR_M 5.5f /* half the breadth of the sharp shadow map */
 #define LOOK_SEED_BOX_M 26.0f   /* the seeds in the air fill a square of this size round her */
+
+typedef struct {
+    Vec3 mouth, ahead, mps; /* from the origin; unit */
+} LookBreath;
 
 typedef struct LookScene {
     struct Crew *crew; /* NULL, or whose threads may help */
@@ -148,6 +157,7 @@ typedef struct LookScene {
     Vec2 moon_hangs; /* where in the picture calm water shows the moon: slopes, right and up */
     LookRings rings; /* what touches the water: look_rings_drop */
     LookDeer deer;
+    LookFowl fowl;
     LookHorse horse;
     LookClouds clouds;
     LookSky heaven;
@@ -157,12 +167,18 @@ typedef struct LookScene {
     const Puddles *puddles;
     const Snow *snow;
     const BambooSnow *bamboo_snow;
+    const SnowAir *snow_air;
+    const SnowRoofs *snow_roofs;
+    LookBreath breaths[VILLAGERS_MAX]; /* of the villagers in the picture */
+    int32_t breath_count;
     Vec3 her_mps;
     float air_c;
     float mist; /* 0 clear .. 1 as thick as it gets */
     float back_s;  /* so long before the end of the step is the moment of the picture */
     LookFires fires;
     LookGrassFire grass_fire;
+    const Fireworks *fireworks; /* the sim's */
+    float fireworks_light;      /* 0..1: how much of the light is theirs */
     LookFlash flash;
     LookStorm storm;
     bool has_soft_lightning; /* the setting */

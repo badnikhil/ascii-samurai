@@ -10,13 +10,13 @@ static float mean_rustle_pa(Walk *walk, Vec2 move, int32_t steps);
 
 FIXTURE(Walk, walk_setup, walk_teardown)
 
-/* her ears are at 0.68 of the wind at 10 m; the pressure goes with the speed to the 2.27, above 6
- * m/s to the 0.68 */
+/* her ears are at 0.68 of the wind at 10 m; the pressure goes with the speed to the 1.13, above 6
+ * m/s to the 0.45 */
 TEST_F(Walk, wind_is_louder_the_harder_it_blows) {
     const float breeze = mean_wind_pa(fixture, 5), gale = mean_wind_pa(fixture, 15);
     const float air = mean_wind_pa(fixture, 2.5f);
-    CHECK_REL(breeze / air, powf(2, 2.27f), 0.35); /* gusts are not the same twice */
-    CHECK_REL(gale / breeze, powf(1.8f, 2.27f) * powf(1.7f, 0.68f), 0.35);
+    CHECK_REL(breeze / air, powf(2, 1.13f), 0.35); /* gusts are not the same twice */
+    CHECK_REL(gale / breeze, powf(1.8f, 1.13f) * powf(1.7f, 0.45f), 0.35);
 }
 
 /* or the limiter would bend it, and her steps with it */

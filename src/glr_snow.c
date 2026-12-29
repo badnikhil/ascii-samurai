@@ -3,6 +3,9 @@
 #include <math.h>
 #include <string.h>
 
+#include "hash.h"
+#include "physics_constants.h"
+
 #define FLAKES_MOST 16000.0f    /* by eye: round her, in the full picture */
 #define NEAR_FLAKES_MOST 260.0f /* and between her and the eye */
 #define THICK_MM_H 4.0f
@@ -12,13 +15,16 @@
 #define FROM_ABOVE 0.6f
 #define LEVEL_LEAST 0.35f
 #define CORNERS 6
+#define LUMP_CORNERS 36
+#define LUMP_TURNS_RAD_S 3.0f /* TASTE */
 #define BREATH_SIGNS 170
 #define STEAMS_BELOW_C 9.0f /* breath is seen from about here on, */
 #define STEAMS_WITHIN_C 7.0f /* and so many degrees colder fully */
-#define SHED_SIGNS 90
+#define SHED_SIGNS 320
 #define SHAKES_SEEN_MM_S 0.01f
 
 #define DUMP_SIGNS 900
+#define DUMP_WIDE_M 0.55f
 #define DUMP_LIVES_S 5.0f /* from a high crown it takes two to the ground */
 
 #define CLOD_PRINTS 24 /* the newest prints have their clods round them */
@@ -32,6 +38,10 @@ typedef struct {
     float deep_m, own, back_m, front_m;
 } PrintSeen;
 
+typedef struct {
+    float at[4], half[4], way[2];
+} LumpSeen; /* as in snow_lump.glsl */
+
 typedef enum { HOLE_INSIDE, HOLE_LID, HOLE_LIP } HolePart; /* uPart in footprints.glsl */
 
 static void upload_prints(const LookScene *look);
@@ -39,10 +49,12 @@ static void set_hers(GLuint program, const LookScene *look, float much);
 static void draw_part(GLuint program, Part part, float count);
 static void draw_horse_breath(GLuint program, const LookScene *look, float steams);
 static void draw_dumps(GLuint program, const LookScene *look);
+static void draw_puffs(GLuint program, const LookScene *look);
+static void draw_folk_breath(GLuint program, const LookScene *look, float steams);
 static void draw_clods(GLuint program, const LookScene *look);
 
 static struct {
-    GLuint vao, prints_vao, prints;
+    GLuint vao, prints_vao, prints, lumps_vao, lumps;
     GLsizei prints_seen;
 } S;
 
@@ -59,10 +71,22 @@ void glr_snow_init(void) {
         glEnableVertexAttribArray(i);
         glVertexAttribDivisor(i, 1);
     }
+    glGenVertexArrays(1, &S.lumps_vao);
+    glGenBuffers(1, &S.lumps);
+    glBindVertexArray(S.lumps_vao);
+    glBindBuffer(GL_ARRAY_BUFFER, S.lumps);
+    for (GLuint i = 0; i < 3; i++) {
+        glVertexAttribPointer(i, i < 2 ? 4 : 2, GL_FLOAT, GL_FALSE, sizeof(LumpSeen),
+                              (const void *)(4 * i * sizeof(float)));
+        glEnableVertexAttribArray(i);
+        glVertexAttribDivisor(i, 1);
+    }
     glBindVertexArray(0);
 }
 
 void glr_snow_shutdown(void) {
+    glDeleteVertexArrays(1, &S.lumps_vao);
+    glDeleteBuffers(1, &S.lumps);
     glDeleteVertexArrays(1, &S.vao);
     glDeleteVertexArrays(1, &S.prints_vao);
     glDeleteBuffers(1, &S.prints);
@@ -144,11 +168,28 @@ void glr_snow_draw_fall(GLuint program, const LookScene *look, float share) {
     draw_part(program, NEAR_FLAKES, NEAR_FLAKES_MOST * much * level * level);
     set_hers(program, look, steams);
     draw_part(program, BREATH, look->has_her && steams > 0 ? BREATH_SIGNS : 0);
-    set_hers(program, look, fminf(snow->shakes_mm_s, 1));
+    set_hers(program, look, fminf(0.6f * snow->shakes_mm_s, 1));
     draw_part(program, SHED, snow->shakes_mm_s > SHAKES_SEEN_MM_S ? SHED_SIGNS : 0);
     draw_dumps(program, look);
+    draw_puffs(program, look);
     draw_clods(program, look);
+    draw_folk_breath(program, look, steams);
     draw_horse_breath(program, look, steams);
+}
+
+static void draw_folk_breath(GLuint program, const LookScene *look, float steams) {
+    for (int32_t i = 0; i < look->breath_count && steams > 0; i++) {
+        const LookBreath *who = &look->breaths[i];
+        glUniform1f(glGetUniformLocation(program, "uPhase"), fmodf(0.37f * (float)i, 1));
+        glUniform3f(glGetUniformLocation(program, "uAbout"), who->mouth.x, who->mouth.y,
+                    who->mouth.z);
+        glUniform3f(glGetUniformLocation(program, "uDump"), who->ahead.x, who->ahead.y,
+                    who->ahead.z);
+        glUniform4f(glGetUniformLocation(program, "uHers"), who->mps.x, who->mps.y, who->mps.z,
+                    steams);
+        draw_part(program, HORSE_BREATH, BREATH_SIGNS);
+    }
+    glUniform1f(glGetUniformLocation(program, "uPhase"), 0);
 }
 
 static void draw_horse_breath(GLuint program, const LookScene *look, float steams) {
@@ -187,6 +228,8 @@ static void draw_clods(GLuint program, const LookScene *look) {
 /* what has slid off the bamboo a moment ago */
 static void draw_dumps(GLuint program, const LookScene *look) {
     const BambooSnow *on = look->bamboo_snow;
+    glUniform4f(glGetUniformLocation(program, "uFlies"), 0, 0, 0, DUMP_WIDE_M);
+    glUniform1f(glGetUniformLocation(program, "uBursts"), 0);
     for (uint32_t i = 0; i < BAMBOO_DUMPS && i < on->dumped; i++) {
         const BambooDump *dump = &on->dumps[i];
         const float age_s = (float)(on->step - dump->step) * SIM_DT_S - look->back_s;
@@ -198,6 +241,57 @@ static void draw_dumps(GLuint program, const LookScene *look) {
             draw_part(program, DUMP, DUMP_SIGNS * dump->share);
         }
     }
+}
+
+/* and off trees and roofs */
+static void draw_puffs(GLuint program, const LookScene *look) {
+    const SnowAir *air = look->snow_air;
+    for (uint32_t i = 0; i < snow_air_kept(air->puffed, SNOW_PUFFS); i++) {
+        const SnowPuff *puff = &air->puffs[i];
+        const float age_s = (float)(air->step - puff->step) * SIM_DT_S - look->back_s;
+        const Vec3 at = vec3_sub(puff->at, look->origin);
+        if (age_s >= 0 && age_s < DUMP_LIVES_S) {
+            glUniform4f(glGetUniformLocation(program, "uHers"), at.x, at.y, at.z, age_s);
+            glUniform4f(glGetUniformLocation(program, "uFlies"), puff->mps.x, puff->mps.y,
+                        puff->mps.z, puff->wide_m);
+            glUniform1f(glGetUniformLocation(program, "uBursts"), puff->bursts);
+            glUniform3f(glGetUniformLocation(program, "uDump"), puff->ground_m - look->origin.z,
+                        puff->share, (float)(1 + i));
+            draw_part(program, DUMP, DUMP_SIGNS * puff->share);
+        }
+    }
+}
+
+/* each turns over about its own long side, the way it goes */
+void glr_snow_draw_lumps(GLuint program, const LookScene *look) {
+    static LumpSeen seen[SNOW_LUMPS];
+    const SnowAir *air = look->snow_air;
+    GLsizei count = 0;
+    for (uint32_t i = 0; i < snow_air_kept(air->broke, SNOW_LUMPS); i++) {
+        const SnowLump *lump = &air->lumps[i];
+        const float t = (float)(air->step - lump->step) * SIM_DT_S - look->back_s;
+        if (t < 0 || lump->is_down) {
+            continue;
+        }
+        const Vec3 at = vec3_sub(lump->at, look->origin), goes = lump->mps;
+        const float level_mps = fmaxf(hypotf(goes.x, goes.y), 1e-3f);
+        const float turn = atan2f(goes.z, level_mps) - LUMP_TURNS_RAD_S * t *
+                                                           (0.4f + unit_from_u32(lump->seed));
+        seen[count++] =
+            (LumpSeen){ { at.x + goes.x * t, at.y + goes.y * t,
+                          at.z + goes.z * t - 0.5f * GRAVITY_MPS2 * t * t, turn },
+                        { lump->half_m.x, lump->half_m.y, lump->half_m.z,
+                          unit_from_u32(lump->seed) },
+                        { goes.x / level_mps, goes.y / level_mps } };
+    }
+    if (count == 0 || (look->tricks_off & LOOK_SNOW)) {
+        return;
+    }
+    glBindVertexArray(S.lumps_vao);
+    glBindBuffer(GL_ARRAY_BUFFER, S.lumps);
+    glBufferData(GL_ARRAY_BUFFER, count * (GLsizeiptr)sizeof *seen, seen, GL_STREAM_DRAW);
+    glUseProgram(program);
+    glDrawArraysInstanced(GL_TRIANGLES, 0, LUMP_CORNERS, count);
 }
 
 static void set_hers(GLuint program, const LookScene *look, float much) {

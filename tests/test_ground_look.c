@@ -18,11 +18,12 @@ static const LookLattice FINE = { 1 / CPM, CELL_ASPECT / CPM, { 0, 0 } };
 typedef struct { /* a plane, in a row of cells and its neighbours */
     float height_m[3][COLS + 2], rise_north[COLS], rise_east[COLS], stream_root_m[COLS];
     int32_t soil[COLS];
-} Plane;
+} SlopedLand;
 
-static void lay_plane(Plane *plane, LookSpan span, Vec2 rise, float at_origin_m);
-static LookRelief relief_of(const Plane *plane);
-static void looks_of(const Plane *plane, float sea_level_m, LookSpan span, LookCode *out_codes);
+static void lay_plane(SlopedLand *plane, LookSpan span, Vec2 rise, float at_origin_m);
+static LookRelief relief_of(const SlopedLand *plane);
+static void looks_of(const SlopedLand *plane, float sea_level_m,
+                     LookSpan span, LookCode *out_codes);
 static int32_t paper_kind(LookCode code);
 static int32_t mark_of(LookCode code);
 
@@ -87,7 +88,7 @@ TEST(looks_do_not_depend_on_where_a_span_begins) {
     int32_t differing = 0;
     for (int32_t row = -5000; row < -4980; row++) {
         const LookSpan whole = { 7990, row, 100, 1 }, part = { 8033, row, 57, 1 };
-        Plane plane;
+        SlopedLand plane;
         LookCode all[COLS], some[COLS];
         lay_plane(&plane, whole, (Vec2){ 0.62f, 0.1f }, -340); /* rock, earth and streams of 0 */
         looks_of(&plane, TERRAIN_NO_SEA, whole, all);
@@ -107,7 +108,7 @@ TEST(cracks_do_not_depend_on_the_row_that_was_drawn_before) {
     LookMemory going_north = { .row = INT32_MIN };
     for (int32_t row = -400; row > -500; row--) {
         const LookSpan span = { 700, row, COLS, 1 };
-        Plane plane;
+        SlopedLand plane;
         LookCode in_order[COLS], alone[COLS];
         lay_plane(&plane, span, (Vec2){ 0.9f, 0 }, 0);
         const LookRelief relief = relief_of(&plane);
@@ -128,7 +129,7 @@ TEST(height_lines_stand_every_half_metre_of_height) {
     int32_t lines = 0, elsewhere = 0, others = 0;
     for (int32_t row = -900; row < -700; row++) {
         const LookSpan span = { 1600, row, COLS, 1 };
-        Plane plane;
+        SlopedLand plane;
         LookCode codes[COLS];
         lay_plane(&plane, span, (Vec2){ 0.25f, 0 }, 0);
         looks_of(&plane, TERRAIN_NO_SEA, span, codes);
@@ -149,7 +150,7 @@ TEST(level_earth_has_no_height_lines) {
     int32_t lines = 0;
     for (int32_t row = -900; row < -700; row++) {
         const LookSpan span = { 1600, row, COLS, 1 };
-        Plane plane;
+        SlopedLand plane;
         LookCode codes[COLS];
         lay_plane(&plane, span, (Vec2){ 0.06f, 0.05f }, 0);
         looks_of(&plane, TERRAIN_NO_SEA, span, codes);
@@ -243,7 +244,7 @@ TEST(sand_has_two_ripples_a_metre) {
     LookCode codes[2][COLS];
     for (int32_t row = -1000; row > -3000; row--) {
         const LookSpan span = { 5000, row, COLS, 1 };
-        Plane plane;
+        SlopedLand plane;
         LookCode *here = codes[row & 1], *south = codes[~row & 1];
         lay_plane(&plane, span, (Vec2){ 0, 0 }, 0.7f);
         looks_of(&plane, 0, span, here);
@@ -312,7 +313,7 @@ TEST(map_is_asked_only_where_it_shows) {
     } GROUNDS[] = { { { 0, 0.6f }, 50 }, { { 0.1f, 0 }, -0.3f } };
     for (int32_t k = 0; k < 2; k++) {
         const LookSpan span = { 0, 0, COLS, 1 };
-        Plane plane;
+        SlopedLand plane;
         lay_plane(&plane, span, GROUNDS[k].rise, GROUNDS[k].at_origin_m);
         for (int32_t i = 0; i < COLS; i++) {
             plane.soil[i] = GROUND_LITTER;
@@ -331,7 +332,7 @@ TEST(map_is_asked_only_where_it_shows) {
     }
 }
 
-static void lay_plane(Plane *plane, LookSpan span, Vec2 rise, float at_origin_m) {
+static void lay_plane(SlopedLand *plane, LookSpan span, Vec2 rise, float at_origin_m) {
     for (int32_t i = 0; i < 3 * (COLS + 2); i++) {
         const float x = look_x(&FINE, span.col - 1 + i % (COLS + 2));
         const float y = look_y(&FINE, span.row + 1 - i / (COLS + 2));
@@ -345,7 +346,7 @@ static void lay_plane(Plane *plane, LookSpan span, Vec2 rise, float at_origin_m)
     }
 }
 
-static LookRelief relief_of(const Plane *plane) {
+static LookRelief relief_of(const SlopedLand *plane) {
     return (LookRelief){ plane->height_m[0],
                          plane->height_m[1],
                          plane->height_m[2],
@@ -357,7 +358,8 @@ static LookRelief relief_of(const Plane *plane) {
                          NULL };
 }
 
-static void looks_of(const Plane *plane, float sea_level_m, LookSpan span, LookCode *out_codes) {
+static void looks_of(const SlopedLand *plane, float sea_level_m,
+                     LookSpan span, LookCode *out_codes) {
     const LookRelief relief = relief_of(plane);
     LookMemory memory = { .row = INT32_MIN };
     ground_look_row(&FINE, sea_level_m, span, &relief, &memory, out_codes);
