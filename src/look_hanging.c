@@ -4,6 +4,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "crew.h"
 #include "hanging_cut.h"
 #include "hanging_shot.h"
 #include "hash.h"
@@ -23,6 +24,11 @@
 #define SCRAPS_PER_STEP 0.045f /* from each thread that burns */
 #define STEPS_MOST 8 /* in one picture; more is a jump in time */
 
+typedef struct {
+    LookHangings *hangings;
+    const HangingAir *air;
+} Swaying;
+
 static void find_all(LookHangings *hangings, const LookScene *look, const LookFrom *from);
 static void choose_awake(LookHangings *hangings, const LookScene *look, const Sim *sim,
                          bool is_jump);
@@ -30,7 +36,8 @@ static HangingAir air_of(const Sim *sim, const Flames *flames);
 static int32_t finer_at(const LookScene *look, float far_m);
 static bool is_under_roof(const LookScene *look, const HungCloth *hung);
 static bool sweep_of(const HeroSword *sword, int32_t back, CutSweep *out);
-static void move_all(LookHangings *hangings, const Sim *sim, int32_t steps);
+static void step_one(void *about, int32_t i);
+static void move_all(LookHangings *hangings, const Sim *sim, struct Crew *crew, int32_t steps);
 static void shoot_through(LookHangings *hangings, const Arrows *arrows);
 static void throw_scraps(LookHangings *hangings, const HungCloth *hung, uint32_t step);
 static int32_t find_burning(const LookHangings *hangings, BurningEnd out[BURNING_ENDS_MAX]);
@@ -67,7 +74,7 @@ void look_hangings_collect(LookScene *look, const LookFrom *from) {
     hangings->has_steps = true;
     hangings->had_her = hangings->had_her && !is_jump;
     choose_awake(hangings, look, sim, is_jump);
-    move_all(hangings, sim, is_jump ? 0 : steps);
+    move_all(hangings, sim, look->crew, is_jump ? 0 : steps);
     shoot_through(hangings, &sim->arrows);
     const Vec3 eye = vec3_sub(look->camera.eye, look->origin);
     for (int32_t i = 0; i < HANGINGS_AWAKE_MAX; i++) {
@@ -190,8 +197,17 @@ static bool sweep_of(const HeroSword *sword, int32_t back, CutSweep *out) {
     return true;
 }
 
+/* PERF: for the crew: no cloth reads what another one writes. All of them took 1 ms in one thread,
+ * and just in the pictures that have a step of the simulation to do too. */
+static void step_one(void *about, int32_t i) {
+    const Swaying *all = about;
+    if (all->hangings->which[i] >= 0) {
+        hanging_step(&all->hangings->awake[i], all->air, SIM_DT_S);
+    }
+}
+
 /* When a picture holds more than one step she goes her way through all of them evenly. */
-static void move_all(LookHangings *hangings, const Sim *sim, int32_t steps) {
+static void move_all(LookHangings *hangings, const Sim *sim, struct Crew *crew, int32_t steps) {
     const bool has_her = sim->hero_entity != SIM_NO_HERO;
     Skeleton body = sim->gait.body;
     const Vec3 *now = sim->gait.body.joint;
@@ -223,9 +239,9 @@ static void move_all(LookHangings *hangings, const Sim *sim, int32_t steps) {
         air.has_hat = sim->hero_has_hat;
         air.stick = stick;
         air.cut = has_her && sweep_of(&sim->sword, steps - 1 - k, &cut) ? &cut : NULL;
+        crew_share(crew, step_one, &(Swaying){ hangings, &air }, HANGINGS_AWAKE_MAX);
         for (int32_t i = 0; i < HANGINGS_AWAKE_MAX; i++) {
             if (hangings->which[i] >= 0) {
-                hanging_step(&hangings->awake[i], &air, SIM_DT_S);
                 throw_scraps(hangings, &hangings->awake[i], hangings->step + (uint32_t)k);
             }
         }
