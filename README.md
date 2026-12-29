@@ -243,8 +243,10 @@ under it and swims; nothing hurts her.
 `./play bow` stands her thirty metres before three straw targets. An arrow weighs 28 g and leaves the full draw at 55 m/s;
 gravity, the drag of the air and the wind do the rest, so it falls 1.5 m on thirty metres. Wood holds it, stone throws it off,
 paper lets it through, a cord is cut, water swallows it. One that burns lights dry grass, wood and banners, but not in the
-rain. It hits nobody. Three short films of it play by themselves:
+rain. It hits nobody. She draws it the long way of kyudo: both hands up over her brow, then down and apart until the string
+is behind her ear. Four short films of it play by themselves:
 
+    ./game --take bow-hands
     ./game --take bow-target
     ./game --take bow-lantern
     ./game --take bow-fire

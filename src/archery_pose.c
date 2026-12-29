@@ -231,14 +231,14 @@ static void step_trunk(Archery *archery, float dt_s) {
     case ARCHERY_LOOSES:
         side = tips = !lowers(archery);
         chest = (since_s < 0.14f ? CHEST_LOOSED_RAD : CHEST_STAYS_RAD) * side;
-        chest_in_s = since_s < 0.14f ? 0.17f - since_s : 0.6f;
+        chest_in_s = since_s < 0.14f ? 0.17f - since_s : 0.7f;
         break;
     case ARCHERY_AWAY:
     case ARCHERY_READY:
     case ARCHERY_KINDLES:
     case ARCHERY_PULLS: break; /* how far down is for step_right to say */
     }
-    glide_on(&pose->side, side, side > 0 ? 0.42f : 0.75f, dt_s);
+    glide_on(&pose->side, side, side > 0 ? 0.42f : 0.95f, dt_s);
     glide_on(&pose->chest, chest, chest_in_s, dt_s);
     glide_on(&pose->tips, tips, tips > 0 ? 0.35f : 0.5f, dt_s);
     glide_on(&pose->leans, leans, leans_in_s, dt_s);
@@ -265,7 +265,7 @@ static void step_bow(Archery *archery, float dt_s) {
         does == ARCHERY_FETCHES && !archery->wants_fire && since_s > PULLED_S;
     const bool is_up = goes_to_string || does == ARCHERY_SETS || does == ARCHERY_DRAWS || is_loose;
     const float till_set_s = does == ARCHERY_FETCHES ? ARCHERY_FETCH_S - since_s : 0.22f - since_s;
-    glide_on(&pose->up, is_up, is_up ? fmaxf(till_set_s, 0.05f) : 0.55f, dt_s);
+    glide_on(&pose->up, is_up, is_up ? fmaxf(till_set_s, 0.05f) : 0.8f, dt_s);
     if (does == ARCHERY_SETS && pose->on_string.at > 0.9f) {
         glide_to(&pose->bow, BOW_RAISED, ARCHERY_SET_S + RAISED_S - since_s, dt_s);
     } else if (does == ARCHERY_DRAWS && since_s < 0.7f * RAISED_S) {
@@ -339,7 +339,7 @@ static void step_right(Archery *archery, const Skeleton *body, float dt_s) {
     }
     case ARCHERY_LOOSES:
         if (lowers(archery)) {
-            hand_to(pose, &HANGS, ARCHERY_LOOSE_S + 0.1f - since_s, dt_s);
+            hand_to(pose, &HANGS, 0.7f, dt_s);
         } else if (since_s < 0.06f) {
             hand_to(pose, &FLIES_BACK, 0.09f - since_s, dt_s);
         } else {
@@ -367,7 +367,7 @@ static void step_right(Archery *archery, const Skeleton *body, float dt_s) {
         }
         break;
     }
-    default: hand_to(pose, archery->has_arrow ? &BEFORE_HER : &HANGS, 0.4f, dt_s); break;
+    default: hand_to(pose, archery->has_arrow ? &BEFORE_HER : &HANGS, 0.5f, dt_s); break;
     }
 }
 
