@@ -1,0 +1,18 @@
+# One evening walk, and all that she strikes breaks by its own rules; this shot: lantern.
+scene shatter
+place village 0 0
+picture 1080 1920
+seed 7
+time 172 19.25
+wind 1.0 0.3
+start 2.9 -1.7
+pace 4.4
+go 0.05 4.9
+go -1.2 7.4
+lead 1.600
+length 2.8
+eye -1.600 3.6 6.6 1.6  0.0 4.7 0.6
+eye -0.05 3.6 6.6 1.6  0.0 4.7 0.6
+sharp
+lens 56
+eye 0  3.1 6.2 0.4  0.3 4.55 0.95
