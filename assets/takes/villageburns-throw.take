@@ -1,0 +1,29 @@
+# One windy evening: the village burns and is saved, a play that all takes villageburns-* share; this one: throw.
+scene island
+place village 0 0
+picture 1080 1920
+seed 7
+time 186 19.0
+wind 4.7 -1.8
+dry
+start 3.5 5.6
+pace 1.2
+stop 3.45 5.95 6
+stop 3.3 9.6 200
+lead 27.300
+length 3.2
+light -26.308 3.05 7.23
+key -25.808 archery 0.1 0.2 16.8
+key -22.308 interact 0.1 3.05 7.23
+key -13.108 throw 1.8 0.2 16.8
+key 4.692 archery 0.1 0.2 16.8
+key 8.692 call_rain 6 6 12
+hour 13.692 20.1
+hour 18.692 21.4
+key 21.692 call_rain 4.3 0.2 16.8
+key 26.392 sheathe 0.1 0.2 16.8
+eye -27.300 5.6 0.9 5.4  5.8 14.0 3.6
+eye -0.05 5.6 0.9 5.4  5.8 14.0 3.6
+sharp
+lens 50
+eye 0  -5.0 8.6 1.2  -1.0 12.8 2.6
