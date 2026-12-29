@@ -57,7 +57,7 @@ typedef struct {
 
 static void add_line(Kit *kit, Vec3 from, Vec3 to, const Line *line);
 static void add_bow(Kit *kit, const Archery *archery);
-static void add_quiver(Kit *kit, const Skeleton *body);
+static void add_quiver(Kit *kit, const Skeleton *body, int32_t arrows);
 static void add_rod(Kit *kit, Vec3 from, Vec3 to, float thick_m, uint8_t stuff);
 static void add_arrow(Kit *kit, Vec3 tip, Vec3 way, bool burns);
 static void add_shot(Kit *kit, const Arrow *arrow);
@@ -70,7 +70,7 @@ void look_archery_collect(LookScene *look, const LookFrom *from) {
     Kit kit = { { .mesh = look->things }, look, from->alpha };
     if (archery->is_worn && look->has_her) {
         add_bow(&kit, archery);
-        add_quiver(&kit, &sim->gait.body);
+        add_quiver(&kit, &sim->gait.body, QUIVER_ARROWS - archery->has_arrow);
     }
     if (archery->has_arrow) {
         const Vec3 nock = vec3_lerp(archery->was_nock, archery->nock, from->alpha);
@@ -150,14 +150,13 @@ static void add_bow(Kit *kit, const Archery *archery) {
     }
 }
 
-/* on her back, the feathers over her right shoulder */
-static void add_quiver(Kit *kit, const Skeleton *body) {
+static void add_quiver(Kit *kit, const Skeleton *body, int32_t arrows) {
     static const SetWeave LACQUER = { "#=#H", SET_RED, { 0.030f, 0.036f }, 1.8f, 0.2f };
     enum { SIDES = 10 };
     const Vec3 neck = skeleton_joint_at(body, JOINT_NECK, kit->alpha);
     const BodyAxes *chest = &body->chest;
-    const Vec3 up = vec3_norm(body_axes_vector(chest, (Vec3){ 0.02f, -0.20f, 1 }));
-    const Vec3 mouth = vec3_add(neck, body_axes_vector(chest, (Vec3){ -0.185f, -0.10f, -0.10f }));
+    const QuiverPlace quiver = archery_quiver(chest, neck);
+    const Vec3 up = quiver.up, mouth = quiver.mouth;
     const Vec3 foot = vec3_sub(mouth, vec3_scale(up, QUIVER_LONG_M));
     const Vec3 aside = vec3_norm(vec3_cross(up, chest->fwd)), out = vec3_cross(up, aside);
     const Vec3 ends[2] = { mouth, foot };
@@ -169,7 +168,7 @@ static void add_quiver(Kit *kit, const Skeleton *body) {
     Vec3 points[2 * SIDES];
     mesh_net_round(rings, 2, SIDES, points);
     set_net(&kit->set, points, SIDES, 2, true, &LACQUER);
-    for (int32_t i = 0; i < QUIVER_ARROWS; i++) {
+    for (int32_t i = 0; i < arrows; i++) {
         const float turn = TAU_F * (float)i / QUIVER_ARROWS, far_m = 0.6f * QUIVER_M;
         const Vec3 off = vec3_add(vec3_scale(aside, far_m * cosf(turn)),
                                   vec3_scale(out, far_m * sinf(turn)));

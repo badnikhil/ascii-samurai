@@ -439,8 +439,7 @@ void sim_archery_step(Sim *sim) {
     }
     /* the string has just come to rest and the arrow goes on without it */
     const float mps = yumi_speed_mps(drawn_m);
-    const YumiPlace *bow = &archery->bow;
-    const Vec3 tip = vec3_add(bow->grip, vec3_scale(archery->way, ARROW_LONG_M - YUMI_BRACE_M));
+    const Vec3 tip = vec3_add(archery->nock, vec3_scale(archery->way, ARROW_LONG_M));
     const Vec3 way = sim_archery_way(sim, tip, mps);
     const Vec3 leaves = vec3_add(vec3_scale(way, mps), carried_mps(sim));
     sim_arrows_shoot(sim, vec3_add(tip, vec3_scale(leaves, free_s)), vec3_norm(leaves), vec3_len(leaves),

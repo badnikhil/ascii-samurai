@@ -48,19 +48,32 @@ typedef struct {
     Glide x, y, z;
 } Glide3;
 
+/* her right hand while it is off the string, against her upright breast: metres ahead, left and up
+ * from the shoulder to the wrist, and ways: of the fingers, out of the palm, to the side the elbow
+ * bends to, and of the arrow in it */
+typedef struct {
+    Glide3 wrist, fingers, palm, elbow, arrow;
+} ArcheryHand;
+
+typedef struct {
+    Vec3 mouth, up; /* its open end, and the way the arrows come out */
+} QuiverPlace;
+
 typedef struct { /* all glides are per second */
-    Glide up;        /* 0 the bow hangs in her hand .. 1 it is before her, at the target */
-    Glide side;      /* 0 .. 1: she stands side on */
+    Glide up;        /* 0 the bow hangs in her hand .. 1 it is where `bow` says */
+    Glide side;      /* 0 .. 1: feet and hips stand side on */
+    Glide chest;     /* rad: her breast turned to the right, after the hips */
+    Glide leans;     /* forward; far down to an arrow that sticks low */
+    Glide tips;      /* 0 .. 1: head and hat, out of the way of the string */
     Glide left;      /* 0 her left arm is its own .. 1 it is at the bow */
     Glide in_hand;   /* 0 the bow lies as on her back .. 1 as her hand holds it */
     Glide right;     /* 0 .. 1 the same of her right arm */
     Glide on_string; /* 0 .. 1 */
     Glide string_m;  /* from the grip back to the string */
     Glide turned;    /* rad: after the shot the bow turns round in her loose left hand */
-    Glide leans;     /* down to an arrow that sticks low */
-    /* her right hand while it is off the string, against her upright breast: metres ahead, left
-     * and up from the shoulder to the wrist; where the fingers point; where the arrow in it does */
-    Glide3 wrist, fingers, arrow;
+    Glide shuts[SIDE_COUNT]; /* 0 her fingers are open .. 1 closed */
+    Glide3 bow;      /* her left wrist from its shoulder: along the shot, right of it and up */
+    ArcheryHand hand;
     bool leads_gaze;
 } ArcheryPose;
 
@@ -109,6 +122,10 @@ void sim_archery_step(struct Sim *sim);
 /* The way an arrow of that speed has to leave the bow at `from` to get to where she aims; from a
  * horse that runs the speed of the horse comes on top of it. */
 Vec3 sim_archery_way(const struct Sim *sim, Vec3 from, float mps);
+/* on her back, the feathers beside her right shoulder and clear of the hat */
+QuiverPlace archery_quiver(const BodyAxes *chest, Vec3 neck);
+/* so far the hat is tipped on her head besides: axis times radians */
+Vec3 archery_hat_turn(const Archery *archery, const BodyAxes *head);
 /* From the first reach for an arrow until it has struck: the way she shoots, for the camera. */
 bool archery_is_watched(const Archery *archery, Vec2 *out_way);
 uint32_t archery_hash(uint32_t hash, const Archery *archery); /* `hash` itself without a bow */

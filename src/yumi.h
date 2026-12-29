@@ -8,6 +8,7 @@
 #define YUMI_UPPER_M 1.45f /* along the limb, from the grip to its end */
 #define YUMI_LOWER_M 0.76f
 #define YUMI_BRACE_M 0.15f /* from the grip back to the string at rest */
+#define YUMI_REST_M 0.045f /* the arrow lies so far over the middle of the grip, on her hand */
 #define YUMI_DRAW_M 0.90f  /* and fully drawn, behind her ear */
 #define YUMI_FULL_N 165.0f /* the pull that holds it there, 17 kg */
 #define YUMI_LIMB_PLACES 9 /* on each limb, the grip and the end with them */
@@ -24,6 +25,7 @@ typedef struct {
 
 /* string_m: from the grip back to where the string is held, YUMI_BRACE_M .. YUMI_DRAW_M */
 YumiShape yumi_bent(const YumiPlace *place, float string_m);
+Vec3 yumi_nock(const YumiPlace *place, float string_m);
 /* so fast an arrow leaves it */
 float yumi_speed_mps(float string_m);
 #endif

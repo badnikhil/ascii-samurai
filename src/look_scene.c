@@ -283,7 +283,8 @@ static void collect_her(LookScene *look, const LookFrom *from) {
         pose.joint[i] = vec3_sub(pose.joint[i], over);
     }
     hero_hat_sway(&look->hat_sway, &pose, look->sleeves.now_s);
-    look->sleeves.hat_turn = look->hat_sway.turn;
+    look->sleeves.hat_turn = vec3_add(look->hat_sway.turn,
+                                      archery_hat_turn(&sim->archery, &pose.axes[TURNS_WITH_HEAD]));
     const bool is_new = look->hero.vertex_count == 0;
     hero_mesh_add(&look->hero, &her, vec3_add(look->origin, over), from->alpha, &look->bones, &look->sleeves);
     const FormFrame hips = { vec3_sub(pose.joint[JOINT_PELVIS], look->origin),
@@ -319,7 +320,7 @@ static void collect_head(LookScene *look, const Sim *sim, const BodyPose *pose) 
                                   pose->axes[TURNS_WITH_HEAD],
                                   { 0, 0, 0 } };
         const FormFrame hat =
-            hero_hat_turned(hero_hat_frame(&skull, &sim->sit, look->back_s), look->hat_sway.turn);
+            hero_hat_turned(hero_hat_frame(&skull, &sim->sit, look->back_s), look->sleeves.hat_turn);
         const Vec3 at = vec3_sub(form_frame_point(&hat, (Vec3){ 0, 0, HAT_APEX_M }), look->origin);
         look->hat = (Vec4){ at.x, at.y, at.z, HAT_RADIUS_M };
         look->hat_up = hat.axes.up;

@@ -42,6 +42,11 @@ static float bend_for(float string_m) {
     return less;
 }
 
+Vec3 yumi_nock(const YumiPlace *place, float string_m) {
+    return vec3_add(place->grip, vec3_sub(vec3_scale(place->up, YUMI_REST_M),
+                                          vec3_scale(place->ahead, string_m)));
+}
+
 YumiShape yumi_bent(const YumiPlace *place, float string_m) {
     const float bend_rad = bend_for(string_m);
     YumiShape shape;
@@ -54,7 +59,7 @@ YumiShape yumi_bent(const YumiPlace *place, float string_m) {
         shape.lower[i] = vec3_sub(place->grip, vec3_add(vec3_scale(place->up, under.up),
                                                         vec3_scale(place->ahead, under.back)));
     }
-    shape.nock = vec3_sub(place->grip, vec3_scale(place->ahead, string_m));
+    shape.nock = yumi_nock(place, string_m);
     return shape;
 }
 
