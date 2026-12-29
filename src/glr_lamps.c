@@ -56,7 +56,7 @@ static struct {
 
 static bool ground_light_init(void);
 static bool is_any_lit(const LookScene *look);
-static bool waits_its_turn(const LookScene *look, int32_t i);
+static bool waits_its_turn(const LookScene *look, const LampLight *light, int32_t face);
 static void draw_light(const LookScene *look, int32_t i, const LampCasters *casters);
 static void draw_part(GLuint program, const LampMesh *mesh);
 static void draw_village(const LookScene *look, int32_t i, int32_t face);
@@ -197,7 +197,7 @@ void glr_lamps_draw(const LookScene *look, const LampCasters *casters) {
     L.pictures++;
     for (int32_t i = 0; i < LAMPS_WITH_SHADOW; i++) {
         const LampLight *light = &look->lamps.lights[i];
-        if (light->lamp >= 0 && light->now > 0 && light->shadow > 0 && !waits_its_turn(look, i)) {
+        if (light->lamp >= 0 && light->now > 0 && light->shadow > 0) {
             draw_light(look, i, casters);
         }
     }
@@ -205,13 +205,12 @@ void glr_lamps_draw(const LookScene *look, const LampCasters *casters) {
 }
 
 /* PERF: a fire never stands still, and its six lamps were made anew for every picture. In three
- * pictures a flame moves a centimetre. */
-static bool waits_its_turn(const LookScene *look, int32_t i) {
-    const LampLight *light = &look->lamps.lights[i];
+ * pictures a flame moves a centimetre. By turns go the sides of each lamp and not whole lamps, or
+ * one picture of three would have most of the work. */
+static bool waits_its_turn(const LookScene *look, const LampLight *light, int32_t face) {
     const float saves = 1 - look->quality.of[QUALITY_TRACED];
     const int32_t turns = 1 + (int32_t)(saves * (FIRE_TURNS - 1) + 0.5f);
-    return light->is_fire && L.drawn[i].is_drawn && L.drawn[i].lamp == light->lamp &&
-           (L.pictures + i) % turns != 0;
+    return light->is_fire && (L.pictures + face) % turns != 0;
 }
 
 static bool is_any_lit(const LookScene *look) {
@@ -273,16 +272,20 @@ static void draw_light(const LookScene *look, int32_t i, const LampCasters *cast
     const LampLight *light = &look->lamps.lights[i];
     const bool is_door = light->door_near_m > 0;
     Drawn *drawn = &L.drawn[i];
+    const bool is_known = drawn->is_drawn && drawn->lamp == light->lamp;
     if (!drawn->is_drawn || drawn->lamp != light->lamp || drawn->dressed_by != look->dressed_by) {
         list_faces(i, light, set);
     }
     const bool stirs = light->is_in_house &&
                        (look->village.screens.is_moving || L.pictures % FLAPS_TURNS == 0);
-    const bool is_new = note_moved(drawn, look, light) || stirs;
+    const bool is_new = note_moved(drawn, look, light) || stirs || light->is_fire;
     const float her_shadow_m = HER_SHADOW_M * look_lamp_reach_m(light->steady) / LAMP_REACH_M;
     const Vec3 her_middle =
         vec3_add(vec3_sub(look->her, look->origin), (Vec3){ 0, 0, HER_MIDDLE_M });
     for (int32_t face = 0; face < (is_door ? 1 : FACES); face++) {
+        if (is_known && waits_its_turn(look, light, face)) {
+            continue;
+        }
         const Vec3 from = is_door ? light->inside : light->at;
         const float there =
             clampf((her_shadow_m - vec3_len(vec3_sub(her_middle, from))) / HER_FADES_M, 0, 1);

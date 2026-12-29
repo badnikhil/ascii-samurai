@@ -122,6 +122,7 @@ float through_door(int i, vec3 pos, vec3 off_m) {
     vec2 edge = smoothstep(0.0, 0.03, at) * smoothstep(0.0, 0.03, 1.0 - at);
     return open.x * open.y * edge.x * edge.y * lamp_tap(seen, near_m, float(i * 6));
 }
+const float SHADED_FROM = 0.002; // PERF: fainter light goes everywhere: nobody sees its shadows, and each costs a look at a map
 const float DOOR_GLOW = 0.06, DOOR_THROUGH = 24.0; // what the paper scatters, and what comes straight through; by eye
 
 // wrap: how much of it a side gets that looks away, 0 for a wall and more for a blade, which has no side
@@ -141,7 +142,7 @@ vec2 lamp_sums(vec3 pos, vec3 normal, vec2 wrap) { // for two things that share 
                 float deep2 = dot(in_, in_);
                 vec2 faces = max(mix(vec2(dot(normal, in_) / sqrt(deep2)), vec2(1.0), wrap), 0.0);
                 light = light * smoothstep(-0.4, 0.4, on_door(i, pos).z) + (max(faces.x, faces.y) > 0.0 && deep2 < LAMP_REACH_M * LAMP_REACH_M ? lamp_pool(lamp_now[i].w * DOOR_THROUGH * faces * lamp_falls(deep2)) * through_door(i, pos, off_m) : vec2(0.0));
-            } else if (max(light.x, light.y) > 0.0 && lamp_inside[i].w > 0.0) {
+            } else if (max(light.x, light.y) > SHADED_FROM && lamp_inside[i].w > 0.0) {
                 light *= lamp_free(i, off_m, lamp_now[i].xyz);
             }
         }
