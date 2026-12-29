@@ -53,12 +53,12 @@ float sun_through(sampler2DShadow map, sampler2D deep, mat4 to, vec3 pos, vec3 n
 }
 // 1 in the light, 0 in shadow
 float lit_at(vec3 pos, vec3 normal, bool is_soft) {
-    if (!has(SHADOW) || to_light.w <= 0.0) return 1.0;
+    if (!has(SHADOW) || burns.z <= 0.0) return 1.0;
     vec2 near = abs((to_shadow[0] * vec4(pos, 1.0)).xy), far = abs((to_shadow[1] * vec4(pos, 1.0)).xy);
     float inside = smoothstep(0.96, 0.88, max(near.x, near.y)), lit = 1.0; // the near map has all that stands there
     if (inside < 1.0 && max(far.x, far.y) < 0.98) lit = sun_through(uShadowFar, uFarDeep, to_shadow[1], pos, normal, is_soft);
     if (inside > 0.0) lit = mix(lit, sun_through(uShadowNear, uNearDeep, to_shadow[0], pos, normal, is_soft), inside);
-    return mix(1.0, lit * cloud_light(pos.xy), to_light.w);
+    return mix(1.0, lit * cloud_light(pos.xy), burns.z);
 }
 #ifdef VERTEX // PERF: what is lit at its corners, as a blade of grass, is smaller than a soft edge is wide
 float lit_at(vec3 pos, vec3 normal) { return lit_at(pos, normal, false); }

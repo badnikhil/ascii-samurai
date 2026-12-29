@@ -48,7 +48,7 @@ layout(std140) uniform Frame {
     vec4 strike;        // lightning: where it comes out of the clouds, from the origin; w: how much they shine there, 0..1
     mat4 to_last;       // to the screen as it was in the picture before
     vec4 horse;         // the middle of its trunk over the ground, from the origin; w: 0..1, how far the grass before its legs gives way
-    vec4 burns;         // x: 1 when fire has blackened some of the ground near her; y: how much of the light comes from fireworks, 0..1
+    vec4 burns;         // x: 1 when fire has blackened some of the ground near her; y: how much of the light comes from fireworks, 0..1; z: how strong the shadows are drawn: to_light.w, but when time is short faint ones are left out
 };
 vec3 of_fireworks() { return lit_rgb.rgb / max(max(lit_rgb.r, lit_rgb.g), max(lit_rgb.b, 1e-3)); } // their colour just now
 float by_bolt() { return smoothstep(0.35, 1.0, strike.w); } // 0..1: a bolt is the light, not only a glow in the clouds
@@ -319,7 +319,7 @@ vec3 stage_of(vec3 pos, vec3 normal) {
 float lit_there(vec3 pos) {
     vec3 at = (to_shadow[1] * vec4(pos, 1.0)).xyz * 0.5 + 0.5;
     if (any(lessThan(at, vec3(0.01))) || any(greaterThan(at, vec3(0.99)))) return 1.0;
-    return mix(1.0, textureLod(uShadowFar, vec3(at.xy, at.z - 0.0012), 0.0), to_light.w);
+    return mix(1.0, textureLod(uShadowFar, vec3(at.xy, at.z - 0.0012), 0.0), burns.z);
 }
 vec3 unlit_there(vec3 pos, vec3 normal, float open) { // without the lamps
     float faces = clamp(0.45 + 0.75 * dot(normal, to_light.xyz), 0.0, 1.0);

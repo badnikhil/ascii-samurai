@@ -282,18 +282,21 @@ static void draw_sky_shade(const LookScene *look) {
 static void draw_shadows(const LookScene *look) {
     glEnable(GL_POLYGON_OFFSET_FILL);
     glPolygonOffset(1.5f, 2);
+    const bool has_any = glr_frame_shadows_drawn(look) > 0;
     glr_frame_begin_near_shadow();
-    draw_what_stands(look, PASS_SHADOW_NEAR);
-    glr_bamboo_draw(look, PASS_SHADOW_NEAR, L.work->blades);
-    draw_tree_shadows(look, PASS_SHADOW_NEAR, 0);
-    glr_leaves_draw_shadows(look, PASS_SHADOW_NEAR); /* the other map is too coarse for them */
-    glr_fowl_draw(look, PASS_SHADOW_NEAR);
+    if (has_any) {
+        draw_what_stands(look, PASS_SHADOW_NEAR);
+        glr_bamboo_draw(look, PASS_SHADOW_NEAR, L.work->blades);
+        draw_tree_shadows(look, PASS_SHADOW_NEAR, 0);
+        glr_leaves_draw_shadows(look, PASS_SHADOW_NEAR); /* the other map is too coarse for them */
+        glr_fowl_draw(look, PASS_SHADOW_NEAR);
+    }
     const FarShadowPart part = glr_frame_begin_far_shadow();
-    if (part != FAR_SECOND_HALF) {
+    if (has_any && part != FAR_SECOND_HALF) {
         draw_what_stands(look, PASS_SHADOW_FAR);
         glr_bamboo_draw_half(look, PASS_SHADOW_FAR, L.work->blades, 0);
     }
-    if (part != FAR_FIRST_HALF) {
+    if (has_any && part != FAR_FIRST_HALF) {
         glr_bamboo_draw_half(look, PASS_SHADOW_FAR, L.work->blades, 1);
         draw_tree_shadows(look, PASS_SHADOW_FAR, 1);
     }

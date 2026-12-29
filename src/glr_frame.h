@@ -23,6 +23,8 @@ void glr_frame_shutdown(void);
 size_t glr_frame_bytes(void); /* its size, for the check against the shaders */
 /* until it is called with NULL the shaders have this matrix in place of that of the near shadows */
 void glr_frame_lend_shadow(const Mat4 *other);
+/* 0..1: how strong the shadows of sun, moon and bolt are drawn; at 0 their maps stay empty */
+float glr_frame_shadows_drawn(const LookScene *look);
 void glr_frame_begin_near_shadow(void); /* what is drawn after it goes into the near map */
 /* The same for the far one, until glr_frame_end_far_shadow(); tells what is to be drawn of it now. */
 FarShadowPart glr_frame_begin_far_shadow(void);

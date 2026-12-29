@@ -16,6 +16,9 @@
 #define PICTURE_ASPECT 1.8f /* or a little more than it has */
 #define SNOW_ON_HER_FULL_MM 2.0f
 
+/* when time is short shadows no stronger than this are left out, */
+#define FAINT_GONE 0.16f
+#define FAINT_WHOLE 0.32f /* and from here on none is; by eye */
 #define FAR_JUMP_M 1.0f /* she was put somewhere else */
 #define FAR_TURN 0.002f /* and another hour: rad; the sun needs half a minute for it */
 
@@ -170,7 +173,7 @@ void glr_frame_upload(const LookScene *look, int32_t width, int32_t height) {
                      look->wetness.open.hard },
         .horse = vec4_of(look->horse.at, look->horse.shows_legs),
         .strike = vec4_of(look->storm.cloud, look->storm.in_cloud),
-        .burns = { look->is_burnt, look->fireworks_light, 0, 0 },
+        .burns = { look->is_burnt, look->fireworks_light, glr_frame_shadows_drawn(look), 0 },
     };
     add_snow(&block, look);
     memcpy(block.spheres, look->spheres, sizeof block.spheres);
@@ -198,6 +201,14 @@ static Mat4 to_last_picture(const LookScene *look) {
 
 void glr_frame_lend_shadow(const Mat4 *other) {
     send_shadow_matrix(0, other ? other : &near_shadow);
+}
+
+/* PERF: the last light of a bolt or of the day throws shadows that are hardly seen and cost as much
+ * as those of noon. */
+float glr_frame_shadows_drawn(const LookScene *look) {
+    const float strong = look->light.shaded;
+    const float kept = smoothf(FAINT_GONE, FAINT_WHOLE, strong);
+    return strong * lerpf(kept, 1, look->quality.of[QUALITY_TRACED]);
 }
 
 void glr_frame_begin_near_shadow(void) {
