@@ -14,8 +14,7 @@
 #define CHEST_FETCHES_RAD 0.74f
 #define CHEST_SETS_RAD 0.32f
 #define CHEST_DRAWN_RAD 0.54f
-#define CHEST_LOOSED_RAD 0.80f
-#define CHEST_STAYS_RAD 0.71f
+#define CHEST_LOOSED_RAD 0.68f
 #define TURNS_ROUND_RAD (-3.4f) /* the bow in her loose hand, after the shot */
 
 /* the arrows in the quiver stand out of it so far; she pulls one out so far before her hand goes
@@ -32,8 +31,15 @@
 #define ON_STRING_S 0.18f /* of ARCHERY_SETS */
 #define RAISED_S 0.18f    /* of ARCHERY_DRAWS: both hands are highest, */
 #define BOW_OUT_S 0.88f   /* and her left arm is out, a moment before the string is back */
-#define FLUNG_S 0.23f     /* of ARCHERY_LOOSES */
-#define LOWERS_S 0.60f    /* before its end */
+/* of ARCHERY_LOOSES. Each goal but the last is left before it is reached: her hand never stops. */
+#define TURNS_OVER_S 0.11f
+#define OPENS_S 0.42f
+#define SINKS_FROM_S 0.20f
+#define SINKS_S 0.95f
+#define SINKS_WAYS_S 0.72f /* how her hand is turned */
+#define HANGS_FROM_S 0.62f
+#define HANGS_S 1.60f
+#define LOWERS_S 0.60f /* before its end: the bow */
 
 /* her left wrist from its shoulder: along the shot, right of it, up */
 static const Vec3 BOW_SETS = { 0.22f, 0.30f, -0.20f };
@@ -59,23 +65,23 @@ static const RightHand BEFORE_HER = { { 0.27f, 0.04f, -0.15f },
                                       { -0.8f, 0.6f, 0 },
                                       { -0.3f, -0.8f, -0.4f },
                                       { 0.4f, 1, -0.1f } };
-/* flung back by the draw as the string goes: first the forearm turns over the elbow */
-static const RightHand FLIES_BACK = { { 0.04f, -0.26f, 0.16f },
-                                      { 0.1f, -0.5f, 1 },
-                                      { 0.6f, 0.7f, 0.2f },
-                                      { -0.1f, -0.5f, -1 },
+/* After the shot her hand goes straight back on the line of the draw. The forearm swings round
+ * outside the elbow and the fingers trail after it, palm to the ground; then the arm sinks. */
+static const RightHand TURNS_OVER = { { 0.02f, -0.54f, 0.01f },
+                                      { 1, -0.1f, -0.45f },
+                                      { -0.4f, 0, -1 },
+                                      { -0.9f, -0.5f, -0.5f },
                                       { 0, 1, 0 } };
-static const RightHand FLUNG_OPEN = { { 0.00f, -0.50f, 0.05f },
-                                      { 0.1f, -1, 0.10f },
-                                      { 1, 0, -0.35f },
-                                      { -0.2f, 0, -1 },
+static const RightHand OPENS_BACK = { { 0.02f, -0.54f, 0.01f },
+                                      { 0.30f, -1, -0.10f },
+                                      { 0.1f, -0.2f, -1 },
+                                      { -0.7f, 0, -0.6f },
                                       { 0, 1, 0 } };
-/* and the pull is out of it */
-static const RightHand SINKS_OPEN = { { 0.02f, -0.52f, -0.06f },
-                                      { 0.1f, -1, -0.30f },
-                                      { 1, 0.1f, -0.5f },
-                                      { -0.2f, 0, -1 },
-                                      { 0, 1, 0 } };
+static const RightHand SINKS = { { 0.04f, -0.42f, -0.33f },
+                                 { 0.2f, -0.6f, -0.9f },
+                                 { 0.2f, 0.7f, -0.6f },
+                                 { -0.6f, -0.2f, -0.4f },
+                                 { 0, 1, 0 } };
 
 static Vec3 into_axes(const BodyAxes *axes, Vec3 v) {
     return (Vec3){ vec3_dot(v, axes->fwd), vec3_dot(v, axes->left), vec3_dot(v, axes->up) };
@@ -91,12 +97,17 @@ static void glide_to(Glide3 *glide, Vec3 to, float in_s, float dt_s) {
     glide_on(&glide->z, to.z, in_s, dt_s);
 }
 
-static void hand_to(ArcheryPose *pose, const RightHand *to, float in_s, float dt_s) {
-    glide_to(&pose->hand.wrist, to->wrist, in_s, dt_s);
+/* how her hand is turned */
+static void ways_to(ArcheryPose *pose, const RightHand *to, float in_s, float dt_s) {
     glide_to(&pose->hand.fingers, to->fingers, in_s, dt_s);
     glide_to(&pose->hand.palm, to->palm, in_s, dt_s);
     glide_to(&pose->hand.elbow, to->elbow, in_s, dt_s);
     glide_to(&pose->hand.arrow, to->arrow, in_s, dt_s);
+}
+
+static void hand_to(ArcheryPose *pose, const RightHand *to, float in_s, float dt_s) {
+    glide_to(&pose->hand.wrist, to->wrist, in_s, dt_s);
+    ways_to(pose, to, in_s, dt_s);
 }
 
 /* a hand whose fingers are at a nock in the world; fingers and arrow in the world as well */
@@ -136,14 +147,17 @@ static RightHand into_flame(const Archery *archery, const Skeleton *body) {
     return hand_at(body, vec3_add(shoulder, vec3_scale(way, far_m)), way, way);
 }
 
-/* The string has left her fingers: from here on her hand goes its own way. */
+/* The string has left her fingers: from here on her hand goes its own way. It is pulled no more, but
+ * her arm still pulls: it is at its fastest now, and slows down evenly until the arm is open. */
 static void let_go(ArcheryPose *pose, const Skeleton *body) {
     const BodyAxes axes = upright(body);
     const Vec3 shoulder = body->joint[joint_of(JOINT_SHOULDER, SIDE_RIGHT)];
     const Vec3 elbow = body->joint[joint_of(JOINT_ELBOW, SIDE_RIGHT)];
     const Vec3 wrist = body->joint[joint_of(JOINT_WRIST, SIDE_RIGHT)];
     const Vec3 hand = body->joint[joint_of(JOINT_HAND, SIDE_RIGHT)];
-    pose->hand.wrist = rests_at(into_axes(&axes, vec3_sub(wrist, shoulder)));
+    const Vec3 at = into_axes(&axes, vec3_sub(wrist, shoulder));
+    const Vec3 mps = vec3_scale(vec3_sub(OPENS_BACK.wrist, at), 2 / OPENS_S);
+    pose->hand.wrist = (Glide3){ { at.x, mps.x, 0 }, { at.y, mps.y, 0 }, { at.z, mps.z, 0 } };
     pose->hand.fingers = rests_at(into_axes(&axes, vec3_norm(vec3_sub(hand, wrist))));
     pose->hand.palm = rests_at(into_axes(&axes, body->hand[SIDE_RIGHT].palm));
     pose->hand.elbow = rests_at(into_axes(&axes, vec3_norm(vec3_sub(elbow, shoulder))));
@@ -182,8 +196,8 @@ static void step_trunk(Archery *archery, float dt_s) {
         break;
     case ARCHERY_LOOSES:
         side = tips = !lowers(archery);
-        chest = (since_s < 0.14f ? CHEST_LOOSED_RAD : CHEST_STAYS_RAD) * side;
-        chest_in_s = since_s < 0.14f ? 0.17f - since_s : 0.7f;
+        chest = CHEST_LOOSED_RAD * side;
+        chest_in_s = side > 0 ? fmaxf(0.4f - since_s, 0.1f) : 0.8f;
         break;
     case ARCHERY_AWAY:
     case ARCHERY_READY:
@@ -290,14 +304,18 @@ static void step_right(Archery *archery, const Skeleton *body, float dt_s) {
         break;
     }
     case ARCHERY_LOOSES:
-        if (lowers(archery)) {
-            hand_to(pose, &HANGS, 0.7f, dt_s);
-        } else if (since_s < 0.06f) {
-            hand_to(pose, &FLIES_BACK, 0.09f - since_s, dt_s);
+        if (since_s < SINKS_FROM_S) {
+            glide_to(&pose->hand.wrist, OPENS_BACK.wrist, OPENS_S - since_s, dt_s);
+            if (since_s < TURNS_OVER_S) {
+                ways_to(pose, &TURNS_OVER, 2 * TURNS_OVER_S - since_s, dt_s);
+            } else {
+                ways_to(pose, &OPENS_BACK, OPENS_S - since_s, dt_s);
+            }
+        } else if (since_s < HANGS_FROM_S) {
+            glide_to(&pose->hand.wrist, SINKS.wrist, SINKS_S - since_s, dt_s);
+            ways_to(pose, &SINKS, SINKS_WAYS_S - since_s, dt_s);
         } else {
-            const bool flies = since_s < FLUNG_S;
-            hand_to(pose, flies ? &FLUNG_OPEN : &SINKS_OPEN,
-                    fmaxf((flies ? FLUNG_S : 0.75f) - since_s, dt_s), dt_s);
+            hand_to(pose, &HANGS, HANGS_S - since_s, dt_s);
         }
         break;
     case ARCHERY_PULLS: {
