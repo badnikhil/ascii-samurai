@@ -1,0 +1,27 @@
+# One evening walk, and all that she strikes breaks by its own rules; this shot: bridge.
+scene rope-bridge
+picture 1080 1920
+seed 7
+time 172 19.47
+wind -3.4 -2.6
+start 0.4 0
+pace 1.35
+stop -12.3 0 1.5
+go -24.0 0.1
+stop -24.1 0.6 0.1
+stop -23.45 0.1 8.4
+go -24.1 -0.2
+stop -24.1 -0.6 0.1
+stop -23.45 -0.1 60
+lead 42.200
+length 5.2
+key -13.608 attack 0.1 -22.7 -0.55
+key -11.208 attack 0.1 -22.7 -0.55
+key -8.408 attack 0.1 -22.7 -0.55
+key -2.208 attack 0.1 -22.7 0.55
+key 0.392 attack 0.1 -22.7 0.55
+eye -42.200 -25.5 -10.0 2.0  -13.0 0 -1.1
+eye -0.05 -25.5 -10.0 2.0  -13.0 0 -1.1
+sharp
+lens 60
+eye 0  -28.2 -2.9 2.8  -18.6 0.8 -1.0

@@ -1,0 +1,27 @@
+# One evening walk, and all that she strikes breaks by its own rules; this shot: jars3.
+scene shatter
+place village 0 0
+picture 1080 1920
+seed 7
+time 172 19.2
+wind 1.0 0.3
+start -17.5 4.6
+pace 1.2
+stop -17.0 4.6 27
+go -11 2.6
+go -5 0.9
+go 0 2.55
+go 4.86 4.75
+go 9 6.2
+lead 40.100
+length 2.6
+key -39.108 whistle 0.1 0 0
+key -19.608 interact 0.1 0 0
+key -2.708 run 0.1 0 0
+key -2.008 run 0.1 0 0
+key -1.308 run 0.1 0 0
+eye -40.100 -6 -9 7  0 4 1
+eye -0.05 -6 -9 7  0 4 1
+sharp
+lens 52
+eye 0  8.3 2.9 0.55  4.3 4.0 1.35
